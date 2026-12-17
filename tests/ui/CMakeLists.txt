@@ -107,6 +107,64 @@ mz_add_test(ui-romdisk-menu
 )
 set_tests_properties(ui-romdisk-menu PROPERTIES SKIP_RETURN_CODE 77)
 
+# Menu HW & Devices > GIDE (experimental): skutečné menu, dialog přepisu a fronta
+# zásahů nad skutečnou kartou, ovládané kliknutím myší v ImGui bez okna SDL
+# a bez rendereru; řádky disků ve všech stavech, chyby obrazů, odmítnutí při
+# záznamu a přehrávání vstupů.
+mz_add_test(ui-gide-menu
+    TYPE     UI
+    SOURCES  test_ui_gide_menu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/devices/menu_gide.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mywidgets/imgui_MenuRadioItem.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;gide"
+)
+if(TARGET test_ui-gide-menu)
+    target_compile_definitions(test_ui-gide-menu PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno GIDE State: sběr hodnot po skutečných přístupech na porty, kreslení ve všech stavech
+# karty (text se čte ze seznamu kreslení), neměnnost karty a otisku stroje, položka
+# Debugger > Storage. ImGui bez okna SDL a bez rendereru.
+mz_add_test(ui-gide-state
+    TYPE     UI
+    SOURCES  test_ui_gide_state.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/gide_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/chip_window_helpers.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/menu_debugger.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;gide;debugger"
+)
+if(TARGET test_ui-gide-state)
+    target_compile_definitions(test_ui-gide-state PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
 # Funkční testy UI logiky - video záznam (menu, dialog nastavení, REC indikátor,
 # notifikace událostí, okno dálkového ovládání a tabulka zkratek), okno Replay
 # Control (zkratky, vykreslení bez záznamu, při záznamu, rewindu a přehrávání)

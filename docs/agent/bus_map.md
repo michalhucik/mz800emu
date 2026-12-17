@@ -44,6 +44,10 @@ Platform notes:
   decodes the Quick Disk at 0F4h-0F7h, the same ports as the MZ-700 and
   MZ-800 (knowledge base `hw/15-quick-disk.md`; not measured on a real
   MZ-1500).
+- `gide` (all machines) is listed only while the card is connected: base + 4
+  with `drive: none`, base + 5 (clock) with `drive: partial`,
+  `drive_mask: 15`, base + 6 to + 15 with `drive: tristate`
+  (`emulator://docs/gide`).
 - `mirror_note` of every port owner on the MZ-800 and MZ-1500 says that the
   emulator decodes the low address byte only (a port is mirrored over
   A8-A15) and that this is not measured on the real machine.

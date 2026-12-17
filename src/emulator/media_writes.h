@@ -1,7 +1,7 @@
 /**
  * @file   media_writes.h
  * @brief  Počítadlo zápisů emulovaného stroje na média (diskety, Quick Disk,
- *         IDE8, nahrávání na kazetu) a vysunutí pásky.
+ *         IDE8, GIDE, nahrávání na kazetu) a vysunutí pásky.
  *
  * Checkpoint záznamu vstupů (replay.h) obsah médií nenese. Načíst ho jde
  * jen tehdy, když se od jeho pořízení na médium nic nezapsalo; to pozná

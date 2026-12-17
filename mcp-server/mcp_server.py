@@ -5848,9 +5848,9 @@ async def emu_profiler_get(limit: NumInt = 50) -> str:
 
 
 # === V1.B.1 - Media Tools (5) ========================================
-# Sjednocený přístup k media operacím: CMT pásek, FDC, QD, IDE8 HDD a
+# Sjednocený přístup k media operacím: CMT pásek, FDC, QD, IDE8 a GIDE HDD a
 # raw memory load. Slot konvence: "cmt" | "fdc0_fd0".."fdc0_fd3" |
-# "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8".
+# "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8" | "gide0" | "gide1".
 # Pro CMT (load_mzf) je dostupná i CMT-hack instant variantra (= obejde
 # tape emulation, nahraje přímo do RAM).
 
@@ -6139,6 +6139,16 @@ on_history_change: Optional[str] = None,
                        disconnected from the QD) and the response has
                        ``"switched_to_mz1f11": true``.
         ide8         - IDE8 master HDD image (.img)
+        gide0, gide1 - disk of the GIDE card (experimental), master and
+                       slave: a raw image of 512-byte sectors, 504 KiB to
+                       128 GiB. An image that cannot be used leaves the
+                       current disk in place. With the card disconnected a
+                       ``path`` is stored and opened when the card is
+                       connected (``emu_periph_attach`` kind 'gide'),
+                       ``bytes_b64`` is refused. The ``path`` of a
+                       temporary image from ``bytes_b64`` (see
+                       ``emu_media_state``) is refused, too. Refused while
+                       an input replay is recorded or played.
 
     Provide exactly one of ``path`` or ``bytes_b64``. The slot must be
     available in the current architecture build (e.g. FDC is only
@@ -6148,7 +6158,7 @@ on_history_change: Optional[str] = None,
     ``emu_media_run_mzf`` with ``bytes_b64`` for an MZF program).
 
     With ``path``, like a choice in the GUI, the image path of 'fdc*',
-    'qd' and 'ide8' goes to the configuration and is written to the INI
+    'qd', 'ide8' and 'gide*' goes to the configuration and is written to the INI
     file when the emulator exits (not with ``--no-save-ini``); the next
     start inserts the image again (a connected Unicard switches the
     Quick Disk to its boot loader at every start instead, on purpose;
@@ -6160,16 +6170,18 @@ on_history_change: Optional[str] = None,
 
     Args:
         slot: One of 'cmt' | 'fdc0_fd0'..'fdc0_fd3' |
-            'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8'.
+            'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8' | 'gide0' | 'gide1'.
         path: Filesystem path.
         bytes_b64: Inline base64-encoded image (decoded to tmp file;
-            not stored in the configuration; not for 'cmt').
-        ro: Write protection like the menu toggle, for 'fdc*' and
-            'qd' only (no effect for 'cmt' and 'ide8'). Saved to the
+            not stored in the configuration; not for 'cmt'). Over the TCP
+            transport a request line is limited to 8 MiB, that is an image
+            of a little less than 6 MiB; give a larger one by ``path``.
+        ro: Write protection like the menu toggle, for 'fdc*', 'qd'
+            and 'gide*' only (no effect for 'cmt' and 'ide8'). Saved to the
             configuration with ``path``, only for the inserted image
             with ``bytes_b64`` (opening the image again, e.g. after a
             storage mode change, takes it from the configuration).
-            Omitted: 'fdc*' keep the drive's configured protection,
+            Omitted: 'fdc*' and 'gide*' keep the drive's configured protection,
             'qd' is inserted without protection. An image file that is
             read-only, or already inserted in another drive, stays
             protected whatever ``ro`` says.
@@ -6208,7 +6220,7 @@ on_history_change: Optional[str] = None,
         "cmt",
         "fdc0_fd0", "fdc0_fd1", "fdc0_fd2", "fdc0_fd3",
         "fdc1_fd0", "fdc1_fd1", "fdc1_fd2", "fdc1_fd3",
-        "qd", "ide8",
+        "qd", "ide8", "gide0", "gide1",
     )
     if slot not in valid_slots:
         return json.dumps(
@@ -6245,7 +6257,8 @@ async def emu_media_eject(slot: str,
 
     Args:
         slot: One of 'cmt' | 'fdc0_fd0'..'fdc0_fd3' |
-            'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8'.
+            'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8' | 'gide0' | 'gide1'
+            (the GIDE disks not while an input replay is recorded or played).
         discard_unsaved: 'fdc*' and 'qd' only. Ejecting saves the
             changes of the image first; when they cannot be saved
             (read-only file, full disk, image file renamed) the eject is
@@ -6276,7 +6289,7 @@ async def emu_media_eject(slot: str,
         "cmt",
         "fdc0_fd0", "fdc0_fd1", "fdc0_fd2", "fdc0_fd3",
         "fdc1_fd0", "fdc1_fd1", "fdc1_fd2", "fdc1_fd3",
-        "qd", "ide8",
+        "qd", "ide8", "gide0", "gide1",
     )
     if slot not in valid_slots:
         return json.dumps(
@@ -6295,7 +6308,8 @@ async def emu_media_eject(slot: str,
 @mcp.tool()
 async def emu_media_state() -> str:
     """Get the current state of all media slots (CMT, FDC0 drives
-    fdc0_fd0..3, FDC1 drives fdc1_fd0..3, QD, IDE8). Slots that are not
+    fdc0_fd0..3, FDC1 drives fdc1_fd0..3, QD, IDE8, GIDE disks
+    gide0 and gide1). Slots that are not
     compiled into the current architecture build still appear in the
     response but with ``inserted=false`` and ``path=""``.
 
@@ -6305,6 +6319,15 @@ async def emu_media_state() -> str:
     empty; 'qd' with the Unicard boot loader reports the loader image),
     'ide8' the opened image as it was given, without an image the INI
     value ``hdd0_filepath`` with ``inserted=false``.
+    'gide0' and 'gide1' the opened image with ``inserted=true``; a disk
+    the emulated program does not see (card disconnected, image that
+    cannot be opened, disk detached by a snapshot load or by the end of a
+    playback) has ``inserted=false`` and the configured path, inserting
+    that path again opens it. They also have ``ro_requested``, the
+    Read-only option; ``ro`` is the real protection of the opened image
+    (also a file without write access or one another medium writes to).
+    For an image inserted with ``bytes_b64`` ``ro_requested`` equals
+    ``ro``: its protection was given by the insert, not by the option.
 
     ``ramdisk`` lists the RAM disk media (``device`` "mz1r18", "unicard"
     for the RAM disk of the Unicard card, "pezik_68", "pezik_e8") with the
@@ -6404,13 +6427,19 @@ _VALID_SETTINGS_KEYS = (
     "ROMDISK/base",
     "ROMDISK/filepath",
     "ROMDISK/mzf_loader",
+    "GIDE/connected",
+    "GIDE/base",
+    "GIDE/hdd0_filepath",
+    "GIDE/hdd0_readonly",
+    "GIDE/hdd1_filepath",
+    "GIDE/hdd1_readonly",
 )
 
 _VALID_PLATFORM_KINDS = ("mz700", "mz800", "mz1500")
 _VALID_PLATFORM_MODES = ("native", "compat")
 # Statické druhy periferií; jiný neprázdný kind je id zařízení devbus
 # (emu_get_devices) a ověří ho emulátor.
-_VALID_PERIPH_KINDS = ("memext", "fdc", "qd", "ide8", "unicard", "gal5")
+_VALID_PERIPH_KINDS = ("memext", "fdc", "qd", "ide8", "unicard", "gide", "gal5")
 
 
 @mcp.tool()
@@ -6549,6 +6578,31 @@ async def emu_settings_set(key: str, value: str) -> str:
                                      is not usable with the new value
                                      gives an error and disconnects a
                                      CONNECTED ROM Disk
+        GIDE/connected             - bool (default false): the GIDE card
+                                     (experimental IDE interface with a
+                                     clock), like ``emu_periph_attach``
+                                     kind 'gide'
+        GIDE/base                  - port base of the card, always
+                                     hexadecimal ("80", "0x80" or "80h"):
+                                     10h, 20h, 30h, 40h, 80h (default),
+                                     90h, B0h, on the MZ-700 also A0h;
+                                     read back as "0x80". On a connected
+                                     card the change is like switching the
+                                     card off and on
+        GIDE/hdd0_filepath         - text: disk image of the master and of
+        GIDE/hdd1_filepath           the slave, like ``emu_media_insert``
+                                     slots 'gide0' and 'gide1' with a
+                                     path; "" ejects the disk; an unusable
+                                     image gives an error and the current
+                                     disk stays
+        GIDE/hdd0_readonly         - bool (default false): Read-only option
+        GIDE/hdd1_readonly           of the disk. It does not change an
+                                     image inserted with ``bytes_b64``
+                                     (insert it again with ``ro``), only
+                                     the next one inserted. All six
+                                     GIDE keys are refused while an
+                                     input replay is recorded or played;
+                                     otherwise they apply at once
         <ini_section>/<key>        - option of an MZ-700 expansion device
                                      (``emu_get_devices``); a keyword
                                      option takes the keyword, the
@@ -6602,7 +6656,8 @@ async def emu_settings_get(key: str) -> str:
     only when the INI file is saved. ``live`` is the value the emulator
     is working with right now, present only for keys bound directly to
     a numeric variable (device connections and types, display
-    settings) and for 'CMT/run_mzf_device'. Example: after switching the Quick Disk drive,
+    settings), for 'CMT/run_mzf_device' and for the keys of the GIDE
+    card including the image paths. Example: after switching the Quick Disk drive,
     'QDISK/mz1f11_type' keeps ``value`` 'UNICARD' while ``live`` is
     'STANDARD'.
 
@@ -6764,6 +6819,11 @@ async def emu_periph_attach(
         ide8   - 8-bit IDE disk: 'master' | 'slave'. Opens the configured
                  disk image (IDE8/hdd0_filepath, hdd1_filepath) and
                  creates it when missing.
+        gide   - The GIDE card (experimental IDE interface with a clock) on
+                 the port base GIDE/base; ``options`` are ignored. Opens
+                 the images from GIDE/hdd0_filepath and hdd1_filepath; one
+                 that cannot be opened is left out (``inserted: false`` in
+                 ``emu_media_state``).
         unicard - The Unicard card, like Connect in the Unicard menu;
                  ``options`` are ignored, ``type`` returns the firmware id.
                  With the SD runtime check on and a runtime of another
@@ -8139,7 +8199,8 @@ async def emu_get_bus_map(include: list[str] | None = None,
 
     Read-only, allowed during replay. For every port 00h-0FFh and every
     address of the MMIO window 0E000h-0E0FFh lists the owners: chips of
-    the board (``kind: "static"``: PPI, CTC, memory mapper, FDC, ...) and
+    the board and cards without a devbus slot (``kind: "static"``: PPI,
+    CTC, memory mapper, FDC, the connected GIDE card, ...) and
     expansion devices (``kind: "devbus"``, see ``emu_get_devices``), with
     direction, output stage ``drive`` (``none`` = never drives the bus,
     ``tristate``, ``partial`` + ``drive_mask``, ``open_collector``,
@@ -9924,7 +9985,7 @@ async def emu_eventlog_get_event(idx: NumInt) -> str:
 #   emulator://config/peripherals              - stub V0 (V1.D per-chip)
 #   --- V1.D.1 ---
 #   emulator://config/settings                 - live cfgmain whitelist
-#   emulator://media/state                     - CMT/FDC/QD/IDE8 mount info
+#   emulator://media/state                     - CMT/FDC/QD/IDE8/GIDE mount info
 #   emulator://cpu/im2_vector                  - IM2 vektor snapshot
 #   emulator://cpu/interrupt_bus               - IRQ subsystem snapshot
 #   emulator://cooperation/policy              - cooperation hint
@@ -10067,7 +10128,7 @@ async def resource_platform_info() -> str:
     binary, not what is runtime attached):
 
     - ``has_pioz80`` (bool), ``psg_count`` (int)
-    - ``hwext_fdc`` / ``hwext_ide8`` / ``hwext_ramdisk`` / ``hwext_qdisk``
+    - ``hwext_fdc`` / ``hwext_ide8`` / ``hwext_gide`` / ``hwext_ramdisk`` / ``hwext_qdisk``
     - ``cpu_model`` (= "Z80")
 
     ``clocks`` sub-object - per-platform Hz frequencies + dividers:
@@ -10150,7 +10211,7 @@ async def resource_config_settings() -> str:
 
 @mcp.resource("emulator://media/state")
 async def resource_media_state() -> str:
-    """Current state of attached media devices (CMT, FDC, QD, IDE8).
+    """Current state of attached media devices (CMT, FDC, QD, IDE8, GIDE).
 
     Returns ``{"slots": [{slot, inserted, path, ro}, ...], "count": N,
     "ramdisk": [...], "unicard_ramdisk_refused": str, "note": "..."}``.
@@ -11418,7 +11479,7 @@ async def emu_replay_rewind(frames: NumInt = 0) -> str:
     checkpoint frame boundary; ``emu_resume`` to continue). While playing:
     the same as ``emu_replay_seek`` to that checkpoint.
 
-    A checkpoint after which a disk (FDC, Quick Disk, IDE8) or the tape was
+    A checkpoint after which a disk (FDC, Quick Disk, IDE8, GIDE) or the tape was
     written or the tape ejected cannot be used: checkpoints do not hold
     media contents. While recording the rewind is then refused; while
     playing the seek starts the playback again from the beginning.
@@ -11582,9 +11643,9 @@ async def emu_machine_hash(parts: list[str] | None = None,
 
     Args:
         parts: Part names to compute; default all.
-        include_media: Also hash the content of disk, Quick Disk, IDE8 and
-            tape images, MemExt FLASH and RAM disks (parts ``media`` and
-            ``ramdisk``). Can be slow with big IDE8 images.
+        include_media: Also hash the content of disk, Quick Disk, IDE8,
+            GIDE and tape images, MemExt FLASH and RAM disks (parts ``media`` and
+            ``ramdisk``). Can be slow with big IDE8 and GIDE images.
 
     Returns:
         JSON ``{"sha256": str, "parts": {name: hex | null}, "covered":

@@ -7,6 +7,10 @@ controlled through the existing tools. On MZ-800 and MZ-1500 the interface
 is not active: `emu_get_devices` returns `platform_supported: false` and an
 empty list.
 
+The GIDE card (two hard disks and a clock) is not one of these devices: it is
+built into all machines and has its own menu and settings, see
+`emulator://docs/gide`.
+
 The MZ-700 binaries (PAL and NTSC) register these devices, all
 disconnected by default:
 

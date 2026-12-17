@@ -54,7 +54,7 @@ debugger writes (`emu_mem_write`, `emu_mem_write_force`, region writes,
 `emu_set_register`, CPU flags, `emu_io_write`, `emu_irq_inject`,
 `emu_nmi_inject`), key codes for the Unicard queue (`emu_unicard_rkey`,
 event `"k":"dbg","cmd":"unicard_rkey"`). Stored at the start: contents of all mounted disks
-(FDC, FDC1, Quick Disk, IDE8) and the tape with its block and speed
+(FDC, FDC1, Quick Disk, IDE8, GIDE) and the tape with its block and speed
 settings, up to 64 MB together (a larger image only as SHA-256: the
 playback needs the same image mounted). The Unicard clock runs from the
 emulated time: manifest `rtc_base` (host local time at the start) and
@@ -63,8 +63,9 @@ emulated time: manifest `rtc_base` (host local time at the start) and
 them, so a playback sets the same card clock. Hashed parts: `cpu` (registers and hidden Z80 state),
 `ram`, `memext`, `vram`, `pcg`, `periph` (CTC, PIO 8255, Z80 PIO, PSG,
 GDG, VRAM controller, floppy and Quick Disk controllers; with a QDF in the
-drive also the track state: head movement, transmitter, CRC in progress)
-and the emulated time. The contents of the disks are not hashed; a Quick
+drive also the track state: head movement, transmitter, CRC in progress;
+with the GIDE card connected also the state of the card, without the image
+paths) and the emulated time. The contents of the disks are not hashed; a Quick
 Disk can be compared with `emu_qd_save_as` at the same frame (before the
 playback ends, then the drive gets its own image back).
 
@@ -73,7 +74,13 @@ or record to tape, the original files and the INI do not change, after
 the playback the media from the INI are mounted again. A connected ROM
 Disk is stored whole (media item `romdisk`, never hash only; too large =
 the recording does not start) and such a `.mzr` has format version 2,
-which older builds refuse (`emulator://docs/romdisk`).
+which older builds refuse (`emulator://docs/romdisk`). With the GIDE card
+connected the format version is 3 (also without a disk): a writable image is
+never hash only (too large = the recording does not start), and after the
+playback, also a stopped, deviated or failed one, the GIDE disks stay
+**detached**: insert them again with `emu_media_insert` (path from
+`emu_media_state`), also before a second playback of a recording with a hash
+only image (`emulator://docs/gide`).
 
 Not recorded: Unicard SD directory (warning), Quick Disk in directory
 mode (warning), INI settings. Snapshot load, inserting or ejecting media,
@@ -156,7 +163,7 @@ emu_input_send_keys_with_delays(...)   # another way from there
 emu_replay_record_stop()         # the file holds only the final path, rerecord_count = number of rewinds
 ```
 
-A rewind past a write to a disk (FDC, Quick Disk, IDE8), the start of a
+A rewind past a write to a disk (FDC, Quick Disk, IDE8, GIDE), the start of a
 recording to tape with a file path, or a tape eject is refused (`a disk
 or the tape was written or ejected after frame N`): checkpoints do not
 hold media contents and the user files are never overwritten. A recording

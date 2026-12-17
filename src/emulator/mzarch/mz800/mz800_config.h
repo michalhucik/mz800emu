@@ -17,6 +17,7 @@
  */
 #define CFG_HWEXT_HAVE_FDC 1
 #define CFG_HWEXT_HAVE_IDE8 1
+#define CFG_HWEXT_HAVE_GIDE 1
 #define CFG_HWEXT_HAVE_RAMDISK 1
 #define CFG_HWEXT_HAVE_QDISK 1
 /* ROM Disk (kazeta SRAM/ROM na 0F8h nebo 0A8h, romdisk.h): porty SRAM

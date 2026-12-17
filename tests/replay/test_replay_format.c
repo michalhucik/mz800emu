@@ -11,7 +11,8 @@
  * a odmítnutí poškozeného média; událost sítě karty `unicard_net` (data
  * base64, kontroly, strop součtu dat při načtení) a stav sítě v manifestu
  * (chybějící klíč = kabel 0); verze formátu 1 a 2 podle položky ROM disku
- * (test_romdisk_format_version()).
+ * (test_romdisk_format_version()) a 3 podle karty GIDE (test_gide_version_written(),
+ * test_gide_reader_rejects()).
  *
  * Licence: GPLv3
  */
@@ -520,7 +521,7 @@ static st_REPLAY_DATA *read_with_manifest(const char *path, const char *manifest
 /*
  * Etapa 4 předvydávací revize: verze formátu podle ROM disku. Záznam
  * s položkou `romdisk` se zapíše jako verze 2, bez ní jako verze 1;
- * čtečka přijme 1 i 2 (ne 0 ani 3), verze 2 musí mít položku vloženou
+ * čtečka verzi 0 odmítne, verze 2 musí mít položku vloženou
  * a nejvýš 64 KiB (i prázdnou s otiskem prázdných dat), verze 1 ji mít
  * nesmí. Na `0f17cae85` se test nepřeloží (verze a slot neexistují).
  */
@@ -635,14 +636,140 @@ void test_romdisk_format_version(void)
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
     g_free(man);
 
-    /* verze 0 a 3 */
-    TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":3}", NULL, &err));
-    TEST_ASSERT_NOT_NULL(strstr(err, "unsupported version"));
+    /* verze 0 */
     TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":0}", NULL, &err));
     TEST_ASSERT_NOT_NULL(strstr(err, "unsupported version"));
 
     g_free(err);
     g_free(path);
+}
+
+
+/**
+ * @brief Zapíše záznam a ověří verzi v manifestu, po přečtení i `gide_connected`.
+ * @param d       Záznam se startovním snapshotem.
+ * @param path    Soubor (přepíše se).
+ * @param version Očekávaná verze.
+ */
+static void check_written_version(const st_REPLAY_DATA *d, const char *path, unsigned version)
+{
+    char *err = NULL;
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    char *m = read_manifest(path);
+    char *want = g_strdup_printf("\"version\" : %u,", version);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(m, want), m);
+    g_free(want);
+    g_free(m);
+    st_REPLAY_DATA *r = replay_data_read(path, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    TEST_ASSERT_EQUAL_UINT32(version, r->format_version);
+    TEST_ASSERT_EQUAL_INT(version == REPLAY_FORMAT_VERSION_GIDE, r->gide_connected);
+    replay_data_free(r);
+    g_free(err);
+}
+
+
+/** @brief Verze 3: rozhoduje připojení karty GIDE, ne obraz disku ani ROM disk. */
+void test_gide_version_written(void)
+{
+    char *path = g_build_filename(s_tmpdir, "gide.mzr", NULL);
+    const uint8_t img[5] = { 9, 8, 7, 6, 5 };
+    st_REPLAY_DATA *d = make_sample();
+    d->start_snapshot = g_memdup2("abc", 3);
+    d->start_snapshot_size = 3;
+    d->media_known = true;
+    TEST_ASSERT_EQUAL_INT(3, REPLAY_FORMAT_VERSION_GIDE);
+    check_written_version(d, path, REPLAY_FORMAT_VERSION_BASE);
+    d->gide_connected = true;
+    check_written_version(d, path, REPLAY_FORMAT_VERSION_GIDE);
+    TEST_ASSERT_TRUE(replay_data_add_media(d, "gide.1", "x.img", img, sizeof(img), NULL, true) >= 0);
+    check_written_version(d, path, REPLAY_FORMAT_VERSION_GIDE);
+    TEST_ASSERT_TRUE(replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, "rd.rom", img, sizeof(img), NULL, true) >= 0);
+    check_written_version(d, path, REPLAY_FORMAT_VERSION_GIDE);
+    replay_data_free(d);
+
+    d = make_sample();
+    d->start_snapshot = g_memdup2("abc", 3);
+    d->start_snapshot_size = 3;
+    TEST_ASSERT_TRUE(replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, "rd.rom", img, sizeof(img), NULL, true) >= 0);
+    check_written_version(d, path, REPLAY_FORMAT_VERSION_ROMDISK);
+    replay_data_free(d);
+    g_free(path);
+}
+
+
+/** @brief Čtečka: kombinace verze a médií, které zápis nevytvoří, odmítne s důvodem. */
+void test_gide_reader_rejects(void)
+{
+    char sha[REPLAY_HASH_HEX_LEN + 1];
+    replay_sha256_hex((const uint8_t *)"abc", 3, sha);
+    char *gide0 = g_strdup_printf("{\"slot\":\"gide.0\",\"size\":3,\"sha256\":\"%s\",\"embedded\":true}", sha);
+    char *gide1 = g_strdup_printf("{\"slot\":\"gide.1\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *gide2 = g_strdup_printf("{\"slot\":\"gide.2\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *gide_x = g_strdup_printf("{\"slot\":\"gide.x\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *gide_01 = g_strdup_printf("{\"slot\":\"gide.01\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *gide_none = g_strdup_printf("{\"slot\":\"gide.\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *rd = g_strdup_printf("{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":true}", sha);
+    char *rd_hash = g_strdup_printf("{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}", sha);
+    char *rd_big = g_strdup_printf("{\"slot\":\"romdisk\",\"size\":65537,\"sha256\":\"%s\",\"embedded\":true}", sha);
+    const struct
+    {
+        int version;       /**< Verze v manifestu. */
+        const char *items; /**< Obsah pole médií, NULL = manifest pole nemá. */
+        const char *item2; /**< Druhá položka, NULL = není. */
+        const char *error; /**< Část textu chyby, NULL = záznam se načte. */
+    } k[] = {
+        { 1, gide0, NULL, "version 1 must not have the media item gide.0" },
+        { 2, rd, gide1, "version 2 must not have the media item gide.1" },
+        { 2, "", NULL, "version 2 needs the embedded media item romdisk" },
+        { 3, rd_hash, NULL, "version 3 needs the embedded media item romdisk" },
+        { 3, rd_big, NULL, "version 3 needs the embedded media item romdisk" },
+        { 3, NULL, NULL, "version 3 needs the list of media" },
+        { 3, gide0, gide2, "the media item gide.2 is not a GIDE disk (gide.0 or gide.1)" },
+        { 3, gide_x, NULL, "the media item gide.x is not a GIDE disk (gide.0 or gide.1)" },
+        { 3, gide_01, NULL, "the media item gide.01 is not a GIDE disk (gide.0 or gide.1)" },
+        { 3, gide_none, NULL, "the media item gide. is not a GIDE disk (gide.0 or gide.1)" },
+        { 1, gide2, NULL, "version 1 must not have the media item gide.2" },
+        { 4, "", NULL, "unsupported version (this emulator reads versions 1 to 3)" },
+        { 3, "", NULL, NULL },
+        { 3, gide0, gide1, NULL },
+        { 3, gide1, rd, NULL },
+    };
+    const char *const files[] = { "media/romdisk.bin", "abc", "media/gide.0.bin", "abc", NULL };
+    char *path = g_build_filename(s_tmpdir, "gide-r.mzr", NULL);
+    char *err = NULL;
+    for (size_t i = 0; i < G_N_ELEMENTS(k); i++)
+    {
+        char *media = k[i].items ? g_strdup_printf(",\"media\":[%s%s%s]", k[i].items, k[i].item2 ? "," : "",
+                                                   k[i].item2 ? k[i].item2 : "")
+                                 : g_strdup("");
+        char *man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":%d%s}", k[i].version, media);
+        st_REPLAY_DATA *r = read_with_manifest(path, man, files, &err);
+        if (k[i].error)
+        {
+            TEST_ASSERT_NULL_MESSAGE(r, man);
+            TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, k[i].error), err);
+        }
+        else
+        {
+            TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : man);
+            TEST_ASSERT_TRUE(r->gide_connected);
+            replay_data_free(r);
+        };
+        g_free(man);
+        g_free(media);
+    };
+    g_free(err);
+    g_free(path);
+    g_free(gide0);
+    g_free(gide1);
+    g_free(gide2);
+    g_free(gide_x);
+    g_free(gide_01);
+    g_free(gide_none);
+    g_free(rd);
+    g_free(rd_hash);
+    g_free(rd_big);
 }
 
 
@@ -814,6 +941,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_media_slots);
     RUN_TEST(test_read_old_layout);
     RUN_TEST(test_romdisk_format_version);
+    RUN_TEST(test_gide_version_written);
+    RUN_TEST(test_gide_reader_rejects);
     RUN_TEST(test_unicard_net_events);
     RUN_TEST(test_unicard_net_manifest);
     int result = UNITY_END();

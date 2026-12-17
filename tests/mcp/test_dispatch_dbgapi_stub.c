@@ -1805,6 +1805,10 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 g_stub_state.media_last_ro = p->read_only;
                 p->out_result = g_stub_state.media_fake_result;
                 p->out_size   = g_stub_state.media_fake_out_size;
+                g_strlcpy(p->out_warning,
+                          g_stub_state.media_fake_warning
+                              ? g_stub_state.media_fake_warning : "",
+                          sizeof(p->out_warning));
                 if (p->out_result != 0) {
                     return false;
                 }
@@ -1820,10 +1824,10 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 g_stub_state.media_state_calls++;
                 int n = g_stub_state.media_state_fake_count;
                 if (n < 0) n = 0;
-                if (n > 11) n = 11;
+                if (n > 13) n = 13;
                 memset(p, 0, sizeof(*p));
-                /* Default ordering: CMT, FDC0_FD0..3, FDC1_FD0..3, QD, IDE8. */
-                static const en_DBGAPI_MEDIA_SLOT order[11] = {
+                /* Pořadí jako dbgapi.c: CMT, FDC0_FD0..3, FDC1_FD0..3, QD, IDE8, GIDE0, GIDE1. */
+                static const en_DBGAPI_MEDIA_SLOT order[13] = {
                     DBGAPI_MEDIA_SLOT_CMT,
                     DBGAPI_MEDIA_SLOT_FDC0_FD0,
                     DBGAPI_MEDIA_SLOT_FDC0_FD1,
@@ -1835,11 +1839,15 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                     DBGAPI_MEDIA_SLOT_FDC1_FD3,
                     DBGAPI_MEDIA_SLOT_QD,
                     DBGAPI_MEDIA_SLOT_IDE8,
+                    DBGAPI_MEDIA_SLOT_GIDE0,
+                    DBGAPI_MEDIA_SLOT_GIDE1,
                 };
                 for (int i = 0; i < n; i++) {
                     p->slots[i].slot = order[i];
                     p->slots[i].inserted = (i % 2 == 0) ? 1 : 0;
                     p->slots[i].read_only = 0;
+                    /* Požadovaná ochrana nastavená u všech slotů: odpověď ji smí nést jen u GIDE. */
+                    p->slots[i].read_only_requested = 1;
                     snprintf(p->slots[i].filepath,
                               sizeof(p->slots[i].filepath),
                               "/fake/media_%d.img", i);
@@ -1892,6 +1900,7 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 }
                 p->out_type   = g_stub_state.settings_fake_type;
                 p->out_result = g_stub_state.settings_fake_result;
+                p->out_detail = g_stub_state.settings_fake_detail;
                 /* out_live jen u GET (caller g_free). */
                 p->out_live = (cmd == DBGAPI_CMD_SETTINGS_GET
                                && g_stub_state.settings_fake_live)

@@ -35,8 +35,9 @@ frames:
   CPU (registers including the hidden Z80 state), the RAM, the MemExt
   RAM, the VRAM, the PCG and the peripherals (CTC 8253, PIO 8255, Z80
   PIO, PSG, GDG, VRAM controller, floppy and Quick Disk controllers,
-  with a QDF image also the track read or write in progress), together
-  with the emulated time. The contents of the disks are not hashed.
+  with a QDF image also the track read or write in progress, a connected
+  GIDE card), together with the emulated time. The contents of the disks
+  are not hashed.
 
 All inputs are taken at the boundary of a frame: a key pressed in the
 middle of a frame reaches the emulated computer at the end of that frame,
@@ -170,7 +171,7 @@ By default breakpoints do not stop it. The recipe is in the MCP document
 `emulator://docs/replay`.
 
 A checkpoint does not hold the contents of the disks. When the emulated
-program writes to a floppy disk, Quick Disk or IDE8 disk, when the
+program writes to a floppy disk, Quick Disk, IDE8 or GIDE disk, when the
 inserted tape is ejected (also by a new tape or another tape replacing
 it) or when a recording into a file starts (MCP `emu_cmt_record` with a
 path), the checkpoints before that can no longer be used: a rewind past
@@ -319,7 +320,7 @@ What cannot be repeated ends the history and a new one starts at that
 place; a step back cannot cross it. The history ends at: a change of
 devices and media, a change of settings, loading a snapshot, a
 breakpoint action `poke` or `set`, the program writing to a floppy, Quick
-Disk or IDE8 disk, the start of a tape recording into a file, a reset in a
+Disk, IDE8 or GIDE disk, the start of a tape recording into a file, a reset in a
 pause, a write to the Unicard SD card, to a virtual Quick Disk directory
 and printer output into a file. The network of the Unicard card and
 plugging in or unplugging its network cable do not end the history (see
@@ -390,6 +391,7 @@ in the replay file:
 | floppy disks (all drives of FDC and of the second controller FDC1) | the image as the emulator holds it, including changes not yet saved to the file |
 | Quick Disk | the image (also the Unicard loader image) |
 | IDE8 disks | the image file |
+| disks of the GIDE card | the image file; a writable image always whole |
 | tape | the tape file, the current block, the tape speed, custom pulses, polarity and block speeds |
 | files chosen in the CMT hack dialog | each chosen file |
 | ROM Disk in the Connected state (MZ-800) | the image as the emulator holds it (at most 64 KB, also an empty one); always stored whole |
@@ -427,6 +429,30 @@ image, the file, the state, the base, the read position, the option
 Disk has format version 2; an emulator that knows only version 1 (also
 release 2.0.7) refuses to load it instead of playing it with a different
 image. Replays without a ROM Disk keep version 1.
+
+The disks of the GIDE card ([devices/gide.md](devices/gide.md)) differ in
+four ways:
+
+- A writable image is never stored as a hash only. When it does not fit into
+  the limit, the recording does not start and the message advises to switch
+  the disk to **Read-only** or to use a smaller image. A read-only image over
+  the limit is stored as a hash and the recording gets a warning.
+- When both disks hold the same file and one of them can write to it, the
+  recording does not start. Two files with the same contents are fine.
+- **After the playback the disks stay detached**, also when you stopped it or
+  it deviated, and also when loading the start snapshot fails. The machine is
+  in the state of the replayed program and a write could damage your image.
+  **Reconnect Image** in the menu of the card brings them back. A recording
+  that has an image only as a hash can therefore be played a second time only
+  after you reconnect the disk.
+- A recording made without the card disconnects it when played and it stays
+  disconnected afterwards; when it was connected before, the emulator reports
+  it. A recording with the card connects it at the
+  recorded base and it stays connected afterwards. The INI file does not
+  change.
+
+A recording with the card connected has format version 3 and older emulators
+refuse it.
 
 ## Checking a replay in CI
 
@@ -466,12 +492,14 @@ A `.mzr` file is a ZIP archive:
 | `start.mzs` | the start snapshot |
 | `inputs.jsonl` | one event per line: frame `f`, position `at` (`b` frame boundary, `d` debugger write while running, `p` pause at a frame boundary), kind `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) and its data; the last line is `end`; a file with Unicard network data (`unicard_net`) over 256 MiB in total is not loaded |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
-| `media/<slot>.bin` | contents of a stored medium (`fdc0.0`, `qd`, `ide8.0`, `cmt`, `romdisk`, ...) |
+| `media/<slot>.bin` | contents of a stored medium (`fdc0.0`, `qd`, `ide8.0`, `gide.0`, `cmt`, `romdisk`, ...) |
 
 Format version in `manifest.json`: 1 = replay without a ROM Disk, 2 =
 replay with a connected ROM Disk (the item `romdisk` must be stored, at
 most 64 KB; an empty image has an item of length 0 without a file in the
-archive). Version 1 with an item `romdisk` is refused.
+archive), 3 = replay with the GIDE card connected, even without a disk (it may
+have a ROM Disk too). Version 1 with an item `romdisk` and a version that does
+not match the card in the start snapshot are refused.
 
 `inputs.jsonl` is text: an event can be removed or moved to see what a
 key changed. The hashes then show where the run differs.

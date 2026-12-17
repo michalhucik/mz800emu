@@ -22,17 +22,24 @@
 #if CFG_HWEXT_HAVE_ROMDISK
 #include "hw-generic/romdisk/romdisk.h"
 #endif
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif
 #include "device_request.h"
 #include "media_unsaved.h"
 #include "recent_media/recent_media.h"
 #include <json-glib/json-glib.h>
 
 
-/** @brief Délka jména slotu včetně nuly (`fdc1.3`, `ide8.1`, `qd`). */
+/** @brief Délka jména slotu včetně nuly (`fdc1.3`, `ide8.1`, `gide.1`, `qd`). */
 #define REPLAY_SLOT_MAX 16
 
 #if CFG_HWEXT_HAVE_ROMDISK
 G_STATIC_ASSERT(REPLAY_MEDIA_ROMDISK_MAX == ROMDISK_IMAGE_MAX);
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+G_STATIC_ASSERT(REPLAY_MEDIA_GIDE_DISKS == GIDE_UNITS);
 #endif
 
 /** @brief Text chyby obrazu ROM disku nad zbývajícím limitem vložených médií (%u = délka). */
@@ -41,7 +48,7 @@ G_STATIC_ASSERT(REPLAY_MEDIA_ROMDISK_MAX == ROMDISK_IMAGE_MAX);
 
 /* ---- stav přehrání (emu vlákno) ---- */
 static bool s_prepared = false; /**< replay_media_prepare() změnil média, restore je čeká. */
-static char *s_tmpdir = NULL;   /**< Dočasný adresář kopií IDE8 (g_dir_make_tmp), NULL = nevytvořen. */
+static char *s_tmpdir = NULL;   /**< Dočasný adresář kopií disků IDE8 a GIDE (g_dir_make_tmp), NULL = nevytvořen. */
 
 /** @brief Původní stav mechaniky FDC před přehráním. */
 typedef struct st_REPLAY_MEDIA_FDC_ORIG
@@ -56,6 +63,10 @@ static st_REPLAY_MEDIA_FDC_ORIG s_orig_fdc[FDC_INSTANCE_COUNT][FDC_NUM_DRIVES];
 static bool s_qd_changed = false;                   /**< Přehrání změnilo Quick Disk. */
 static bool s_ide8_changed[IDE8_DRIVES_COUNT];      /**< Přehrání změnilo disk IDE8. */
 static bool s_ide8_connected[IDE8_DRIVES_COUNT];    /**< Disk byl před přehráním připojený. */
+#if CFG_HWEXT_HAVE_GIDE
+static bool s_gide_changed[GIDE_UNITS];             /**< Přehrání změnilo disk karty GIDE. */
+static bool s_gide_open[GIDE_UNITS];                /**< Disk měl před přehráním otevřený obraz uživatele. */
+#endif
 
 /**
  * @brief Režim a rychlost jednoho bloku uživatelovy pásky v indexu (uschované po dobu přehrání).
@@ -160,6 +171,39 @@ static void replay_media_ide8_slot(char *out, int drive)
 }
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Jméno slotu disku karty GIDE.
+ * @param out  Výstup, REPLAY_SLOT_MAX B.
+ * @param unit Disk 0 nebo 1.
+ */
+static void replay_media_gide_slot(char *out, int unit)
+{
+    g_snprintf(out, REPLAY_SLOT_MAX, REPLAY_MEDIA_GIDE_SLOT_PREFIX "%d", unit);
+}
+#endif
+
+
+/**
+ * @brief Přidá médium jen s otiskem a varování, že se jeho obraz neuložil (nad limitem).
+ * @param d        Záznam.
+ * @param slot     Slot.
+ * @param name     Cesta obrazu, smí být NULL.
+ * @param size     Délka obrazu.
+ * @param sha      SHA-256 obsahu.
+ * @param readonly Ochrana proti zápisu.
+ */
+static void replay_media_add_hash_only(st_REPLAY_DATA *d, const char *slot, const char *name, uint64_t size,
+                                       const char *sha, bool readonly)
+{
+    replay_data_add_media(d, slot, name, NULL, size, sha, readonly);
+    char *w = g_strdup_printf("image in slot %s (%s) exceeds the replay size limit and is not stored; "
+                              "playback needs the same image mounted", slot, name ? name : "?");
+    replay_data_add_warning(d, w);
+    g_free(w);
+}
+
+
 /**
  * @brief Přidá obraz do záznamu: do limitu vložený, nad ním jen hash.
  *
@@ -177,29 +221,73 @@ static void replay_media_add(st_REPLAY_DATA *d, const char *slot, const char *na
     };
     char sha[REPLAY_HASH_HEX_LEN + 1];
     replay_sha256_hex(data, size, sha);
-    replay_data_add_media(d, slot, name, NULL, size, sha, readonly);
-    char *w = g_strdup_printf("image in slot %s (%s) exceeds the replay size limit and is not stored; "
-                              "playback needs the same image mounted", slot, name ? name : "?");
-    replay_data_add_warning(d, w);
-    g_free(w);
+    replay_media_add_hash_only(d, slot, name, size, sha, readonly);
 }
 
 
-/** @brief Callback ide8_drive_read_image(): přidá úsek do GByteArray. */
+/** @brief Příjemce úseku obsahu disku (data platí jen během volání). */
+typedef void (*replay_media_chunk_fn)(const uint8_t *data, size_t len, void *user);
+
+/**
+ * @brief Zařízení, které čte celý obraz disku po úsecích.
+ *
+ * Parametry: číslo disku, příjemce úseků a jeho kontext. Vrací true = přečteno celé,
+ * false = disk bez obrazu nebo chyba čtení.
+ */
+typedef bool (*replay_media_read_fn)(int unit, replay_media_chunk_fn cb, void *user);
+
+
+#if CFG_HWEXT_HAVE_IDE8
+/** @brief replay_media_read_fn disku IDE8. */
+static bool replay_media_read_ide8(int unit, replay_media_chunk_fn cb, void *user)
+{
+    return ide8_drive_read_image((en_IDE8_DRIVE)unit, cb, user) == EXIT_SUCCESS;
+}
+#endif
+
+
+#if CFG_HWEXT_HAVE_GIDE
+/** @brief Příjemce úseků pro replay_media_gide_chunk(). */
+typedef struct st_REPLAY_MEDIA_GIDE_SINK
+{
+    replay_media_chunk_fn cb; /**< Příjemce. */
+    void *user;               /**< Jeho kontext. */
+} st_REPLAY_MEDIA_GIDE_SINK;
+
+
+/** @brief Callback gide_drive_read_image(): předá úsek příjemci, čtení nikdy nezastaví. */
+static int replay_media_gide_chunk(const uint8_t *data, size_t len, void *user)
+{
+    const st_REPLAY_MEDIA_GIDE_SINK *sink = (const st_REPLAY_MEDIA_GIDE_SINK *)user;
+    sink->cb(data, len, sink->user);
+    return 0;
+}
+
+
+/** @brief replay_media_read_fn disku karty GIDE. */
+static bool replay_media_read_gide(int unit, replay_media_chunk_fn cb, void *user)
+{
+    st_REPLAY_MEDIA_GIDE_SINK sink = { cb, user };
+    return gide_drive_read_image(unit, replay_media_gide_chunk, &sink) == 0;
+}
+#endif
+
+
+/** @brief replay_media_chunk_fn: přidá úsek do GByteArray. */
 static void replay_media_chunk_to_array(const uint8_t *data, size_t len, void *user)
 {
     g_byte_array_append((GByteArray *)user, data, (guint)len);
 }
 
 
-/** @brief Callback ide8_drive_read_image(): přidá úsek do SHA-256. */
+/** @brief replay_media_chunk_fn: přidá úsek do SHA-256. */
 static void replay_media_chunk_to_hash(const uint8_t *data, size_t len, void *user)
 {
     g_checksum_update((GChecksum *)user, data, (gssize)len);
 }
 
 
-/** @brief Kontext kopie IDE8 do souboru s výpočtem hashe. */
+/** @brief Kontext kopie disku do souboru s výpočtem hashe. */
 typedef struct st_REPLAY_MEDIA_COPY
 {
     FILE *f;        /**< Cílový soubor. */
@@ -208,12 +296,57 @@ typedef struct st_REPLAY_MEDIA_COPY
 } st_REPLAY_MEDIA_COPY;
 
 
-/** @brief Callback ide8_drive_read_image(): zapíše úsek do souboru a hashe. */
+/** @brief replay_media_chunk_fn: zapíše úsek do souboru a hashe. */
 static void replay_media_chunk_to_file(const uint8_t *data, size_t len, void *user)
 {
     st_REPLAY_MEDIA_COPY *c = (st_REPLAY_MEDIA_COPY *)user;
     g_checksum_update(c->sha, data, (gssize)len);
     if (c->ok && fwrite(data, 1, len, c->f) != len) c->ok = false;
+}
+
+
+/**
+ * @brief Přidá do záznamu obraz disku čtený po úsecích: do limitu vložený, nad ním jen hash.
+ *
+ * Obraz, který nejde přečíst, v záznamu chybí a záznam dostane varování.
+ * @param d        Záznam.
+ * @param slot     Slot.
+ * @param device   Zařízení do textu varování ("an IDE8").
+ * @param name     Cesta obrazu.
+ * @param size     Délka obrazu (nad 0).
+ * @param readonly Ochrana proti zápisu.
+ * @param read     Čtení obrazu.
+ * @param unit     Číslo disku pro @p read.
+ * @param budget   Zbývající limit vložených dat; sníží se o vložené médium.
+ * @return true = médium je v záznamu; false = obraz nejde přečíst.
+ */
+static bool replay_media_add_disk(st_REPLAY_DATA *d, const char *slot, const char *device, const char *name,
+                                  uint64_t size, bool readonly, replay_media_read_fn read, int unit, uint64_t *budget)
+{
+    bool ok;
+    if (size <= *budget)
+    {
+        GByteArray *a = g_byte_array_sized_new((guint)size);
+        ok = read(unit, replay_media_chunk_to_array, a);
+        if (ok)
+        {
+            replay_data_add_media(d, slot, name, a->data, a->len, NULL, readonly);
+            *budget -= a->len;
+        };
+        g_byte_array_unref(a);
+    }
+    else
+    {
+        GChecksum *c = g_checksum_new(G_CHECKSUM_SHA256);
+        ok = read(unit, replay_media_chunk_to_hash, c);
+        if (ok) replay_media_add_hash_only(d, slot, name, size, g_checksum_get_string(c), readonly);
+        g_checksum_free(c);
+    };
+    if (ok) return true;
+    char *w = g_strdup_printf("cannot read %s disk image; it is not part of the replay", device);
+    replay_data_add_warning(d, w);
+    g_free(w);
+    return false;
 }
 
 
@@ -233,9 +366,9 @@ void replay_media_test_set_embed_limit(uint64_t limit)
  * @brief Odečte médium od zbývajícího limitu jako replay_media_add() (vložené do limitu, nad ním jen hash).
  * @param size Velikost obrazu. @param[in,out] budget Zbývající limit.
  */
-static void replay_media_budget_take(size_t size, uint64_t *budget)
+static void replay_media_budget_take(uint64_t size, uint64_t *budget)
 {
-    if ((uint64_t)size <= *budget) *budget -= size;
+    if (size <= *budget) *budget -= size;
 }
 
 
@@ -270,18 +403,88 @@ static const char *replay_media_romdisk_reserve(uint64_t *budget, char *errbuf, 
 }
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Délka obrazu disku karty GIDE, který patří do záznamu.
+ * @param unit Disk 0 nebo 1.
+ * @return Bajty; 0 = karta je odpojená nebo disk nemá obraz.
+ */
+static uint64_t replay_media_gide_size(int unit)
+{
+    return g_gide.connected ? gide_drive_image_size(unit) : 0;
+}
+
+
+/**
+ * @brief Text chyby zapisovatelného obrazu GIDE nad zbývajícím limitem.
+ *
+ * Hash by nestačil: program obraz během záznamu změní, takže by přehrání výchozí
+ * obsah nemělo odkud vzít.
+ * @param unit Disk. @param size Délka obrazu.
+ * @param errbuf Buffer pro text. @param errsize Velikost bufferu.
+ * @return @p errbuf.
+ */
+static const char *replay_media_gide_too_large(int unit, uint64_t size, char *errbuf, size_t errsize)
+{
+    g_snprintf(errbuf, errsize,
+               "GIDE disk %d image (%llu bytes) is too large for an input recording while it is writable; "
+               "set the disk to Read-only or use a smaller image", unit, (unsigned long long)size);
+    return errbuf;
+}
+#endif
+
+
+/**
+ * @brief Drží oba disky karty GIDE tentýž soubor, do kterého některý z nich zapisuje?
+ *
+ * Živý disk vidí zápisy druhého hned, přehrání má ale pro každý slot vlastní kopii, takže by
+ * se rozjelo při prvním čtení změněného sektoru. Rozhoduje totožnost otevřených souborů
+ * (fdc_fileid_same()) a skutečná ochrana, ne volba Read-only. Stejný obsah dvou různých
+ * souborů nevadí.
+ * @param errbuf Buffer pro text chyby. @param errsize Velikost bufferu.
+ * @return NULL = ne (i bez karty nebo s jedním diskem); jinak text chyby v @p errbuf.
+ * @pre Emu vlákno.
+ */
+static const char *replay_media_gide_shared(char *errbuf, size_t errsize)
+{
+#if CFG_HWEXT_HAVE_GIDE
+    if (replay_media_gide_size(0) == 0 || replay_media_gide_size(1) == 0) return NULL;
+    if (gide_drive_is_readonly(0) && gide_drive_is_readonly(1)) return NULL;
+    if (!fdc_fileid_same(&g_gide.drive[0].img.id, &g_gide.drive[1].img.id)) return NULL;
+    g_snprintf(errbuf, errsize, "GIDE disks 0 and 1 use the same image file and one of them can write to it; "
+                                "for an input recording set both to Read-only, eject one or use a copy of the file");
+    return errbuf;
+#else
+    (void)errbuf;
+    (void)errsize;
+    return NULL;
+#endif
+}
+
+
 const char *replay_media_check_fits(char *errbuf, size_t errsize)
 {
+    if (replay_media_gide_shared(errbuf, errsize)) return errbuf;
+
     /* ROM disk jde do záznamu vždy celý: nad limitem záznam nezačne */
     uint64_t budget = s_embed_limit;
     if (replay_media_romdisk_reserve(&budget, errbuf, errsize)) return errbuf;
 
-    if (!CMT_TEST_FILLED) return NULL;
-    st_CMTEXT_CONTAINER *c = cmtext_get_container(g_cmt.ext);
-    bool image = cmttmz_is_modified() || !c || !cmtext_container_get_filepath(c)[0];
-    if (!image) return NULL;
+    /* Odmítnout jde jen páska ukládaná z paměti a zapisovatelný obraz GIDE;
+     * bez nich se obrazy ostatních zařízení zbytečně nečtou. */
+    st_CMTEXT_CONTAINER *c = CMT_TEST_FILLED ? cmtext_get_container(g_cmt.ext) : NULL;
+    const char *tape_path = c ? cmtext_container_get_filepath(c) : "";
+    const bool tape_image = CMT_TEST_FILLED && (cmttmz_is_modified() || !tape_path[0]);
+    bool gide_writable = false;
+#if CFG_HWEXT_HAVE_GIDE
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        if (replay_media_gide_size(n) != 0 && !gide_drive_is_readonly(n)) gide_writable = true;
+    };
+#endif
+    if (!tape_image && !gide_writable) return NULL;
 
-    /* zbývající limit jako v replay_media_capture(): média před kazetou */
+    /* zbývající limit ve stejném pořadí médií jako v replay_media_capture() */
 #if CFG_HWEXT_HAVE_FDC
     for (int f = 0; f < FDC_INSTANCE_COUNT; f++)
     {
@@ -307,13 +510,38 @@ const char *replay_media_check_fits(char *errbuf, size_t errsize)
         };
     };
 #endif
-    uint8_t *img = NULL;
-    size_t len = 0;
-    if (EXIT_SUCCESS != cmttmz_save_image(&img, &len)) return NULL; /* capture přidá varování */
-    g_free(img);
-    if ((uint64_t)len <= budget) return NULL;
-    g_snprintf(errbuf, errsize, "Tape with unsaved changes is too large for an input recording; save the tape first");
-    return errbuf;
+    if (tape_image)
+    {
+        uint8_t *img = NULL;
+        size_t len = 0;
+        const bool built = cmttmz_save_image(&img, &len) == EXIT_SUCCESS; /* jinak capture přidá varování */
+        g_free(img);
+        if (built && (uint64_t)len > budget)
+        {
+            g_snprintf(errbuf, errsize, "Tape with unsaved changes is too large for an input recording; save the tape first");
+            return errbuf;
+        };
+        if (built) budget -= len;
+    }
+    else if (CMT_TEST_FILLED)
+    {
+        GStatBuf st;
+        if (g_stat(tape_path, &st) == 0) replay_media_budget_take((uint64_t)st.st_size, &budget);
+    };
+    if (!gide_writable) return NULL;
+
+#if CFG_HWEXT_HAVE_IDE8
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++) replay_media_budget_take(ide8_drive_image_size((en_IDE8_DRIVE)n), &budget);
+#endif
+#if CFG_HWEXT_HAVE_GIDE
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        const uint64_t size = replay_media_gide_size(n);
+        if (size > budget && !gide_drive_is_readonly(n)) return replay_media_gide_too_large(n, size, errbuf, errsize);
+        replay_media_budget_take(size, &budget);
+    };
+#endif
+    return NULL;
 }
 
 
@@ -322,6 +550,8 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
     uint64_t budget = s_embed_limit;
     char slot[REPLAY_SLOT_MAX];
     d->media_known = true;
+
+    if (replay_media_gide_shared(errbuf, errsize)) return errbuf;
 
     /* ROM disk první: vkládá se vždy celý (replay_media_romdisk_reserve()) */
     if (replay_media_romdisk_reserve(&budget, errbuf, errsize)) return errbuf;
@@ -420,36 +650,30 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
         uint64_t size = ide8_drive_image_size((en_IDE8_DRIVE)n);
         if (size == 0) continue;
         replay_media_ide8_slot(slot, n);
-        const char *name = g_ide8.drive[n].filepath;
-        if (size <= budget)
+        replay_media_add_disk(d, slot, "an IDE8", g_ide8.drive[n].filepath, size, false, replay_media_read_ide8, n, &budget);
+    };
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    /* Karta GIDE poslední: ostatní média mají v limitu stejné místo jako bez ní */
+    d->gide_connected = g_gide.connected != 0;
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        const uint64_t size = replay_media_gide_size(n);
+        if (size == 0) continue;
+        const bool readonly = gide_drive_is_readonly(n);
+        if (size > budget && !readonly) return replay_media_gide_too_large(n, size, errbuf, errsize);
+        replay_media_gide_slot(slot, n);
+        const bool added = replay_media_add_disk(d, slot, "a GIDE", gide_drive_open_path(n), size, readonly,
+                                                 replay_media_read_gide, n, &budget);
+        if (!added && !readonly)
         {
-            GByteArray *a = g_byte_array_sized_new((guint)size);
-            if (ide8_drive_read_image((en_IDE8_DRIVE)n, replay_media_chunk_to_array, a) == EXIT_SUCCESS)
-            {
-                replay_data_add_media(d, slot, name, a->data, a->len, NULL, false);
-                budget -= a->len;
-            }
-            else
-            {
-                replay_data_add_warning(d, "cannot read an IDE8 disk image; it is not part of the replay");
-            };
-            g_byte_array_unref(a);
-            continue;
+            /* jako obraz nad limitem: přehrání by výchozí obsah nemělo odkud vzít */
+            g_snprintf(errbuf, errsize,
+                       "GIDE disk %d image cannot be read for an input recording while it is writable; "
+                       "check the image file or eject the disk", n);
+            return errbuf;
         };
-        GChecksum *c = g_checksum_new(G_CHECKSUM_SHA256);
-        if (ide8_drive_read_image((en_IDE8_DRIVE)n, replay_media_chunk_to_hash, c) == EXIT_SUCCESS)
-        {
-            replay_data_add_media(d, slot, name, NULL, size, g_checksum_get_string(c), false);
-            char *w = g_strdup_printf("image in slot %s (%s) exceeds the replay size limit and is not stored; "
-                                      "playback needs the same image mounted", slot, name ? name : "?");
-            replay_data_add_warning(d, w);
-            g_free(w);
-        }
-        else
-        {
-            replay_data_add_warning(d, "cannot read an IDE8 disk image; it is not part of the replay");
-        };
-        g_checksum_free(c);
     };
 #endif
     return NULL;
@@ -1119,6 +1343,169 @@ static const char *replay_media_save_before_release(char *errbuf, size_t errsize
 }
 
 
+/**
+ * @brief Vytvoří dočasnou kopii obrazu disku ze záznamu.
+ *
+ * Médium uložené jen hashem se čte z obrazu, který má disk právě otevřený, a hash se
+ * při kopírování ověří. Disk samotný se nemění.
+ * @param m       Médium záznamu.
+ * @param read    Čtení otevřeného obrazu, NULL = disk žádný nemá.
+ * @param unit    Číslo disku pro @p read.
+ * @param[out] err Text chyby v @p errbuf, při úspěchu beze změny.
+ * @param errbuf  Buffer pro text chyby. @param errsize Velikost bufferu.
+ * @return Cesta kopie v dočasném adresáři přehrání (g_free); NULL = chyba, soubor nezůstal.
+ */
+static char *replay_media_disk_copy(const st_REPLAY_MEDIA *m, replay_media_read_fn read, int unit, const char **err,
+                                    char *errbuf, size_t errsize)
+{
+    char *tmp = replay_media_tmp_path(m->slot);
+    FILE *f = tmp ? g_fopen(tmp, "wb") : NULL;
+    if (!f)
+    {
+        g_free(tmp);
+        *err = replay_media_fail(errbuf, errsize, "slot %s: cannot create a temporary copy of the disk image", m->slot);
+        return NULL;
+    };
+    const char *fail = NULL;
+    if (m->data)
+    {
+        if (m->size != 0 && fwrite(m->data, 1, (size_t)m->size, f) != (size_t)m->size)
+        {
+            fail = "slot %s: cannot mount the disk image of the recording";
+        };
+    }
+    else
+    {
+        st_REPLAY_MEDIA_COPY c = { f, g_checksum_new(G_CHECKSUM_SHA256), true };
+        if (!read || !read(unit, replay_media_chunk_to_file, &c) || !c.ok
+            || strcmp(g_checksum_get_string(c.sha), m->sha256) != 0)
+        {
+            fail = "slot %s: the mounted disk image differs from the recording "
+                   "(the image is not stored in the replay)";
+        };
+        g_checksum_free(c.sha);
+    };
+    if (fclose(f) != 0 && !fail) fail = "slot %s: cannot mount the disk image of the recording";
+    if (!fail) return tmp;
+    g_remove(tmp);
+    g_free(tmp);
+    *err = replay_media_fail(errbuf, errsize, fail, m->slot);
+    return NULL;
+}
+
+
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Nasadí disky karty GIDE ze záznamu jako dočasné kopie, ostatní disky zavře.
+ *
+ * Kopie obou disků vzniknou dřív, než se kterýkoli zavře: dokud může selhat ověření
+ * hashem, disky uživatele zůstávají otevřené i s rozdělaným přenosem. Po úspěchu nemá
+ * karta otevřený žádný obraz uživatele (startovní snapshot zápisy přehrávaného programu
+ * do otevřených obrazů propouští). Karta smí být odpojená, připojí ji až snapshot.
+ * @param d       Záznam.
+ * @param errbuf  Buffer pro text chyby. @param errsize Velikost bufferu.
+ * @return NULL = v pořádku; jinak text chyby, změněné disky vrátí
+ *         replay_media_restore_gide().
+ * @pre Emu vlákno, emulace stojí.
+ */
+static const char *replay_media_prepare_gide(const st_REPLAY_DATA *d, char *errbuf, size_t errsize)
+{
+    const char *err = NULL;
+    const st_REPLAY_MEDIA *media[GIDE_UNITS];
+    char *copy[GIDE_UNITS] = { NULL };
+    for (int n = 0; n < GIDE_UNITS && !err; n++)
+    {
+        char slot[REPLAY_SLOT_MAX];
+        replay_media_gide_slot(slot, n);
+        media[n] = replay_data_find_media(d, slot);
+        if (media[n] && !media[n]->data && !gide_drive_open_path(n))
+        {
+            g_snprintf(errbuf, errsize, "slot %s: no disk image is inserted as GIDE disk %d, or the GIDE card is not "
+                                        "connected (the image is not stored in the replay)", slot, n);
+            err = errbuf;
+        }
+        else if (media[n])
+        {
+            copy[n] = replay_media_disk_copy(media[n], replay_media_read_gide, n, &err, errbuf, errsize);
+        };
+    };
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    for (int n = 0; n < GIDE_UNITS && !err; n++)
+    {
+        if (!copy[n] && !gide_drive_open_path(n)) continue;
+        s_gide_changed[n] = true;
+        /* dočasný obraz mimo záznam se zavřením smaže, vrátit ho nejde */
+        s_gide_open[n] = gide_drive_open_path(n) && !g_gide.drive[n].temp;
+        gide_drive_close(n);
+        if (copy[n] && gide_drive_open_temp(n, copy[n], media[n]->readonly) != GIDE_IMG_OK)
+        {
+            err = replay_media_fail(errbuf, errsize, "slot %s: cannot mount the disk image of the recording",
+                                    media[n]->slot);
+        };
+    };
+    if (took_lock) device_state_unlock();
+    for (int n = 0; n < GIDE_UNITS; n++) g_free(copy[n]);
+    return err;
+}
+
+
+/**
+ * @brief Zavře dočasné obrazy karty GIDE a znovu otevře disky uživatele.
+ *
+ * Otevře jen disk, který byl otevřený před přehráním, a jen u připojené karty. Cesty
+ * v INI se nemění; obraz, který otevřít nejde, vypíše na stderr a disk zůstane prázdný.
+ * @pre Emu vlákno, emulace stojí nebo končí.
+ */
+static void replay_media_restore_gide(void)
+{
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        if (!s_gide_changed[n]) continue;
+        s_gide_changed[n] = false;
+        gide_drive_close(n);
+        if (!s_gide_open[n] || !g_gide.connected) continue;
+        const en_GIDE_IMG_RESULT r = gide_drive_reopen(n);
+        if (r != GIDE_IMG_OK)
+        {
+            fprintf(stderr, "[REPLAY] GIDE disk %d: cannot open '%s' again: %s\n", n, g_gide.drive[n].filepath,
+                    gide_image_result_text(r));
+        };
+    };
+    if (took_lock) device_state_unlock();
+}
+#endif
+
+
+bool replay_media_detach_gide(void)
+{
+    bool detached = false;
+#if CFG_HWEXT_HAVE_GIDE
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        if (gide_drive_open_path(n)) detached = true;
+        gide_drive_close(n);
+    };
+    if (took_lock) device_state_unlock();
+#endif
+    return detached;
+}
+
+
+bool replay_media_gide_connected(void)
+{
+#if CFG_HWEXT_HAVE_GIDE
+    return g_gide.connected != 0;
+#else
+    return false;
+#endif
+}
+
+
 const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t errsize)
 {
     if (!d->media_known) return NULL;
@@ -1256,45 +1643,19 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
             continue;
         };
 
-        char *tmp = replay_media_tmp_path(slot);
-        FILE *f = tmp ? g_fopen(tmp, "wb") : NULL;
-        if (!f)
+        char *tmp = replay_media_disk_copy(m, connected ? replay_media_read_ide8 : NULL, n, &err, errbuf, errsize);
+        if (!tmp) break;
+        ide8_drive_close_image(drive);
+        if (ide8_drive_open_image(drive, tmp) != EXIT_SUCCESS)
         {
-            g_free(tmp);
-            err = replay_media_fail(errbuf, errsize, "slot %s: cannot create a temporary copy of the disk image", slot);
-            break;
-        };
-        bool ok;
-        if (m->data)
-        {
-            ok = (m->size == 0) || (fwrite(m->data, 1, (size_t)m->size, f) == (size_t)m->size);
-        }
-        else
-        {
-            /* Obraz nad limitem: kopie nasazeného obrazu, který musí mít hash záznamu. */
-            st_REPLAY_MEDIA_COPY c = { f, g_checksum_new(G_CHECKSUM_SHA256), true };
-            ok = connected && ide8_drive_read_image((en_IDE8_DRIVE)n, replay_media_chunk_to_file, &c) == EXIT_SUCCESS
-                 && c.ok && strcmp(g_checksum_get_string(c.sha), m->sha256) == 0;
-            g_checksum_free(c.sha);
-            if (!ok)
-            {
-                fclose(f);
-                g_remove(tmp);
-                g_free(tmp);
-                err = replay_media_fail(errbuf, errsize, "slot %s: the mounted disk image differs from the recording "
-                                                         "(the image is not stored in the replay)", slot);
-                break;
-            };
-        };
-        if (fclose(f) != 0) ok = false;
-        if (ok)
-        {
-            ide8_drive_close_image(drive);
-            ok = ide8_drive_open_image(drive, tmp) == EXIT_SUCCESS;
+            err = replay_media_fail(errbuf, errsize, "slot %s: cannot mount the disk image of the recording", slot);
         };
         g_free(tmp);
-        if (!ok) err = replay_media_fail(errbuf, errsize, "slot %s: cannot mount the disk image of the recording", slot);
     };
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    if (!err) err = replay_media_prepare_gide(d, errbuf, errsize);
 #endif
 
     if (err)
@@ -1363,6 +1724,10 @@ void replay_media_restore(void)
         ide8_drive_close_image(drive);
         if (s_ide8_connected[n]) ide8_drive_open_image(drive, drive->filepath);
     };
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    replay_media_restore_gide();
 #endif
 
     replay_media_restore_cmt();

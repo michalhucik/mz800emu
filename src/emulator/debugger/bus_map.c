@@ -5,7 +5,8 @@
  * Statická tabulka platformy: MZ-700 (mz700_bus_owners.c, přítomnost přes
  * mz700_bus_owner_present()), MZ-800 (mz800_bus_owners.c,
  * mz800_bus_owner_present()), MZ-1500 (mz1500_bus_owners.c,
- * mz1500_bus_owner_present()). Zařízení devbus z registru (deskriptory)
+ * mz1500_bus_owner_present()). Karta GIDE (volitelná základna, proto mimo
+ * tabulky, jen připojená). Zařízení devbus z registru (deskriptory)
  * a tabulky portů (jen MZ-700); aktivita z io_activity.
  *
  * @par Licence: GPLv3
@@ -21,6 +22,9 @@
 #include "hw-generic/gdg/gdg.h"
 
 #include "hw-generic/memory/memory.h"
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif
 #if MZARCH == 700
 #include "mzarch/mz700/mz700_bus_owners.h"
 #include "mzarch/mz700/devbus/mz700_devbus.h"
@@ -267,6 +271,50 @@ static void bus_map_device_add(st_BUS_MAP_SNAPSHOT *out, const st_BUS_OWNER *o, 
 }
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Přidá porty připojené karty GIDE (základna + 4 až + 15); odpojená karta nic.
+ *
+ * Základnu volí uživatel, statické tabulky platforem ji proto nemají. Offset 4 karta
+ * dekóduje, ale při čtení nebudí, hodiny na offsetu 5 budí jen bity 3 až 0.
+ * @param out  Snímek.
+ * @param want Maska BUS_WANT_* (čte jen PORTS a DEVICES).
+ */
+static void bus_map_add_gide(st_BUS_MAP_SNAPSHOT *out, unsigned want)
+{
+    static const struct {
+        uint8_t first, last;   /* offsety od základny */
+        en_DEVBUS_DRIVE drive;
+        uint8_t mask;          /* buzené bity, platí pro PARTIAL */
+    } ranges[] = {
+        { 4, 4, DEVBUS_DRIVE_NONE, 0x00 },
+        { 5, 5, DEVBUS_DRIVE_PARTIAL, 0x0F },
+        { 6, 15, DEVBUS_DRIVE_TRISTATE, 0xFF },
+    };
+    if (!g_gide.connected) return;
+    for (unsigned i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++) {
+        st_BUS_OWNER o;
+        memset(&o, 0, sizeof(o));
+        o.id = "gide";
+        o.name = "GIDE (experimental)";
+        strcpy(o.abbrev, "GI");
+        o.kind = BUS_OWNER_STATIC;
+        o.devbus_slot = -1;
+        o.dirs = BUS_DIR_R | BUS_DIR_W;
+        o.connected = 1;
+        o.drive = ranges[i].drive;
+        o.drive_mask = devbus_drive_mask(ranges[i].drive, ranges[i].mask);
+        o.range_first = (uint16_t) (g_gide.base + ranges[i].first);
+        o.range_last = (uint16_t) (g_gide.base + ranges[i].last);
+        for (unsigned p = o.range_first; p <= o.range_last; p++) {
+            if (want & BUS_WANT_PORTS) bus_map_add_owner(out->ports[p].owners, &out->ports[p].owner_count, &o);
+            if (want & BUS_WANT_DEVICES) bus_map_device_add(out, &o, false);
+        }
+    }
+}
+#endif
+
+
 void bus_map_snapshot(st_BUS_MAP_SNAPSHOT *out, unsigned want)
 {
     memset(out, 0, sizeof(*out));
@@ -323,6 +371,10 @@ void bus_map_snapshot(st_BUS_MAP_SNAPSHOT *out, unsigned want)
             for (unsigned a = r->first; a <= r->last; a++) bus_map_device_add(out, &o, r->mmio != 0);
         }
     }
+
+#if CFG_HWEXT_HAVE_GIDE
+    bus_map_add_gide(out, want);
+#endif
 
     /* Zařízení devbus (registrovaná; připojení určuje connected). */
     if (out->devbus_initialized) {

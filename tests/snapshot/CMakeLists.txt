@@ -103,3 +103,11 @@ mz_add_test(snapshot-checkpoint
     SOURCES  test_snapshot_checkpoint.c
     LABELS   "emu;snapshot"
 )
+
+# Karta GIDE: rozdělané přenosy, hodiny a fáze po načtení, disky podle
+# otevřených obrazů, odpojená karta beze stopy ve snapshotu i v otisku.
+mz_add_test(snapshot-gide
+    TYPE     EMU
+    SOURCES  test_snapshot_gide.c
+    LABELS   "emu;snapshot"
+)

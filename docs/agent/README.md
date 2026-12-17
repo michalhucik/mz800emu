@@ -45,6 +45,7 @@ paragraph is the description.
 | `emulator://docs/coverage` | `coverage.md` |
 | `emulator://docs/pcg` | `pcg.md` |
 | `emulator://docs/unicard` | `unicard.md` |
+| `emulator://docs/gide` | `gide.md` |
 
 This table is informative only - the actual resource list is built by
 scanning this directory, so it always matches the files present.

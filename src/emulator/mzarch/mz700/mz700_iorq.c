@@ -24,6 +24,10 @@
 #include "hw-generic/ide8/ide8.h"
 #endif /* CFG_HWEXT_HAVE_IDE8 */
 
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif /* CFG_HWEXT_HAVE_GIDE */
+
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
@@ -239,6 +243,14 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     default:
         // pri cteni neobsazeneho portu vracime posledni byte, ktery byl na sbernici
         // printf("%s() - Unsupported port: 0x%04x, 0x%02x\n", __func__, addr, port_lsb);
+#if CFG_HWEXT_HAVE_GIDE
+        /* Karta GIDE má jen porty, které jinému zařízení nepatří; budí offsety 5 až 15. */
+        if (GIDE_TEST_PORT(addr) && gide_port_read(addr, &retval))
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+            break;
+        };
+#endif
         retval = g_mzarch_main.regDBUS_latch;
         TRACELOG_IORQ_MARK_UNCONNECTED();
         break;
@@ -476,6 +488,13 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 
     default:
         // printf("%s() - Unsupported port: 0x%04x, 0x%02x\n", __func__, addr, port_lsb);
+#if CFG_HWEXT_HAVE_GIDE
+        if (GIDE_TEST_PORT(addr) && gide_port_write(addr, value))
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+            break;
+        };
+#endif
         /* Default = ghost. */
         break;
     }
@@ -508,13 +527,19 @@ uint8_t port_read_cb_devbus(z80_t *cpu, uint16_t addr, void *user_data)
     /* Deska první: statický switch (insideop, u nedekódovaného portu latch
      * a značka UNCONNECTED). Zda deska budila, říká příznak po návratu;
      * v buildu bez debuggeru platí invariant validace devbus (port
-     * zařízení není statický), takže deska nebudí. */
+     * zařízení není statický), takže deska nebudí. Výjimkou je karta GIDE,
+     * jejíž základna se mění za běhu a kterou validace nezná: zda port budí,
+     * řekne sama (čtení bez vedlejších účinků). */
     TRACELOG_IORQ_MARK_HANDLED();
     uint8_t board = port_read_cb(cpu, addr, user_data);
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     bool board_driven = (g_tracelog_iorq_unconnected == 0);
 #else
     bool board_driven = false;
+#if CFG_HWEXT_HAVE_GIDE
+    uint8_t gide_value, gide_driven;
+    board_driven = gide_port_peek(addr, &gide_value, &gide_driven);
+#endif
 #endif
     uint8_t driven = 0;
     uint8_t v = devbus_port_read_resolve(addr, board, board_driven, &driven);
@@ -697,6 +722,9 @@ void port_write_with_logging_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *
  * Port připojeného zařízení devbus se čte jako první přes jeho peek
  * (devbus_port_peek()); zařízení bez peek padá na katalog a latch.
  *
+ * Port připojené karty GIDE (od offsetu 5) se čte přes gide_port_peek() před
+ * katalogem; ten ho nezná.
+ *
  * Pozn: tato funkce **NEvolá** `mzarch_main_insideop_iorq()` ani
  * trace-suite hooky - probe nesmi mutovat zadny global state.
  */
@@ -706,6 +734,12 @@ uint8_t port_read_no_se_cb(uint16_t addr)
     /* Port připojeného zařízení devbus: jeho peek (bez vedlejšího efektu). */
     if (devbus_port_peek(addr, &v))
         return v;
+#if CFG_HWEXT_HAVE_GIDE
+    /* Porty připojené karty GIDE: katalog je nezná, karta je spočítá z kopie stavu. */
+    uint8_t driven;
+    if (gide_port_peek(addr, &v, &driven))
+        return v;
+#endif
     if (io_catalog_probe_byte((uint8_t)(addr & 0xFFu), &v))
         return v;
     return g_mzarch_main.regDBUS_latch;

@@ -128,7 +128,7 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_media_load_binary` | **YES** | Raw bytes from file to Z80 memory, **destructive** |
 | `emu_media_insert` | **YES** | Insert image into slot (auto-eject when already mounted) |
 | `emu_media_eject` | no | Eject image from slot |
-| `emu_media_state` | no | Snapshot of all 11 slots (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8) |
+| `emu_media_state` | no | Snapshot of all 13 slots (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8/gide0/gide1) |
 | `emu_qd_dir` | no | Files on the Quick Disk in the drive (unsaved changes included), block problems, free space |
 | `emu_qd_save_as` | yes (replaces a file) | Copy of the disk in the drive to a new MZQ or QDF file (with a conversion report); the drive does not change |
 | `emu_qd_new_image` | yes (replaces a file) | A new MZQ or QDF Quick Disk image file, formatted or blank (not inserted) |
@@ -636,7 +636,7 @@ Arguments:
   `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`, `unicard`;
   default all
 - `include_media` (bool, default false) - also hash the content of disk,
-  Quick Disk and IDE8 images, of the tape (as it is in the emulator, with
+  Quick Disk, IDE8 and GIDE images, of the tape (as it is in the emulator, with
   unsaved changes - never the file on disk; a replay gives the same
   value), MemExt FLASH and RAM disks
 
@@ -1612,7 +1612,8 @@ matrix and joystick state at a frame boundary (the host joystick is read
 once per frame), resets, autotype, tape control, debugger writes, and
 SHA-256 hashes of the `cpu` (registers and hidden Z80 state), `ram`,
 `memext`, `vram`, `pcg` and `periph` (CTC, PIO 8255, Z80 PIO, PSG, GDG,
-VRAM controller, floppy and Quick Disk controllers) every N frames
+VRAM controller, floppy and Quick Disk controllers, a connected GIDE
+card) every N frames
 together with the emulated time. Playback works on copies of the media,
 compares the hashes and stops at the first frame that differs.
 
@@ -1712,7 +1713,7 @@ playing it is a seek back to that checkpoint (see `emu_replay_seek`;
 when it runs, the answer carries its `run_seq`).
 
 Checkpoints do not hold the contents of the media. A checkpoint after
-which a disk (FDC, Quick Disk, IDE8) was written, a recording to tape
+which a disk (FDC, Quick Disk, IDE8, GIDE) was written, a recording to tape
 with a file path started, or the tape was ejected, cannot be used: while
 recording the rewind is refused, while playing the playback starts again
 from the beginning. A recording to tape without a path is undone by going
@@ -2540,7 +2541,7 @@ frames long after the crystal (881.36 or 735.95 samples per frame).
 
 ## Media tools
 
-Unified access to media operations across 11 supported slots:
+Unified access to media operations across 13 supported slots:
 
 | Slot | Meaning |
 |------|---------|
@@ -2549,6 +2550,7 @@ Unified access to media operations across 11 supported slots:
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, ports 0x58-0x5F) drives 0..3 (.dsk) |
 | `qd` | MZ-1F11 Quick Disk (.mzq; .qdf read only) |
 | `ide8` | IDE8 master HDD (.img) |
+| `gide0`, `gide1` | master and slave disk of the GIDE card, experimental (.img, .dat) |
 
 A slot is unavailable if the arch build does not include the
 corresponding HW module. In that case `emu_media_state` still
@@ -2759,6 +2761,21 @@ menu). Up to and including version 2.0.8 the floppy slots ignored `ro`:
 the floppy was inserted as configured and changes were saved to the
 image file.
 
+Slots `gide0` and `gide1` are the disks of the GIDE card (see
+[devices/gide.md](../devices/gide.md)). A `path` can be inserted also with
+the card disconnected: the image is checked, the path saved and the disk
+opens when the card is connected. `bytes_b64` needs the connected card
+(`emu_periph_attach` with `kind` `gide`) and makes a temporary image that is
+not saved to the INI file; over TCP it must be smaller than about 6 MiB. It
+is deleted, with everything a program wrote to it, when it is ejected or
+replaced, when the card is disconnected, when loading a snapshot detaches it,
+at the start of an input playback and when the emulator exits. `ro` is the
+protection option (saved with `path`), without `ro` the option configured for
+the disk applies. While an input replay is recorded or played the insertion
+is refused. A disk the emulator detached (end of a playback, loading a
+snapshot with another disk) is connected again by inserting the same path; a
+temporary image cannot be brought back this way.
+
 Slot `cmt` works like `emu_cmt_open`: the new file is read and checked
 first, so a file that cannot be opened (missing, damaged, unsupported)
 returns an error and leaves the inserted tape, its unsaved changes and a
@@ -2866,7 +2883,7 @@ the current image and stays on the disk also after `discard_unsaved=true`.
 
 ### `emu_media_state`
 
-Snapshot of all 11 slots' state.
+Snapshot of all 13 slots' state.
 
 ```
 emu_media_state()
@@ -2876,7 +2893,7 @@ Returns:
 
 ```json
 {
-  "count": 11,
+  "count": 13,
   "slots": [
     {"slot": "cmt",      "inserted": true,  "path": "sapo-p.mzf", "ro": false},
     {"slot": "fdc0_fd0", "inserted": false, "path": "", "ro": false},
@@ -2888,7 +2905,9 @@ Returns:
     {"slot": "fdc1_fd2", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc1_fd3", "inserted": false, "path": "", "ro": false},
     {"slot": "qd",       "inserted": false, "path": "", "ro": false},
-    {"slot": "ide8",     "inserted": true,  "path": "hdd0-mz800.img", "ro": false}
+    {"slot": "ide8",     "inserted": true,  "path": "hdd0-mz800.img", "ro": false},
+    {"slot": "gide0",    "inserted": true,  "path": "cpm.img", "ro": false, "ro_requested": false},
+    {"slot": "gide1",    "inserted": false, "path": "", "ro": false, "ro_requested": false}
   ]
 }
 ```
@@ -2901,10 +2920,13 @@ Returns:
 | `fdc0_fd*`, `fdc1_fd*` | The image path as it was given (`emu_media_insert`, the menu, the INI value at startup). `""` with an empty drive. |
 | `qd` | The path of the opened image; with the Unicard boot loader the path of the loader image (`unicard/mzfloader.mzq` in the Unicard SD card directory, by default `SD-mz800`). `""` without a medium. |
 | `ide8` | The path of the opened image as it was given (a relative INI value such as the default `hdd0-mz800.img` stays relative; the emulator opens it in the configuration directory). Without an image the INI value `hdd0_filepath` with `inserted: false`. |
+| `gide0`, `gide1` | The path of the image. With the card disconnected, for a detached disk and for an image that cannot be opened `inserted: false` and the configured path. `""` with no image selected. |
 
 `ro` is the effective write protection of the inserted medium (user
 choice, a file without write permission, the Unicard boot loader in the
-Quick Disk); `false` with no medium.
+Quick Disk); `false` with no medium. Slots `gide0` and `gide1` also have
+`ro_requested`, the user's choice: `ro` true with `ro_requested` false means
+that another medium writes to the file or that the file cannot be written.
 
 On the MZ-800 the response also has `romdisk`: the ROM Disk with `state`
 (`DISCONNECTED`, `CONNECTED`, `UNICARD`), port `base` (`F8`, `A8`), the
@@ -3020,6 +3042,13 @@ Whitelist:
   next MZ reset); an unreadable file is reported as an error (the path is
   kept, the image is empty); refused while an input replay is recorded or
   played; details in [devices/romdisk.md](../devices/romdisk.md))
+- `GIDE/connected` (bool), `GIDE/base` (hexadecimal `10h`, `20h`, `30h`,
+  `40h`, `80h`, `90h`, `B0h`, on the MZ-700 also `A0h`; the prefix `0x` or
+  the suffix `h` is not required), `GIDE/hdd0_filepath`,
+  `GIDE/hdd1_filepath` (image path, an empty one ejects the disk),
+  `GIDE/hdd0_readonly`, `GIDE/hdd1_readonly` (bool): the experimental GIDE
+  card; they apply at once and are refused while an input replay is recorded
+  or played; details in [devices/gide.md](../devices/gide.md)
 - `<ini_section>/<key>` - an option of an MZ-700 expansion device
   (`emu_get_devices`); a keyword option takes the keyword. The response
   has `applies`: `now` (applied immediately) or `on_connect` (applied
@@ -3091,6 +3120,7 @@ being recorded or played back.
 | `qd` | `mz1f11` (.MZQ image), `virtual`, `unicard` (Unicard boot loader, needs a connected Unicard) |
 | `ide8` | `master`, `slave`; opens the configured disk image (`IDE8/hdd0_filepath`, `hdd1_filepath`) and creates it when missing |
 | `unicard` | none; the Unicard like the menu item Unicard Connected, the answer carries the firmware identifier in `type` (`uc1-rev60`, `uc3-0.37`, `uc3-0.26`; selected in the menu or INI `[UNICARD] firmware`). A connection that waits for the SD card runtime mismatch dialog returns an error |
+| `gide` | none; the experimental GIDE card on the base from `GIDE/base`, opens the configured disk images. An image that cannot be used does not prevent the connection (`inserted` in `emu_media_state`) |
 | `gal5` | not emulated, always an error (kept for compatibility) |
 | *device id* | an MZ-700 expansion device from `emu_get_devices`; `options` are ignored |
 
@@ -3114,7 +3144,7 @@ platform (MZ-800, MZ-1500). Details: `emulator://docs/devices`.
 
 Detaches a peripheral at runtime. For `fdc` and `ide8` the
 `options.type` selects the unit (default `fdc0`, `master`); for
-`memext`, `qd` and `unicard` it is ignored. Disconnecting the Unicard gives
+`memext`, `qd`, `unicard` and `gide` it is ignored. Disconnecting the Unicard gives
 the drives, the Quick Disk and the RAM disk back the images from the
 settings.
 

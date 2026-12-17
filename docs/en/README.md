@@ -474,9 +474,13 @@ a different path or a hard link. A medium that does not write to the file (a
 floppy drive in discard mode, the card's RAM disk with Read-only SD, a backup
 that is not written) does not hold it.
 
-A Quick Disk or a floppy drive that gets the file later than another medium
-that already writes to it gets it write-protected (the program sees the
-protection). The protection lasts until eject; the first medium going away
+The same holds for the disks of the GIDE card. An IDE8 disk is not part of
+this check: do not open an image in the IDE8 that the GIDE card already writes to
+(see [devices/gide.md](devices/gide.md)).
+
+A Quick Disk, a floppy drive or a GIDE disk that gets the file later than
+another medium that already writes to it gets it write-protected (the program
+sees the protection). The protection lasts until eject; the first medium going away
 does not lift it. A Quick Disk or floppy drive you write-protected yourself
 does not hold the file; when you remove the protection and another medium
 writes to the file meanwhile, the emulator refuses it with a message and both
@@ -701,7 +705,7 @@ Buttons:
   original file again, so open the saved file yourself. A target is
   refused when it is the original or the recovery copy of a medium, a file
   of another inserted medium (floppy, Quick Disk, RAM disk backup, tape,
-  IDE8 image, printer output), a file the emulator writes to (the files of
+  IDE8 or GIDE image, printer output), a file the emulator writes to (the files of
   a running audio capture including `capture.json`, the PSG write log), a
   file in the SD card of a connected Unicard (also when the path goes
   through a link or a directory junction), or a file that Save as of
@@ -773,6 +777,14 @@ MZ-1500 (menu HW & Devices > Unicard). Firmware, SD card, loading the
 manager, card units, the card network (the network cable is plugged in by
 default) and the differences from the real card: see
 [devices/unicard.md](devices/unicard.md).
+
+## GIDE card (experimental)
+
+The card of Tilmann Reh (1995) with two IDE hard disks and a real-time clock,
+on all three computers, disconnected by default (menu HW & Devices > GIDE
+(experimental)). In the emulator it is built from documentation and has not
+been verified on a real board. The computer cannot boot from it. Ports, disk
+images, input replay and snapshots: see [devices/gide.md](devices/gide.md).
 
 ## Expansion devices (MZ-700)
 

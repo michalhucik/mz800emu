@@ -79,6 +79,7 @@ typedef struct MyImGui
     bool showPlotterWindow;              /**< Plotter MZ-1P16: živý náhled kresby + ovládání (mz1p16-plotter) */
     bool showRamdiskStateWindow;         /**< Memory Disk State: stav vsech ramdisku (STD + Pezik E8/68) */
     bool showIde8StateWindow;            /**< IDE8 State: stav IDE8 radice (Master + Slave) */
+    bool showGideStateWindow;            /**< GIDE State: stav karty GIDE, jejích disků a hodin (gide_window.h); neukládá se */
     bool showCtcStateWindow;             /**< Per-chip-panels: CTC 8253 state inspector (F1 scaffold) */
     bool showPpiStateWindow;             /**< Per-chip-panels: PPI 8255 state inspector (F1 scaffold) */
     bool showPiozStateWindow;            /**< Per-chip-panels: Z80 PIO state inspector (F1 scaffold) */

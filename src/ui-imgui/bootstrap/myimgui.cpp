@@ -424,6 +424,10 @@ gboolean myimgui_init_cb(SdlAppWindow *win, gpointer user_data)
     gui->showRamdiskStateWindow = false;
     gui->showIde8StateWindow = false;
 
+    /* GIDE State (stav karty GIDE): výchozí zavřené, otevírá se z menu Debugger -> Storage
+     * nebo z menu karty; viditelnost se neukládá. */
+    gui->showGideStateWindow = false;
+
     /* PSG Audio Scope (psg-audio-scope mutant F1) - samostatné okno pro
      * dynamickou audio analýzu PSG (oscilloscope, plánovaný envelope /
      * piano roll v dalších F-fázích). Default closed, user otevírá přes

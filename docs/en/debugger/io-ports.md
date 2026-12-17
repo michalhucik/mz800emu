@@ -110,6 +110,8 @@ SIO), Expansion devices.
 
 - The list contains only the devices that have at least one port on
   the given machine.
+- The GIDE card is not in the list because its base is selectable. The
+  [Bus Map](bus-map.md) window shows its ports.
 - Each row has on the right the number of its ports that passed the
   filter.
 - While the filter holds a text, the list shows only the devices with

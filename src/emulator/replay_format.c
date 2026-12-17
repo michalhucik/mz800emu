@@ -929,10 +929,12 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
     json_builder_begin_object(b);
     json_builder_set_member_name(b, "format");
     json_builder_add_string_value(b, REPLAY_FORMAT_ID);
-    /* verze 2 jen se závislostí, kterou starší čtečka nezná (ROM disk) */
+    /* vyšší verze jen se závislostí, kterou starší čtečka nezná */
+    int version = REPLAY_FORMAT_VERSION_BASE;
+    if (replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT)) version = REPLAY_FORMAT_VERSION_ROMDISK;
+    if (d->gide_connected) version = REPLAY_FORMAT_VERSION_GIDE;
     json_builder_set_member_name(b, "version");
-    json_builder_add_int_value(b, replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT) ? REPLAY_FORMAT_VERSION_ROMDISK
-                                                                                       : REPLAY_FORMAT_VERSION_BASE);
+    json_builder_add_int_value(b, version);
     json_builder_set_member_name(b, "emulator_version");
     json_builder_add_string_value(b, d->emulator_version ? d->emulator_version : "");
     json_builder_set_member_name(b, "platform");
@@ -1066,27 +1068,57 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
 
 
 /**
- * @brief Ověří závislost na ROM disku podle verze formátu (viz popis replay_format.h).
+ * @brief Je slot karty GIDE (REPLAY_MEDIA_GIDE_SLOT_PREFIX) některý z jejích disků?
+ * @param slot Slot s tímto začátkem.
+ * @return true = `gide.0` až `gide.(REPLAY_MEDIA_GIDE_DISKS - 1)`, přesně.
+ */
+static bool replay_gide_slot_valid(const char *slot)
+{
+    const char *unit = slot + strlen(REPLAY_MEDIA_GIDE_SLOT_PREFIX);
+    return unit[0] >= '0' && unit[0] < '0' + REPLAY_MEDIA_GIDE_DISKS && unit[1] == '\0';
+}
+
+
+/**
+ * @brief Ověří média, jejichž přítomnost určuje verze formátu (tabulka v replay_format.h).
  *
- * Verze REPLAY_FORMAT_VERSION_ROMDISK: položka REPLAY_MEDIA_ROMDISK_SLOT
- * musí být a musí být vložená s nejvýš REPLAY_MEDIA_ROMDISK_MAX bajty
- * (obsah a SHA-256 ověří replay_data_read(), i u prázdného obrazu).
- * Verze REPLAY_FORMAT_VERSION_BASE ji mít nesmí (starší čtečka by ji
- * přešla a přehrála záznam s jiným obrazem).
+ * Médium, které verze mít nesmí, by starší čtečka přešla a přehrála záznam
+ * s jiným obrazem. Položka REPLAY_MEDIA_ROMDISK_SLOT musí být vložená
+ * s nejvýš REPLAY_MEDIA_ROMDISK_MAX bajty (obsah a SHA-256 ověří
+ * replay_data_read(), i u prázdného obrazu). Verze REPLAY_FORMAT_VERSION_GIDE
+ * musí mít seznam médií: bez něj by přehrání nevyměnilo disky uživatele.
+ * Slot neexistujícího disku karty by přehrání tiše vynechalo, proto je chyba.
  * @param d Záznam s načteným seznamem médií a `format_version`.
  * @param err Výstup chyby (smí být NULL).
  * @return true = v pořádku.
  */
-static bool replay_manifest_check_romdisk(const st_REPLAY_DATA *d, char **err)
+static bool replay_manifest_check_media(const st_REPLAY_DATA *d, char **err)
 {
-    const st_REPLAY_MEDIA *m = replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT);
-    if (d->format_version < REPLAY_FORMAT_VERSION_ROMDISK)
+    if (d->format_version >= REPLAY_FORMAT_VERSION_GIDE && !d->media_known)
     {
-        if (!m) return true;
-        replay_set_err(err, "manifest.json: version %u must not have the media item %s", d->format_version,
-                       REPLAY_MEDIA_ROMDISK_SLOT);
+        replay_set_err(err, "manifest.json: version %u needs the list of media", d->format_version);
         return false;
     };
+    for (guint i = 0; i < d->media->len; i++)
+    {
+        const char *slot = ((const st_REPLAY_MEDIA *)g_ptr_array_index(d->media, i))->slot;
+        const bool gide_slot = g_str_has_prefix(slot, REPLAY_MEDIA_GIDE_SLOT_PREFIX);
+        uint32_t needs = REPLAY_FORMAT_VERSION_BASE;
+        if (gide_slot) needs = REPLAY_FORMAT_VERSION_GIDE;
+        else if (strcmp(slot, REPLAY_MEDIA_ROMDISK_SLOT) == 0) needs = REPLAY_FORMAT_VERSION_ROMDISK;
+        if (d->format_version < needs)
+        {
+            replay_set_err(err, "manifest.json: version %u must not have the media item %s", d->format_version, slot);
+            return false;
+        };
+        if (gide_slot && !replay_gide_slot_valid(slot))
+        {
+            replay_set_err(err, "manifest.json: the media item %s is not a GIDE disk (gide.0 or gide.1)", slot);
+            return false;
+        };
+    };
+    const st_REPLAY_MEDIA *m = replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT);
+    if (!m && d->format_version != REPLAY_FORMAT_VERSION_ROMDISK) return true;
     if (!m || !m->data || m->size > REPLAY_MEDIA_ROMDISK_MAX)
     {
         replay_set_err(err, "manifest.json: version %u needs the embedded media item %s of at most %u bytes",
@@ -1134,6 +1166,7 @@ static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char 
     {
         ok = true;
         d->format_version = (uint32_t)v;
+        d->gide_connected = (d->format_version == REPLAY_FORMAT_VERSION_GIDE);
         const char *s;
         if ((s = replay_json_get_str(o, "emulator_version"))) d->emulator_version = g_strdup(s);
         if ((s = replay_json_get_str(o, "platform"))) d->platform = g_strdup(s);
@@ -1223,7 +1256,7 @@ static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char 
                 if (embedded) m->data = (uint8_t *)g_malloc0(1);
             };
         };
-        if (ok) ok = replay_manifest_check_romdisk(d, err);
+        if (ok) ok = replay_manifest_check_media(d, err);
     };
     g_object_unref(parser);
     return ok;

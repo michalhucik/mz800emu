@@ -58,6 +58,9 @@ extern "C"
 #ifndef CFG_HWEXT_HAVE_IDE8
 #define CFG_HWEXT_HAVE_IDE8 0
 #endif
+#ifndef CFG_HWEXT_HAVE_GIDE
+#define CFG_HWEXT_HAVE_GIDE 0
+#endif
 #ifndef CFG_HWEXT_HAVE_RAMDISK
 #define CFG_HWEXT_HAVE_RAMDISK 0
 #endif

@@ -30,6 +30,8 @@ static bool s_replay_load = false;
 static GString *s_notice_en = NULL;
 /** @brief Tytéž řádky přeložené pro okno se zprávou. */
 static GString *s_notice_tr = NULL;
+/** @brief true = některý řádek hlásí odpojení (snapshot_media_notice_add_disconnected()). */
+static bool s_notice_disconnected = false;
 /**
  * @brief Rozdíl zjištěný při minulém načtení (anglické řádky), NULL = minulé načtení bylo bez rozdílu.
  *
@@ -66,6 +68,7 @@ void snapshot_media_notice_begin(void)
     if (s_notice_tr) g_string_free(s_notice_tr, TRUE);
     s_notice_en = NULL;
     s_notice_tr = NULL;
+    s_notice_disconnected = false;
 }
 
 
@@ -99,6 +102,13 @@ void snapshot_media_notice_add(const char *line_en, const char *line_tr)
 }
 
 
+void snapshot_media_notice_add_disconnected(const char *line_en, const char *line_tr)
+{
+    snapshot_media_notice_add(line_en, line_tr);
+    s_notice_disconnected = true;
+}
+
+
 void snapshot_media_notice_show(void)
 {
     if (!s_notice_en) {
@@ -107,10 +117,18 @@ void snapshot_media_notice_show(void)
         return;
     }
     if (!s_notice_last || strcmp(s_notice_last, s_notice_en->str) != 0) {
-        fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, the inserted disks were kept:\n%s\n",
-                s_notice_en->str);
-        baseui_show_message_tr(0, N_("The snapshot was saved with different disks:\n%s\nThe inserted disks were kept."),
-                               s_notice_tr->str);
+        if (s_notice_disconnected) {
+            fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, the GIDE card or its disks "
+                            "were disconnected as listed, other inserted disks were kept:\n%s\n", s_notice_en->str);
+            baseui_show_message_tr(0, N_("The snapshot was saved with different disks:\n%s\nYou can connect the "
+                                         "disconnected card or disks again in HW & Devices > GIDE (experimental). "
+                                         "Other inserted disks were kept."), s_notice_tr->str);
+        } else {
+            fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, the inserted disks were kept:\n%s\n",
+                    s_notice_en->str);
+            baseui_show_message_tr(0, N_("The snapshot was saved with different disks:\n%s\nThe inserted disks were kept."),
+                                   s_notice_tr->str);
+        }
         s_notice_serial++;
     }
     g_free(s_notice_last);
@@ -118,4 +136,5 @@ void snapshot_media_notice_show(void)
     g_string_free(s_notice_tr, TRUE);
     s_notice_en = NULL;
     s_notice_tr = NULL;
+    s_notice_disconnected = false;
 }

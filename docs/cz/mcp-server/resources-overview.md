@@ -48,7 +48,7 @@ mají oproti Tools dvě výhody:
 | `emulator://cooperation/policy` | Cooperation hint state |
 | `emulator://security/profile` | MCP security profile + capabilities |
 | `emulator://memext/info` | Memory expansion adapter info |
-| `emulator://media/state` | CMT/FDC/QD/IDE8 mount info |
+| `emulator://media/state` | CMT/FDC/QD/IDE8/GIDE mount info |
 | `emulator://speed` | Emulační rychlost (current_percent, max_speed, mode, status) |
 
 ### Periferie
@@ -147,6 +147,7 @@ aktuálně runtime attached. Pro runtime stav viz `emulator://media/state`,
 | `psg_count` | int | Počet SN76489 PSG kanálů (= 0 pro MZ-700, 1 pro MZ-800, 2 pro MZ-1500) |
 | `hwext_fdc` | bool | WD279x FDC slot |
 | `hwext_ide8` | bool | 8-bit IDE adapter |
+| `hwext_gide` | bool | experimentální karta GIDE (IDE a hodiny) |
 | `hwext_ramdisk` | bool | RAM disk extension |
 | `hwext_qdisk` | bool | Quick Disk slot |
 | `cpu_model` | string | "Z80" (= prakticky pro všechny varianty) |
@@ -236,6 +237,7 @@ detail je dostupný přes `resources/read` na `emulator://platform/info`.
     "psg_count": 1,
     "hwext_fdc": true,
     "hwext_ide8": true,
+    "hwext_gide": true,
     "hwext_ramdisk": true,
     "hwext_qdisk": true,
     "cpu_model": "Z80"

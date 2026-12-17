@@ -343,7 +343,8 @@ extern "C"
      *   bez obrazu v paměti;
      * - cíl, který je originálem média, obrazem nebo zálohou jiného vloženého
      *   média (FDD, obě mechaniky Quick Disku, zapisovatelé RAM disků
-     *   (ramdisk_file_writer()), páska kazety, otevřené obrazy disků IDE8),
+     *   (ramdisk_file_writer()), páska kazety, otevřené obrazy disků IDE8
+     *   a GIDE),
      *   výstupním souborem tiskárny, obnovovací kopií kteréhokoli média, nebo
      *   cílem dřívějšího úspěšného "Save as" jiného média v témže ukončení
      *   (do zrušení media_exit_cancel()) - identita souboru podle
@@ -376,6 +377,21 @@ extern "C"
      */
     bool media_exit_save_as(en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generation, const char *path,
                             st_MEDIA_EXIT_SAVE_AS *out);
+
+    /**
+     * @brief Drží emulátor soubor, takže se nesmí přepsat?
+     *
+     * Táž kontrola cíle jako u media_exit_save_as(), jen bez ukládaného média: vložená
+     * média (i jen pro čtení), zálohy RAM disků, páska, obrazy pevných disků, výstupy
+     * emulátoru, obnovovací kopie, kořen SD karty Unicardu a cíle dřívějších "Save as".
+     * Soubor ROM Disku nezná (zařízení ho jen čte do paměti).
+     *
+     * @param path Soubor (UTF-8), nemusí existovat.
+     * @return Anglický důvod (statický řetězec), NULL = soubor je volný.
+     * @pre Emu vlákno nebo test; zámek stavu zařízení si funkce vezme, když ho
+     *      volající nedrží.
+     */
+    const char *media_exit_file_in_use(const char *path);
 
     /**
      * @brief Požádá emu vlákno o media_exit_save_as() (GUI, E2c).

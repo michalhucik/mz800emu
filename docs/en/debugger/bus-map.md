@@ -127,6 +127,10 @@ read counts as a ghost access. On 0E9h-0EBh of the MZ-800 two owners
 exist, the Pezik RAM disk at 0E8h and the standard RAM disk; the emulator
 gives the Pezik priority, so the window reports a potential conflict.
 
+The experimental GIDE card ([../devices/gide.md](../devices/gide.md)) has a
+selectable base, so the window shows it only when it is connected: ports
+base + 4 to + 15 with the abbreviation GI. A disconnected card owns no port.
+
 ## MMIO tab
 
 The window 0E000h-0E0FFh: the 8255 PPI (0E000h-0E003h), the 8253 CTC
@@ -245,8 +249,8 @@ connected to the data bus:
 | Output stage | Meaning | Examples |
 |--------------|---------|----------|
 | none (write only) | never drives the bus, only watches writes | PCG-700 registers, SUC latch, memory mapper, GDG registers, PSG |
-| tri-state | drives all eight bits while its own address is decoded | 8255 PPI, 8253 CTC (datasheets), Z80 PIO (technical manual), Unicard (VHDL), K&P 80 card (74LS245 behind the board-select signal) |
-| partial | drives only some bits, the rest float | joystick buffers of the MZ-800 (74LS365, bits 0-5; nobody drives bits 6-7 on the hardware, the emulator returns 0FFh without a joystick) |
+| tri-state | drives all eight bits while its own address is decoded | 8255 PPI, 8253 CTC (datasheets), Z80 PIO (technical manual), Unicard (VHDL), K&P 80 card (74LS245 behind the board-select signal), GIDE base + 6 to + 15 (GAL equations) |
+| partial | drives only some bits, the rest float | joystick buffers of the MZ-800 (74LS365, bits 0-5; nobody drives bits 6-7 on the hardware, the emulator returns 0FFh without a joystick), the clock of the GIDE card (bits 0-3) |
 | open collector | wired-AND with idle 1 | not found on the data lines of any MZ; kept for completeness |
 | not documented | the knowledge base has no schematic or datasheet of the output stage | FDC card, IDE8, RAM disks, Quick Disk interface, GDG status (0CEh, 0E008h; custom LSI without a datasheet) |
 

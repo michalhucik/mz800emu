@@ -29,6 +29,10 @@
 #include "hw-generic/ide8/ide8.h"
 #endif /* CFG_HWEXT_HAVE_IDE8 */
 
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif /* CFG_HWEXT_HAVE_GIDE */
+
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
@@ -408,6 +412,14 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     default:
         // pri cteni neobsazeneho portu vracime posledni byte, ktery byl na sbernici
         // printf("%s() - Unsupported port: 0x%04x, 0x%02x\n", __func__, addr, port_lsb);
+#if CFG_HWEXT_HAVE_GIDE
+        /* Karta GIDE má jen porty, které jinému zařízení nepatří; budí offsety 5 až 15. */
+        if (GIDE_TEST_PORT(addr) && gide_port_read(addr, &retval))
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+            break;
+        };
+#endif
         retval = g_mzarch_main.regDBUS_latch;
         TRACELOG_IORQ_MARK_UNCONNECTED();
         break;
@@ -758,6 +770,13 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 
     default:
         // printf("%s() - Unsupported port: 0x%04x, 0x%02x\n", __func__, addr, port_lsb);
+#if CFG_HWEXT_HAVE_GIDE
+        if (GIDE_TEST_PORT(addr) && gide_port_write(addr, value))
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+            break;
+        };
+#endif
         /* Default = ghost (žádný chip neobsloužil) - flag zůstává 1. */
         break;
     }
@@ -994,6 +1013,9 @@ bool mz800_bus_owner_present(unsigned kind)
  * `port[N]` v BP DSL ukáže to samé co Overview zobrazí na řádku
  * portu N).
  *
+ * Port připojené karty GIDE (od offsetu 5) se čte přes gide_port_peek() před
+ * katalogem; ten ho nezná.
+ *
  * Pozn: tato funkce **NEvolá** `mzarch_main_insideop_iorq()` ani
  * trace-suite hooky - probe nesmi mutovat zadny global state vcetne
  * IORQ event counter. Mirror callbacky v io_catalog jsou designem
@@ -1002,6 +1024,12 @@ bool mz800_bus_owner_present(unsigned kind)
 uint8_t port_read_no_se_cb(uint16_t addr)
 {
     uint8_t v;
+#if CFG_HWEXT_HAVE_GIDE
+    /* Porty připojené karty GIDE: katalog je nezná, karta je spočítá z kopie stavu. */
+    uint8_t driven;
+    if (gide_port_peek(addr, &v, &driven))
+        return v;
+#endif
     if (io_catalog_probe_byte((uint8_t)(addr & 0xFFu), &v))
         return v;
     return g_mzarch_main.regDBUS_latch;

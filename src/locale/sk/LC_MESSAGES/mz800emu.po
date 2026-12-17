@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 19:48+0100\n"
+"POT-Creation-Date: 2026-12-17 08:08+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Slovenčina\n"
@@ -101,7 +101,7 @@ msgstr ""
 "obrazu, než z ktorého bol načítaný. Na pokračovanie vložte obraz znova."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3732
+#: src/emulator/hw-generic/qdisk/qdisk.c:3733
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -119,7 +119,7 @@ msgstr ""
 "%d, ktorá doň môže zapisovať."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3742
+#: src/emulator/hw-generic/qdisk/qdisk.c:3743
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz sa neuložil: do jeho súboru zapisuje iné médium."
 
@@ -189,15 +189,48 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Obraz sa nedal uložiť, preto sa režim ukladania nezmenil."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1570
+#: src/emulator/hw-generic/gide/gide_image.c:325
+msgid "the file cannot be opened"
+msgstr "súbor sa nedá otvoriť"
+
+#: src/emulator/hw-generic/gide/gide_image.c:327
+msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
+msgstr "nepodporovaná veľkosť obrazu (násobok 512 bajtov, 504 KiB až 128 GiB)"
+
+#: src/emulator/hw-generic/gide/gide_image.c:329
+msgid "the file already exists"
+msgstr "súbor už existuje"
+
+#: src/emulator/hw-generic/gide/gide_image.c:331
+msgid ""
+"the file is used by the emulator (inserted medium, output file or the SD "
+"card folder of the Unicard)"
+msgstr ""
+"súbor používa emulátor (vložené médium, výstupný súbor alebo priečinok SD "
+"karty Unicardu)"
+
+#: src/emulator/hw-generic/gide/gide_image.c:333
+msgid "the file cannot be written"
+msgstr "do súboru sa nedá zapísať"
+
+#: src/emulator/hw-generic/gide/gide_image.c:335
+msgid "unknown error"
+msgstr "neznáma chyba"
+
+#: src/emulator/hw-generic/gide/gide_request.c:39
+#, c-format
+msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
+msgstr "GIDE HDD%d: obraz disku '%s' sa nedá použiť: %s"
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Vyberte existujúci súbor .MZQ alebo .QDF alebo vytvorte nový obraz QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1573
+#: src/emulator/hw-generic/qdisk/qdisk.c:1574
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Vyberte adresár na pripojenie ako virtuálny Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3564
+#: src/emulator/hw-generic/qdisk/qdisk.c:3565
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -337,20 +370,35 @@ msgstr "Používateľ"
 msgid "User Defined ROM"
 msgstr "Používateľsky definovaný ROM"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:104
-#: src/emulator/snapshot/handlers/snap_qdisk.c:168
+#: src/emulator/snapshot/handlers/snap_fdc.c:110
+#: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr "prázdna"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:106
+#: src/emulator/snapshot/handlers/snap_fdc.c:112
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (teraz: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:170
+#: src/emulator/snapshot/handlers/snap_gide.c:384
+#, c-format
+msgid "GIDE HDD%d: %s (%s was disconnected)"
+msgstr "GIDE HDD%d: %s (obraz %s bol odpojený)"
+
+#: src/emulator/snapshot/handlers/snap_gide.c:389
+#, c-format
+msgid "GIDE HDD%d: %s (now: %s)"
+msgstr "GIDE HDD%d: %s (teraz: %s)"
+
+#: src/emulator/snapshot/handlers/snap_gide.c:445
+msgid "GIDE card: not connected in the snapshot, it was disconnected"
+msgstr "Karta GIDE: v snapshote nie je pripojená, bola odpojená"
+
+#: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (teraz: %s)"
@@ -360,7 +408,20 @@ msgstr "Quick Disk: %s (teraz: %s)"
 msgid "ROM Disk: %s (now: %s)"
 msgstr "ROM Disk: %s (teraz: %s)"
 
-#: src/emulator/snapshot/snapshot_media.c:112
+#: src/emulator/snapshot/snapshot_media.c:123
+#, c-format
+msgid ""
+"The snapshot was saved with different disks:\n"
+"%s\n"
+"You can connect the disconnected card or disks again in HW & Devices > GIDE "
+"(experimental). Other inserted disks were kept."
+msgstr ""
+"Snapshot bol uložený s inými diskami:\n"
+"%s\n"
+"Odpojenú kartu alebo disky môžete znova pripojiť v ponuke HW a zariadenia > "
+"GIDE (experimentálne). Ostatné vložené disky zostali bez zmeny."
+
+#: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
 msgid ""
 "The snapshot was saved with different disks:\n"
@@ -837,8 +898,9 @@ msgstr "Zachytiť zvuk spustí a zastaví zachytenie."
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:98
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:403
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:124
-#: src/ui-imgui/topmenu/menu_replay.cpp:278
+#: src/ui-imgui/topmenu/menu_replay.cpp:280
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:496
 msgid "Cancel"
 msgstr "Zrušiť"
@@ -879,7 +941,7 @@ msgstr "Ovládanie zachytenia zvuku"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:652
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
-#: src/ui-imgui/topmenu/menu_replay.cpp:183
+#: src/ui-imgui/topmenu/menu_replay.cpp:185
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
@@ -3445,6 +3507,7 @@ msgstr "Dolná hranica"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4542
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:220
+#: src/ui-imgui/debugger/gide_window.cpp:576
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/pioz80_window.cpp:324
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:631
@@ -4635,6 +4698,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "Breakpointy##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
+#: src/ui-imgui/debugger/gide_window.cpp:437
 #: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
@@ -5274,7 +5338,7 @@ msgstr "Politika kolízie:"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
-#: src/ui-imgui/topmenu/menu_replay.cpp:269
+#: src/ui-imgui/topmenu/menu_replay.cpp:271
 #: src/ui-imgui/topmenu/replay_window.cpp:516
 #: src/ui-imgui/topmenu/replay_window.cpp:558
 #: src/ui-imgui/topmenu/replay_window.cpp:560
@@ -7159,6 +7223,7 @@ msgstr ""
 "Read/Load Format - koľko bajtov a v akom poradí sa prenáša cez data port"
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
+#: src/ui-imgui/debugger/gide_window.cpp:495
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
 #: src/ui-imgui/topmenu/replay_window.cpp:349
 #: src/ui-imgui/topmenu/replay_window.cpp:558
@@ -7222,6 +7287,7 @@ msgid "Queued preset waiting to be applied (rolling load)"
 msgstr "Pripravený preset čakajúci na aplikáciu (rolling load)"
 
 #: src/ui-imgui/debugger/ctc_window.cpp:293
+#: src/ui-imgui/debugger/gide_window.cpp:222
 msgid "Read latch"
 msgstr "Latch čítania"
 
@@ -7586,11 +7652,13 @@ msgid "Save##dasm_save_confirm"
 msgstr "Uložiť##dasm_save_confirm"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:995
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:396
 #, c-format
 msgid "The file %s already exists. Replace it?"
 msgstr "Súbor %s už existuje. Nahradiť ho?"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:996
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:385
 msgid "Replace File?"
 msgstr "Nahradiť súbor?"
 
@@ -8044,7 +8112,7 @@ msgstr "Keď je okno otvorené"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:382
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
-#: src/ui-imgui/topmenu/menu_replay.cpp:187
+#: src/ui-imgui/topmenu/menu_replay.cpp:189
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Always"
 msgstr "Vždy"
@@ -8934,6 +9002,7 @@ msgid "HD Patch interrupt enable (port 0xDF)"
 msgstr "HD Patch: povolenie prerušenia (port 0xDF)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:335
+#: src/ui-imgui/debugger/gide_window.cpp:525
 msgid "Transfer"
 msgstr "Prenos"
 
@@ -9040,6 +9109,7 @@ msgstr "Index sektora v bufferi"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:397
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9048,6 +9118,7 @@ msgstr "áno"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:398
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9056,6 +9127,7 @@ msgstr "nie"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:423
+#: src/ui-imgui/debugger/gide_window.cpp:391
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:366
 msgid "user"
@@ -9063,6 +9135,7 @@ msgstr "používateľ"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
+#: src/ui-imgui/debugger/gide_window.cpp:393
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9081,7 +9154,7 @@ msgid "mounted"
 msgstr "vložený"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:629
+#: src/ui-imgui/topmenu/menu_debugger.cpp:630
 msgid "Storage"
 msgstr "Úložisko"
 
@@ -9101,6 +9174,7 @@ msgid "cached"
 msgstr "v pamäti"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
+#: src/ui-imgui/debugger/gide_window.cpp:504
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9134,6 +9208,7 @@ msgid "Image size"
 msgstr "Veľkosť obrazu"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
+#: src/ui-imgui/debugger/gide_window.cpp:209
 #: src/ui-imgui/debugger/ide8_window.cpp:179
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
@@ -9149,7 +9224,7 @@ msgid "Not connected"
 msgstr "Nepripojené"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:632
+#: src/ui-imgui/topmenu/menu_debugger.cpp:635
 msgid "FDC State"
 msgstr "FDC State"
 
@@ -9540,6 +9615,346 @@ msgstr ""
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:390
 msgid "Border"
 msgstr "Border"
+
+#: src/ui-imgui/debugger/gide_window.cpp:211
+msgid "Base address"
+msgstr "Základná adresa"
+
+#: src/ui-imgui/debugger/gide_window.cpp:212
+msgid "First of the 16 ports of the card"
+msgstr "Prvý zo 16 portov karty"
+
+#: src/ui-imgui/debugger/gide_window.cpp:213
+#: src/ui-imgui/debugger/ide8_window.cpp:122
+msgid "Selected drive"
+msgstr "Vybraná jednotka"
+
+#: src/ui-imgui/debugger/gide_window.cpp:214
+msgid ""
+"Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
+"DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
+"cycle of the card select the master."
+msgstr "Bit 4 (DEV) posledného zápisu do registra Jednotka / hlava. Príkaz EXECUTE DEVICE DIAGNOSTIC (0x90), koniec softvérového resetu, reset stroja a vypnutie a zapnutie karty vyberú master."
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "Next byte"
+msgstr "Ďalší bajt"
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "high"
+msgstr "horný"
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "low"
+msgstr "dolný"
+
+#: src/ui-imgui/debugger/gide_window.cpp:218
+msgid ""
+"Which half of the 16-bit word the next access to the data port (base + 8) "
+"transfers. An access to ports base + 9 to base + 15 returns to the low byte."
+msgstr ""
+"Ktorú polovicu 16-bitového slova prenesie ďalší prístup na dátový port "
+"(základňa + 8). Prístup na porty základňa + 9 až základňa + 15 vráti poradie "
+"na dolný bajt."
+
+#: src/ui-imgui/debugger/gide_window.cpp:220
+msgid "Write latch"
+msgstr "Latch zápisu"
+
+#: src/ui-imgui/debugger/gide_window.cpp:221
+msgid ""
+"Low byte of the data word: the written one waits here for the high byte, a "
+"read leaves the one it returned"
+msgstr ""
+"Dolný bajt dátového slova: zapísaný tu čaká na horný bajt, po čítaní tu "
+"zostáva ten, ktorý čítanie vrátilo"
+
+#: src/ui-imgui/debugger/gide_window.cpp:223
+msgid ""
+"High byte of the last word read from the drive; the data port returns it as "
+"the second byte. Writing the low byte of a word sets it to 0xFF."
+msgstr "Horný bajt posledného slova prečítaného z disku; dátový port ho vráti ako druhý bajt. Zápis dolného bajtu slova ho nastaví na 0xFF."
+
+#: src/ui-imgui/debugger/gide_window.cpp:227
+msgid ""
+"Last byte written to port base + 6; a machine reset and a power cycle of the "
+"card clear it"
+msgstr "Posledný bajt zapísaný na port základňa + 6; reset stroja a vypnutie a zapnutie karty ho vynulujú"
+
+#: src/ui-imgui/debugger/gide_window.cpp:230
+msgid "1 = both drives are held in software reset and report BSY"
+msgstr "1 = oba disky sú držané v softvérovom resete a hlásia BSY"
+
+#: src/ui-imgui/debugger/gide_window.cpp:232
+msgid ""
+"1 = the program disabled the drive interrupt; the emulated card has no "
+"interrupt"
+msgstr "1 = program zakázal prerušenie disku; emulovaná karta prerušenie nemá"
+
+#: src/ui-imgui/debugger/gide_window.cpp:265
+#: src/ui-imgui/debugger/ide8_window.cpp:155
+msgid "status"
+msgstr "stav"
+
+#: src/ui-imgui/debugger/gide_window.cpp:266
+msgid ""
+"Status as the program reads it with this drive selected: 0x80 (BSY) during a "
+"software reset, 0x00 when only the other drive is present, 0xFF without "
+"drives"
+msgstr ""
+"Stav, ako ho program prečíta s vybraným týmto diskom: 0x80 (BSY) pri "
+"softvérovom resete, 0x00, keď je prítomný iba druhý disk, 0xFF bez diskov"
+
+#: src/ui-imgui/debugger/gide_window.cpp:281
+msgid "error"
+msgstr "chyba"
+
+#: src/ui-imgui/debugger/gide_window.cpp:282
+msgid ""
+"The bits are valid only with ERR set in Status: UNC = the image cannot be "
+"read or written, IDNF = the sector does not exist, ABRT = the command was "
+"rejected. After a reset the register holds the diagnostic code, 0x01 = "
+"passed. For a missing drive this is the register of the other drive."
+msgstr "Bity platia iba pri nastavenom ERR v stave: UNC = obraz sa nedá prečítať alebo zapísať, IDNF = sektor neexistuje, ABRT = príkaz bol odmietnutý. Po resete je v registri kód diagnostiky, 0x01 = v poriadku. Pri chýbajúcom disku je to register druhého disku."
+
+#: src/ui-imgui/debugger/gide_window.cpp:294
+#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/ide8_window.cpp:171
+#: src/ui-imgui/debugger/ide8_window.cpp:297
+msgid "Master"
+msgstr "Master"
+
+#: src/ui-imgui/debugger/gide_window.cpp:294
+#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/ide8_window.cpp:171
+#: src/ui-imgui/debugger/ide8_window.cpp:299
+msgid "Slave"
+msgstr "Slave"
+
+#: src/ui-imgui/debugger/gide_window.cpp:363
+msgid "not inserted"
+msgstr "nevložený"
+
+#: src/ui-imgui/debugger/gide_window.cpp:365
+#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/qdisk_window.cpp:439
+msgid "open"
+msgstr "otvorený"
+
+#: src/ui-imgui/debugger/gide_window.cpp:366
+msgid "temporary"
+msgstr "dočasný"
+
+#: src/ui-imgui/debugger/gide_window.cpp:368
+msgid "image detached"
+msgstr "obraz odpojený"
+
+#: src/ui-imgui/debugger/gide_window.cpp:369
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:172
+msgid "Detached after input replay or snapshot load to protect the image."
+msgstr ""
+"Odpojený po prehrávaní vstupov alebo načítaní snapshotu, aby sa obraz "
+"ochránil."
+
+#: src/ui-imgui/debugger/gide_window.cpp:372
+msgid "cannot be opened"
+msgstr "nedá sa otvoriť"
+
+#: src/ui-imgui/debugger/gide_window.cpp:373
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:169
+#, c-format
+msgid "The disk image cannot be used: %s"
+msgstr "Obraz disku sa nedá použiť: %s"
+
+#: src/ui-imgui/debugger/gide_window.cpp:392
+msgid "file in use"
+msgstr "súbor sa používa"
+
+#: src/ui-imgui/debugger/gide_window.cpp:394
+msgid "set on insertion"
+msgstr "zvolené pri vložení"
+
+#: src/ui-imgui/debugger/gide_window.cpp:437
+msgid "read"
+msgstr "čítanie"
+
+#: src/ui-imgui/debugger/gide_window.cpp:437
+msgid "write"
+msgstr "zápis"
+
+#: src/ui-imgui/debugger/gide_window.cpp:498
+#: src/ui-imgui/debugger/ide8_window.cpp:183
+msgid "Image file"
+msgstr "Súbor obrazu"
+
+#: src/ui-imgui/debugger/gide_window.cpp:505
+msgid ""
+"Effective write protection and its reason; a write command then ends with "
+"ABRT"
+msgstr ""
+"Skutočná ochrana proti zápisu a jej dôvod; príkaz zápisu potom končí chybou "
+"ABRT"
+
+#: src/ui-imgui/debugger/gide_window.cpp:508
+#: src/ui-imgui/debugger/ide8_window.cpp:208
+msgid "Total sectors"
+msgstr "Sektorov spolu"
+
+#: src/ui-imgui/debugger/gide_window.cpp:508
+#: src/ui-imgui/debugger/ide8_window.cpp:209
+msgid "Number of 512-byte sectors and the capacity"
+msgstr "Počet sektorov po 512 bajtoch a kapacita"
+
+#: src/ui-imgui/debugger/gide_window.cpp:509
+#: src/ui-imgui/debugger/ide8_window.cpp:199
+msgid "Geometry C/H/S"
+msgstr "Geometria C/H/S"
+
+#: src/ui-imgui/debugger/gide_window.cpp:510
+msgid ""
+"Current geometry; INITIALIZE DEVICE PARAMETERS changes it, a reset restores "
+"16 heads and 63 sectors"
+msgstr ""
+"Aktuálna geometria; mení ju príkaz INITIALIZE DEVICE PARAMETERS, reset vráti "
+"16 hláv a 63 sektorov"
+
+#: src/ui-imgui/debugger/gide_window.cpp:514
+#: src/ui-imgui/debugger/ide8_window.cpp:132
+msgid "Features"
+msgstr "Features"
+
+#: src/ui-imgui/debugger/gide_window.cpp:515
+#: src/ui-imgui/debugger/ide8_window.cpp:124
+msgid "Sector count"
+msgstr "Počet sektorov"
+
+#: src/ui-imgui/debugger/gide_window.cpp:516
+#: src/ui-imgui/debugger/ide8_window.cpp:126
+msgid "Sector number"
+msgstr "Číslo sektora"
+
+#: src/ui-imgui/debugger/gide_window.cpp:517
+#: src/ui-imgui/debugger/ide8_window.cpp:128
+msgid "Cylinder"
+msgstr "Cylinder"
+
+#: src/ui-imgui/debugger/gide_window.cpp:518
+#: src/ui-imgui/debugger/ide8_window.cpp:130
+msgid "Drive / head"
+msgstr "Jednotka / hlava"
+
+#: src/ui-imgui/debugger/gide_window.cpp:519
+#: src/ui-imgui/debugger/ide8_window.cpp:224
+msgid "Addressing"
+msgstr "Adresovanie"
+
+#: src/ui-imgui/debugger/gide_window.cpp:522
+#: src/ui-imgui/debugger/ide8_window.cpp:219
+msgid "Last command"
+msgstr "Posledný príkaz"
+
+#: src/ui-imgui/debugger/gide_window.cpp:523
+msgid ""
+"Last command the drive received, also when the drive rejected it. Not known "
+"after a snapshot load and a power cycle of the card."
+msgstr "Posledný príkaz, ktorý disk dostal, aj keď ho odmietol. Po načítaní snapshotu a po vypnutí a zapnutí karty nie je známy."
+
+#: src/ui-imgui/debugger/gide_window.cpp:526
+msgid "Current LBA"
+msgstr "Aktuálne LBA"
+
+#: src/ui-imgui/debugger/gide_window.cpp:526
+msgid "Sector being transferred; IDENTIFY DEVICE has none"
+msgstr "Práve prenášaný sektor; IDENTIFY DEVICE žiadny nemá"
+
+#: src/ui-imgui/debugger/gide_window.cpp:527
+#: src/ui-imgui/debugger/ide8_window.cpp:248
+msgid "Position in sector"
+msgstr "Pozícia v sektore"
+
+#: src/ui-imgui/debugger/gide_window.cpp:527
+msgid "Next 16-bit word / words in a sector"
+msgstr "Ďalšie 16-bitové slovo / počet slov v sektore"
+
+#: src/ui-imgui/debugger/gide_window.cpp:528
+#: src/ui-imgui/debugger/ide8_window.cpp:256
+msgid "Sectors remaining"
+msgstr "Zostáva sektorov"
+
+#: src/ui-imgui/debugger/gide_window.cpp:528
+msgid "Including the sector being transferred"
+msgstr "Vrátane práve prenášaného sektora"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Sunday"
+msgstr "nedeľa"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Monday"
+msgstr "pondelok"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Tuesday"
+msgstr "utorok"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Wednesday"
+msgstr "streda"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Thursday"
+msgstr "štvrtok"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Friday"
+msgstr "piatok"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Saturday"
+msgstr "sobota"
+
+#: src/ui-imgui/debugger/gide_window.cpp:568
+msgid "Clock"
+msgstr "Hodiny"
+
+#: src/ui-imgui/debugger/gide_window.cpp:570
+#: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:134
+msgid "Date"
+msgstr "Datum"
+
+#: src/ui-imgui/debugger/gide_window.cpp:571
+msgid "Year, month and day as the digits of the clock"
+msgstr "Rok, mesiac a deň podľa číslic hodín"
+
+#: src/ui-imgui/debugger/gide_window.cpp:572
+msgid "Time of day"
+msgstr "Čas"
+
+#: src/ui-imgui/debugger/gide_window.cpp:574
+msgid "Day of week"
+msgstr "Deň v týždni"
+
+#: src/ui-imgui/debugger/gide_window.cpp:579
+msgid "1 = the digits are frozen for reading"
+msgstr "1 = číslice sú zmrazené na čítanie"
+
+#: src/ui-imgui/debugger/gide_window.cpp:581
+#: src/ui-imgui/debugger/gide_window.cpp:583
+msgid "1 = the clock is stopped"
+msgstr "1 = hodiny stoja"
+
+#: src/ui-imgui/debugger/gide_window.cpp:587
+msgid "1 = the output of the clock is disabled; the card does not use it"
+msgstr "1 = výstup hodín je vypnutý; karta ho nepoužíva"
+
+#: src/ui-imgui/debugger/gide_window.cpp:590
+msgid "Period"
+msgstr "Perióda"
+
+#: src/ui-imgui/debugger/gide_window.cpp:600
+#: src/ui-imgui/topmenu/menu_debugger.cpp:659
+msgid "GIDE State"
+msgstr "Stav GIDE"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:469
 #, c-format
@@ -10308,34 +10723,6 @@ msgstr "Späť po kurzor"
 msgid "Go back to the last pass of the cursor address"
 msgstr "Vrátiť sa na posledný prechod adresou kurzora"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:122
-msgid "Selected drive"
-msgstr "Vybraná jednotka"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:124
-msgid "Sector count"
-msgstr "Počet sektorov"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:126
-msgid "Sector number"
-msgstr "Číslo sektora"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:128
-msgid "Cylinder"
-msgstr "Cylinder"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:130
-msgid "Drive / head"
-msgstr "Jednotka / hlava"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:132
-msgid "Features"
-msgstr "Features"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:155
-msgid "status"
-msgstr "stav"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:159
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
@@ -10344,49 +10731,10 @@ msgstr ""
 "Stavový register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit "
 "3 DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
-msgid "Master"
-msgstr "Master"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
-msgid "Slave"
-msgstr "Slave"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:183
-msgid "Image file"
-msgstr "Súbor obrazu"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:196
-#: src/ui-imgui/debugger/qdisk_window.cpp:439
-msgid "open"
-msgstr "otvorený"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:196
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "zatvorený"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:199
-msgid "Geometry C/H/S"
-msgstr "Geometria C/H/S"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:208
-msgid "Total sectors"
-msgstr "Sektorov spolu"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:209
-msgid "Number of 512-byte sectors and the capacity"
-msgstr "Počet sektorov po 512 bajtoch a kapacita"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:219
-msgid "Last command"
-msgstr "Posledný príkaz"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:224
-msgid "Addressing"
-msgstr "Adresovanie"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:232
 msgid "Data bus"
@@ -10396,17 +10744,9 @@ msgstr "Dátová zbernica"
 msgid "Current block"
 msgstr "Aktuálny blok"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:248
-msgid "Position in sector"
-msgstr "Pozícia v sektore"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Position in the 512-byte sector buffer"
 msgstr "Pozícia v bufferi sektora s 512 bajtmi"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:256
-msgid "Sectors remaining"
-msgstr "Zostáva sektorov"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid ""
@@ -10417,7 +10757,7 @@ msgstr ""
 "zníži"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:650
+#: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "Stav IDE8"
 
@@ -16676,7 +17016,7 @@ msgid "MZF body size"
 msgstr "Veľkosť tela MZF"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:638
+#: src/ui-imgui/topmenu/menu_debugger.cpp:641
 msgid "QDisk State"
 msgstr "Stav QDisk"
 
@@ -16750,7 +17090,7 @@ msgid "allocated"
 msgstr "alokovaný"
 
 #: src/ui-imgui/debugger/ramdisk_window.cpp:260
-#: src/ui-imgui/topmenu/menu_debugger.cpp:644
+#: src/ui-imgui/topmenu/menu_debugger.cpp:647
 msgid "Memory Disk State"
 msgstr "Stav pamäťového disku"
 
@@ -17776,7 +18116,8 @@ msgstr ""
 "int = prvá inštrukcia obsluhy prerušenia, smc = operand sa menil,\n"
 "cmt = zasiahol CMT hack, halt = HALT, fallback = bajt sa čítal\n"
 "z pamäte namiesto z fetch CPU, saturated = počítadlo pretieklo,\n"
-"bus = bez fyzickej bunky, prefixes = časť rozdeleného reťazca prefixov (65+),\n"
+"bus = bez fyzickej bunky, prefixes = časť rozdeleného reťazca prefixov "
+"(65+),\n"
 "long = kľúč dlhší ako 4 bajty (skrátený)."
 
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:606
@@ -20856,7 +21197,7 @@ msgstr "Nahradiť##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:60
+#: src/ui-imgui/devices/device_request_ui.cpp:64
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -20865,7 +21206,7 @@ msgstr ""
 "Nastavenie stroja sa nedá meniť počas záznamu alebo prehrávania vstupov. "
 "Najprv ho zastavte v ponuke Záznam vstupov."
 
-#: src/ui-imgui/devices/device_request_ui.cpp:66
+#: src/ui-imgui/devices/device_request_ui.cpp:70
 msgid ""
 "The medium was changed after the Unsaved changes dialog was shown, so "
 "nothing was done and no changes were discarded. Try again if needed."
@@ -21162,10 +21503,6 @@ msgstr "GB"
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:112
 msgid "File name"
 msgstr "Nazov suboru"
-
-#: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:134
-msgid "Date"
-msgstr "Datum"
 
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:142
 msgid "Places"
@@ -22337,7 +22674,7 @@ msgid "Write protect"
 msgstr "Ochrana proti zápisu"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
-#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/menu_replay.cpp:163
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:590
 #: src/ui-imgui/topmenu/replay_window.cpp:601
@@ -22531,7 +22868,7 @@ msgstr "Nahrávať podľa reality"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
-#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/menu_replay.cpp:147
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:584
 #: src/ui-imgui/topmenu/replay_window.cpp:595
@@ -22540,7 +22877,7 @@ msgstr "Nahrať vstupy..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
-#: src/ui-imgui/topmenu/menu_replay.cpp:151
+#: src/ui-imgui/topmenu/menu_replay.cpp:153
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:586
 #: src/ui-imgui/topmenu/replay_window.cpp:597
@@ -22549,7 +22886,7 @@ msgstr "Prehrať záznam..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
-#: src/ui-imgui/topmenu/menu_replay.cpp:155
+#: src/ui-imgui/topmenu/menu_replay.cpp:157
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:588
 #: src/ui-imgui/topmenu/replay_window.cpp:599
@@ -22558,7 +22895,7 @@ msgstr "Zastaviť záznam / prehrávanie"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
-#: src/ui-imgui/topmenu/menu_replay.cpp:174
+#: src/ui-imgui/topmenu/menu_replay.cpp:176
 msgid "Replay Control..."
 msgstr "Ovládanie záznamu..."
 
@@ -22594,6 +22931,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
 msgid ""
@@ -22768,25 +23106,25 @@ msgid "Stop Recording"
 msgstr "Zastaviť nahrávanie"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:223
-#: src/ui-imgui/topmenu/menu_replay.cpp:198
+#: src/ui-imgui/topmenu/menu_replay.cpp:200
 #, c-format
 msgid "Recording: frame %u, %u events"
 msgstr "Záznam: snímka %u, %u udalostí"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:225
-#: src/ui-imgui/topmenu/menu_replay.cpp:206
+#: src/ui-imgui/topmenu/menu_replay.cpp:208
 #, c-format
 msgid "Playing: frame %u / %u"
 msgstr "Prehrávanie: snímka %u / %u"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:228
-#: src/ui-imgui/topmenu/menu_replay.cpp:213
+#: src/ui-imgui/topmenu/menu_replay.cpp:215
 #, c-format
 msgid "Deviated: %s"
 msgstr "Odchýlené: %s"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:231
-#: src/ui-imgui/topmenu/menu_replay.cpp:218
+#: src/ui-imgui/topmenu/menu_replay.cpp:220
 #, c-format
 msgid "Last: %s"
 msgstr "Posledný: %s"
@@ -22796,7 +23134,7 @@ msgid "Status:"
 msgstr "Stav:"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:260
-#: src/ui-imgui/topmenu/menu_replay.cpp:137
+#: src/ui-imgui/topmenu/menu_replay.cpp:139
 msgid "Replay"
 msgstr "Záznam vstupov"
 
@@ -23945,6 +24283,118 @@ msgstr "Nástroje"
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 msgid "FDC State (debugger)..."
 msgstr "Stav FDC (debugger)..."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:162
+msgid "Not inserted"
+msgstr "Nevložené"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:168
+#, c-format
+msgid "%s (cannot be opened)"
+msgstr "%s (nedá sa otvoriť)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:171
+#, c-format
+msgid "%s (detached)"
+msgstr "%s (odpojený)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:174
+#, c-format
+msgid "%s (temporary)"
+msgstr "%s (dočasný)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#, c-format
+msgid "%s (read-only: file in use)"
+msgstr "%s (iba na čítanie: súbor sa používa)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#, c-format
+msgid "%s (read-only: file not writable)"
+msgstr "%s (iba na čítanie: do súboru sa nedá zapisovať)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#, c-format
+msgid "Master: %s"
+msgstr "Master: %s"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#, c-format
+msgid "Slave: %s"
+msgstr "Slave: %s"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:235
+msgid "Select Image...###gide_select"
+msgstr "Vybrať obraz...###gide_select"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+msgid "Select GIDE master disk image"
+msgstr "Vyberte obraz disku GIDE master"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+msgid "Select GIDE slave disk image"
+msgstr "Vyberte obraz disku GIDE slave"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:241
+msgid "New Image###gide_new"
+msgstr "Nový obraz###gide_new"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:246
+#, c-format
+msgid "%u MB"
+msgstr "%u MB"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:250
+msgid "Create GIDE disk image"
+msgstr "Vytvoriť obraz disku GIDE"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:260
+msgid "Read-only###gide_readonly"
+msgstr "Iba na čítanie###gide_readonly"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:265
+msgid "Reconnect Image###gide_reconnect"
+msgstr "Znova pripojiť obraz###gide_reconnect"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:270
+msgid "Eject###gide_eject"
+msgstr "Vysunúť###gide_eject"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:279
+msgid "Base Address###gide_base"
+msgstr "Základná adresa###gide_base"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:292
+#, c-format
+msgid "%02Xh (default)"
+msgstr "%02Xh (predvolená)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:307
+msgid "GIDE (experimental)###gide_menu"
+msgstr "GIDE (experimentálne)###gide_menu"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:309
+msgid "Based on documentation; not verified on real hardware."
+msgstr "Vychádza z dokumentácie, na skutočnom hardvéri neoverené."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:314
+msgid "Connected###gide_connected"
+msgstr "Pripojené###gide_connected"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:330
+msgid "GIDE State (debugger)..."
+msgstr "Stav GIDE (debugger)..."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:398
+#, c-format
+msgid ""
+"The file will be replaced with an empty disk image (%u MB), its content will "
+"be lost."
+msgstr "Súbor sa nahradí prázdnym obrazom disku (%u MB), jeho obsah sa stratí."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:404
+msgid "Replace###gide_replace_ok"
+msgstr "Nahradiť###gide_replace_ok"
 
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
 msgid "Select IDE8 HDD0 image file to open"
@@ -25466,7 +25916,7 @@ msgstr "Vývojársky režim"
 msgid "ImGui Demo"
 msgstr "ImGui Demo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:149
+#: src/ui-imgui/topmenu/menu_replay.cpp:151
 msgid ""
 "Record keyboard, joystick, resets and debugger writes from a start snapshot, "
 "to repeat the run exactly later."
@@ -25474,7 +25924,7 @@ msgstr ""
 "Nahrať klávesnicu, joystick, resety a zápisy debuggera od štartovacieho "
 "snapshotu, aby sa beh dal neskôr presne zopakovať."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:165
+#: src/ui-imgui/topmenu/menu_replay.cpp:167
 msgid ""
 "Go back to the previous checkpoint (again = further back). While recording, "
 "the inputs after the checkpoint are dropped and the recording goes on from "
@@ -25484,11 +25934,11 @@ msgstr ""
 "vstupy po checkpointe zahodia a záznam pokračuje odtiaľ. Nejde cez zápis na "
 "disk alebo na kazetu."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:168
+#: src/ui-imgui/topmenu/menu_replay.cpp:170
 msgid "Seek..."
 msgstr "Prejsť na snímku..."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:173
+#: src/ui-imgui/topmenu/menu_replay.cpp:175
 msgid ""
 "Jump the playback to a frame: back via a checkpoint, forward at maximum "
 "speed."
@@ -25496,21 +25946,21 @@ msgstr ""
 "Skok prehrávania na snímku: späť cez checkpoint, dopredu maximálnou "
 "rýchlosťou."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:180
+#: src/ui-imgui/topmenu/menu_replay.cpp:182
 #: src/ui-imgui/topmenu/replay_window.cpp:339
 msgid "Step-Back History"
 msgstr "História kroku späť"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:184
+#: src/ui-imgui/topmenu/menu_replay.cpp:186
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "While debugging"
 msgstr "Pri ladení"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:186
+#: src/ui-imgui/topmenu/menu_replay.cpp:188
 msgid "The history runs while the debugger is open (default)."
 msgstr "História beží, keď je otvorený debugger (predvolené)."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:191
+#: src/ui-imgui/topmenu/menu_replay.cpp:193
 msgid ""
 "Keep the inputs and checkpoints in memory, so that Step Back works also "
 "without an input replay."
@@ -25518,95 +25968,109 @@ msgstr ""
 "Pamätá si vstupy a checkpointy v pamäti, aby krok späť fungoval aj bez "
 "záznamu vstupov."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:201
+#: src/ui-imgui/topmenu/menu_replay.cpp:203
 #, c-format
 msgid "Rewinds: %u"
 msgstr "Návratov späť: %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:209
+#: src/ui-imgui/topmenu/menu_replay.cpp:211
 #, c-format
 msgid "Seeking to frame %u"
 msgstr "Prechod na snímku %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:222
+#: src/ui-imgui/topmenu/menu_replay.cpp:224
 msgid "No replay"
 msgstr "Žiadny záznam"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:228
+#: src/ui-imgui/topmenu/menu_replay.cpp:230
 msgid "Checkpoints: off"
 msgstr "Checkpointy: vypnuté"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:232
+#: src/ui-imgui/topmenu/menu_replay.cpp:234
 #, c-format
 msgid "Checkpoints: %u (frames %u - %u, %u kB)"
 msgstr "Checkpointy: %u (snímky %u - %u, %u kB)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:248
+#: src/ui-imgui/topmenu/menu_replay.cpp:250
 msgid "Seek Replay"
 msgstr "Prejsť na snímku záznamu"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:267
+#: src/ui-imgui/topmenu/menu_replay.cpp:269
 #, c-format
 msgid "Current frame %u of %u"
 msgstr "Aktuálna snímka %u z %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:272
+#: src/ui-imgui/topmenu/menu_replay.cpp:274
 #: src/ui-imgui/topmenu/replay_window.cpp:606
 #: src/ui-imgui/topmenu/replay_window.cpp:614
 msgid "Seek"
 msgstr "Prejsť"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:306
+#: src/ui-imgui/topmenu/menu_replay.cpp:308
 msgid "Record Inputs"
 msgstr "Nahrať vstupy"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:306
+#: src/ui-imgui/topmenu/menu_replay.cpp:308
 msgid "Play Replay"
 msgstr "Prehrať záznam"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:322
-#: src/ui-imgui/topmenu/menu_replay.cpp:351
+#: src/ui-imgui/topmenu/menu_replay.cpp:330
+#: src/ui-imgui/topmenu/menu_replay.cpp:374
 msgid "Replay failed"
 msgstr "Záznam vstupov zlyhal"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:323
-#: src/ui-imgui/topmenu/menu_replay.cpp:352
+#: src/ui-imgui/topmenu/menu_replay.cpp:331
+#: src/ui-imgui/topmenu/menu_replay.cpp:375
 msgid "Replay Error"
 msgstr "Chyba záznamu vstupov"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:338
+#: src/ui-imgui/topmenu/menu_replay.cpp:350
+msgid ""
+"The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu."
+msgstr ""
+"Disky GIDE boli odpojené. Znova ich pripojíte v ponuke GIDE (experimentálne)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:352
+msgid ""
+"The replay disconnected the GIDE card. Connect it again in the GIDE "
+"(experimental) menu."
+msgstr ""
+"Prehranie odpojilo kartu GIDE. Znova ju pripojíte v ponuke GIDE "
+"(experimentálne)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:356
 msgid "Replay recorded"
 msgstr "Záznam vstupov uložený"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:342
+#: src/ui-imgui/topmenu/menu_replay.cpp:360
 msgid "Replay ended"
 msgstr "Prehrávanie skončilo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:346
+#: src/ui-imgui/topmenu/menu_replay.cpp:364
 #, c-format
 msgid "Replay differs from the recording at frame %u (%s)"
 msgstr "Prehrávanie sa líši od záznamu na snímke %u (%s)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:348
+#: src/ui-imgui/topmenu/menu_replay.cpp:371
 msgid "Replay Desync"
 msgstr "Rozbehnutie prehrávania"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:408
+#: src/ui-imgui/topmenu/menu_replay.cpp:433
 #, c-format
 msgid "REPLAY REC %u"
 msgstr "ZÁZNAM %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:412
+#: src/ui-imgui/topmenu/menu_replay.cpp:437
 #, c-format
 msgid "REPLAY SEEK %u -> %u"
 msgstr "PRECHOD %u -> %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:416
+#: src/ui-imgui/topmenu/menu_replay.cpp:441
 #, c-format
 msgid "REPLAY PLAY %u / %u%s"
 msgstr "PREHRÁVANIE %u / %u%s"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:417
+#: src/ui-imgui/topmenu/menu_replay.cpp:442
 msgid " (deviated)"
 msgstr " (odchýlené)"
 
@@ -26353,6 +26817,35 @@ msgstr "MZ-1500 Virtuálna klávesnica"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuálna klávesnica"
 
+#~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
+#~ msgstr "Bit 4 (DEV) posledného zápisu do registra Jednotka / hlava"
+
+#~ msgid ""
+#~ "High byte of the last word read from the drive; the data port returns it "
+#~ "as the second byte"
+#~ msgstr ""
+#~ "Horný bajt posledného slova prečítaného z disku; dátový port ho vráti ako "
+#~ "druhý bajt"
+
+#~ msgid "Last byte written to port base + 6"
+#~ msgstr "Posledný bajt zapísaný na port základňa + 6"
+
+#~ msgid ""
+#~ "The bits are valid only with ERR set in Status: UNC = the image cannot be "
+#~ "read or written, IDNF = the sector does not exist, ABRT = the command was "
+#~ "rejected. After a reset the register holds the diagnostic code, 0x01 = "
+#~ "passed."
+#~ msgstr ""
+#~ "Bity platia iba pri nastavenom ERR v stave: UNC = obraz sa nedá prečítať "
+#~ "alebo zapísať, IDNF = sektor neexistuje, ABRT = príkaz bol odmietnutý. Po "
+#~ "resete je v registri kód diagnostiky, 0x01 = v poriadku."
+
+#~ msgid ""
+#~ "Last byte written to the Command register, also when the drive rejected "
+#~ "it. Not known after a snapshot load."
+#~ msgstr ""
+#~ "Posledný bajt zapísaný do registra príkazu, aj keď ho disk odmietol. Po "
+#~ "načítaní snapshotu nie je známy."
 
 #~ msgid "qdimage.mzq"
 #~ msgstr "qdimage.mzq"

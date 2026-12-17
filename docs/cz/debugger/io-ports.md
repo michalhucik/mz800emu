@@ -108,6 +108,8 @@ devices.
 
 - V seznamu jsou jen zařízení, která mají na dané sestavě aspoň jeden
   port.
+- Karta GIDE v seznamu není, protože má volitelnou základnu. Její porty
+  ukazuje okno [Bus Map](bus-map.md).
 - U každého řádku je vpravo počet portů, které prošly filtrem.
 - Když je ve filtru text, seznam ukazuje jen zařízení, která mají aspoň
   jeden port vyhovující filtru. Vybrané zařízení v seznamu zůstává, i

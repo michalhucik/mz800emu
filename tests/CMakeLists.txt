@@ -66,6 +66,8 @@ set(MZ_FULL_TESTS
     # Opakování na dalších platformách (mz800emu zůstává v rychlé sadě)
     mcp_step_back_mz700emu-pal
     mcp_step_back_mz1500emu
+    mcp_gide_mz700emu-pal
+    mcp_gide_mz1500emu
     mcp_cmt_rom_save_mz700emu-pal
     mcp_cmt_rom_save_mz700emu-ntsc
     mcp_cmt_rom_save_mz1500emu

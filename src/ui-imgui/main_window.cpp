@@ -499,6 +499,14 @@ void imgui_main_window(GLuint texture)
 #endif
 #endif
 
+#if CFG_HWEXT_HAVE_GIDE
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* GIDE State: stav karty GIDE, jejích disků a hodin; jen čte. */
+    if (g_gui->showGideStateWindow)
+        imgui_gide_state_window(&g_gui->showGideStateWindow);
+#endif
+#endif
+
     /* Bezpodmínečně: zavřené okno uvolní klávesu, kterou myš držela
      * v okamžiku zavření (vkbd_window.cpp); kreslí se jen otevřené. */
     imgui_vkbd(&g_gui->showVirtualKeyboardWindow);
@@ -545,6 +553,8 @@ void imgui_main_window(GLuint texture)
      * odmítnuté kvůli neuložitelným změnám média: dialog "... without saving". */
     imgui_device_request_results();
     imgui_media_unsaved_dialog();
+    /* GIDE > New Image nad existujícím souborem: dotaz na přepis */
+    imgui_gide_replace_dialog();
     /* Ukončení s neuloženými obrazy disket: čekání na přípravu, dialog "Disk images not saved". */
     imgui_media_exit_dialog();
 

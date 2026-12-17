@@ -224,7 +224,9 @@ void baseui_show_message(bool is_error, char *format, ...)
     va_end(args);
 }
 
-void baseui_show_message_tr(bool is_error, const char *format, ...)
+/* weak: test, který ověřuje text zprávy uživateli (test_snapshot_gide.c,
+ * test_ui_gide_menu.cpp), ho nahradí vlastní silnou definicí */
+__attribute__((weak)) void baseui_show_message_tr(bool is_error, const char *format, ...)
 {
     va_list args;
     va_start(args, format);
@@ -291,6 +293,18 @@ __attribute__((weak)) void imgui_message_vprintf(int type, const char *fmt, va_l
 void imgui_version_check_report_done(void *report)
 {
     (void)report;
+}
+
+/**
+ * @brief Stub obsluhy výsledku GIDE > New Image (menu_gide.cpp) pro testy, které linkují device_request_ui.cpp bez menu.
+ * @param res Výsledek zásahu (st_DEVICE_REQ_RESULT, nepoužitý).
+ * @return false = výsledek kartě nepatří.
+ * @note weak: test_ui_gide_menu.cpp linkuje skutečnou definici.
+ */
+__attribute__((weak)) bool imgui_gide_device_request_result(const void *res)
+{
+    (void)res;
+    return false;
 }
 
 __attribute__((weak)) void imgui_filechooser_new(void)

@@ -344,6 +344,10 @@ void snapshot_init(void)
     snap_ide8_register();
 #endif
 
+#if CFG_HWEXT_HAVE_GIDE
+    snap_gide_register();
+#endif
+
 #if 1 /* MEMEXT */
     snap_memext_register();
 #endif

@@ -441,7 +441,40 @@ void test_host_joystick_hold_recorded_as_idle(void)
 }
 
 
-/** @brief RTC Unicardu jako sekundy od roku 0 (jen pro rozdíly v testu). */
+/**
+ * @brief Čas před začátkem záznamu nemá hodnotu: replay_rtc_seconds() vrátí false a výstup nechá být.
+ *
+ * Takty stroje jsou před počátkem osy záznamu například při čtení hodin uprostřed načítání
+ * staršího stavu; bez kontroly by rozdíl podtekl a hodiny by skočily o tisíce let.
+ */
+void test_rtc_seconds_before_start(void)
+{
+    char *path = tmp_path("rtc_before.mzr");
+    for (int i = 0; i < 3; i++) g_gdg.total_elapsed.screens++;
+    replay_request_record(path, 0, NULL);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+
+    int64_t t0 = -1;
+    TEST_ASSERT_TRUE(replay_rtc_seconds(&t0));
+    g_gdg.total_elapsed.screens--;
+    int64_t s = -77;
+    TEST_ASSERT_FALSE(replay_rtc_seconds(&s));
+    TEST_ASSERT_EQUAL_INT64(-77, s);
+    g_gdg.total_elapsed.screens++;
+    TEST_ASSERT_TRUE_MESSAGE(replay_rtc_seconds(&s), "the start itself is valid");
+    TEST_ASSERT_EQUAL_INT64(t0, s);
+
+    replay_request_stop();
+    replay_on_paused();
+    g_remove(path);
+    g_free(path);
+}
+
+
+/** @brief RTC Unicardu jako sekundy; při záznamu a přehrání ověří i shodu replay_rtc_seconds() s replay_rtc_now(). */
 static gint64 rtc_seconds(void)
 {
     st_UNICARD_RTC r;
@@ -449,6 +482,9 @@ static gint64 rtc_seconds(void)
     GDateTime *t = g_date_time_new_utc(r.year, r.month, r.day, r.hour, r.min, r.sec);
     gint64 v = g_date_time_to_unix(t);
     g_date_time_unref(t);
+    int64_t s = -1;
+    TEST_ASSERT_EQUAL_INT(replay_is_active(), replay_rtc_seconds(&s));
+    TEST_ASSERT_EQUAL_INT64(replay_is_active() ? v : -1, s);
     return v;
 }
 
@@ -596,6 +632,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_record_refused_while_autotype_runs);
     RUN_TEST(test_host_joystick_sampled_per_frame);
     RUN_TEST(test_host_joystick_hold_recorded_as_idle);
+    RUN_TEST(test_rtc_seconds_before_start);
     RUN_TEST(test_rtc_follows_emulated_time);
     int result = UNITY_END();
 

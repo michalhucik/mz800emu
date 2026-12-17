@@ -56,6 +56,17 @@ bool imgui_unicard_device_request_result(const st_DEVICE_REQ_RESULT *res);
 bool imgui_cmt_device_request_result(const st_DEVICE_REQ_RESULT *res);
 
 /**
+ * @brief Zpracuje výsledek zásahu GIDE > New Image.
+ *
+ * Definice v topmenu/devices/menu_gide.cpp. Existující soubor předá dotazu na přepis
+ * (imgui_gide_replace_dialog()); ostatní chyby už ohlásil zásah sám.
+ * @param res Výsledek zásahu.
+ * @return true = výsledek patřil New Image a zásah proběhl.
+ * @pre UI vlákno.
+ */
+bool imgui_gide_device_request_result(const st_DEVICE_REQ_RESULT *res);
+
+/**
  * @brief Pod zámkem stavu zařízení přečte data výsledku úpravy pásky, která jádro drží mimo frontu.
  *
  * Definice v cmt/cmt_tape_actions.cpp. U zásahů úprav pásky

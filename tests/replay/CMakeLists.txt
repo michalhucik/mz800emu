@@ -38,3 +38,11 @@ mz_add_test(replay-rewind
     SOURCES  test_replay_rewind.c
     LABELS   "emu;replay"
 )
+
+# Karta GIDE v záznamu vstupů: verze formátu 3, obrazy v limitu i nad ním,
+# přehrání nad dočasnou kopií, disky odpojené po konci přehrávání.
+mz_add_test(replay-gide
+    TYPE     EMU
+    SOURCES  test_replay_gide.c
+    LABELS   "emu;replay"
+)

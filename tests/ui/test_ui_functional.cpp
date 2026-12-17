@@ -13,7 +13,8 @@
  * - režim podle reality (Task 19): zkratka Alt+U přepíná časovou základnu,
  *   předvolby nastavení, text REC indikátoru s režimem, popis časové
  *   základny v okně, potvrzení dialogu nepřepíše základnu přepnutou za běhu,
- *   vykreslení okna, dialogu a menu v režimu podle reality.
+ *   vykreslení okna, dialogu a menu v režimu podle reality;
+ * - hlášení konce přehrávání vstupů, který odpojil disky karty GIDE.
  *
  * Notifikace se zachytávají stubem snapshot_notification_show_ex() (skutečná
  * implementace je ve snapshot_notification.cpp, který test nelinkuje). Stub
@@ -39,6 +40,11 @@ extern "C" {
 #include "mztest.h"
 #include "emulator/emulator.h"
 #include "hw-generic/gdg/gdg.h"
+#include "hw-generic/gide/gide.h"
+#include "hw-generic/memory/memory.h"
+#include "cfgmain.h"
+#include "libs/cfgfile/cfgroot.h"
+#include "main.h"
 }
 
 #include "ui-imgui/bootstrap/myimgui.h"
@@ -908,6 +914,145 @@ static void test_replay_window_renders(void)
     g_free(dir);
 }
 
+/** @brief Věta o odpojených discích karty GIDE v hlášení konce přehrávání. */
+#define GIDE_DETACHED_NOTE "The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu."
+/** @brief Věta o kartě GIDE odpojené záznamem v hlášení konce přehrávání. */
+#define GIDE_CARD_NOTE "The replay disconnected the GIDE card. Connect it again in the GIDE (experimental) menu."
+
+/**
+ * @brief Přehraje záznam, ukončí ho a nechá UI ohlásit výsledek.
+ * @param mzr    Soubor záznamu (nejméně dva snímky, hash každý snímek).
+ * @param desync true = změněná RAM přehrávání rozejde, false = zastaví ho uživatel.
+ * @return Počet hlášení; text posledního je v s_note.
+ */
+static int play_and_notify(const char *mzr, bool desync)
+{
+    st_REPLAY_STATUS st;
+    s_note.clear();
+    s_note_count = 0;
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_MODE_PLAYING, st.mode, st.outcome_message);
+    frame_begin();
+    imgui_replay_dialogs();
+    frame_end();
+    if (desync) {
+        g_memory.RAM[0x8000] ^= 1;
+        g_gdg.total_elapsed.screens++;
+        replay_on_frame_boundary();
+    } else {
+        replay_request_stop();
+        replay_on_paused();
+    }
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(desync ? REPLAY_OUTCOME_DESYNC : REPLAY_OUTCOME_STOPPED, st.outcome,
+                                  st.outcome_message);
+    for (int i = 0; i < 2; i++) { /* podruhé se stejný výsledek nehlásí */
+        frame_begin();
+        imgui_replay_dialogs();
+        frame_end();
+    }
+    return s_note_count;
+}
+
+/**
+ * @brief Nahraje pětisnímkový záznam s hashem každého snímku.
+ * @param mzr Cílový soubor (přepíše se).
+ */
+static void record_five_frames(const char *mzr)
+{
+    replay_request_record(mzr, 1, NULL);
+    replay_on_paused();
+    for (int f = 0; f < 5; f++) {
+        g_gdg.total_elapsed.screens++;
+        replay_on_frame_boundary();
+    }
+    replay_request_stop();
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+}
+
+/**
+ * @brief Konec přehrávání, po kterém zůstal odpojený disk nebo celá karta GIDE: po zastavení oznámení,
+ *        u rozjetí věta navíc, vždy jedno hlášení.
+ *
+ * Bez karty zastavení nehlásí nic a hlášení rozjetí větu nemá.
+ */
+static void test_replay_notifies_detached_gide(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    char *dir = g_dir_make_tmp("ui_replay_gide_XXXXXX", NULL);
+    TEST_ASSERT_NOT_NULL(dir);
+    char *mzr = g_build_filename(dir, "r.mzr", NULL);
+    char *ini = g_build_filename(dir, "gide.ini", NULL);
+    char *img = g_build_filename(dir, "disk.img", NULL);
+    char *zeros = (char *)g_malloc0(516096);
+    TEST_ASSERT_TRUE(g_file_set_contents(img, zeros, 516096, NULL));
+    g_free(zeros);
+    /* karta nad vlastním INI */
+    struct st_CFGROOT *saved_root = g_cfgmain;
+    gide_exit();
+    struct st_CFGROOT *tmp_root = cfgroot_new(ini);
+    g_cfgmain = tmp_root;
+    gide_init();
+
+    g_emulator.paused = true;
+    record_five_frames(mzr);
+    /* bez karty */
+    TEST_ASSERT_EQUAL_INT(0, play_and_notify(mzr, false));
+    TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, true));
+    TEST_ASSERT_TRUE(s_note_error);
+    TEST_ASSERT_TRUE_MESSAGE(g_str_has_prefix(s_note.c_str(), "Replay differs from the recording at frame 1 ("),
+                             s_note.c_str());
+    TEST_ASSERT_NULL(strstr(s_note.c_str(), "GIDE"));
+
+    /* záznam bez karty uživateli s kartou a diskem: jedno hlášení, jen o kartě, i podruhé */
+    for (int i = 0; i < 2; i++) {
+        gide_set_connected(true);
+        TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_insert(0, img));
+        TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, false));
+        TEST_ASSERT_FALSE(s_note_error);
+        TEST_ASSERT_EQUAL_STRING(GIDE_CARD_NOTE, s_note.c_str());
+    }
+    gide_set_connected(true);
+    TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, true));
+    TEST_ASSERT_TRUE(s_note_error);
+    TEST_ASSERT_TRUE_MESSAGE(g_str_has_suffix(s_note.c_str(), ")\n" GIDE_CARD_NOTE), s_note.c_str());
+    TEST_ASSERT_EQUAL_INT(0, play_and_notify(mzr, false)); /* karta už odpojená je */
+
+    gide_set_connected(true);
+    TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_insert(0, img));
+    record_five_frames(mzr);
+    for (int i = 0; i < 2; i++) { /* i stejný výsledek podruhé: disk se odpojil znovu */
+        TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, false));
+        TEST_ASSERT_FALSE(s_note_error);
+        TEST_ASSERT_EQUAL_STRING(GIDE_DETACHED_NOTE, s_note.c_str());
+        TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_reopen(0));
+    }
+    TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, true));
+    TEST_ASSERT_TRUE(s_note_error);
+    TEST_ASSERT_TRUE_MESSAGE(g_str_has_prefix(s_note.c_str(), "Replay differs from the recording at frame 1 ("),
+                             s_note.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(g_str_has_suffix(s_note.c_str(), "\n" GIDE_DETACHED_NOTE), s_note.c_str());
+    /* disk už odpojený je: zastavení nemá co hlásit */
+    TEST_ASSERT_EQUAL_INT(0, play_and_notify(mzr, false));
+
+    gide_exit();
+    g_cfgmain = saved_root;
+    cfgroot_destroy(tmp_root); /* karta zůstane vypnutá, další testy ji nepoužívají */
+    g_remove(mzr);
+    g_remove(ini);
+    g_remove(img);
+    g_rmdir(dir);
+    g_free(mzr);
+    g_free(ini);
+    g_free(img);
+    g_free(dir);
+}
+
 /* Alt+G přepíná okno Screenshot Control, Alt+Shift+Q okno Audio Capture
  * Control (Alt+Q bez Shift okno nepřepíná). */
 static void test_tool_window_shortcuts(void)
@@ -1097,6 +1242,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_realtime_ui_renders);
     RUN_TEST(test_replay_shortcuts);
     RUN_TEST(test_replay_window_renders);
+    RUN_TEST(test_replay_notifies_detached_gide);
     RUN_TEST(test_tool_window_shortcuts);
     RUN_TEST(test_tool_windows_render);
     RUN_TEST(test_quicksave_saved_by_emu_thread);

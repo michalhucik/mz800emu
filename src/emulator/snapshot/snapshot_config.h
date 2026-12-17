@@ -45,6 +45,30 @@ void snapshot_config_init(void);
  */
 void snapshot_config_pin_ini_value(const char *module_name, const char *element_name, unsigned ini_value);
 
+/**
+ * @brief Zjistí volbu uživatele u nastavení, které mohl snapshot přepsat jen pro běh.
+ *
+ * @param module_name Název INI sekce.
+ * @param element_name Název klíče v sekci.
+ * @param value Současná hodnota proměnné svázané s klíčem.
+ * @return Hodnota připnutá snapshot_config_pin_ini_value(), dokud proměnná
+ *         drží hodnotu ze snapshotu; jinak @p value (uživatel nastavení
+ *         změnil, nic připnuté není, klíč neexistuje nebo g_cfgmain je NULL).
+ * @note Nic nemění. Vlákno jako snapshot_config_pin_ini_value().
+ */
+unsigned snapshot_config_user_value(const char *module_name, const char *element_name, unsigned value);
+
+/**
+ * @brief Zruší připnutí, když uživatel nastavení výslovně zvolil.
+ *
+ * Do INI se pak uloží hodnota proměnné, i když je shodná s hodnotou ze snapshotu
+ * (samo by připnutí skončilo jen změnou proměnné).
+ * @param module_name Název INI sekce.
+ * @param element_name Název klíče v sekci; bez připnuté hodnoty nebo bez klíče nic nedělá.
+ * @note Vlákno jako snapshot_config_pin_ini_value().
+ */
+void snapshot_config_unpin(const char *module_name, const char *element_name);
+
 #ifdef __cplusplus
 }
 #endif

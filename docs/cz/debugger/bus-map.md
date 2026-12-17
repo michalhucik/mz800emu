@@ -117,6 +117,10 @@ takové čtení se počítá jako ghost přístup. Na 0E9h-0EBh MZ-800 má dva
 vlastníky RAM disk Pezik na 0E8h a standardní RAM disk; emulátor dává
 přednost Peziku, okno proto hlásí potenciální kolizi.
 
+Experimentální karta GIDE ([../devices/gide.md](../devices/gide.md)) má
+volitelnou základnu, proto ji okno ukazuje jen připojenou: porty základna
++ 4 až + 15 se zkratkou GI. Odpojená karta žádný port nevlastní.
+
 ## Záložka MMIO
 
 Okno 0E000h-0E0FFh: 8255 PPI (0E000h-0E003h), 8253 CTC
@@ -227,8 +231,8 @@ připojen k datové sběrnici:
 | Výstupní stupeň | Význam | Příklady |
 |-----------------|--------|----------|
 | none (write only) | sběrnici nikdy nebudí, jen sleduje zápisy | registry PCG-700, latch SUC, paměťový mapper, registry GDG, PSG |
-| tri-state | budí všech osm bitů, dokud je dekódovaná jeho adresa | 8255 PPI, 8253 CTC (datasheet), Z80 PIO (technický manuál), Unicard (VHDL), karta K&P 80 (74LS245 za signálem výběru desky) |
-| partial | budí jen některé bity, ostatní plavou | budiče joysticku MZ-800 (74LS365, bity 0-5; bity 6-7 na HW nikdo nebudí, emulátor bez joysticku vrací 0FFh) |
+| tri-state | budí všech osm bitů, dokud je dekódovaná jeho adresa | 8255 PPI, 8253 CTC (datasheet), Z80 PIO (technický manuál), Unicard (VHDL), karta K&P 80 (74LS245 za signálem výběru desky), GIDE základna + 6 až + 15 (rovnice GAL) |
+| partial | budí jen některé bity, ostatní plavou | budiče joysticku MZ-800 (74LS365, bity 0-5; bity 6-7 na HW nikdo nebudí, emulátor bez joysticku vrací 0FFh), hodiny karty GIDE (bity 0-3) |
 | open collector | wired-AND s klidovou 1 | na datových linkách žádného MZ nenalezen; jen pro úplnost |
 | not documented | báze znalostí nemá schéma ani datasheet výstupního stupně | karta FDC, IDE8, RAM disky, rozhraní Quick Disk, stav GDG (0CEh, 0E008h; zákaznický obvod bez datasheetu) |
 

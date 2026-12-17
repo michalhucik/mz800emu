@@ -48,6 +48,9 @@
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
 #endif
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif
 #include "hw-generic/printer/printer.h"
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/psg/psg.h"
@@ -724,8 +727,8 @@ static void media_exit_saved_to_record(en_MEDIA_UNSAVED_KIND kind, int index, co
  * Porovnává s identitou z vložení i s dnešní identitou cesty média (soubor
  * mohl za běhu vzniknout nebo se vyměnit). Kromě disket a Quick Disku
  * hlídá soubory, které emulátor drží otevřené pro zápis nebo čte jako
- * obsah média: zálohy RAM disků, pásku kazety, obrazy disků IDE8, výstup
- * tiskárny, kořen SD karty Unicard a cíle dřívějších "Save as".
+ * obsah média: zálohy RAM disků, pásku kazety, obrazy disků IDE8
+ * a GIDE, výstup tiskárny, kořen SD karty Unicard a cíle dřívějších "Save as".
  *
  * @param target Identita cíle.
  * @param path   Cíl (UTF-8; pro kontrolu kořene SD karty).
@@ -782,6 +785,12 @@ static const char *media_exit_save_as_collision(const st_FDC_FILEID *target, con
         if (same) return "the file is the image of an inserted IDE8 hard disk";
     }
 #endif
+#if CFG_HWEXT_HAVE_GIDE
+    for (int d = 0; d < GIDE_UNITS; d++) {
+        if (fdc_fileid_same(&g_gide.drive[d].img.id, target) || media_exit_same_path(target, gide_drive_open_path(d)))
+            return "the file is the image of an inserted GIDE hard disk";
+    }
+#endif
     if (g_printer.fp && media_exit_same_path(target, g_printer.filename))
         return "the file is the output file of the printer";
     const char *out_col = media_exit_output_collision(target);
@@ -794,6 +803,21 @@ static const char *media_exit_save_as_collision(const st_FDC_FILEID *target, con
     if (media_exit_saved_to_other(target, kind, index))
         return "the image of another medium was saved to this file just now; choose another file";
     return NULL;
+}
+
+
+const char *media_exit_file_in_use(const char *path)
+{
+    st_FDC_FILEID target;
+    memset(&target, 0, sizeof(target));
+    fdc_fileid_init(&target, path);
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    /* číslo -1 nemá žádné médium, nic se tedy nepočítá za vlastní soubor */
+    const char *why = media_exit_save_as_collision(&target, path, MEDIA_UNSAVED_KIND_FDD, -1);
+    if (took_lock) device_state_unlock();
+    fdc_fileid_clear(&target);
+    return why;
 }
 
 

@@ -17,6 +17,7 @@
  */
 #define CFG_HWEXT_HAVE_FDC 1
 #define CFG_HWEXT_HAVE_IDE8 1
+#define CFG_HWEXT_HAVE_GIDE 1
 #define CFG_HWEXT_HAVE_RAMDISK 1
 #define CFG_HWEXT_HAVE_QDISK 1
 /* ROM Disk jen na MZ-800: báze porty SRAM 0F8h / 0A8h u tohoto stroje neuvádí */

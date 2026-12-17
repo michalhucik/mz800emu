@@ -30,6 +30,7 @@
 #include "mztest.h"
 
 #include <glib.h>
+#include <stdarg.h>
 #include <glib/gstdio.h>
 #include <string.h>
 
@@ -65,6 +66,23 @@ static char *s_dsk_a = NULL;
 static char *s_dsk_b = NULL;
 /** @brief Uložené `connected` obou řadičů (obnova v tearDown). */
 static unsigned s_saved_connected[FDC_INSTANCE_COUNT];
+/** @brief Text poslední zprávy uživateli (baseui_show_message_tr()); NULL = žádná. */
+static char *s_shown;
+
+/**
+ * @brief Náhrada zprávy uživateli: zapamatuje si její text.
+ * @param is_error Chyba (nepoužito).
+ * @param format   Formát printf.
+ */
+void baseui_show_message_tr(bool is_error, const char *format, ...)
+{
+    (void)is_error;
+    va_list ap;
+    va_start(ap, format);
+    g_free(s_shown);
+    s_shown = g_strdup_vprintf(format, ap);
+    va_end(ap);
+}
 
 
 /**
@@ -273,6 +291,9 @@ void test_other_disk_in_snapshot_keeps_inserted(void)
     const char *notice = snapshot_media_get_notice(&serial);
     TEST_ASSERT_EQUAL_UINT(serial0 + 1, serial);
     TEST_ASSERT_EQUAL_STRING("FDD 0: b.dsk (now: a.dsk)\nFDD 1: empty (now: b.dsk)", notice);
+    TEST_ASSERT_EQUAL_STRING("The snapshot was saved with different disks:\n"
+                             "FDD 0: b.dsk (now: a.dsk)\nFDD 1: empty (now: b.dsk)\n"
+                             "The inserted disks were kept.", s_shown);
 
     /* "Sync now" uloží změny do A.dsk, B.dsk je netknutý */
     TEST_ASSERT_EQUAL_INT(1, fdc_sync_drive(fdc, 0));

@@ -7,7 +7,7 @@
  * na portech bez statického vlastníka (74h-75h). Ověřuje vlastníky portů
  * a MMIO buněk, příznaky UNMAPPED / POTENTIAL_CONFLICT / CONFLICT_SEEN /
  * DIR_SPLIT, seznam zařízení (statické čipy i devbus), hlavičku (politika,
- * idle) a zkratky.
+ * idle), zkratky a kartu GIDE (vlastník jen u připojené karty).
  *
  * Licence: GPLv3
  */
@@ -21,6 +21,7 @@
 #include "cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
 #include "hw-generic/devbus/devbus.h"
+#include "hw-generic/gide/gide.h"
 #include "debugger/bus_map.h"
 #include "debugger/io_activity.h"
 #include "../peripherals/devbus_dummy.h"
@@ -62,6 +63,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    gide_set_connected_runtime(false, GIDE_BASE_DEFAULT);
     devbus_exit();
     g_cfgmain = s_saved_root;
     cfgroot_destroy(s_tmp_root);
@@ -286,6 +288,74 @@ void test_tracking_clients(void)
 }
 
 
+/**
+ * @brief Ověří, že karta GIDE vlastní právě porty základna + 4 až + 15.
+ * @param base Základna připojené karty.
+ */
+static void check_gide_ports(unsigned base)
+{
+    for (unsigned p = 0; p < 256; p++) {
+        const st_BUS_OWNER *o = find_owner(&s_snap.ports[p], "gide");
+        if (p < base + 4 || p > base + 15) {
+            TEST_ASSERT_NULL_MESSAGE(o, "a port outside the card");
+            continue;
+        }
+        TEST_ASSERT_NOT_NULL(o);
+        TEST_ASSERT_EQUAL_UINT(1, s_snap.ports[p].owner_count);
+        TEST_ASSERT_EQUAL_HEX8(0, s_snap.ports[p].flags);
+        TEST_ASSERT_EQUAL_STRING("GIDE (experimental)", o->name);
+        TEST_ASSERT_EQUAL_UINT(BUS_OWNER_STATIC, o->kind);
+        TEST_ASSERT_EQUAL_INT(-1, o->devbus_slot);
+        TEST_ASSERT_EQUAL_UINT(1, o->connected);
+        TEST_ASSERT_EQUAL_UINT(BUS_DIR_RW, o->dirs);
+        TEST_ASSERT_TRUE(o->range_first <= p && p <= o->range_last);
+        if (p == base + 4) {
+            TEST_ASSERT_EQUAL(DEVBUS_DRIVE_NONE, o->drive);
+            TEST_ASSERT_EQUAL_HEX8(0x00, o->drive_mask);
+        } else if (p == base + 5) {
+            TEST_ASSERT_EQUAL(DEVBUS_DRIVE_PARTIAL, o->drive);
+            TEST_ASSERT_EQUAL_HEX8(0x0F, o->drive_mask);
+        } else {
+            TEST_ASSERT_EQUAL(DEVBUS_DRIVE_TRISTATE, o->drive);
+            TEST_ASSERT_EQUAL_HEX8(0xFF, o->drive_mask);
+        }
+    }
+}
+
+
+/** @brief Karta GIDE: bez připojení nikde, s připojením podle základny v portech i v seznamu zařízení. */
+void test_gide_card(void)
+{
+    bus_map_snapshot(&s_snap, BUS_WANT_ALL);
+    unsigned without = s_snap.device_count;
+    TEST_ASSERT_NULL(find_device("gide"));
+    TEST_ASSERT_EQUAL_UINT(0, s_snap.ports[0x8F].owner_count);
+
+    gide_set_connected_runtime(true, 0x80);
+    bus_map_snapshot(&s_snap, BUS_WANT_ALL);
+    check_gide_ports(0x80);
+    TEST_ASSERT_EQUAL_UINT(without + 1, s_snap.device_count);
+    const st_BUS_DEVICE *dv = find_device("gide");
+    TEST_ASSERT_NOT_NULL(dv);
+    TEST_ASSERT_EQUAL_STRING("GIDE (experimental)", dv->name);
+    TEST_ASSERT_EQUAL_UINT(BUS_OWNER_STATIC, dv->kind);
+    TEST_ASSERT_EQUAL_INT(-1, dv->devbus_slot);
+    TEST_ASSERT_EQUAL_UINT(1, dv->connected);
+    TEST_ASSERT_EQUAL_UINT(12, dv->port_count);
+    TEST_ASSERT_EQUAL_UINT(0, dv->mmio_count);
+    TEST_ASSERT_EQUAL(DEVBUS_DRIVE_TRISTATE, dv->drive);
+
+    gide_set_connected_runtime(true, 0xB0);
+    bus_map_snapshot(&s_snap, BUS_WANT_PORTS);
+    check_gide_ports(0xB0);
+    TEST_ASSERT_EQUAL_UINT(0, s_snap.device_count);
+    /* Jen zařízení: porty zůstanou prázdné. */
+    bus_map_snapshot(&s_snap, BUS_WANT_DEVICES);
+    TEST_ASSERT_NOT_NULL(find_device("gide"));
+    TEST_ASSERT_EQUAL_UINT(0, s_snap.ports[0xBF].owner_count);
+}
+
+
 void test_abbrev_and_flag_names(void)
 {
     char ab[4];
@@ -321,6 +391,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_conflict_seen_from_devbus_counter);
     RUN_TEST(test_activity_and_ghost);
     RUN_TEST(test_tracking_clients);
+    RUN_TEST(test_gide_card);
     RUN_TEST(test_abbrev_and_flag_names);
     int result = UNITY_END();
     mztest_teardown();

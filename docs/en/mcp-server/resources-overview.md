@@ -50,7 +50,7 @@ two advantages over Tools:
 | `emulator://cooperation/policy` | Cooperation hint state |
 | `emulator://security/profile` | MCP security profile + capabilities |
 | `emulator://memext/info` | Memory expansion adapter info |
-| `emulator://media/state` | CMT/FDC/QD/IDE8 mount info |
+| `emulator://media/state` | CMT/FDC/QD/IDE8/GIDE mount info |
 | `emulator://speed` | Emulation speed (current_percent, max_speed, mode, status) |
 
 ### Peripherals
@@ -151,6 +151,7 @@ current runtime attached state. For runtime state see
 | `psg_count` | int | SN76489 PSG channel count (= 0 for MZ-700, 1 for MZ-800, 2 for MZ-1500) |
 | `hwext_fdc` | bool | WD279x FDC slot |
 | `hwext_ide8` | bool | 8-bit IDE adapter |
+| `hwext_gide` | bool | experimental GIDE card (IDE and clock) |
 | `hwext_ramdisk` | bool | RAM disk extension |
 | `hwext_qdisk` | bool | Quick Disk slot |
 | `cpu_model` | string | "Z80" (= effectively for all variants) |
@@ -244,6 +245,7 @@ the top-level fields (`platform`, `full_name`, `mode`, `tv_system`,
     "psg_count": 1,
     "hwext_fdc": true,
     "hwext_ide8": true,
+    "hwext_gide": true,
     "hwext_ramdisk": true,
     "hwext_qdisk": true,
     "cpu_model": "Z80"

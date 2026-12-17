@@ -3289,6 +3289,47 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Karta GIDE: porty na sběrnici, čtení beze změny karty, Bus Map,
+    # periph_attach / media_insert / settings_set, jeden zapisovatel na soubor.
+    # Opakování na dalších platformách je v MZ_FULL_TESTS.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_gide
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gide.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gide PROPERTIES
+        LABELS  "e2e;mcp;pipe;gide"
+        TIMEOUT 300
+    )
+    foreach(_gide_bin mz700emu-pal mz1500emu)
+        add_test(
+            NAME    mcp_gide_${_gide_bin}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/test_gide.py ${_gide_bin}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_gide_${_gide_bin} PROPERTIES
+            LABELS  "e2e;mcp;pipe;gide"
+            TIMEOUT 300
+        )
+    endforeach()
+    # Disky karty GIDE přes snapshot, záznam vstupů a historii kroků zpět.
+    add_test(
+        NAME    mcp_gide_state
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gide_state.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gide_state PROPERTIES
+        LABELS  "e2e;mcp;pipe;gide"
+        TIMEOUT 300
+    )
+    message(STATUS "  tests/mcp: registered mcp_gide, mcp_gide_state "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Checkpointy kroku zpět: rozpočet paměti a ředění na dlouhém záznamu,
     # krátký checkpoint u cíle, začátek osy, zásobník volání po kroku zpět.
     # -----------------------------------------------------------

@@ -81,6 +81,7 @@
 #include "trace/marklog.h"
 #include "trace/hwlog.h"
 #include "snapshot/snapshot.h"
+#include "snapshot/snapshot_config.h"
 #include "videorec/videorec.h"
 #include "iface/iface_audio.h"
 #include "symbols/sym_db.h"
@@ -153,6 +154,9 @@
 #endif
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
+#endif
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
 #endif
 /* Paměťové rozšíření (mapa paměti, připojení periferie), video rozhraní
  * včetně display.h (otisk snímku, snímek framebufferu) a framebuffer
@@ -2504,12 +2508,71 @@ static char *dbgapi_settings_live_value ( st_CFGELEMENT *elm )
 }
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/** @brief Klíč sekce INI `[GIDE]`; disk klíčů HDD1 je vždy o jedna za HDD0. */
+typedef enum en_GIDE_KEY {
+    GIDE_KEY_NONE = 0,  /**< Jiný klíč. */
+    GIDE_KEY_CONNECTED, /**< `connected`. */
+    GIDE_KEY_BASE,      /**< `base`. */
+    GIDE_KEY_PATH0,     /**< `hdd0_filepath`. */
+    GIDE_KEY_PATH1,     /**< `hdd1_filepath`. */
+    GIDE_KEY_RO0,       /**< `hdd0_readonly`. */
+    GIDE_KEY_RO1        /**< `hdd1_readonly`. */
+} en_GIDE_KEY;
+
+
+/**
+ * @brief Najde klíč sekce `[GIDE]`.
+ * @param module Sekce INI.
+ * @param element Prvek.
+ * @return Klíč, GIDE_KEY_NONE = jiná sekce nebo prvek.
+ */
+static en_GIDE_KEY dbgapi_gide_key ( const char *module, const char *element )
+{
+    static const char *const names[] = { "connected", "base", "hdd0_filepath", "hdd1_filepath",
+                                         "hdd0_readonly", "hdd1_readonly" };
+    if ( strcmp ( module, "GIDE" ) ) return GIDE_KEY_NONE;
+    for ( unsigned i = 0; i < G_N_ELEMENTS ( names ); i++ )
+    {
+        if ( !strcmp ( element, names[ i ] ) ) return (en_GIDE_KEY) ( GIDE_KEY_CONNECTED + i );
+    };
+    return GIDE_KEY_NONE;
+}
+
+
+/**
+ * @brief Právě platná hodnota klíče `[GIDE]` jako text (základna "0x80").
+ * @param key Klíč, ne GIDE_KEY_NONE.
+ * @return Text (uvolní volající přes g_free()).
+ * @pre Emu vlákno.
+ */
+static char *dbgapi_gide_value ( en_GIDE_KEY key )
+{
+    switch ( key )
+    {
+        case GIDE_KEY_BASE:
+            return g_strdup_printf ( "0x%02X", g_gide.base );
+        case GIDE_KEY_PATH0:
+        case GIDE_KEY_PATH1:
+            return g_strdup ( g_gide.drive[ key - GIDE_KEY_PATH0 ].filepath );
+        case GIDE_KEY_RO0:
+        case GIDE_KEY_RO1:
+            return g_strdup ( g_gide.drive[ key - GIDE_KEY_RO0 ].want_readonly ? "true" : "false" );
+        default:
+            return g_strdup ( g_gide.connected ? "true" : "false" );
+    };
+}
+#endif
+
+
 /**
  * @brief Přečte hodnotu prvku INI a navázané proměnné do parametru SETTINGS_GET.
  *
  * Vyplní out_value (hodnota prvku podle typu), out_type, out_live
  * (dbgapi_settings_live_value(), u `[CMT] run_mzf_device` nastavení
- * modulu bootstrap_device) a out_result (0, u nepodporovaného typu -3).
+ * modulu bootstrap_device, u `[GIDE]` cest k obrazům cesta v použití) a
+ * out_result (0, u nepodporovaného typu -3). Základna `[GIDE] base` je
+ * v out_value i out_live hexadecimálně ("0x80").
  * Přístup zapíše do kontrolního záznamu vláken (cfgmain_audit_access()).
  *
  * @param p Parametr příkazu (IN module, element; OUT out_*).
@@ -2521,6 +2584,9 @@ static char *dbgapi_settings_live_value ( st_CFGELEMENT *elm )
  */
 static bool dbgapi_settings_get_fill ( st_DBGAPI_SETTINGS_PARAM *p, st_CFGELEMENT *elm )
 {
+#if CFG_HWEXT_HAVE_GIDE
+    const en_GIDE_KEY gide_key = dbgapi_gide_key ( p->module, p->element );
+#endif
     cfgmain_audit_access ( "get", elm->owner == CFGOWNER_UI, p->module, p->element );
     p->out_value = NULL;
     p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
@@ -2533,12 +2599,25 @@ static bool dbgapi_settings_get_fill ( st_DBGAPI_SETTINGS_PARAM *p, st_CFGELEMEN
         bootdev_setting_get_text ( dev, sizeof ( dev ) );
         p->out_live = g_strdup ( dev );
     };
+#if CFG_HWEXT_HAVE_GIDE
+    if ( gide_key != GIDE_KEY_NONE )
+    {
+        /* Cesta: prvek se po vložení z menu a z media_insert plní až při
+         * ukládání INI. Základna: jen hexadecimálně, jako ji SET čte. */
+        g_free ( p->out_live );
+        p->out_live = dbgapi_gide_value ( gide_key );
+    };
+#endif
     switch ( elm->type )
     {
         case CFGENTYPE_UNSIGNED:
         {
             unsigned v = cfgelement_get_unsigned_value ( elm );
+#if CFG_HWEXT_HAVE_GIDE
+            p->out_value = g_strdup_printf ( ( gide_key == GIDE_KEY_BASE ) ? "0x%02X" : "%u", v );
+#else
             p->out_value = g_strdup_printf ( "%u", v );
+#endif
             p->out_type  = DBGAPI_SETTINGS_TYPE_UNSIGNED;
             break;
         };
@@ -2740,6 +2819,165 @@ static void dbgapi_media_slot_medium ( en_DBGAPI_MEDIA_SLOT slot, en_MEDIA_UNSAV
 }
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief MEDIA_INSERT do karty GIDE.
+ *
+ * Cesta (jako výběr v menu): s `read_only_given` se volba disku nastaví před vložením
+ * a při neúspěchu vrátí; odpojená karta obraz jen ověří a cestu uloží. Dočasný soubor
+ * (`filepath_is_temp`): jen do připojené karty, volby v INI nemění, soubor převezme
+ * karta (`out_temp_taken`). Obraz, který nejde použít, nechá dosavadní disk na místě.
+ *
+ * @param p Parametr příkazu; při chybě obrazu doplní out_warning důvodem.
+ * @param unit Disk 0 nebo 1.
+ * @return 0; -3 obraz nejde použít; DBGAPI_MEDIA_ERR_NOT_CONNECTED;
+ *         DBGAPI_MEDIA_ERR_REPLAY.
+ * @pre Emu vlákno pod device_state_lock().
+ */
+static int dbgapi_gide_insert ( st_DBGAPI_MEDIA_PARAM *p, int unit )
+{
+    st_GIDE_DRIVE *drv = &g_gide.drive[ unit ];
+    if ( replay_is_active ( ) ) return DBGAPI_MEDIA_ERR_REPLAY;
+
+    en_GIDE_IMG_RESULT r;
+    if ( p->filepath_is_temp )
+    {
+        if ( !g_gide.connected ) return DBGAPI_MEDIA_ERR_NOT_CONNECTED;
+        /* gide_drive_open_temp() dosavadní disk zavře dřív, než nový ověří */
+        st_GIDE_IMAGE probe;
+        memset ( &probe, 0, sizeof ( probe ) );
+        r = gide_image_open ( &probe, p->filepath, true );
+        if ( r == GIDE_IMG_OK )
+        {
+            gide_image_close ( &probe );
+            r = gide_drive_open_temp ( unit, p->filepath, ( p->read_only_given ? p->read_only : drv->want_readonly ) != 0 );
+            if ( r == GIDE_IMG_OK ) p->out_temp_taken = 1;
+            /* disk je zavřený i při neúspěchu, osa historie tu končí */
+            else replay_hist_note_cut ( "device_changed" );
+        };
+    }
+    else
+    {
+        const unsigned prev = drv->want_readonly;
+        if ( p->read_only_given ) drv->want_readonly = p->read_only ? 1 : 0;
+        r = gide_drive_insert ( unit, p->filepath );
+        if ( r != GIDE_IMG_OK ) drv->want_readonly = prev;
+    };
+    if ( r == GIDE_IMG_OK ) return 0;
+    g_strlcpy ( p->out_warning, gide_image_result_text ( r ), sizeof ( p->out_warning ) );
+    return -3;
+}
+
+
+/**
+ * @brief Převede zápis základny karty GIDE, vždy hexadecimálně: "80", "0x80", "80h".
+ * @param text Zápis, velikost písmen se nerozlišuje.
+ * @return Povolená základna, nebo 0 (neplatný zápis nebo nepovolená hodnota).
+ */
+static unsigned dbgapi_gide_parse_base ( const char *text )
+{
+    const bool prefix = ( text[ 0 ] == '0' ) && ( g_ascii_tolower ( text[ 1 ] ) == 'x' );
+    if ( prefix ) text += 2;
+    unsigned v = 0;
+    int n = 0;
+    while ( g_ascii_isxdigit ( text[ n ] ) && n < 3 ) v = v * 16 + (unsigned) g_ascii_xdigit_value ( text[ n++ ] );
+    if ( !prefix && n && g_ascii_tolower ( text[ n ] ) == 'h' ) text++;
+    return ( n && !text[ n ] && gide_base_is_allowed ( v ) ) ? v : 0;
+}
+
+
+/**
+ * @brief SETTINGS_SET pro sekci `[GIDE]` přes funkce karty (gide.h), s okamžitým účinkem.
+ *
+ * Neplatná hodnota se odmítne dřív než běžící záznam nebo přehrávání vstupů. Po úspěchu
+ * drží hodnotu i prvek INI a ruší se hodnota připnutá snapshotem. Prázdná cesta disk
+ * vysune.
+ *
+ * @param p Parametr příkazu (IN new_value; OUT out_*).
+ * @param elm Prvek INI klíče.
+ * @param key Klíč, ne GIDE_KEY_NONE.
+ * @return true = nastaveno. Jinak out_result -4 (neplatná hodnota, nebo obraz nejde
+ *         použít a dosavadní disk zůstal), DBGAPI_SETTINGS_ERR_REPLAY,
+ *         DBGAPI_SETTINGS_ERR_NO_FILE (volba Read-only platí, obraz už nejde otevřít);
+ *         u obrazu důvod v out_detail.
+ * @pre Emu vlákno; zámek stavu zařízení si bere funkce sama, není-li držen.
+ */
+static bool dbgapi_settings_set_gide ( st_DBGAPI_SETTINGS_PARAM *p, st_CFGELEMENT *elm, en_GIDE_KEY key )
+{
+    const bool is_path = ( key == GIDE_KEY_PATH0 || key == GIDE_KEY_PATH1 );
+    const bool is_base = ( key == GIDE_KEY_BASE );
+    p->out_value = dbgapi_gide_value ( key );
+    p->out_type = is_path ? DBGAPI_SETTINGS_TYPE_TEXT
+                : is_base ? DBGAPI_SETTINGS_TYPE_UNSIGNED : DBGAPI_SETTINGS_TYPE_BOOL;
+
+    unsigned v = 0;
+    bool valid = true;
+    if ( is_base )
+    {
+        v = dbgapi_gide_parse_base ( p->new_value );
+        valid = ( v != 0 );
+    }
+    else if ( !is_path )
+    {
+        if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) ) v = 1;
+        else valid = ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) );
+    };
+    if ( !valid )
+    {
+        p->out_result = -4;
+        return false;
+    };
+    if ( replay_is_active ( ) )
+    {
+        p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+        return false;
+    };
+
+    bool taken = false;
+    if ( !device_state_lock_held ( ) )
+    {
+        device_state_lock ( );
+        taken = true;
+    };
+    en_GIDE_IMG_RESULT r = GIDE_IMG_OK;
+    switch ( key )
+    {
+        case GIDE_KEY_BASE:
+            ( void ) gide_set_base ( v ); /* základna je ověřená */
+            break;
+        case GIDE_KEY_PATH0:
+        case GIDE_KEY_PATH1:
+            if ( p->new_value[ 0 ] ) r = gide_drive_insert ( key - GIDE_KEY_PATH0, p->new_value );
+            else gide_drive_eject ( key - GIDE_KEY_PATH0 );
+            break;
+        case GIDE_KEY_RO0:
+        case GIDE_KEY_RO1:
+            r = gide_drive_set_readonly ( key - GIDE_KEY_RO0, v != 0 );
+            break;
+        default:
+            if ( ( g_gide.connected != 0 ) != ( v != 0 ) ) gide_set_connected ( v != 0 );
+            break;
+    };
+    if ( taken ) device_state_unlock ( );
+
+    p->out_result = 0;
+    if ( r != GIDE_IMG_OK )
+    {
+        p->out_detail = gide_image_result_text ( r );
+        p->out_result = is_path ? -4 : DBGAPI_SETTINGS_ERR_NO_FILE;
+        if ( is_path ) return false;
+        /* volba platí a disk je zavřený: stav se změnil i bez úspěchu */
+        replay_hist_note_cut ( "device_changed" );
+    };
+    if ( is_path ) cfgelement_set_text_value ( elm, p->new_value );
+    else if ( is_base ) cfgelement_set_unsigned_value ( elm, v );
+    else cfgelement_set_bool_value ( elm, (int) v );
+    elm->save_pin_active = 0;
+    return p->out_result == 0;
+}
+#endif
+
+
 /**
  * @brief Najde variantu nebo jednotku periferie podle jména.
  *
@@ -2766,7 +3004,7 @@ static int dbgapi_periph_option ( const char *const *names, const char *value, i
  * Stejné funkce jako volba v menu Devices: memext_connect() /
  * memext_disconnect(), příznak `g_fdc[].connected` (jako
  * fdc_request_set_connected()), qdisk_apply_connection(),
- * ide8_drive_set_connected(). Prvky INI jsou na tyto proměnné navázané,
+ * ide8_drive_set_connected(), gide_set_connected(). Prvky INI jsou na tyto proměnné navázané,
  * takže se stav uloží při ukončení jako volba v menu. Stav, který už
  * platí, se znovu neaplikuje (memext_connect() by jinak vynuloval mapu
  * bank, qdisk_apply_connection() znovu otevřel obraz).
@@ -2785,7 +3023,8 @@ static int dbgapi_periph_option ( const char *const *names, const char *value, i
  * @return 0 = stav platí; -1 neplatný druh; -4 neplatná varianta nebo
  *         jednotka; -5 zařízení stav nepřijalo (obraz disku IDE8 nejde
  *         otevřít ani vytvořit, Quick Disk "unicard" bez připojeného
- *         Unicardu); -10 periferie v sestavě není (i Unicard bez modulu
+ *         Unicardu); DBGAPI_PERIPH_ERR_REPLAY karta GIDE při záznamu nebo
+ *         přehrávání vstupů; -10 periferie v sestavě není (i Unicard bez modulu
  *         firmwaru pro stroj).
  * @pre Emu vlákno, drží device_state_lock().
  * @post p->out_requires_restart = 0; při 0 platí p->out_type (statický
@@ -3018,6 +3257,23 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
                 p->out_changed = 1;
             };
             p->out_type = names[ idx ];
+            return 0;
+#else
+            return -10;
+#endif
+        }
+
+        case DBGAPI_PERIPH_KIND_GIDE:
+        {
+#if CFG_HWEXT_HAVE_GIDE
+            /* Při přehrávání by disk z INI dostal program ze záznamu; brána
+             * replay_dbg_before() odmítá jen při záznamu. Obraz, který nejde
+             * otevřít, připojení nebrání (jako v menu), hlásí ho media_state. */
+            if ( replay_is_active ( ) ) return DBGAPI_PERIPH_ERR_REPLAY;
+            p->out_changed = ( ( g_gide.connected != 0 ) != attach ) ? 1 : 0;
+            if ( p->out_changed ) gide_set_connected ( attach );
+            snapshot_config_unpin ( "GIDE", "connected" );
+            p->out_type = "gide";
             return 0;
 #else
             return -10;
@@ -6861,6 +7117,14 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 {
                     p->source = DBGAPI_BUS_PEEK_SRC_DEVBUS;
                 }
+#if CFG_HWEXT_HAVE_GIDE
+                else if ( gide_port_peek ( p->addr, &v, &d ) )
+                {
+                    /* Karta GIDE: hodnota z kopie stavu, maska podle offsetu
+                     * (hodiny budí jen bity 3 až 0). */
+                    p->source = DBGAPI_BUS_PEEK_SRC_BOARD;
+                }
+#endif
                 else if ( bus_map_static_port_driven ( (uint8_t) ( p->addr & 0xFFu ) )
                           && io_catalog_probe_byte ( (uint8_t) ( p->addr & 0xFFu ), &v ) )
                 {
@@ -7531,6 +7795,14 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = -10;
                     break;
 #endif
+                case DBGAPI_MEDIA_SLOT_GIDE0:
+                case DBGAPI_MEDIA_SLOT_GIDE1:
+#if CFG_HWEXT_HAVE_GIDE
+                    rc = dbgapi_gide_insert ( p, p->slot - DBGAPI_MEDIA_SLOT_GIDE0 );
+#else
+                    rc = -10;
+#endif
+                    break;
                 default:
                     rc = -1;
                     break;
@@ -7632,6 +7904,20 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = -10;
                     break;
 #endif
+                case DBGAPI_MEDIA_SLOT_GIDE0:
+                case DBGAPI_MEDIA_SLOT_GIDE1:
+#if CFG_HWEXT_HAVE_GIDE
+                    if ( replay_is_active ( ) )
+                    {
+                        rc = DBGAPI_MEDIA_ERR_REPLAY;
+                        break;
+                    };
+                    gide_drive_eject ( p->slot - DBGAPI_MEDIA_SLOT_GIDE0 );
+                    rc = 0;
+#else
+                    rc = -10;
+#endif
+                    break;
                 default:
                     rc = -1;
                     break;
@@ -7646,7 +7932,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 
         case DBGAPI_CMD_MEDIA_STATE:
         {
-            /* Snapshot stavu všech slotů. Pořadí: CMT, FDC0, FDC1, QD, IDE8.
+            /* Snapshot stavu všech slotů. Pořadí: CMT, FDC0, FDC1, QD, IDE8,
+             * GIDE0, GIDE1.
              * Pro nemountnuté / nepřítomné periferie inserted=0, filepath="". */
             st_DBGAPI_MEDIA_STATE_PARAM *p =
                 (st_DBGAPI_MEDIA_STATE_PARAM *) rq->data_ptr;
@@ -7742,6 +8029,22 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->slots[ idx ].slot = DBGAPI_MEDIA_SLOT_IDE8;
             idx++;
 #endif
+
+            for ( int u = 0; u < 2; u++ )
+            {
+                st_DBGAPI_MEDIA_SLOT_INFO *s = &p->slots[ idx++ ];
+                s->slot = (en_DBGAPI_MEDIA_SLOT) ( DBGAPI_MEDIA_SLOT_GIDE0 + u );
+#if CFG_HWEXT_HAVE_GIDE
+                /* Vložený = program ho vidí; jinak cesta z INI, kterou
+                 * otevře připojení karty nebo nové vložení. Obraz z obsahu
+                 * v požadavku má vlastní ochranu, ne volbu z INI. */
+                const st_GIDE_DRIVE *drv = &g_gide.drive[ u ];
+                s->inserted = ( g_gide.connected && drv->img.fp ) ? 1 : 0;
+                s->read_only = ( s->inserted && gide_drive_is_readonly ( u ) ) ? 1 : 0;
+                s->read_only_requested = ( s->inserted && drv->temp ) ? s->read_only : ( drv->want_readonly ? 1 : 0 );
+                g_strlcpy ( s->filepath, s->inserted ? gide_drive_open_path ( u ) : drv->filepath, sizeof ( s->filepath ) );
+#endif
+            };
 
             p->count = idx;
 
@@ -7864,7 +8167,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * jinak obecná větev KEYWORD odmítá), CMTHACK/direct_save
              * a UNICARD/net_cable (i pravidla sítě UNICARD/net_profile,
              * net_allow, net_deny, UNICARD/boot_srom a fdc_hide_empty, ROMDISK/state,
-             * base, filepath a mzf_loader) mají vlastní větev níže; CMTHACK/direct_save
+             * base, filepath a mzf_loader, celá sekce GIDE) mají vlastní větev níže; CMTHACK/direct_save
              * jako zásah menu (jen ve STOP, ne při záznamu vstupů, pod
              * device_state_lock()), UNICARD/net_cable jako zásah menu (ne při
              * přehrávání vstupů; za záznamu ano, fakt LINK se zaznamená). */
@@ -7877,6 +8180,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 break;
             };
             p->out_value = NULL;
+            p->out_detail = NULL;
             p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
             CFGMOD *mod =
                 cfgroot_get_module_by_name ( g_cfgmain, (char *) p->module );
@@ -7988,6 +8292,17 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = true;
                 break;
             };
+#if CFG_HWEXT_HAVE_GIDE
+            /* [GIDE]: celá sekce přes funkce karty, účinek okamžitý. */
+            {
+                const en_GIDE_KEY gide_key = dbgapi_gide_key ( p->module, p->element );
+                if ( gide_key != GIDE_KEY_NONE )
+                {
+                    rq->success = dbgapi_settings_set_gide ( p, elm, gide_key );
+                    break;
+                };
+            }
+#endif
 #if CFG_HWEXT_HAVE_ROMDISK
             /* [ROMDISK] mzf_loader (BOOL, plán R4): převod MZF s naším
              * zavaděčem jako zásah menu: za záznamu i přehrání vstupů

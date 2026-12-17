@@ -38,6 +38,10 @@ void imgui_device_request_results(void)
         {
             continue;
         };
+        if (imgui_gide_device_request_result(&res))
+        {
+            continue;
+        };
         if (res.status == DEVICE_REQ_REJECTED_REPLAY)
         {
             fprintf(stderr, "Device request '%s' rejected: replay is active\n", res.name);

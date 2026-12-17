@@ -144,6 +144,19 @@ extern "C"
         REPLAY_OUTCOME_ERROR         /**< `error`: start nebo uložení selhalo (viz `message`). */
     } en_REPLAY_OUTCOME;
 
+    /**
+     * @brief Co po konci přehrávání zůstalo odpojené na kartě GIDE a má se říct uživateli.
+     *
+     * Hodnoty se vylučují: znovu připojená karta si obrazy z INI otevře sama, odpojená
+     * karta proto má přednost před disky.
+     */
+    typedef enum en_REPLAY_GIDE_END
+    {
+        REPLAY_GIDE_KEPT = 0,         /**< Nic k ohlášení. */
+        REPLAY_GIDE_DISKS_DETACHED,   /**< Karta zůstala, její disky jsou odpojené na ochranu obrazů. */
+        REPLAY_GIDE_CARD_DISCONNECTED /**< Záznam bez karty odpojil připojenou kartu uživatele. */
+    } en_REPLAY_GIDE_END;
+
     /** @brief Délka textových polí ve st_REPLAY_STATUS (včetně nuly). */
 #define REPLAY_STATUS_TEXT_MAX 256
 
@@ -174,6 +187,7 @@ extern "C"
         uint32_t outcome_frame;      /**< Snímek konce nebo prvního rozjetí. */
         char outcome_message[REPLAY_STATUS_TEXT_MAX]; /**< Popis konce (anglicky). */
         char desync_parts[REPLAY_STATUS_TEXT_MAX];    /**< Rozjeté části oddělené čárkou (`cpu,ram,time`). */
+        en_REPLAY_GIDE_END gide_end; /**< Co po konci běžícího přehrávání zůstalo odpojené na kartě GIDE (říká to i `outcome_message`); neúspěšný start sem nic nepíše. */
         uint32_t checkpoint_interval; /**< Interval checkpointů ve snímcích (0 = vypnuto). */
         uint32_t checkpoint_capacity; /**< Největší počet uchovaných checkpointů. */
         uint32_t checkpoints;        /**< Počet uchovaných checkpointů. */
@@ -740,6 +754,19 @@ extern "C"
      * @pre Emu vlákno (čtení RTC programem).
      */
     bool replay_rtc_now(int *year, int *month, int *day, int *hour, int *min, int *sec);
+
+    /**
+     * @brief Čas z replay_rtc_now() jako sekundy, i pro jiné vlákno (debugger).
+     *
+     * Čte jen čísla a ukazatele porovnává s NULL, nic neuvolňuje ani nealokuje. Čtenář
+     * mimo emu vlákno může v okamžiku startu nebo konce záznamu dostat hodnotu složenou
+     * ze staré a nové osy; příští čtení je v pořádku.
+     *
+     * @param[out] seconds Sekundy od 1. 1. 1970 bez časového pásma; mění se jen při true.
+     * @return true = vyplněno; false = platí hostitelský čas (jako u replay_rtc_now()), nebo je
+     *         stroj v čase před začátkem záznamu (při načítání staršího stavu).
+     */
+    bool replay_rtc_seconds(int64_t *seconds);
 
     /**
      * @brief Čas UTC pro hodiny Unicardu při záznamu a přehrávání (NTP karty).

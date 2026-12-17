@@ -4,8 +4,8 @@
  *
  * chip_tooltip() ukáže bublinu s popisem údaje a s interním názvem
  * proměnné. Používají ji okna stavu postavená na prvcích
- * `uikit/ui_chip.h`: CTC, PPI, Z80 PIO, PSG, GDG, FDC, QDisk, Memory Disk
- * a IDE8.
+ * `uikit/ui_chip.h`: CTC, PPI, Z80 PIO, PSG, GDG, FDC, QDisk, Memory Disk,
+ * IDE8 a GIDE.
  *
  * License: GPLv3.
  */

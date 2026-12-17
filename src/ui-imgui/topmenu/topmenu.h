@@ -36,6 +36,23 @@ extern "C"
     void imgui_unicard_net_rules_dialog(void);
     void imgui_menu_ide8(void);
     void imgui_ide8_state_window(bool *p_open);
+    /** @brief Okno GIDE State (debugger/gide_window.cpp), mimo device_state_lock(). */
+    void imgui_gide_state_window(bool *p_open);
+    /**
+     * @brief Menu HW & Devices > GIDE (experimental) (menu_gide.cpp; na stroji bez karty nic).
+     * @pre UI vlákno uvnitř otevřeného menu, drží device_state_lock().
+     */
+    void imgui_menu_gide(void);
+    /**
+     * @brief Dialog přepisu existujícího souboru v GIDE > New Image (každý snímek, mimo menu).
+     *
+     * Čeká, dokud je otevřený jiný popup. Cancel, Escape i Enter nechají soubor být, Replace
+     * zařadí gide_request_create() s přepisem. Nepoužívá ui_confirm_modal(): její Enter potvrzuje
+     * (tady musí soubor zachovat) a její otevření zavře jiný otevřený popup (tady se na něj čeká).
+     * Další dotaz, který přijde, dokud první čeká nebo je otevřený, se zahodí (soubor zůstane).
+     * @pre UI vlákno, po imgui_device_request_results().
+     */
+    void imgui_gide_replace_dialog(void);
     void imgui_menu_memext(void);
     void imgui_menu_rom(void);
     void imgui_menu_printer(void);

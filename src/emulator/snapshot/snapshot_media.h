@@ -4,6 +4,8 @@
  *
  * Vložené médium (disketa, Quick Disk) je vlastnost hostitele, ne stavu
  * stroje: běžné načtení snapshotu ho nemění (snap_fdc.c, snap_qdisk.c).
+ * Výjimka jsou disky karty GIDE: obraz, který neodpovídá snapshotu, se pro
+ * tento běh odpojí (snap_gide.c) a řádek zprávy to říká.
  * Tento modul drží to, co mají handlery médií společné:
  *  - příznak "načítá se snapshot záznamu vstupů", při kterém se handlery
  *    chovají jako před zavedením pravidla (hash `periph` záznamu zahrnuje
@@ -90,10 +92,23 @@ extern void snapshot_media_notice_names(const char *snap_path, const char *now_p
 extern void snapshot_media_notice_add(const char *line_en, const char *line_tr);
 
 /**
+ * @brief Připojí řádek o médiu nebo kartě, které načtení snapshotu uživateli odpojilo.
+ *
+ * Jako snapshot_media_notice_add(); souhrnná zpráva pak netvrdí, že vložená média
+ * zůstala, ale řekne, kde odpojené připojit zpět.
+ * @param line_en Řádek anglicky.
+ * @param line_tr Tentýž řádek přeložený.
+ * @pre Jako snapshot_media_notice_add().
+ */
+extern void snapshot_media_notice_add_disconnected(const char *line_en, const char *line_tr);
+
+/**
  * @brief Ukáže uživateli souhrnnou zprávu o rozdílu médií, pokud nějaký je a je jiný než minule.
  *
  * Zpráva jde do okna se zprávou (baseui_show_message_tr(), přeložená) a
- * anglicky na stderr; má jeden řádek na mechaniku s rozdílem. Stejný rozdíl
+ * anglicky na stderr; má jeden řádek na mechaniku s rozdílem. Odpojilo-li
+ * načtení něco (snapshot_media_notice_add_disconnected()), má zpráva jiný závěr.
+ * Stejný rozdíl
  * jako při minulém načtení se neopakuje (fronta zpráv slučuje jen shodné
  * zprávy, které ještě čekají; po potvrzení by se zpráva při Quick Load ve
  * smyčce ukazovala pořád). Načtení bez rozdílu paměť minulého rozdílu smaže.
@@ -112,7 +127,8 @@ extern void snapshot_media_notice_show(void);
  *
  * Řádky "FDD n: <jméno ze snapshotu> (now: <jméno nyní>)" a
  * "Quick Disk: <jméno ze snapshotu> (now: <jméno nyní>)" anglicky, oddělené
- * koncem řádku; jméno bez cesty, "empty" = prázdná mechanika. Slouží testům
+ * koncem řádku; jméno bez cesty, "empty" = prázdná mechanika. Karta GIDE má
+ * řádky vlastního tvaru (snap_gide.c). Slouží testům
  * a diagnostice; uživatel dostává zprávu sám.
  *
  * @param serial Výstup: kolikrát byla zpráva o rozdílu ukázána od startu

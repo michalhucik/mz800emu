@@ -33,7 +33,8 @@ té chvíle ukládá po emulovaných snímcích:
 - každých N snímků (výchozí 50, na PAL jedna sekunda) SHA-256 CPU
   (registry včetně skrytého stavu Z80), RAM, RAM MemExt, VRAM, PCG
   a periferií (CTC 8253, PIO 8255, Z80 PIO, PSG, GDG, řadič VRAM, řadiče
-  disket a Quick Disku, s obrazem QDF i rozpracovaný zápis a čtení stopy)
+  disket a Quick Disku, s obrazem QDF i rozpracovaný zápis a čtení stopy,
+  připojená karta GIDE)
   spolu s emulovaným časem. Obsah disků se nehashuje.
 
 Všechny vstupy se přebírají na hranici snímku: klávesa stisknutá uprostřed
@@ -159,7 +160,7 @@ při něm ve výchozím stavu nezastavují. Recept je v MCP dokumentu
 `emulator://docs/replay`.
 
 Checkpoint nenese obsah disků. Když emulovaný program zapíše na disketu,
-Quick Disk nebo disk IDE8, když se vložená páska vysune (i tím, že ji
+Quick Disk nebo disk IDE8 či GIDE, když se vložená páska vysune (i tím, že ji
 nahradí nová nebo jiná páska) nebo když začne nahrávání do souboru (MCP
 `emu_cmt_record` s cestou), checkpointy před tím už použít nejde: návrat
 přes takový zápis se při záznamu odmítne (soubory disků uživatele se
@@ -299,7 +300,7 @@ v jedné pauze se počítá jako jeden. Co se zopakovat nedá, historii ukončí
 a od toho místa začne nová; krok zpět přes takové místo nejde. Historii
 ukončí: zásah do zařízení a médií, změna nastavení,
 načtení snapshotu, akce breakpointu `poke` a `set`, zápis programu na
-disketu, Quick Disk nebo disk IDE8, začátek nahrávání na kazetu do
+disketu, Quick Disk nebo disk IDE8 či GIDE, začátek nahrávání na kazetu do
 souboru, reset v pauze, zápis na SD kartu Unicardu, do adresáře
 virtuálního Quick Disku a výstup tiskárny do souboru. Síť karty Unicard
 ani zapojení a vytažení jejího síťového kabelu historii neukončí (viz
@@ -365,6 +366,7 @@ médií:
 | diskety (všechny mechaniky FDC i druhého řadiče FDC1) | obraz tak, jak ho drží emulátor, včetně změn dosud nezapsaných do souboru |
 | Quick Disk | obraz (i obraz loaderu Unicardu) |
 | disky IDE8 | soubor obrazu |
+| disky karty GIDE | soubor obrazu; obraz se zápisem vždy celý |
 | kazeta | soubor pásky, aktuální blok, rychlost pásky, vlastní pulzy, polarita a rychlosti bloků |
 | soubory vybrané v dialogu CMT hacku | každý vybraný soubor |
 | ROM Disk ve stavu Connected (MZ-800) | obraz tak, jak ho drží emulátor (nejvýš 64 KB, i prázdný); ukládá se vždy celý |
@@ -397,6 +399,25 @@ obraz, soubor, stav, bázi, pozici čtení, volbu **Boot MZF as from tape**
 i volbu karty Unicard. Záznam s ROM diskem má verzi formátu 2; emulátor,
 který zná jen verzi 1 (i vydání 2.0.7), ho odmítne načíst, místo aby ho
 přehrál s jiným obrazem. Záznamy bez ROM disku mají dál verzi 1.
+
+Disky karty GIDE ([devices/gide.md](devices/gide.md)) mají čtyři zvláštnosti:
+
+- Obraz se zápisem se nikdy neuloží jen jako hash. Když se do limitu
+  nevejde, záznam nezačne a hlášení poradí přepnout disk na **Read-only**
+  nebo použít menší obraz. Obraz jen pro čtení nad limit se uloží jako hash
+  a záznam dostane varování.
+- Je-li v obou discích stejný soubor a některý do něj může zapisovat, záznam
+  nezačne. Dva soubory se stejným obsahem nevadí.
+- **Po konci přehrání zůstanou disky odpojené**, i když jste ho zastavili
+  nebo se rozjelo, a také když selže načtení startovního snapshotu. Stroj
+  je ve stavu přehraného programu a zápis by mohl poškodit váš obraz.
+  Vrátíte je volbou **Reconnect Image** v menu karty. Záznam, který má obraz
+  jen jako hash, se proto podruhé přehraje až po připojení disku.
+- Záznam pořízený bez karty ji při přehrání odpojí a po konci zůstane
+  odpojená; byla-li předtím připojená, emulátor to ohlásí. Záznam s kartou ji
+  připojí na základnu ze záznamu a po konci zůstane připojená. INI se nemění.
+
+Záznam s připojenou kartou má verzi formátu 3 a starší emulátory ho odmítnou.
 
 ## Ověření záznamu v CI
 
@@ -435,12 +456,14 @@ Soubor `.mzr` je ZIP archiv:
 | `start.mzs` | startovní snapshot |
 | `inputs.jsonl` | jedna událost na řádek: snímek `f`, poloha `at` (`b` hranice snímku, `d` zápis debuggeru za běhu, `p` pauza na hranici snímku), druh `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) a jeho data; poslední řádek je `end`; soubor s daty sítě Unicardu (`unicard_net`) dohromady nad 256 MiB se nenačte |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
-| `media/<slot>.bin` | obsah uloženého média (`fdc0.0`, `qd`, `ide8.0`, `cmt`, `romdisk`, ...) |
+| `media/<slot>.bin` | obsah uloženého média (`fdc0.0`, `qd`, `ide8.0`, `gide.0`, `cmt`, `romdisk`, ...) |
 
 Verze formátu v `manifest.json`: 1 = záznam bez ROM disku, 2 = záznam
 s připojeným ROM diskem (položka `romdisk` musí být uložená, nejvýš 64 KB;
-prázdný obraz má položku délky 0 bez souboru v archivu). Verze 1 s položkou
-`romdisk` se odmítne.
+prázdný obraz má položku délky 0 bez souboru v archivu), 3 = záznam
+s připojenou kartou GIDE, i když nemá žádný disk (ROM disk v něm být může).
+Verze 1 s položkou `romdisk` a verze, která nesedí se stavem karty ve
+startovním snapshotu, se odmítnou.
 
 `inputs.jsonl` je text: událost jde odebrat nebo posunout a zjistit, co
 klávesa změnila. Hashe pak ukážou, kde se běh liší.

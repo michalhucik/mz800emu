@@ -1006,6 +1006,52 @@ if(Python3_FOUND)
     )
 endif()
 
+# GIDE: model dvou disků ATA (gide_ata.c): registry, adresace CHS a LBA, příkazy
+# čtení, zápis, IDENTIFY, INITIALIZE DEVICE PARAMETERS, SRST, chybějící disky.
+# Úložiště je v paměti, modul nezávisí na emulátoru.
+mz_add_test(gide-ata
+    TYPE     STANDALONE
+    SOURCES  test_gide_ata.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/gide/gide_ata.c
+    LABELS   "standalone;peripherals"
+)
+
+# GIDE: model hodin RTC 72421 (gide_rtc.c): posun času podle zdroje, HOLD, STOP,
+# RESET, korekce 30 s, režim 12/24 h, neplatné číslice a velké skoky času.
+mz_add_test(gide-rtc
+    TYPE     STANDALONE
+    SOURCES  test_gide_rtc.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/gide/gide_rtc.c
+    LABELS   "standalone;peripherals"
+)
+
+# GIDE: karta (gide_card.c): dekodér offsetu, fáze LH, záchytné bajty, RTC přes
+# adresové bity, peek bez vedlejších účinků.
+mz_add_test(gide-card
+    TYPE     STANDALONE
+    SOURCES  test_gide_card.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/gide/gide_card.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/gide/gide_ata.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/gide/gide_rtc.c
+    LABELS   "standalone;peripherals"
+)
+
+# GIDE: soubor obrazu disku (gide_image.c): meze velikosti, ochrana proti zápisu,
+# cesty s diakritikou, založení prázdného obrazu, chyba zápisu až po registr Error.
+mz_add_test(gide-image
+    TYPE     EMU
+    SOURCES  test_gide_image.c
+    LABELS   "emu;peripherals"
+)
+
+# GIDE: zařízení na portech MZ-800 (gide.c): odpojená karta bez stopy, základna,
+# INI, jeden zapisovatel na soubor, výměna disků, dočasné obrazy, RESET, čas RTC.
+mz_add_test(gide-ports
+    TYPE     EMU
+    SOURCES  test_gide_ports.c
+    LABELS   "emu;peripherals"
+)
+
 # Label "full" pro testy tohoto adresáře ze seznamu MZ_FULL_TESTS
 # (tests/CMakeLists.txt); bez Pythonu se tu nic neregistruje a funkce nic nedělá.
 mz_mark_full_tests()

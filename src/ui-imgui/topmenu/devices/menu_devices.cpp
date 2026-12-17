@@ -49,6 +49,7 @@ void imgui_menu_devices(void)
         imgui_menu_qdisk();
         imgui_menu_unicard();
         imgui_menu_ide8();
+        imgui_menu_gide();
         imgui_menu_memext();
         imgui_menu_rom();
 #if MZARCH == 800

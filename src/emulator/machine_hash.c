@@ -27,6 +27,9 @@
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/ide8/ide8.h"
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/ramdisk/ramdisk.h"
 #if CFG_HWEXT_HAVE_ROMDISK
@@ -129,6 +132,22 @@ static void mh_ide8_chunk(const uint8_t *data, size_t len, void *user)
 #endif
 
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Callback gide_drive_read_image(): přidá úsek obrazu do SHA-256.
+ * @param data Úsek, platí jen během volání.
+ * @param len  Délka v bajtech.
+ * @param user GChecksum, do kterého se přidává.
+ * @return 0 = pokračovat ve čtení.
+ */
+static int mh_gide_chunk(const uint8_t *data, size_t len, void *user)
+{
+    g_checksum_update((GChecksum *)user, data, (gssize)len);
+    return 0;
+}
+#endif
+
+
 /**
  * @brief Část `media`: identita vložených médií, počítadlo zápisů,
  *        volitelně obsah.
@@ -179,6 +198,26 @@ static void mh_media(GChecksum *cs, bool content)
         {
             GChecksum *img = g_checksum_new(G_CHECKSUM_SHA256);
             int rc = ide8_drive_read_image((en_IDE8_DRIVE)n, mh_ide8_chunk, img);
+            mh_u32(cs, (uint32_t)rc);
+            mh_str(cs, g_checksum_get_string(img));
+            g_checksum_free(img);
+        };
+    };
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    /* Jen obsah otevřených obrazů a jen s připojenou kartou: bez ní zůstává otisk stejný jako
+     * před zavedením karty. Přítomnost, velikost a ochranu disků nese část `periph`; cesty
+     * v otisku nejsou, dočasná kopie obrazu při přehrání ho tedy nemění. */
+    if (content && g_gide.connected)
+    {
+        mh_str(cs, "gide");
+        for (int n = 0; n < GIDE_UNITS; n++)
+        {
+            if (gide_drive_image_size(n) == 0) continue;
+            GChecksum *img = g_checksum_new(G_CHECKSUM_SHA256);
+            int rc = gide_drive_read_image(n, mh_gide_chunk, img);
+            mh_u32(cs, (uint32_t)n);
             mh_u32(cs, (uint32_t)rc);
             mh_str(cs, g_checksum_get_string(img));
             g_checksum_free(img);

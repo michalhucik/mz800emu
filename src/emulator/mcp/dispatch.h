@@ -212,15 +212,15 @@ extern "C" {
      * @brief Nejmenší stáří (s), od kterého se dočasný soubor `mcp-media-XXXXXX` bere jako opuštěný: 1 den.
      *
      * Soubor běžně žije zlomek sekundy (disketa, Quick Disk: dispatch ho
-     * smaže hned po vložení), u IDE8 po dobu vložení obrazu (smaže ho
+     * smaže hned po vložení), u IDE8 a GIDE po dobu vložení obrazu (smaže ho
      * vysunutí, vložení jiného obrazu nebo ukončení). Opuštěný zůstane jen
      * po pádu nebo násilném ukončení. Mez 1 den chrání soubor jiné běžící
-     * instance: čas změny obrazu IDE8 se posouvá jen zápisem na disk, takže
+     * instance: čas změny obrazu IDE8 a GIDE se posouvá jen zápisem na disk, takže
      * kratší mez by mohla smazat obraz, který jiná instance drží vložený
      * několik hodin. Obraz vložený déle než den bez zápisu smazat lze jen
      * tam, kde systém dovolí smazat otevřený soubor (POSIX: instance, která
-     * ho má otevřený, s ním pracuje dál, jako před převzetím souboru slotem
-     * IDE8; Windows: smazání otevřeného souboru selže a soubor zůstane)
+     * ho má otevřený, s ním pracuje dál, jako před převzetím souboru slotem;
+     * Windows: smazání otevřeného souboru selže a soubor zůstane)
      * [na Linuxu a macOS neověřeno během].
      */
 #define MCP_DISPATCH_STALE_TEMP_AGE_S ( 24L * 60L * 60L )

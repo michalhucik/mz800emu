@@ -4454,7 +4454,7 @@ void test_media_load_binary_addr_validation(void) {
 
 
 void test_media_insert_each_slot(void) {
-    /* Pro každý z 11 slotů insert s path - stub vrátí success a
+    /* Pro každý z 13 slotů insert s path - stub vrátí success a
      * zachytí slot enum. */
     dispatch_stub_reset();
     static const struct { const char *name; int enum_val; } slots[] = {
@@ -4469,6 +4469,8 @@ void test_media_insert_each_slot(void) {
         { "fdc1_fd3", DBGAPI_MEDIA_SLOT_FDC1_FD3 },
         { "qd",       DBGAPI_MEDIA_SLOT_QD       },
         { "ide8",     DBGAPI_MEDIA_SLOT_IDE8     },
+        { "gide0",    DBGAPI_MEDIA_SLOT_GIDE0    },
+        { "gide1",    DBGAPI_MEDIA_SLOT_GIDE1    },
     };
     for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
         g_stub_state.media_fake_result = 0;
@@ -4545,23 +4547,109 @@ void test_media_eject_lifecycle(void) {
 
 
 void test_media_state_returns_all_slots(void) {
-    /* Stub naplní 11 slot info; response musí obsahovat slot strings
-     * a count=11. */
+    /* Stub naplní 13 slot info; response musí obsahovat slot strings
+     * a count=13. Požadovanou ochranu ro_requested mají jen sloty GIDE. */
     dispatch_stub_reset();
-    g_stub_state.media_state_fake_count = 11;
+    g_stub_state.media_state_fake_count = 13;
     st_JSONL_MESSAGE *req = _make_request(
         "{\"type\":\"request\",\"id\":1130,\"cmd\":\"media_state\"}");
     char *resp = NULL;
     en_MCP_DISPATCH_RESULT rc = mcp_dispatch_request(req, &resp);
     TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
     TEST_ASSERT_EQUAL_INT(1, g_stub_state.media_state_calls);
-    TEST_ASSERT_TRUE(strstr(resp, "\"count\":11") != NULL);
+    TEST_ASSERT_TRUE(strstr(resp, "\"count\":13") != NULL);
     TEST_ASSERT_TRUE(strstr(resp, "\"slot\":\"cmt\"") != NULL);
     TEST_ASSERT_TRUE(strstr(resp, "\"slot\":\"fdc0_fd0\"") != NULL);
     TEST_ASSERT_TRUE(strstr(resp, "\"slot\":\"fdc1_fd0\"") != NULL);
     TEST_ASSERT_TRUE(strstr(resp, "\"slot\":\"ide8\"") != NULL);
+    const char *gide0 = strstr(resp, "\"slot\":\"gide0\"");
+    const char *gide1 = strstr(resp, "\"slot\":\"gide1\"");
+    TEST_ASSERT_NOT_NULL(gide0);
+    TEST_ASSERT_NOT_NULL(gide1);
+    const char *rq0 = strstr(resp, "\"ro_requested\":true");
+    TEST_ASSERT_NOT_NULL(rq0);
+    TEST_ASSERT_TRUE_MESSAGE(rq0 > gide0, "ro_requested only in the GIDE slots");
+    const char *rq1 = strstr(rq0 + 1, "\"ro_requested\":true");
+    TEST_ASSERT_NOT_NULL(rq1);
+    TEST_ASSERT_TRUE(rq1 > gide1);
     free(resp);
     jsonl_msg_free(req);
+}
+
+
+/**
+ * @brief Pošle media_insert / periph_attach s chybou ze stubu a ověří text odpovědi.
+ * @param json     Požadavek.
+ * @param expected Část textu, kterou odpověď musí mít.
+ */
+static void expect_error_text(const char *json, const char *expected)
+{
+    st_JSONL_MESSAGE *req = _make_request(json);
+    char *resp = NULL;
+    TEST_ASSERT_NOT_EQUAL(MCP_DISPATCH_OK, mcp_dispatch_request(req, &resp));
+    TEST_ASSERT_NOT_NULL(resp);
+    TEST_ASSERT_TRUE_MESSAGE(strstr(resp, expected) != NULL, resp);
+    free(resp);
+    jsonl_msg_free(req);
+}
+
+
+/** @brief Odmítnutí u karty GIDE: klient dostane důvod (přehrávání, odpojená karta, vadný obraz). */
+void test_gide_refusals(void)
+{
+    static const char *insert =
+        "{\"type\":\"request\",\"id\":1131,\"cmd\":\"media_insert\","
+        "\"data\":{\"slot\":\"gide0\",\"path\":\"/tmp/x.img\"}}";
+    dispatch_stub_reset();
+    g_stub_state.media_fake_result = DBGAPI_MEDIA_ERR_REPLAY;
+    expect_error_text(insert, "replay");
+    g_stub_state.media_fake_result = DBGAPI_MEDIA_ERR_NOT_CONNECTED;
+    expect_error_text(insert, "not connected");
+    g_stub_state.media_fake_result = -3;
+    g_stub_state.media_fake_warning = "The image is too small";
+    expect_error_text(insert, "The image is too small");
+    g_stub_state.media_fake_warning = NULL;
+    g_stub_state.media_fake_result = DBGAPI_MEDIA_ERR_REPLAY;
+    expect_error_text("{\"type\":\"request\",\"id\":1132,\"cmd\":\"media_eject\","
+                      "\"data\":{\"slot\":\"gide1\"}}", "replay");
+    g_stub_state.periph_fake_result = DBGAPI_PERIPH_ERR_REPLAY;
+    expect_error_text("{\"type\":\"request\",\"id\":1133,\"cmd\":\"periph_attach\","
+                      "\"data\":{\"kind\":\"gide\"}}", "replay");
+}
+
+
+/** @brief Klíče [GIDE] projdou kontrolou názvů a chyba nese důvod z dbgapi. */
+void test_settings_set_gide_keys(void)
+{
+    static const char *const keys[] = {
+        "GIDE/connected", "GIDE/base", "GIDE/hdd0_filepath", "GIDE/hdd0_readonly",
+        "GIDE/hdd1_filepath", "GIDE/hdd1_readonly",
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        dispatch_stub_reset();
+        char json[256];
+        snprintf(json, sizeof(json),
+                 "{\"type\":\"request\",\"id\":%d,\"cmd\":\"settings_set\","
+                 "\"data\":{\"key\":\"%s\",\"value\":\"1\"}}", 1140 + (int)i, keys[i]);
+        st_JSONL_MESSAGE *req = _make_request(json);
+        char *resp = NULL;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_OK, mcp_dispatch_request(req, &resp), keys[i]);
+        TEST_ASSERT_EQUAL_STRING("GIDE", g_stub_state.settings_last_module);
+        TEST_ASSERT_EQUAL_STRING(strchr(keys[i], '/') + 1, g_stub_state.settings_last_element);
+        free(resp);
+        jsonl_msg_free(req);
+    }
+    dispatch_stub_reset();
+    g_stub_state.settings_fake_result = -4;
+    expect_error_text("{\"type\":\"request\",\"id\":1150,\"cmd\":\"settings_set\","
+                      "\"data\":{\"key\":\"GIDE/base\",\"value\":\"C0\"}}", "10h");
+    g_stub_state.settings_fake_detail = "The image file cannot be opened";
+    expect_error_text("{\"type\":\"request\",\"id\":1151,\"cmd\":\"settings_set\","
+                      "\"data\":{\"key\":\"GIDE/hdd0_filepath\",\"value\":\"x\"}}",
+                      "The image file cannot be opened");
+    g_stub_state.settings_fake_result = DBGAPI_SETTINGS_ERR_REPLAY;
+    expect_error_text("{\"type\":\"request\",\"id\":1152,\"cmd\":\"settings_set\","
+                      "\"data\":{\"key\":\"GIDE/connected\",\"value\":\"1\"}}", "replay");
 }
 
 
@@ -4794,7 +4882,7 @@ void test_platform_set_requires_restart(void) {
 
 
 void test_periph_attach_each_kind(void) {
-    /* Pro každý ze 5 kind řetězců provedeme attach, stub vrátí
+    /* Pro každý ze 6 kind řetězců provedeme attach, stub vrátí
      * success, changed a type "stub"; requires_restart = 0 (za běhu). */
     static const struct {
         const char *name;
@@ -4805,6 +4893,7 @@ void test_periph_attach_each_kind(void) {
         { "qd",     DBGAPI_PERIPH_KIND_QD     },
         { "ide8",   DBGAPI_PERIPH_KIND_IDE8   },
         { "gal5",   DBGAPI_PERIPH_KIND_GAL5   },
+        { "gide",   DBGAPI_PERIPH_KIND_GIDE   },
     };
     for (size_t i = 0; i < sizeof(kinds)/sizeof(kinds[0]); i++) {
         dispatch_stub_reset();
@@ -12702,6 +12791,8 @@ int main(void) {
     RUN_TEST(test_media_insert_invalid_slot);
     RUN_TEST(test_media_eject_lifecycle);
     RUN_TEST(test_media_state_returns_all_slots);
+    RUN_TEST(test_gide_refusals);
+    RUN_TEST(test_settings_set_gide_keys);
 
     /* V1.B.2 - Platform + Config Tools (10 testů) */
     RUN_TEST(test_settings_set_live_key_happy);

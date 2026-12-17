@@ -285,6 +285,14 @@ extern void snap_ramdisk_register(void);
 extern void snap_ide8_register(void);
 #endif
 
+#if CFG_HWEXT_HAVE_GIDE
+/**
+ * @brief Zaregistruje nepovinnou komponentu "gide" (karta GIDE, handlers/snap_gide.c).
+ * @note Volá snapshot_init().
+ */
+extern void snap_gide_register(void);
+#endif
+
 #if 1 /* MEMEXT je vždy k dispozici */
 extern void snap_memext_register(void);
 #endif

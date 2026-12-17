@@ -184,7 +184,7 @@ of the machine and one `sha256` over all requested parts:
 | `memext` | MemExt RAM (`null` when MemExt is not connected) |
 | `vram` | video RAM |
 | `pcg` | PCG (MZ-1500 only, else `null`) |
-| `periph` | chips and controllers (8253, 8255, Z80 PIO, PSG, GDG, VRAM controller, FDC, Quick Disk) |
+| `periph` | chips and controllers (8253, 8255, Z80 PIO, PSG, GDG, VRAM controller, FDC, Quick Disk, a connected GIDE card without its image paths) |
 | `memmap` | memory mapping, mode switch, second PSG option, MemExt map and configuration |
 | `rom` | ROM content (a CMT hack patch changes it) |
 | `media` | inserted media: paths, write protection, connection, the counter of writes to media |
@@ -194,7 +194,7 @@ of the machine and one `sha256` over all requested parts:
 | `unicard` | Unicard: connection, firmware identifier and the card's state (command in progress, open file and position, directory listing, working directory; with uc3 also the card units, the Quick Disk side change countdown and the content of the card's Quick Disk without a file after a failed side change, with 0.37 also the loader and the clock offset; the choice `qd_auto_change` only when it is off); not the SD card content |
 
 With `include_media: true` the parts `media` and `ramdisk` also hash the
-content of disk, Quick Disk and IDE8 images, MemExt FLASH and RAM disks
+content of disk, Quick Disk, IDE8 and GIDE images, MemExt FLASH and RAM disks
 (slow with a big IDE8 image), and of the tape as it is in the emulator
 (serialised from memory with its unsaved changes, never the file on
 disk). The tape path in the `media` part is the original path also in a

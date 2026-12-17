@@ -42,7 +42,7 @@ extern "C"
         BASEUI_FCHOOSER_CAT_QDISK,       /**< obrazy Quick Disku a virtuální QD adresář */
         BASEUI_FCHOOSER_CAT_RAMDISK,     /**< zálohy ramdisků a MemExt flash */
         BASEUI_FCHOOSER_CAT_MEMEXT,      /**< načtení / uložení obsahu MemExt */
-        BASEUI_FCHOOSER_CAT_HDD,         /**< obrazy disku IDE8 */
+        BASEUI_FCHOOSER_CAT_HDD,         /**< obrazy disků IDE8 a GIDE */
         BASEUI_FCHOOSER_CAT_ROM,         /**< ROM soubory */
         BASEUI_FCHOOSER_CAT_SDCARD,      /**< kořen SD karty Unicard */
         BASEUI_FCHOOSER_CAT_PLOTTER,     /**< výstup plotteru */

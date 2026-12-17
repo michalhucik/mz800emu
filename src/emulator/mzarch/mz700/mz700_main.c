@@ -46,6 +46,10 @@
 #include "hw-generic/ide8/ide8.h"
 #endif /* CFG_HWEXT_HAVE_IDE8 */
 
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif /* CFG_HWEXT_HAVE_GIDE */
+
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
@@ -102,6 +106,10 @@ void mzarch_platform_fn_exit(void)
 #endif
 
     unicard_exit();
+
+#if CFG_HWEXT_HAVE_GIDE
+    gide_exit();
+#endif
 
 #if CFG_HWEXT_HAVE_IDE8
     ide8_exit();
@@ -213,6 +221,11 @@ void mzarch_platform_fn_init(void)
 
 #if CFG_HWEXT_HAVE_IDE8
     ide8_init();
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    /* Až po všech médiích: obraz, do kterého už některé zapisuje, se otevře jen pro čtení. */
+    gide_init();
 #endif
 
     /* Konec registrace zařízení devbus: připojení podle INI. Reset zařízení

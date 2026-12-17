@@ -17,7 +17,7 @@
  * | `periph`  | čipy a řadiče, stejný seznam komponent snapshotu jako hash `periph` záznamu vstupů (replay_periph_components()) | chyba handleru snapshotu |
  * | `memmap`  | mapa paměti `g_memory.map`, SW1 (MZ-800, MZ-1500), druhý PSG (MZ-800), konfigurace a mapa MemExt | - |
  * | `rom`     | obsah `g_memory.ROM` (vidí i patch CMT hacku) | - |
- * | `media`   | identita vložených médií (cesty, ochrana proti zápisu, připojení) a počítadlo zápisů `g_media_writes`; s MACHINE_HASH_FLAG_INCLUDE_MEDIA i obsah obrazů disket, Quick Disku, IDE8, souboru pásky a FLASH MemExt | - |
+ * | `media`   | identita vložených médií (cesty, ochrana proti zápisu, připojení) a počítadlo zápisů `g_media_writes`; s MACHINE_HASH_FLAG_INCLUDE_MEDIA i obsah obrazů disket, Quick Disku, IDE8, připojené karty GIDE, souboru pásky a FLASH MemExt; stav karty GIDE i s ochranou jejích disků je v části `periph` | - |
  * | `inputs`  | výsledná matice klávesnice (`keyboard_matrix & vkbd_matrix`), typ a stav joysticků, běžící autotype | - |
  * | `ramdisk` | stav RAM disků (STD a Pezik) a připojeného ROM disku (MZ-800, stav, báze, ukazatel, soubor); s MACHINE_HASH_FLAG_INCLUDE_MEDIA i jejich obsah | - |
  * | `cmt`     | stav kazety: transport, poloha (blok, čas), nastavení, rychlosti bloků, CMT hack | - |
@@ -76,8 +76,8 @@ extern "C"
     /**
      * @brief Příznak: do částí `media` a `ramdisk` zahrnout i obsah.
      *
-     * Obsah obrazů disket, Quick Disku, IDE8, souboru pásky, FLASH MemExt
-     * a RAM disků. Může být drahé (IDE8 se čte ze souboru celý).
+     * Obsah obrazů disket, Quick Disku, IDE8, GIDE, souboru pásky, FLASH MemExt
+     * a RAM disků. Může být drahé (IDE8 a GIDE se čtou ze souboru celé).
      */
 #define MACHINE_HASH_FLAG_INCLUDE_MEDIA 0x1u
 

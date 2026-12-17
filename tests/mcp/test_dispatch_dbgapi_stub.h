@@ -506,6 +506,8 @@ typedef struct st_DISPATCH_STUB_STATE {
      *   media_last_ro        - read_only flag (insert).
      *   media_fake_result    - hodnota do param.out_result (default 0).
      *   media_fake_out_size  - hodnota do param.out_size (load_binary).
+     *   media_fake_warning   - text do param.out_warning (statický řetězec,
+     *                          stub ho neuvolňuje), NULL = prázdný.
      *
      * media_state:
      *   media_state_fake_count - kolik fake slot info naplnit (max 5).
@@ -518,6 +520,7 @@ typedef struct st_DISPATCH_STUB_STATE {
     uint8_t              media_last_ro;
     int                  media_fake_result;
     uint32_t             media_fake_out_size;
+    const char          *media_fake_warning;
     int                  media_state_fake_count;
     int                  media_state_calls;
 
@@ -535,6 +538,8 @@ typedef struct st_DISPATCH_STUB_STATE {
      *                           (g_strdup, stub uvolní; default NULL).
      *   settings_fake_result  - hodnota co stub zapíše do out_result
      *                           (default 0; -2/-3/-4 podle scénáře).
+     *   settings_fake_detail  - důvod chyby do out_detail (statický
+     *                           řetězec, stub ho neuvolňuje).
      *
      * platform_set:
      *   platform_last_target_kind - vstupní target_kind.
@@ -560,6 +565,7 @@ typedef struct st_DISPATCH_STUB_STATE {
     char                *settings_fake_live;
     int                  settings_fake_type;
     int                  settings_fake_result;
+    const char          *settings_fake_detail;
     int                  platform_last_target_kind;
     int                  platform_fake_active_kind;
     int                  platform_fake_result;

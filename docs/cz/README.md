@@ -472,8 +472,13 @@ a diskety. Tentýž soubor se pozná i přes jinou cestu nebo pevný odkaz.
 Médium, které do souboru nezapisuje (disketa v režimu discard, RAM disk karty
 s Read-only SD, záloha, která se nezapisuje), soubor nedrží.
 
-Quick Disk a disketa, které soubor dostanou později než jiné médium, které
-do něj už zapisuje, ho dostanou chráněný proti zápisu (program ochranu vidí).
+Totéž platí pro disky karty GIDE. Disk IDE8 v téhle kontrole není: obraz,
+který už zapisuje karta GIDE, v IDE8 neotevírejte (viz
+[devices/gide.md](devices/gide.md)).
+
+Quick Disk, disketa a disk GIDE, které soubor dostanou později než jiné
+médium, které do něj už zapisuje, ho dostanou chráněný proti zápisu (program
+ochranu vidí).
 Ochrana platí do vysunutí; odchod prvního média ji nezruší. Quick Disk nebo
 disketa, které jste sami chránili proti zápisu, soubor nedrží; když ochranu
 zrušíte a do souboru mezitím zapisuje jiné médium, emulátor to odmítne
@@ -679,7 +684,7 @@ Tlačítka:
   takže uložený soubor otevřete sami. Odmítne se cíl, který je
   originálem nebo obnovovací kopií některého média, souborem jiného
   vloženého média (disketa, Quick Disk, záloha RAM disku, kazeta, obraz
-  IDE8, výstup tiskárny), souborem, do kterého emulátor zapisuje
+  IDE8 nebo GIDE, výstup tiskárny), souborem, do kterého emulátor zapisuje
   (soubory běžícího zachycení zvuku včetně `capture.json`, záznam zápisů
   PSG), souborem v kartě SD připojené karty Unicard (i když cesta vede
   přes odkaz nebo spojení adresářů), nebo souborem, do kterého v tomtéž
@@ -746,6 +751,14 @@ uc1 a uc3 0.37 na MZ-800, uc3 0.26 na MZ-700 a MZ-1500 (menu HW & Devices >
 Unicard). Firmware, karta SD, zavedení manažeru, jednotky karty, síť karty
 (síťový kabel je ve výchozím stavu zapojený) a rozdíly proti skutečné kartě
 viz [devices/unicard.md](devices/unicard.md).
+
+## Karta GIDE (experimentální)
+
+Karta Tilmanna Reha (1995) se dvěma pevnými disky IDE a hodinami reálného
+času, na všech třech počítačích, ve výchozím stavu odpojená (menu HW &
+Devices > GIDE (experimental)). V emulátoru vznikla podle dokumentace a nebyla
+ověřená na skutečné desce. Systém z ní zavést nejde. Porty, obrazy disků,
+chování při záznamu vstupů a snapshotu viz [devices/gide.md](devices/gide.md).
 
 ## Rozšiřující jednotky (MZ-700)
 

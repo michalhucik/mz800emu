@@ -246,3 +246,19 @@ void snapshot_config_pin_ini_value(const char *module_name, const char *element_
     }
     cfgelement_pin_save_value(elm, ini_value);
 }
+
+
+unsigned snapshot_config_user_value(const char *module_name, const char *element_name, unsigned value)
+{
+    CFGMOD *cmod = g_cfgmain ? cfgroot_get_module_by_name(g_cfgmain, (char *)module_name) : NULL;
+    const CFGELM *elm = cmod ? cfgmodule_get_element_by_name(cmod, (char *)element_name) : NULL;
+    return (elm && elm->save_pin_active && elm->save_pin_runtime == value) ? elm->save_pin_ini : value;
+}
+
+
+void snapshot_config_unpin(const char *module_name, const char *element_name)
+{
+    CFGMOD *mod = g_cfgmain ? cfgroot_get_module_by_name(g_cfgmain, (char *)module_name) : NULL;
+    CFGELM *elm = mod ? cfgmodule_get_element_by_name(mod, (char *)element_name) : NULL;
+    if (elm) elm->save_pin_active = 0;
+}

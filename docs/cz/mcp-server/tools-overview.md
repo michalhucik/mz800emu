@@ -128,7 +128,7 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_media_load_binary` | **ANO** | Raw bajty z file do Z80 paměti, **destruktivní** |
 | `emu_media_insert` | **ANO** | Vloží image do slotu (auto-eject pokud již vloženo) |
 | `emu_media_eject` | ne | Vyjme image ze slotu |
-| `emu_media_state` | ne | Snapshot stavu všech 11 slotů (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8) |
+| `emu_media_state` | ne | Snapshot stavu všech 13 slotů (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8/gide0/gide1) |
 | `emu_qd_dir` | ne | Soubory na Quick Disku v mechanice (i s neuloženými změnami), problémy bloků, volné místo |
 | `emu_qd_save_as` | ano (přepíše soubor) | Kopie disku v mechanice do nového souboru MZQ nebo QDF (se zprávou o převodu); mechanika se nemění |
 | `emu_qd_new_image` | ano (přepíše soubor) | Nový soubor obrazu Quick Disku MZQ nebo QDF, naformátovaný nebo prázdný (nevkládá ho) |
@@ -621,7 +621,7 @@ Obsahový otisk celého stroje, spočítaný emu vláknem v jednom průchodu
   `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`, `unicard`;
   výchozí všechny
 - `include_media` (bool, výchozí false) - hashovat i obsah obrazů disket,
-  Quick Disku a IDE8, pásky (tak, jak je v emulátoru, i s neuloženými
+  Quick Disku, IDE8 a GIDE, pásky (tak, jak je v emulátoru, i s neuloženými
   změnami - nikdy soubor na disku; přehrání dá stejnou hodnotu), FLASH
   MemExt a RAM disků
 
@@ -1563,7 +1563,8 @@ joysticku na hranici snímku (joystick hostitele se čte jednou za snímek),
 resety, autotype, ovládání kazety, zápisy debuggeru a každých N snímků
 SHA-256 částí `cpu` (registry a skrytý stav Z80), `ram`, `memext`,
 `vram`, `pcg` a `periph` (CTC, PIO 8255, Z80 PIO, PSG, GDG, řadič VRAM,
-řadiče disket a Quick Disku) spolu s emulovaným časem. Přehrávání
+řadiče disket a Quick Disku, připojená karta GIDE) spolu s emulovaným
+časem. Přehrávání
 pracuje nad kopiemi médií, hashe porovnává a zastaví se na prvním
 snímku, který se liší.
 
@@ -1660,7 +1661,7 @@ checkpointu. Při přehrávání jde o seek zpět na ten checkpoint (viz
 `emu_replay_seek`; když dohrávání běží, odpověď nese jeho `run_seq`).
 
 Checkpointy nenesou obsah médií. Checkpoint, po kterém se zapsalo na
-disk (FDC, Quick Disk, IDE8), začalo nahrávání na kazetu s cestou souboru
+disk (FDC, Quick Disk, IDE8, GIDE), začalo nahrávání na kazetu s cestou souboru
 nebo se páska vysunula, použít nejde: při záznamu se rewind odmítne, při
 přehrávání začne přehrávání znovu od začátku. Nahrávání na kazetu bez
 cesty návrat vrátí (připojené bloky zmizí; checkpoint bez pásky pásku
@@ -2452,7 +2453,7 @@ podle krystalu (881,36 nebo 735,95 vzorku na snímek).
 
 ## Media tools
 
-Sjednocený přístup k media operacím napříč 11 podporovanými sloty:
+Sjednocený přístup k media operacím napříč 13 podporovanými sloty:
 
 | Slot | Význam |
 |------|--------|
@@ -2461,6 +2462,7 @@ Sjednocený přístup k media operacím napříč 11 podporovanými sloty:
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, porty 0x58-0x5F) mechaniky 0..3 (.dsk) |
 | `qd` | Quick Disk MZ-1F11 (.mzq; .qdf jen pro čtení) |
 | `ide8` | IDE8 master HDD (.img) |
+| `gide0`, `gide1` | disk master a slave karty GIDE, experimentální (.img, .dat) |
 
 Slot není dostupný pokud arch sestava nemá příslušný HW modul. V
 takovém případě `emu_media_state` zařadí slot do response s
@@ -2660,6 +2662,19 @@ když se znovu otevře (změna režimu úložiště nebo ochrany v menu). Do ver
 2.0.8 včetně sloty disket `ro` nebraly v úvahu: disketa se vložila podle
 konfigurace a změny se ukládaly do souboru obrazu.
 
+Sloty `gide0` a `gide1` jsou disky karty GIDE (viz
+[devices/gide.md](../devices/gide.md)). `path` jde vložit i s odpojenou
+kartou: obraz se ověří, cesta uloží a disk se otevře s připojením karty.
+`bytes_b64` potřebuje připojenou kartu (`emu_periph_attach` s `kind`
+`gide`) a vytvoří dočasný obraz, který se do INI neuloží; přes TCP musí
+být menší než asi 6 MiB. Smaže se i se zápisy programu při vysunutí nebo
+výměně, při odpojení karty, když ho odpojí načtení snapshotu, na začátku
+přehrávání vstupů a při ukončení emulátoru. `ro` je volba ochrany (s
+`path` se uloží), bez `ro` platí volba nastavená u disku. Za záznamu a
+přehrávání vstupů se vložení odmítne. Disk, který emulátor odpojil
+(konec přehrávání, načtení snapshotu s jiným diskem), znovu připojí
+vložení téže cesty; dočasný obraz se takhle vrátit nedá.
+
 Slot `cmt` se chová jako `emu_cmt_open`: nový soubor se nejdřív načte
 a ověří, takže soubor, který nejde otevřít (chybí, je poškozený nebo
 nepodporovaný), vrátí chybu a vloženou pásku, její neuložené změny
@@ -2763,7 +2778,7 @@ disku i po `discard_unsaved=true`.
 
 ### `emu_media_state`
 
-Snapshot stavu všech 11 slotů.
+Snapshot stavu všech 13 slotů.
 
 ```
 emu_media_state()
@@ -2773,7 +2788,7 @@ Vrací:
 
 ```json
 {
-  "count": 11,
+  "count": 13,
   "slots": [
     {"slot": "cmt",      "inserted": true,  "path": "sapo-p.mzf", "ro": false},
     {"slot": "fdc0_fd0", "inserted": false, "path": "", "ro": false},
@@ -2785,7 +2800,9 @@ Vrací:
     {"slot": "fdc1_fd2", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc1_fd3", "inserted": false, "path": "", "ro": false},
     {"slot": "qd",       "inserted": false, "path": "", "ro": false},
-    {"slot": "ide8",     "inserted": true,  "path": "hdd0-mz800.img", "ro": false}
+    {"slot": "ide8",     "inserted": true,  "path": "hdd0-mz800.img", "ro": false},
+    {"slot": "gide0",    "inserted": true,  "path": "cpm.img", "ro": false, "ro_requested": false},
+    {"slot": "gide1",    "inserted": false, "path": "", "ro": false, "ro_requested": false}
   ]
 }
 ```
@@ -2798,10 +2815,13 @@ Vrací:
 | `fdc0_fd*`, `fdc1_fd*` | Cesta obrazu tak, jak byla zadána (`emu_media_insert`, menu, hodnota INI při startu). Prázdná mechanika `""`. |
 | `qd` | Cesta otevřeného obrazu; se zavaděčem Unicard cesta obrazu zavaděče (`unicard/mzfloader.mzq` ve složce SD karty Unicardu, výchozí `SD-mz800`). Bez média `""`. |
 | `ide8` | Cesta otevřeného obrazu tak, jak byla zadána (relativní hodnota INI, např. výchozí `hdd0-mz800.img`, zůstane relativní; emulátor ji otevře ve složce konfigurace). Bez obrazu hodnota INI `hdd0_filepath` a `inserted: false`. |
+| `gide0`, `gide1` | Cesta obrazu. S odpojenou kartou, u odpojeného disku a u obrazu, který nejde otevřít, je `inserted: false` a cesta z nastavení. `""` bez zvoleného obrazu. |
 
 `ro` je skutečná ochrana vloženého média proti zápisu (volba uživatele,
 soubor bez práva zápisu, zavaděč Unicard v Quick Disku); bez média
-`false`.
+`false`. Sloty `gide0` a `gide1` mají navíc `ro_requested`, volbu
+uživatele: `ro` true s `ro_requested` false znamená, že do souboru zapisuje
+jiné médium nebo že do něj nejde zapisovat.
 
 Na MZ-800 má odpověď navíc `romdisk`: ROM Disk se stavem `state`
 (`DISCONNECTED`, `CONNECTED`, `UNICARD`), bází portů `base` (`F8`, `A8`),
@@ -2915,6 +2935,13 @@ Whitelist:
   od příštího resetu MZ); soubor, který nejde přečíst, se ohlásí chybou
   (cesta zůstane, obraz je prázdný); za záznamu a přehrání vstupů se
   odmítne; podrobnosti v [devices/romdisk.md](../devices/romdisk.md)
+- `GIDE/connected` (bool), `GIDE/base` (hexadecimálně `10h`, `20h`, `30h`,
+  `40h`, `80h`, `90h`, `B0h`, na MZ-700 i `A0h`; předpona `0x` nebo přípona
+  `h` není nutná), `GIDE/hdd0_filepath`, `GIDE/hdd1_filepath` (cesta
+  k obrazu, prázdná disk vysune), `GIDE/hdd0_readonly`,
+  `GIDE/hdd1_readonly` (bool): experimentální karta GIDE; platí hned, za
+  záznamu a přehrání vstupů se odmítnou; podrobnosti
+  v [devices/gide.md](../devices/gide.md)
 - `<ini_section>/<key>` - volba rozšiřujícího zařízení MZ-700
   (`emu_get_devices`); volba typu keyword se zadává klíčovým slovem.
   Odpověď má `applies`: `now` (projeví se hned) nebo `on_connect`
@@ -2982,6 +3009,7 @@ odmítnut.
 | `qd` | `mz1f11` (obraz .MZQ), `virtual`, `unicard` (zavaděč Unicard, jen s připojeným Unicardem) |
 | `ide8` | `master`, `slave`; otevře obraz disku z konfigurace (`IDE8/hdd0_filepath`, `hdd1_filepath`), chybějící vytvoří |
 | `unicard` | žádný; karta Unicard jako položka Unicard Connected v menu, odpověď nese v `type` identifikátor firmwaru (`uc1-rev60`, `uc3-0.37`, `uc3-0.26`; volí se v menu nebo INI `[UNICARD] firmware`). Připojení, které čeká na dialog nesouladu runtime na kartě SD, vrátí chybu |
+| `gide` | žádný; experimentální karta GIDE na základně podle `GIDE/base`, otevře nastavené obrazy disků. Obraz, který nejde použít, připojení nezabrání (`inserted` v `emu_media_state`) |
 | `gal5` | v emulátoru není, vždy chyba (zůstává kvůli zpětné kompatibilitě) |
 | *id zařízení* | rozšiřující zařízení MZ-700 z `emu_get_devices`; `options` se ignorují |
 
@@ -3004,8 +3032,8 @@ MZ-1500). Podrobnosti: `emulator://docs/devices`.
 ### `emu_periph_detach` (sensitive)
 
 Odpojí periferii za běhu. U `fdc` a `ide8` vybírá `options.type`
-jednotku (výchozí `fdc0`, `master`), u `memext`, `qd` a `unicard` se
-ignoruje. Odpojení karty Unicard vrátí mechanikám, Quick Disku a RAM disku
+jednotku (výchozí `fdc0`, `master`), u `memext`, `qd`, `unicard` a `gide`
+se ignoruje. Odpojení karty Unicard vrátí mechanikám, Quick Disku a RAM disku
 obrazy podle nastavení.
 
 ```

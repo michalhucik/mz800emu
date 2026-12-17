@@ -5,13 +5,14 @@
  *
  * Snapshot nese jen stav řadičů a cesty k obrazům, ne jejich obsah. Záznam
  * proto při startu uloží obsah všech nasazených obrazů (FDC, FDC1, QD,
- * IDE8, připojený ROM disk) do `.mzr` a přehrání je nasadí z kopií:
+ * IDE8, připojený ROM disk, připojená karta GIDE) do `.mzr` a přehrání je nasadí z kopií:
  *
  * | Slot | Zařízení | Přehrání |
  * |------|----------|----------|
  * | `fdc0.N`, `fdc1.N` | mechanika N řadiče FDC / FDC1 | paměťová kopie, režim discard |
  * | `qd`   | Quick Disk (obraz, Unicard loader) | paměťová kopie, režim discard |
  * | `ide8.N` | disk IDE8 | dočasný soubor (zápisy jdou do něj) |
+ * | `gide.N` | disk připojené karty GIDE | dočasný soubor (zápisy jdou do něj) s ochranou ze záznamu |
  * | `cmt`  | páska Virtual CMT | dočasný soubor + blok a nastavení z manifestu (`cmt`) |
  * | `cmthack.K` | soubor K-tého výběru v dialogu CMT hacku | dočasný soubor místo dialogu |
  * | `romdisk` | obraz ROM disku ve stavu Connected (jen MZ-800) | paměťová kopie (romdisk_replay_begin()), soubor se nečte |
@@ -31,6 +32,13 @@
  * podle INI. U kazety se navíc dočasně převezme nastavení ze záznamu
  * (výchozí rychlost, vlastní pulzy, polarita, rychlosti bloků) a po konci
  * vrátí; původní páska se vloží znovu od začátku.
+ *
+ * Disky karty GIDE jsou v limitu poslední. Zapisovatelný obraz, který se
+ * nevejde, záznam odmítne: program ho během záznamu změní a přehrání by
+ * výchozí obsah nemělo odkud vzít. Po konci přehrání zůstanou disky karty
+ * odpojené (replay_media_detach_gide()): stroj zůstává ve stavu z konce
+ * záznamu a program by do obrazů uživatele zapisoval podle paměti
+ * z dočasných kopií. Cesty v INI zůstanou.
  *
  * Vlákna: všechny funkce volá emu vlákno v paused smyčce (start a konec
  * záznamu / přehrání) nebo při ukončení emulátoru.
@@ -55,7 +63,24 @@ extern "C"
      *
      * Přidá médium za každý slot s obrazem (vložené do limitu, nad ním jen
      * hash s varováním) a varování pro obsah, který záznam nenese
-     * (virtuální Quick Disk). Nastaví `d->media_known`.
+     * (virtuální Quick Disk). Nastaví `d->media_known` a `d->gide_connected`.
+     *
+     * Disky připojené karty GIDE jdou poslední a nesou skutečnou ochranu
+     * proti zápisu. Zapisovatelný obraz nad zbývajícím limitem je chyba
+     * "GIDE disk N image (M bytes) is too large for an input recording
+     * while it is writable; set the disk to Read-only or use a smaller
+     * image" (předem ji vrátí už replay_media_check_fits()).
+     * Zapisovatelný obraz, který nejde přečíst, je chyba "GIDE disk N image
+     * cannot be read for an input recording while it is writable; check the
+     * image file or eject the disk"; obraz jen pro čtení v tom případě
+     * v záznamu chybí a záznam dostane varování.
+     *
+     * Drží-li oba disky tentýž soubor a aspoň jeden do něj může zapisovat,
+     * je to chyba "GIDE disks 0 and 1 use the same image file and one of
+     * them can write to it; ..." (předem ji vrátí už
+     * replay_media_check_fits()): přehrání má dvě kopie a zápis jednoho
+     * disku by druhý neviděl. Oba jen pro čtení a dva různé soubory se
+     * stejným obsahem projdou.
      *
      * Připojený ROM disk (CONNECTED) jde jako první a vždy celý: položka
      * `romdisk` (cesta, délka, SHA-256, jen pro čtení); nevejde-li se do
@@ -78,19 +103,18 @@ extern "C"
     const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize);
 
     /**
-     * @brief Předběžná kontrola před startem záznamu: vejde se ROM disk a páska s neuloženými změnami do limitu?
+     * @brief Předběžná kontrola před startem záznamu: dají se média zaznamenat?
      *
-     * Stejná pravidla jako replay_media_capture() (obraz připojeného ROM
-     * disku jako první; pak zbytek limitu REPLAY_MEDIA_EMBED_LIMIT po
-     * ROM disku, obrazech disket a Quick Disku pro pásku), ale bez změny
-     * čehokoli: záznam vstupů ji volá dřív, než uloží a znovu načte
-     * startovní snapshot, takže odmítnutý start stav stroje nemění.
+     * Stejná pravidla i pořadí médií jako replay_media_capture() (připojený
+     * ROM disk, páska s neuloženými změnami, zapisovatelné disky připojené
+     * karty GIDE, společný soubor obou disků), ale bez změny čehokoli: záznam
+     * vstupů ji volá dřív, než uloží a znovu načte startovní snapshot, takže
+     * odmítnutý start stav stroje nemění. Nečitelný obraz pozná až
+     * replay_media_capture(), obsah se tu nečte.
      *
      * @param errbuf Buffer pro text chyby. @param errsize Velikost bufferu.
-     * @return NULL = vejde se (nebo páska jde ze souboru, nebo žádná); jinak
-     *         "ROM disk image (N bytes) is too large for the input recording
-     *         size limit", nebo "Tape with unsaved changes is too large for
-     *         an input recording; save the tape first" v @p errbuf.
+     * @return NULL = v pořádku; jinak text chyby replay_media_capture()
+     *         v @p errbuf.
      * @pre Emu vlákno, emulace stojí.
      */
     const char *replay_media_check_fits(char *errbuf, size_t errsize);
@@ -116,6 +140,13 @@ extern "C"
      * položky dostane přehrání kopii obrazu hostitele. Chyba kteréhokoli
      * dalšího média ROM disk hostitele vrátí spolu s ostatními.
      *
+     * Disky karty GIDE jdou poslední a nezávisí na tom, je-li karta
+     * připojená (připojí ji až startovní snapshot). Po úspěchu nemá karta
+     * otevřený žádný obraz uživatele; neplatí to pro záznam bez seznamu
+     * médií (jen verze 1), u kterého disky zavře až startovní snapshot,
+     * protože kartu nemá. Nesedí-li hash obrazu uloženého jen
+     * otiskem, disky karty se nezavřou ani nezapnou znovu.
+     *
      * Před výměnou se uloží změny vložených disket a obrazu Quick Disku
      * ze souboru (fdc_drive_save_before_release(), qdisk_save_before_release());
      * když některé uložit nejde, přehrávání se nespustí (chyba
@@ -138,6 +169,13 @@ extern "C"
      * @brief Vrátí obrazy podle INI a smaže dočasné kopie (konec přehrání).
      *
      * Bez předchozího úspěšného replay_media_prepare() nedělá nic.
+     *
+     * Disky karty GIDE otevře jen u připojené karty a jen ty, které před
+     * přehráním otevřené byly. Nové přehrání v nich hledá obrazy uložené jen
+     * hashem (návrat na začátek záznamu); nemá-li už následovat, volající
+     * je hned zavře přes replay_media_detach_gide(). Dočasný obraz, který
+     * v disku byl před přehráním, vrátit nejde.
+     *
      * ROM disk vrátí z úschovy (romdisk_replay_end(): obraz, cesta, stav,
      * báze, ukazatel, volby; bez čtení souboru a bez zápisu do INI).
      * Diskety se vracejí v pořadí FDC0 FD0..FD3, FDC1 FD0..FD3: měl-li
@@ -157,6 +195,25 @@ extern "C"
      *      device_state_lock() (viz replay_media_prepare()).
      */
     void replay_media_restore(void);
+
+    /**
+     * @brief Odpojí disky karty GIDE od stroje, jehož stav nahradil záznam.
+     *
+     * Zavře obrazy obou disků (dočasné smaže), cesty v INI nechá. Volá se
+     * hned po replay_media_restore(), než stroj provede další instrukci,
+     * ale nezávisle na tom, jestli něco vracelo.
+     *
+     * @return true = některý disk měl otevřený obraz a uživateli se to má říct.
+     * @pre Emu vlákno, emulace stojí nebo končí.
+     */
+    bool replay_media_detach_gide(void);
+
+    /**
+     * @brief Je karta GIDE připojená?
+     * @return true = ano; v sestavení bez karty vždy false.
+     * @pre Emu vlákno.
+     */
+    bool replay_media_gide_connected(void);
 
     /**
      * @brief Poslední varování při návratu pásky uživatele po přehrání záznamu vstupů.

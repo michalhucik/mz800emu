@@ -52,6 +52,9 @@
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
 #endif
+#if CFG_HWEXT_HAVE_GIDE
+#include "hw-generic/gide/gide.h"
+#endif /* CFG_HWEXT_HAVE_GIDE */
 
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/unicard/unicard_net_host.h"
@@ -1889,6 +1892,10 @@ static void mzarch_main_reset(void)
 
 #if CFG_HWEXT_HAVE_IDE8
     ide8_reset();
+#endif
+
+#if CFG_HWEXT_HAVE_GIDE
+    gide_reset();
 #endif
 
 #if MZARCH == 700

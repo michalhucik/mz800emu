@@ -137,7 +137,7 @@ starts right there with `begin_reason`:
 | `settings_changed` | settings, platform, CMT hack setting, autotype delays changed while autotype runs |
 | `snapshot_loaded` | Load Snapshot, Quick Load, `emu_snapshot_load*` |
 | `bp_action` | a breakpoint action `poke` or `set` |
-| `media_written` | the program wrote to a floppy, Quick Disk, IDE8, or started a tape recording into a file |
+| `media_written` | the program wrote to a floppy, Quick Disk, IDE8, GIDE, or started a tape recording into a file |
 | `reset` | a reset that the history did not record (in a pause, from the debugger, starting an MZF) |
 | `unicard_sd`, `qdisk_virtual`, `printer` | a write to the Unicard SD card, to a virtual Quick Disk directory, printer output into a file |
 | `unicard_net` | the Unicard network data of one history axis exceeded 64 MB (the network itself goes on) |
@@ -357,7 +357,7 @@ instruction that broke it.
   recording; the NTP time of card 0.37 too); the joystick is read once per
   frame.
 - **Media (replay):** a checkpoint taken before a write to a disk, Quick
-  Disk, IDE8 or tape file cannot be used; the step back then replays from
+  Disk, IDE8, GIDE or tape file cannot be used; the step back then replays from
   the start of the recording (as `emu_replay_seek` does).
 - The rules of `over`, `out` and `emu_run_back_to` use SP and the return
   address on the stack (CALL, RST and accepted interrupts are calls;

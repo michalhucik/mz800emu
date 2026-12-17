@@ -10202,7 +10202,7 @@ static en_MCP_DISPATCH_RESULT _handle_profiler_get(const st_JSONL_MESSAGE *req,
  * Whitelist validace - neznámá hodnota vrátí DBGAPI_MEDIA_SLOT_NONE.
  *
  * @param s Slot identifikátor ("cmt", "fdc0_fd0".."fdc0_fd3",
- *          "fdc1_fd0".."fdc1_fd3", "qd", "ide8").
+ *          "fdc1_fd0".."fdc1_fd3", "qd", "ide8", "gide0", "gide1").
  * @return Příslušná enum hodnota nebo NONE.
  */
 static en_DBGAPI_MEDIA_SLOT _parse_media_slot(const char *s) {
@@ -10218,6 +10218,8 @@ static en_DBGAPI_MEDIA_SLOT _parse_media_slot(const char *s) {
     if (strcmp(s, "fdc1_fd3") == 0) return DBGAPI_MEDIA_SLOT_FDC1_FD3;
     if (strcmp(s, "qd") == 0)       return DBGAPI_MEDIA_SLOT_QD;
     if (strcmp(s, "ide8") == 0)     return DBGAPI_MEDIA_SLOT_IDE8;
+    if (strcmp(s, "gide0") == 0)    return DBGAPI_MEDIA_SLOT_GIDE0;
+    if (strcmp(s, "gide1") == 0)    return DBGAPI_MEDIA_SLOT_GIDE1;
     return DBGAPI_MEDIA_SLOT_NONE;
 }
 
@@ -10241,7 +10243,37 @@ static const char *_media_slot_str(en_DBGAPI_MEDIA_SLOT s) {
         case DBGAPI_MEDIA_SLOT_FDC1_FD3: return "fdc1_fd3";
         case DBGAPI_MEDIA_SLOT_QD:       return "qd";
         case DBGAPI_MEDIA_SLOT_IDE8:     return "ide8";
+        case DBGAPI_MEDIA_SLOT_GIDE0:    return "gide0";
+        case DBGAPI_MEDIA_SLOT_GIDE1:    return "gide1";
         default: return "";
+    }
+}
+
+
+/** @brief Je slot disk karty GIDE? */
+static bool _media_slot_is_gide(en_DBGAPI_MEDIA_SLOT s) {
+    return s == DBGAPI_MEDIA_SLOT_GIDE0 || s == DBGAPI_MEDIA_SLOT_GIDE1;
+}
+
+
+/**
+ * @brief Chyba vložení a vysunutí disku karty GIDE.
+ *
+ * @param rc Výsledek dbgapi.
+ * @param detail Důvod z dbgapi ("" = žádný).
+ * @return Text pro klienta, NULL = obecná chyba příkazu.
+ */
+static const char *_gide_media_error(int rc, const char *detail) {
+    switch (rc) {
+        case DBGAPI_MEDIA_ERR_REPLAY:
+            return "The GIDE disks cannot be changed while an input replay is recorded or played.";
+        case DBGAPI_MEDIA_ERR_NOT_CONNECTED:
+            return "The GIDE card is not connected: bytes_b64 needs a connected card "
+                   "(periph_attach kind gide); a path can be inserted at any time.";
+        case -3:
+            return detail[0] ? detail : NULL;
+        default:
+            return NULL;
     }
 }
 
@@ -10589,12 +10621,12 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  *
  * Parametry:
  *   - `slot` (string, povinný) - "cmt" | "fdc0_fd0".."fdc0_fd3" |
- *     "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8"
+ *     "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8" | "gide0" | "gide1"
  *   - `path` (string) NEBO `bytes_b64` (string) - právě jeden
  *   - `ro` (bool, optional) - ochrana proti zápisu jako přepínač v menu,
- *     jen sloty `fdc*` a `qd` (u `cmt` a `ide8` bez účinku). S `path` se
+ *     jen sloty `fdc*`, `qd` a `gide*` (u `cmt` a `ide8` bez účinku). S `path` se
  *     volba uloží do INI, s `bytes_b64` platí jen pro vložený obraz.
- *     Vynechané `ro`: u `fdc*` ochrana mechaniky podle INI beze změny
+ *     Vynechané `ro`: u `fdc*` a `gide*` ochrana mechaniky podle INI beze změny
  *     (param.read_only_given = 0), u `qd` jako `false`. Do mz800new
  *     `147e6b11b` sloty `fdc*` `ro` ignorovaly.
  *
@@ -10613,9 +10645,14 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  * z INI); `ro` u diskety a Quick Disku platí jen pro vložený obraz (nové
  * otevření obrazu, např. změna režimu úložiště, vezme ochranu zase
  * z INI). Dočasný soubor
- * dispatch po příkazu smaže, kromě IDE8: ten ho drží otevřený, převezme
- * (param.filepath_is_temp -> out_temp_taken) a smaže sám při vysunutí,
+ * dispatch po příkazu smaže, kromě IDE8 a GIDE: ty ho drží otevřený, převezmou
+ * (param.filepath_is_temp -> out_temp_taken) a smažou samy při vysunutí,
  * vložení jiného obrazu a ukončení.
+ *
+ * Sloty `gide0` (master) a `gide1` (slave): `path` jde vložit i do odpojené
+ * karty (obraz se ověří a otevře ho připojení), `bytes_b64` ne. Obraz, který
+ * nejde použít, nechá dosavadní disk na místě a chyba nese důvod. Při záznamu
+ * a přehrávání vstupů se příkaz odmítne.
  *
  * WARNING (klient): pokud je ve slotu jíž jiné médium, dojde k jeho
  * automatickému umount (= ekvivalent eject + insert).
@@ -10657,7 +10694,7 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     g_free(slot_str);
     if (slot == DBGAPI_MEDIA_SLOT_NONE) {
         return _err_response(req_id,
-                             "Invalid slot (allowed: cmt, fdc0, fdc1, qd, ide8)",
+                             "Invalid slot (allowed: cmt, fdc0, fdc1, qd, ide8, gide0, gide1)",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     char *path = _obj_str_dup(data_obj, "path");
@@ -10725,10 +10762,11 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     int rc = param.out_result;
     if (tmp_path) {
         /* Disketa a Quick Disk (režim cached) mají obraz v paměti, soubor
-         * se smaže hned. IDE8 soubor drží otevřený a po úspěšném vložení
-         * ho převzal (out_temp_taken): smaže ho sám při vysunutí, vložení
-         * jiného obrazu a ukončení (ide8_drive_close_image()), tady se na
-         * něj nesahá. Neúspěšné vložení soubor nepřevezme - smazat. */
+         * se smaže hned. IDE8 a GIDE soubor drží otevřený a po úspěšném
+         * vložení ho převzal slot (out_temp_taken): smaže ho sám při
+         * vysunutí, vložení jiného obrazu a ukončení
+         * (ide8_drive_close_image(), gide_drive_close()), tady se na něj
+         * nesahá. Neúspěšné vložení soubor nepřevezme - smazat. */
         if (!param.out_temp_taken) g_unlink(tmp_path);
         g_free(tmp_path);
     }
@@ -10739,6 +10777,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
             return _err_response(req_id, param.out_warning,
                                  MCP_DISPATCH_EMU_ERROR, out_response);
         }
+        const char *gide_msg = _media_slot_is_gide(slot) ? _gide_media_error(rc, param.out_warning) : NULL;
+        if (gide_msg) return _err_response(req_id, gide_msg, MCP_DISPATCH_EMU_ERROR, out_response);
         const char *msg = (rc == -10)
             ? "Slot not available in this architecture build"
             : (rc == -12)
@@ -10775,9 +10815,10 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
  *
  * Parametry:
  *   - `slot` (string, povinný) - "cmt" | "fdc0_fd0".."fdc0_fd3" |
- *     "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8"
+ *     "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8" | "gide0" | "gide1"
  *
- * Volá `DBGAPI_CMD_MEDIA_EJECT`. Slot `cmt` jako `cmt_transport` eject:
+ * Volá `DBGAPI_CMD_MEDIA_EJECT`. Sloty `gide*` se při záznamu a přehrávání
+ * vstupů odmítnou. Slot `cmt` jako `cmt_transport` eject:
  * odpověď nese `warning` "Unsaved tape changes were discarded", když páska
  * byla Modified nebo běželo nahrávání.
  *
@@ -10800,7 +10841,7 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
     g_free(slot_str);
     if (slot == DBGAPI_MEDIA_SLOT_NONE) {
         return _err_response(req_id,
-                             "Invalid slot (allowed: cmt, fdc0, fdc1, qd, ide8)",
+                             "Invalid slot (allowed: cmt, fdc0, fdc1, qd, ide8, gide0, gide1)",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     bool discard = false, discard_given = false;
@@ -10826,6 +10867,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
             return _err_response(req_id, param.out_warning,
                                  MCP_DISPATCH_EMU_ERROR, out_response);
         }
+        const char *gide_msg = _media_slot_is_gide(slot) ? _gide_media_error(rc, param.out_warning) : NULL;
+        if (gide_msg) return _err_response(req_id, gide_msg, MCP_DISPATCH_EMU_ERROR, out_response);
         const char *msg = (rc == -10)
             ? "Slot not available in this architecture build"
             : "media_eject failed";
@@ -10850,7 +10893,9 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  * @brief `media_state` - snapshot stavu všech slotů.
  *
  * Žádné parametry. Response obsahuje pole `slots` s objekty
- * {slot, inserted, path, ro}. Slot není přítomen v arch sestavě =
+ * {slot, inserted, path, ro}, u slotů gide0 a gide1 navíc `ro_requested`
+ * (volba Read-only; `ro` je skutečná ochrana vloženého obrazu) a cesta
+ * z nastavení i bez vloženého obrazu. Slot není přítomen v arch sestavě =
  * inserted=false, path="". Dále `ramdisk` a `unicard_ramdisk_refused`
  * (zápis RAM disků do souborů, _media_state_add_ramdisk(), E25c K2).
  */
@@ -10940,6 +10985,25 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
 }
 
 
+/**
+ * @brief Sestaví záznam slotu pro media_state a get_media_state.
+ *
+ * @param s Stav slotu.
+ * @return Nový objekt {slot, inserted, path, ro}, u slotů GIDE i `ro_requested`
+ *         (vlastní volající).
+ */
+static JsonObject *_media_slot_json(const st_DBGAPI_MEDIA_SLOT_INFO *s) {
+    JsonObject *item = json_object_new();
+    json_object_set_string_member(item, "slot", _media_slot_str(s->slot));
+    json_object_set_boolean_member(item, "inserted", s->inserted ? TRUE : FALSE);
+    json_object_set_string_member(item, "path", s->filepath);
+    json_object_set_boolean_member(item, "ro", s->read_only ? TRUE : FALSE);
+    if (_media_slot_is_gide(s->slot))
+        json_object_set_boolean_member(item, "ro_requested", s->read_only_requested ? TRUE : FALSE);
+    return item;
+}
+
+
 static en_MCP_DISPATCH_RESULT _handle_media_state(const st_JSONL_MESSAGE *req,
                                                    char **out_response) {
     int64_t req_id = jsonl_msg_get_req_id(req);
@@ -10952,16 +11016,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_state(const st_JSONL_MESSAGE *req,
     }
     JsonObject *resp = json_object_new();
     JsonArray  *arr = json_array_new();
-    for (int i = 0; i < param.count; i++) {
-        const st_DBGAPI_MEDIA_SLOT_INFO *s = &param.slots[i];
-        JsonObject *item = json_object_new();
-        json_object_set_string_member(item, "slot", _media_slot_str(s->slot));
-        json_object_set_boolean_member(item, "inserted", s->inserted ? TRUE : FALSE);
-        json_object_set_string_member(item, "path",
-                                       s->filepath[0] ? s->filepath : "");
-        json_object_set_boolean_member(item, "ro", s->read_only ? TRUE : FALSE);
-        json_array_add_object_element(arr, item);
-    }
+    for (int i = 0; i < param.count; i++)
+        json_array_add_object_element(arr, _media_slot_json(&param.slots[i]));
     json_object_set_array_member(resp, "slots", arr);
     json_object_set_int_member(resp, "count", (gint64)param.count);
     _media_state_add_ramdisk(resp, &param);
@@ -11066,6 +11122,16 @@ static const char *const g_settings_live_keys[] = {
     "ROMDISK/base",
     "ROMDISK/filepath",
     "ROMDISK/mzf_loader",
+    /* GIDE - karta GIDE: připojení, základna portů (vždy hexadecimálně),
+     * obraz a Read-only obou disků. Přes funkce karty (dbgapi
+     * SETTINGS_SET), účinek okamžitý, ne při záznamu nebo přehrávání
+     * vstupů. */
+    "GIDE/connected",
+    "GIDE/base",
+    "GIDE/hdd0_filepath",
+    "GIDE/hdd0_readonly",
+    "GIDE/hdd1_filepath",
+    "GIDE/hdd1_readonly",
     NULL,
 };
 
@@ -11420,12 +11486,19 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
         .out_type   = DBGAPI_SETTINGS_TYPE_UNKNOWN,
         .out_result = 0,
         .out_applies = NULL,
+        .out_detail = NULL,
     };
     bool ok = _submit_dbgapi(DBGAPI_CMD_SETTINGS_SET, &param, NULL);
     int rc = param.out_result;
     if (!ok) {
         const char *msg = (rc == -2) ? "Module not found"
                        : (rc == -3) ? "Element not found in module"
+                       : (strncmp(key, "GIDE/", 5) == 0 && rc == DBGAPI_SETTINGS_ERR_REPLAY)
+                                ? "The GIDE card cannot be changed while an input replay is recorded or played."
+                       : (strncmp(key, "GIDE/", 5) == 0 && param.out_detail) ? param.out_detail
+                       : (rc == -4 && strcmp(key, "GIDE/base") == 0)
+                                ? "Invalid GIDE port base: use hexadecimal 10h, 20h, 30h, 40h, 80h, 90h or B0h, "
+                                  "on the MZ-700 also A0h."
                        : (rc == -4 && strncmp(key, "ROMDISK/", 8) != 0) ? "Invalid value for type "
                                       "(coerce failed)"
                        : (rc == -5) ? "Key is not live-settable"
@@ -11575,6 +11648,7 @@ static en_DBGAPI_PERIPH_KIND _parse_periph_kind(const char *s) {
     if (strcmp(s, "ide8")   == 0) return DBGAPI_PERIPH_KIND_IDE8;
     if (strcmp(s, "gal5")   == 0) return DBGAPI_PERIPH_KIND_GAL5;
     if (strcmp(s, "unicard") == 0) return DBGAPI_PERIPH_KIND_UNICARD;
+    if (strcmp(s, "gide")   == 0) return DBGAPI_PERIPH_KIND_GIDE;
     return DBGAPI_PERIPH_KIND_UNKNOWN;
 }
 
@@ -11618,7 +11692,7 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
             g_free(kind_str);
             return _err_response(req_id,
                                   "Invalid kind (allowed: memext, fdc, qd, "
-                                  "ide8, gal5, or a device id from get_devices)",
+                                  "ide8, unicard, gide, gal5, or a device id from get_devices)",
                                   MCP_DISPATCH_INVALID_PARAMS, out_response);
         }
         kind = DBGAPI_PERIPH_KIND_DEVBUS;
@@ -11693,6 +11767,10 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                       "cannot be opened, qd unicard needs a connected Unicard, "
                       "unicard waits for the SD runtime mismatch dialog)";
                 break;
+            case DBGAPI_PERIPH_ERR_REPLAY:
+                msg = "The GIDE card cannot be connected or disconnected while an input "
+                      "replay is recorded or played.";
+                break;
             case -10:
                 msg = "Peripheral not available in this build";
                 break;
@@ -11735,8 +11813,9 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
  *
  * Parametry:
  *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "unicard"
- *     | "gal5" (gal5 v emulátoru není, vždy chyba; unicard = karta Unicard
- *     jako Connect v menu, `type` = id firmwaru)
+ *     | "gide" | "gal5" (gal5 v emulátoru není, vždy chyba; unicard = karta
+ *     Unicard jako Connect v menu, `type` = id firmwaru; gide = karta GIDE na
+ *     základně z `GIDE/base`, ne při záznamu a přehrávání vstupů)
  *   - `options` (object, optional) - `type`: memext "pehu" | "luftner"
  *     (výchozí současný typ), fdc "fdc0" | "fdc1", qd "mz1f11" |
  *     "virtual" | "unicard", ide8 "master" | "slave" (výchozí první)
@@ -11753,7 +11832,7 @@ static en_MCP_DISPATCH_RESULT _handle_periph_attach(const st_JSONL_MESSAGE *req,
  * @brief `periph_detach` handler.
  *
  * Parametry:
- *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "unicard" | "gal5"
+ *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "unicard" | "gide" | "gal5"
  *   - `options` (object, optional) - `type`: jednotka fdc "fdc0" | "fdc1",
  *     ide8 "master" | "slave" (výchozí první); u memext a qd se ignoruje
  */
@@ -12997,18 +13076,8 @@ static en_MCP_DISPATCH_RESULT _handle_get_media_state(
     }
     JsonObject *resp = json_object_new();
     JsonArray  *arr = json_array_new();
-    for (int i = 0; i < param.count; i++) {
-        const st_DBGAPI_MEDIA_SLOT_INFO *s = &param.slots[i];
-        JsonObject *item = json_object_new();
-        json_object_set_string_member(item, "slot", _media_slot_str(s->slot));
-        json_object_set_boolean_member(item, "inserted",
-                                        s->inserted ? TRUE : FALSE);
-        json_object_set_string_member(item, "path",
-                                       s->filepath[0] ? s->filepath : "");
-        json_object_set_boolean_member(item, "ro",
-                                        s->read_only ? TRUE : FALSE);
-        json_array_add_object_element(arr, item);
-    }
+    for (int i = 0; i < param.count; i++)
+        json_array_add_object_element(arr, _media_slot_json(&param.slots[i]));
     json_object_set_array_member(resp, "slots", arr);
     json_object_set_int_member(resp, "count", (gint64)param.count);
     _media_state_add_ramdisk(resp, &param);
@@ -18230,6 +18299,8 @@ static en_MCP_DISPATCH_RESULT _handle_get_platform_info(
                                    CFG_HWEXT_HAVE_FDC ? TRUE : FALSE);
     json_object_set_boolean_member(caps, "hwext_ide8",
                                    CFG_HWEXT_HAVE_IDE8 ? TRUE : FALSE);
+    json_object_set_boolean_member(caps, "hwext_gide",
+                                   CFG_HWEXT_HAVE_GIDE ? TRUE : FALSE);
     json_object_set_boolean_member(caps, "hwext_ramdisk",
                                    CFG_HWEXT_HAVE_RAMDISK ? TRUE : FALSE);
     json_object_set_boolean_member(caps, "hwext_qdisk",

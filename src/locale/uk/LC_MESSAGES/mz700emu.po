@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 19:48+0100\n"
+"POT-Creation-Date: 2026-12-17 08:08+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -103,7 +103,7 @@ msgstr ""
 "ніж той, з якого його завантажено. Вставте образ знову, щоб продовжити."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3732
+#: src/emulator/hw-generic/qdisk/qdisk.c:3733
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -121,7 +121,7 @@ msgstr ""
 "нього записувати."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3742
+#: src/emulator/hw-generic/qdisk/qdisk.c:3743
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Образ не збережено: у його файл записує інший носій."
 
@@ -191,15 +191,49 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Не вдалося зберегти образ, тому режим зберігання не змінено."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1570
+#: src/emulator/hw-generic/gide/gide_image.c:325
+msgid "the file cannot be opened"
+msgstr "файл не вдається відкрити"
+
+#: src/emulator/hw-generic/gide/gide_image.c:327
+msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
+msgstr ""
+"непідтримуваний розмір образу (кратний 512 байтам, від 504 KiB до 128 GiB)"
+
+#: src/emulator/hw-generic/gide/gide_image.c:329
+msgid "the file already exists"
+msgstr "файл уже існує"
+
+#: src/emulator/hw-generic/gide/gide_image.c:331
+msgid ""
+"the file is used by the emulator (inserted medium, output file or the SD "
+"card folder of the Unicard)"
+msgstr ""
+"файл використовується емулятором (вставлений носій, вихідний файл або папка "
+"SD-карти Unicard)"
+
+#: src/emulator/hw-generic/gide/gide_image.c:333
+msgid "the file cannot be written"
+msgstr "не вдається записати файл"
+
+#: src/emulator/hw-generic/gide/gide_image.c:335
+msgid "unknown error"
+msgstr "невідома помилка"
+
+#: src/emulator/hw-generic/gide/gide_request.c:39
+#, c-format
+msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
+msgstr "GIDE HDD%d: образ диска '%s' не можна використати: %s"
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Виберіть наявний файл .MZQ або .QDF або створіть новий образ QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1573
+#: src/emulator/hw-generic/qdisk/qdisk.c:1574
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Виберіть каталог для монтування як віртуальний Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3564
+#: src/emulator/hw-generic/qdisk/qdisk.c:3565
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -298,20 +332,35 @@ msgstr "Користувач"
 msgid "User Defined ROM"
 msgstr "ROM визначена користувачем"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:104
-#: src/emulator/snapshot/handlers/snap_qdisk.c:168
+#: src/emulator/snapshot/handlers/snap_fdc.c:110
+#: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr "порожньо"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:106
+#: src/emulator/snapshot/handlers/snap_fdc.c:112
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (зараз: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:170
+#: src/emulator/snapshot/handlers/snap_gide.c:384
+#, c-format
+msgid "GIDE HDD%d: %s (%s was disconnected)"
+msgstr "GIDE HDD%d: %s (%s від'єднано)"
+
+#: src/emulator/snapshot/handlers/snap_gide.c:389
+#, c-format
+msgid "GIDE HDD%d: %s (now: %s)"
+msgstr "GIDE HDD%d: %s (зараз: %s)"
+
+#: src/emulator/snapshot/handlers/snap_gide.c:445
+msgid "GIDE card: not connected in the snapshot, it was disconnected"
+msgstr "Карта GIDE: у знімку не підключена, її від'єднано"
+
+#: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (зараз: %s)"
@@ -321,7 +370,20 @@ msgstr "Quick Disk: %s (зараз: %s)"
 msgid "ROM Disk: %s (now: %s)"
 msgstr "ROM Disk: %s (зараз: %s)"
 
-#: src/emulator/snapshot/snapshot_media.c:112
+#: src/emulator/snapshot/snapshot_media.c:123
+#, c-format
+msgid ""
+"The snapshot was saved with different disks:\n"
+"%s\n"
+"You can connect the disconnected card or disks again in HW & Devices > GIDE "
+"(experimental). Other inserted disks were kept."
+msgstr ""
+"Знімок збережено з іншими дисками:\n"
+"%s\n"
+"Від'єднану карту або диски можна знову підключити в меню HW та пристрої > "
+"GIDE (експериментально). Інші вставлені диски залишено без змін."
+
+#: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
 msgid ""
 "The snapshot was saved with different disks:\n"
@@ -800,8 +862,9 @@ msgstr "Захопити звук запускає і зупиняє захоп�
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:98
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:403
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:124
-#: src/ui-imgui/topmenu/menu_replay.cpp:278
+#: src/ui-imgui/topmenu/menu_replay.cpp:280
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:496
 msgid "Cancel"
 msgstr "Скасувати"
@@ -842,7 +905,7 @@ msgstr "Керування записом звуку"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:652
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
-#: src/ui-imgui/topmenu/menu_replay.cpp:183
+#: src/ui-imgui/topmenu/menu_replay.cpp:185
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
@@ -3406,6 +3469,7 @@ msgstr "Нижня межа"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4542
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:220
+#: src/ui-imgui/debugger/gide_window.cpp:576
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/pioz80_window.cpp:324
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:631
@@ -4596,6 +4660,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "Breakpoints##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
+#: src/ui-imgui/debugger/gide_window.cpp:437
 #: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
@@ -5236,7 +5301,7 @@ msgstr "Політика конфлікту:"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
-#: src/ui-imgui/topmenu/menu_replay.cpp:269
+#: src/ui-imgui/topmenu/menu_replay.cpp:271
 #: src/ui-imgui/topmenu/replay_window.cpp:516
 #: src/ui-imgui/topmenu/replay_window.cpp:558
 #: src/ui-imgui/topmenu/replay_window.cpp:560
@@ -7132,6 +7197,7 @@ msgstr ""
 "даних"
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
+#: src/ui-imgui/debugger/gide_window.cpp:495
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
 #: src/ui-imgui/topmenu/replay_window.cpp:349
 #: src/ui-imgui/topmenu/replay_window.cpp:558
@@ -7195,6 +7261,7 @@ msgid "Queued preset waiting to be applied (rolling load)"
 msgstr "Preset у черзі, що очікує на застосування (rolling load)"
 
 #: src/ui-imgui/debugger/ctc_window.cpp:293
+#: src/ui-imgui/debugger/gide_window.cpp:222
 msgid "Read latch"
 msgstr "Latch читання"
 
@@ -7564,11 +7631,13 @@ msgid "Save##dasm_save_confirm"
 msgstr "Зберегти##dasm_save_confirm"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:995
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:396
 #, c-format
 msgid "The file %s already exists. Replace it?"
 msgstr "Файл %s уже існує. Замінити його?"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:996
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:385
 msgid "Replace File?"
 msgstr "Замінити файл?"
 
@@ -8023,7 +8092,7 @@ msgstr "Поки вікно відкрите"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:382
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
-#: src/ui-imgui/topmenu/menu_replay.cpp:187
+#: src/ui-imgui/topmenu/menu_replay.cpp:189
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Always"
 msgstr "Завжди"
@@ -8910,6 +8979,7 @@ msgid "HD Patch interrupt enable (port 0xDF)"
 msgstr "HD Patch: дозвіл переривання (порт 0xDF)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:335
+#: src/ui-imgui/debugger/gide_window.cpp:525
 msgid "Transfer"
 msgstr "Передача"
 
@@ -9017,6 +9087,7 @@ msgstr "Індекс сектора в буфері"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:397
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9025,6 +9096,7 @@ msgstr "так"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:398
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9033,6 +9105,7 @@ msgstr "ні"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:423
+#: src/ui-imgui/debugger/gide_window.cpp:391
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:366
 msgid "user"
@@ -9040,6 +9113,7 @@ msgstr "користувач"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
+#: src/ui-imgui/debugger/gide_window.cpp:393
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9058,7 +9132,7 @@ msgid "mounted"
 msgstr "вставлено"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:629
+#: src/ui-imgui/topmenu/menu_debugger.cpp:630
 msgid "Storage"
 msgstr "Сховище"
 
@@ -9078,6 +9152,7 @@ msgid "cached"
 msgstr "у кеші"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
+#: src/ui-imgui/debugger/gide_window.cpp:504
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9111,6 +9186,7 @@ msgid "Image size"
 msgstr "Розмір образу"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
+#: src/ui-imgui/debugger/gide_window.cpp:209
 #: src/ui-imgui/debugger/ide8_window.cpp:179
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
@@ -9126,7 +9202,7 @@ msgid "Not connected"
 msgstr "Не підключено"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:632
+#: src/ui-imgui/topmenu/menu_debugger.cpp:635
 msgid "FDC State"
 msgstr "Стан FDC"
 
@@ -9520,6 +9596,349 @@ msgstr ""
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:390
 msgid "Border"
 msgstr "Рамка"
+
+#: src/ui-imgui/debugger/gide_window.cpp:211
+msgid "Base address"
+msgstr "Базова адреса"
+
+#: src/ui-imgui/debugger/gide_window.cpp:212
+msgid "First of the 16 ports of the card"
+msgstr "Перший із 16 портів карти"
+
+#: src/ui-imgui/debugger/gide_window.cpp:213
+#: src/ui-imgui/debugger/ide8_window.cpp:122
+msgid "Selected drive"
+msgstr "Вибраний пристрій"
+
+#: src/ui-imgui/debugger/gide_window.cpp:214
+msgid ""
+"Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
+"DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
+"cycle of the card select the master."
+msgstr "Біт 4 (DEV) останнього запису в регістр Пристрій / головка. EXECUTE DEVICE DIAGNOSTIC (0x90), кінець програмного скидання, скидання машини та вимкнення й увімкнення карти вибирають master."
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "Next byte"
+msgstr "Наступний байт"
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "high"
+msgstr "старший"
+
+#: src/ui-imgui/debugger/gide_window.cpp:217
+msgid "low"
+msgstr "молодший"
+
+#: src/ui-imgui/debugger/gide_window.cpp:218
+msgid ""
+"Which half of the 16-bit word the next access to the data port (base + 8) "
+"transfers. An access to ports base + 9 to base + 15 returns to the low byte."
+msgstr ""
+"Яку половину 16-бітного слова передасть наступне звернення до порту даних "
+"(база + 8). Звернення до портів від база + 9 до база + 15 повертає до "
+"молодшого байта."
+
+#: src/ui-imgui/debugger/gide_window.cpp:220
+msgid "Write latch"
+msgstr "Latch запису"
+
+#: src/ui-imgui/debugger/gide_window.cpp:221
+msgid ""
+"Low byte of the data word: the written one waits here for the high byte, a "
+"read leaves the one it returned"
+msgstr ""
+"Молодший байт слова даних: записаний чекає тут на старший байт, після "
+"читання залишається той, який читання повернуло"
+
+#: src/ui-imgui/debugger/gide_window.cpp:223
+msgid ""
+"High byte of the last word read from the drive; the data port returns it as "
+"the second byte. Writing the low byte of a word sets it to 0xFF."
+msgstr "Старший байт останнього слова, прочитаного з пристрою; порт даних повертає його другим байтом. Запис молодшого байта слова встановлює його в 0xFF."
+
+#: src/ui-imgui/debugger/gide_window.cpp:227
+msgid ""
+"Last byte written to port base + 6; a machine reset and a power cycle of the "
+"card clear it"
+msgstr "Останній байт, записаний у порт база + 6; скидання машини та вимкнення й увімкнення карти його обнуляють"
+
+#: src/ui-imgui/debugger/gide_window.cpp:230
+msgid "1 = both drives are held in software reset and report BSY"
+msgstr ""
+"1 = обидва пристрої утримуються в програмному скиданні та повідомляють BSY"
+
+#: src/ui-imgui/debugger/gide_window.cpp:232
+msgid ""
+"1 = the program disabled the drive interrupt; the emulated card has no "
+"interrupt"
+msgstr ""
+"1 = програма заборонила переривання пристрою; емульована карта не має "
+"переривання"
+
+#: src/ui-imgui/debugger/gide_window.cpp:265
+#: src/ui-imgui/debugger/ide8_window.cpp:155
+msgid "status"
+msgstr "стан"
+
+#: src/ui-imgui/debugger/gide_window.cpp:266
+msgid ""
+"Status as the program reads it with this drive selected: 0x80 (BSY) during a "
+"software reset, 0x00 when only the other drive is present, 0xFF without "
+"drives"
+msgstr ""
+"Стан, який програма прочитає з вибраним цим пристроєм: 0x80 (BSY) під час "
+"програмного скидання, 0x00, коли є лише інший пристрій, 0xFF без пристроїв"
+
+#: src/ui-imgui/debugger/gide_window.cpp:281
+msgid "error"
+msgstr "помилка"
+
+#: src/ui-imgui/debugger/gide_window.cpp:282
+msgid ""
+"The bits are valid only with ERR set in Status: UNC = the image cannot be "
+"read or written, IDNF = the sector does not exist, ABRT = the command was "
+"rejected. After a reset the register holds the diagnostic code, 0x01 = "
+"passed. For a missing drive this is the register of the other drive."
+msgstr "Біти дійсні лише за встановленого ERR у стані: UNC = образ не вдається прочитати або записати, IDNF = сектор не існує, ABRT = команду відхилено. Після скидання регістр містить код діагностики, 0x01 = успішно. Для відсутнього пристрою це регістр іншого пристрою."
+
+#: src/ui-imgui/debugger/gide_window.cpp:294
+#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/ide8_window.cpp:171
+#: src/ui-imgui/debugger/ide8_window.cpp:297
+msgid "Master"
+msgstr "Master"
+
+#: src/ui-imgui/debugger/gide_window.cpp:294
+#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/ide8_window.cpp:171
+#: src/ui-imgui/debugger/ide8_window.cpp:299
+msgid "Slave"
+msgstr "Slave"
+
+#: src/ui-imgui/debugger/gide_window.cpp:363
+msgid "not inserted"
+msgstr "не вставлено"
+
+#: src/ui-imgui/debugger/gide_window.cpp:365
+#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/qdisk_window.cpp:439
+msgid "open"
+msgstr "відкрито"
+
+#: src/ui-imgui/debugger/gide_window.cpp:366
+msgid "temporary"
+msgstr "тимчасовий"
+
+#: src/ui-imgui/debugger/gide_window.cpp:368
+msgid "image detached"
+msgstr "образ від'єднано"
+
+#: src/ui-imgui/debugger/gide_window.cpp:369
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:172
+msgid "Detached after input replay or snapshot load to protect the image."
+msgstr ""
+"Від'єднано після відтворення повтору або завантаження знімка, щоб захистити "
+"образ."
+
+#: src/ui-imgui/debugger/gide_window.cpp:372
+msgid "cannot be opened"
+msgstr "не вдається відкрити"
+
+#: src/ui-imgui/debugger/gide_window.cpp:373
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:169
+#, c-format
+msgid "The disk image cannot be used: %s"
+msgstr "Образ диска не можна використати: %s"
+
+#: src/ui-imgui/debugger/gide_window.cpp:392
+msgid "file in use"
+msgstr "файл використовується"
+
+#: src/ui-imgui/debugger/gide_window.cpp:394
+msgid "set on insertion"
+msgstr "задано під час вставлення"
+
+#: src/ui-imgui/debugger/gide_window.cpp:437
+msgid "read"
+msgstr "читання"
+
+#: src/ui-imgui/debugger/gide_window.cpp:437
+msgid "write"
+msgstr "запис"
+
+#: src/ui-imgui/debugger/gide_window.cpp:498
+#: src/ui-imgui/debugger/ide8_window.cpp:183
+msgid "Image file"
+msgstr "Файл образу"
+
+#: src/ui-imgui/debugger/gide_window.cpp:505
+msgid ""
+"Effective write protection and its reason; a write command then ends with "
+"ABRT"
+msgstr ""
+"Фактичний захист від запису та його причина; команда запису тоді "
+"завершується помилкою ABRT"
+
+#: src/ui-imgui/debugger/gide_window.cpp:508
+#: src/ui-imgui/debugger/ide8_window.cpp:208
+msgid "Total sectors"
+msgstr "Усього секторів"
+
+#: src/ui-imgui/debugger/gide_window.cpp:508
+#: src/ui-imgui/debugger/ide8_window.cpp:209
+msgid "Number of 512-byte sectors and the capacity"
+msgstr "Кількість секторів по 512 байтів і місткість"
+
+#: src/ui-imgui/debugger/gide_window.cpp:509
+#: src/ui-imgui/debugger/ide8_window.cpp:199
+msgid "Geometry C/H/S"
+msgstr "Геометрія C/H/S"
+
+#: src/ui-imgui/debugger/gide_window.cpp:510
+msgid ""
+"Current geometry; INITIALIZE DEVICE PARAMETERS changes it, a reset restores "
+"16 heads and 63 sectors"
+msgstr ""
+"Поточна геометрія; її змінює INITIALIZE DEVICE PARAMETERS, скидання повертає "
+"16 головок і 63 сектори"
+
+#: src/ui-imgui/debugger/gide_window.cpp:514
+#: src/ui-imgui/debugger/ide8_window.cpp:132
+msgid "Features"
+msgstr "Features"
+
+#: src/ui-imgui/debugger/gide_window.cpp:515
+#: src/ui-imgui/debugger/ide8_window.cpp:124
+msgid "Sector count"
+msgstr "Кількість секторів"
+
+#: src/ui-imgui/debugger/gide_window.cpp:516
+#: src/ui-imgui/debugger/ide8_window.cpp:126
+msgid "Sector number"
+msgstr "Номер сектора"
+
+#: src/ui-imgui/debugger/gide_window.cpp:517
+#: src/ui-imgui/debugger/ide8_window.cpp:128
+msgid "Cylinder"
+msgstr "Циліндр"
+
+#: src/ui-imgui/debugger/gide_window.cpp:518
+#: src/ui-imgui/debugger/ide8_window.cpp:130
+msgid "Drive / head"
+msgstr "Пристрій / головка"
+
+#: src/ui-imgui/debugger/gide_window.cpp:519
+#: src/ui-imgui/debugger/ide8_window.cpp:224
+msgid "Addressing"
+msgstr "Адресація"
+
+#: src/ui-imgui/debugger/gide_window.cpp:522
+#: src/ui-imgui/debugger/ide8_window.cpp:219
+msgid "Last command"
+msgstr "Остання команда"
+
+#: src/ui-imgui/debugger/gide_window.cpp:523
+msgid ""
+"Last command the drive received, also when the drive rejected it. Not known "
+"after a snapshot load and a power cycle of the card."
+msgstr "Остання команда, яку отримав пристрій, навіть якщо він її відхилив. Після завантаження знімка та після вимкнення й увімкнення карти невідома."
+
+#: src/ui-imgui/debugger/gide_window.cpp:526
+msgid "Current LBA"
+msgstr "Поточний LBA"
+
+#: src/ui-imgui/debugger/gide_window.cpp:526
+msgid "Sector being transferred; IDENTIFY DEVICE has none"
+msgstr "Сектор, що передається; IDENTIFY DEVICE його не має"
+
+#: src/ui-imgui/debugger/gide_window.cpp:527
+#: src/ui-imgui/debugger/ide8_window.cpp:248
+msgid "Position in sector"
+msgstr "Позиція в секторі"
+
+#: src/ui-imgui/debugger/gide_window.cpp:527
+msgid "Next 16-bit word / words in a sector"
+msgstr "Наступне 16-бітне слово / слів у секторі"
+
+#: src/ui-imgui/debugger/gide_window.cpp:528
+#: src/ui-imgui/debugger/ide8_window.cpp:256
+msgid "Sectors remaining"
+msgstr "Залишилось секторів"
+
+#: src/ui-imgui/debugger/gide_window.cpp:528
+msgid "Including the sector being transferred"
+msgstr "Включно із сектором, що передається"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Sunday"
+msgstr "неділя"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Monday"
+msgstr "понеділок"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Tuesday"
+msgstr "вівторок"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Wednesday"
+msgstr "середа"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Thursday"
+msgstr "четвер"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Friday"
+msgstr "п'ятниця"
+
+#: src/ui-imgui/debugger/gide_window.cpp:558
+msgid "Saturday"
+msgstr "субота"
+
+#: src/ui-imgui/debugger/gide_window.cpp:568
+msgid "Clock"
+msgstr "Годинник"
+
+#: src/ui-imgui/debugger/gide_window.cpp:570
+#: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:134
+msgid "Date"
+msgstr "Дата"
+
+#: src/ui-imgui/debugger/gide_window.cpp:571
+msgid "Year, month and day as the digits of the clock"
+msgstr "Рік, місяць і день за цифрами годинника"
+
+#: src/ui-imgui/debugger/gide_window.cpp:572
+msgid "Time of day"
+msgstr "Час доби"
+
+#: src/ui-imgui/debugger/gide_window.cpp:574
+msgid "Day of week"
+msgstr "День тижня"
+
+#: src/ui-imgui/debugger/gide_window.cpp:579
+msgid "1 = the digits are frozen for reading"
+msgstr "1 = цифри зафіксовано для читання"
+
+#: src/ui-imgui/debugger/gide_window.cpp:581
+#: src/ui-imgui/debugger/gide_window.cpp:583
+msgid "1 = the clock is stopped"
+msgstr "1 = годинник зупинено"
+
+#: src/ui-imgui/debugger/gide_window.cpp:587
+msgid "1 = the output of the clock is disabled; the card does not use it"
+msgstr "1 = вихід годинника вимкнено; карта його не використовує"
+
+#: src/ui-imgui/debugger/gide_window.cpp:590
+msgid "Period"
+msgstr "Період"
+
+#: src/ui-imgui/debugger/gide_window.cpp:600
+#: src/ui-imgui/topmenu/menu_debugger.cpp:659
+msgid "GIDE State"
+msgstr "Стан GIDE"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:469
 #, c-format
@@ -10288,34 +10707,6 @@ msgstr "Назад до курсора"
 msgid "Go back to the last pass of the cursor address"
 msgstr "Повернутися до останнього проходу адресою курсора"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:122
-msgid "Selected drive"
-msgstr "Вибраний пристрій"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:124
-msgid "Sector count"
-msgstr "Кількість секторів"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:126
-msgid "Sector number"
-msgstr "Номер сектора"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:128
-msgid "Cylinder"
-msgstr "Циліндр"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:130
-msgid "Drive / head"
-msgstr "Пристрій / головка"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:132
-msgid "Features"
-msgstr "Features"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:155
-msgid "status"
-msgstr "стан"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:159
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
@@ -10324,49 +10715,10 @@ msgstr ""
 "Регістр стану: біт 7 BUSY, біт 6 READY, біт 5 WRERROR, біт 4 SEEKOK, біт 3 "
 "DRQ, біт 2 CORRECTED, біт 1 INDEX, біт 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
-msgid "Master"
-msgstr "Master"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
-msgid "Slave"
-msgstr "Slave"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:183
-msgid "Image file"
-msgstr "Файл образу"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:196
-#: src/ui-imgui/debugger/qdisk_window.cpp:439
-msgid "open"
-msgstr "відкрито"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:196
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "закрито"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:199
-msgid "Geometry C/H/S"
-msgstr "Геометрія C/H/S"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:208
-msgid "Total sectors"
-msgstr "Усього секторів"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:209
-msgid "Number of 512-byte sectors and the capacity"
-msgstr "Кількість секторів по 512 байтів і місткість"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:219
-msgid "Last command"
-msgstr "Остання команда"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:224
-msgid "Addressing"
-msgstr "Адресація"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:232
 msgid "Data bus"
@@ -10376,17 +10728,9 @@ msgstr "Шина даних"
 msgid "Current block"
 msgstr "Поточний блок"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:248
-msgid "Position in sector"
-msgstr "Позиція в секторі"
-
 #: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Position in the 512-byte sector buffer"
 msgstr "Позиція в 512-байтовому буфері сектора"
-
-#: src/ui-imgui/debugger/ide8_window.cpp:256
-msgid "Sectors remaining"
-msgstr "Залишилось секторів"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid ""
@@ -10397,7 +10741,7 @@ msgstr ""
 "сектором"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:650
+#: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "Стан IDE8"
 
@@ -16683,7 +17027,7 @@ msgid "MZF body size"
 msgstr "Розмір тіла MZF"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:638
+#: src/ui-imgui/topmenu/menu_debugger.cpp:641
 msgid "QDisk State"
 msgstr "Стан QDisk"
 
@@ -16757,7 +17101,7 @@ msgid "allocated"
 msgstr "виділено"
 
 #: src/ui-imgui/debugger/ramdisk_window.cpp:260
-#: src/ui-imgui/topmenu/menu_debugger.cpp:644
+#: src/ui-imgui/topmenu/menu_debugger.cpp:647
 msgid "Memory Disk State"
 msgstr "Стан Диска пам'яті"
 
@@ -17792,7 +18136,8 @@ msgstr ""
 "int = перша інструкція обробника переривання, smc = операнд змінювався,\n"
 "cmt = втрутився CMT hack, halt = HALT, fallback = байт прочитано\n"
 "з пам'яті замість вибірки CPU, saturated = лічильник переповнився,\n"
-"bus = без фізичної комірки, prefixes = частина розділеного ланцюжка префіксів (65+),\n"
+"bus = без фізичної комірки, prefixes = частина розділеного ланцюжка "
+"префіксів (65+),\n"
 "long = ключ довший за 4 байти (скорочений)."
 
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:606
@@ -20887,7 +21232,7 @@ msgstr "Замінити##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:60
+#: src/ui-imgui/devices/device_request_ui.cpp:64
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -20896,7 +21241,7 @@ msgstr ""
 "Налаштування машини не можна змінювати під час запису або відтворення "
 "повтору. Спочатку зупиніть його в меню Повтор."
 
-#: src/ui-imgui/devices/device_request_ui.cpp:66
+#: src/ui-imgui/devices/device_request_ui.cpp:70
 msgid ""
 "The medium was changed after the Unsaved changes dialog was shown, so "
 "nothing was done and no changes were discarded. Try again if needed."
@@ -21195,10 +21540,6 @@ msgstr "GB"
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:112
 msgid "File name"
 msgstr "Назва файлу"
-
-#: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:134
-msgid "Date"
-msgstr "Дата"
 
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:142
 msgid "Places"
@@ -22370,7 +22711,7 @@ msgid "Write protect"
 msgstr "Захист від запису"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
-#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/menu_replay.cpp:163
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:590
 #: src/ui-imgui/topmenu/replay_window.cpp:601
@@ -22564,7 +22905,7 @@ msgstr "Записувати в реальному часі"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
-#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/menu_replay.cpp:147
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:584
 #: src/ui-imgui/topmenu/replay_window.cpp:595
@@ -22573,7 +22914,7 @@ msgstr "Записати введення..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
-#: src/ui-imgui/topmenu/menu_replay.cpp:151
+#: src/ui-imgui/topmenu/menu_replay.cpp:153
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:586
 #: src/ui-imgui/topmenu/replay_window.cpp:597
@@ -22582,7 +22923,7 @@ msgstr "Відтворити повтор..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
-#: src/ui-imgui/topmenu/menu_replay.cpp:155
+#: src/ui-imgui/topmenu/menu_replay.cpp:157
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:588
 #: src/ui-imgui/topmenu/replay_window.cpp:599
@@ -22591,7 +22932,7 @@ msgstr "Зупинити повтор"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
-#: src/ui-imgui/topmenu/menu_replay.cpp:174
+#: src/ui-imgui/topmenu/menu_replay.cpp:176
 msgid "Replay Control..."
 msgstr "Керування повтором..."
 
@@ -22627,6 +22968,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
 msgid ""
@@ -22801,25 +23143,25 @@ msgid "Stop Recording"
 msgstr "Зупинити запис"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:223
-#: src/ui-imgui/topmenu/menu_replay.cpp:198
+#: src/ui-imgui/topmenu/menu_replay.cpp:200
 #, c-format
 msgid "Recording: frame %u, %u events"
 msgstr "Запис: кадр %u, %u подій"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:225
-#: src/ui-imgui/topmenu/menu_replay.cpp:206
+#: src/ui-imgui/topmenu/menu_replay.cpp:208
 #, c-format
 msgid "Playing: frame %u / %u"
 msgstr "Відтворення: кадр %u / %u"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:228
-#: src/ui-imgui/topmenu/menu_replay.cpp:213
+#: src/ui-imgui/topmenu/menu_replay.cpp:215
 #, c-format
 msgid "Deviated: %s"
 msgstr "Відхилено: %s"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:231
-#: src/ui-imgui/topmenu/menu_replay.cpp:218
+#: src/ui-imgui/topmenu/menu_replay.cpp:220
 #, c-format
 msgid "Last: %s"
 msgstr "Останній: %s"
@@ -22829,7 +23171,7 @@ msgid "Status:"
 msgstr "Стан:"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:260
-#: src/ui-imgui/topmenu/menu_replay.cpp:137
+#: src/ui-imgui/topmenu/menu_replay.cpp:139
 msgid "Replay"
 msgstr "Повтор"
 
@@ -24013,6 +24355,119 @@ msgstr "Інструменти"
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 msgid "FDC State (debugger)..."
 msgstr "Стан FDC (debugger)..."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:162
+msgid "Not inserted"
+msgstr "Не вставлено"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:168
+#, c-format
+msgid "%s (cannot be opened)"
+msgstr "%s (не вдається відкрити)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:171
+#, c-format
+msgid "%s (detached)"
+msgstr "%s (від'єднано)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:174
+#, c-format
+msgid "%s (temporary)"
+msgstr "%s (тимчасовий)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#, c-format
+msgid "%s (read-only: file in use)"
+msgstr "%s (тільки для читання: файл використовується)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#, c-format
+msgid "%s (read-only: file not writable)"
+msgstr "%s (тільки для читання: файл недоступний для запису)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#, c-format
+msgid "Master: %s"
+msgstr "Master: %s"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#, c-format
+msgid "Slave: %s"
+msgstr "Slave: %s"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:235
+msgid "Select Image...###gide_select"
+msgstr "Вибрати образ...###gide_select"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+msgid "Select GIDE master disk image"
+msgstr "Виберіть образ диска GIDE master"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+msgid "Select GIDE slave disk image"
+msgstr "Виберіть образ диска GIDE slave"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:241
+msgid "New Image###gide_new"
+msgstr "Новий образ###gide_new"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:246
+#, c-format
+msgid "%u MB"
+msgstr "%u МБ"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:250
+msgid "Create GIDE disk image"
+msgstr "Створити образ диска GIDE"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:260
+msgid "Read-only###gide_readonly"
+msgstr "Тільки для читання###gide_readonly"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:265
+msgid "Reconnect Image###gide_reconnect"
+msgstr "Знову підключити образ###gide_reconnect"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:270
+msgid "Eject###gide_eject"
+msgstr "Вийняти###gide_eject"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:279
+msgid "Base Address###gide_base"
+msgstr "Базова адреса###gide_base"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:292
+#, c-format
+msgid "%02Xh (default)"
+msgstr "%02Xh (за замовчуванням)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:307
+msgid "GIDE (experimental)###gide_menu"
+msgstr "GIDE (експериментально)###gide_menu"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:309
+msgid "Based on documentation; not verified on real hardware."
+msgstr "На основі документації; не перевірено на реальному обладнанні."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:314
+msgid "Connected###gide_connected"
+msgstr "Підключено###gide_connected"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:330
+msgid "GIDE State (debugger)..."
+msgstr "Стан GIDE (debugger)..."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:398
+#, c-format
+msgid ""
+"The file will be replaced with an empty disk image (%u MB), its content will "
+"be lost."
+msgstr ""
+"Файл буде замінено порожнім образом диска (%u МБ), його вміст буде втрачено."
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:404
+msgid "Replace###gide_replace_ok"
+msgstr "Замінити###gide_replace_ok"
 
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
 msgid "Select IDE8 HDD0 image file to open"
@@ -25549,7 +26004,7 @@ msgstr "Режим розробника"
 msgid "ImGui Demo"
 msgstr "ImGui Demo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:149
+#: src/ui-imgui/topmenu/menu_replay.cpp:151
 msgid ""
 "Record keyboard, joystick, resets and debugger writes from a start snapshot, "
 "to repeat the run exactly later."
@@ -25557,7 +26012,7 @@ msgstr ""
 "Записує клавіатуру, джойстик, скидання та записи налагоджувача від "
 "стартового знімка, щоб пізніше точно повторити запуск."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:165
+#: src/ui-imgui/topmenu/menu_replay.cpp:167
 msgid ""
 "Go back to the previous checkpoint (again = further back). While recording, "
 "the inputs after the checkpoint are dropped and the recording goes on from "
@@ -25567,11 +26022,11 @@ msgstr ""
 "запису введення після контрольної точки відкидається, і запис продовжується "
 "звідти. Неможливо далі запису на диск або на касету."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:168
+#: src/ui-imgui/topmenu/menu_replay.cpp:170
 msgid "Seek..."
 msgstr "Перейти до кадру..."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:173
+#: src/ui-imgui/topmenu/menu_replay.cpp:175
 msgid ""
 "Jump the playback to a frame: back via a checkpoint, forward at maximum "
 "speed."
@@ -25579,21 +26034,21 @@ msgstr ""
 "Переводить відтворення на кадр: назад через контрольну точку, вперед на "
 "максимальній швидкості."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:180
+#: src/ui-imgui/topmenu/menu_replay.cpp:182
 #: src/ui-imgui/topmenu/replay_window.cpp:339
 msgid "Step-Back History"
 msgstr "Історія кроку назад"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:184
+#: src/ui-imgui/topmenu/menu_replay.cpp:186
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "While debugging"
 msgstr "Під час налагодження"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:186
+#: src/ui-imgui/topmenu/menu_replay.cpp:188
 msgid "The history runs while the debugger is open (default)."
 msgstr "Історія працює, поки відкритий зневаджувач (типово)."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:191
+#: src/ui-imgui/topmenu/menu_replay.cpp:193
 msgid ""
 "Keep the inputs and checkpoints in memory, so that Step Back works also "
 "without an input replay."
@@ -25601,95 +26056,109 @@ msgstr ""
 "Зберігає введення й контрольні точки в пам'яті, щоб крок назад працював і "
 "без повтору."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:201
+#: src/ui-imgui/topmenu/menu_replay.cpp:203
 #, c-format
 msgid "Rewinds: %u"
 msgstr "Повернень: %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:209
+#: src/ui-imgui/topmenu/menu_replay.cpp:211
 #, c-format
 msgid "Seeking to frame %u"
 msgstr "Перехід до кадру %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:222
+#: src/ui-imgui/topmenu/menu_replay.cpp:224
 msgid "No replay"
 msgstr "Немає повтору"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:228
+#: src/ui-imgui/topmenu/menu_replay.cpp:230
 msgid "Checkpoints: off"
 msgstr "Контрольні точки: вимкнено"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:232
+#: src/ui-imgui/topmenu/menu_replay.cpp:234
 #, c-format
 msgid "Checkpoints: %u (frames %u - %u, %u kB)"
 msgstr "Контрольні точки: %u (кадри %u - %u, %u кБ)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:248
+#: src/ui-imgui/topmenu/menu_replay.cpp:250
 msgid "Seek Replay"
 msgstr "Перейти в повторі"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:267
+#: src/ui-imgui/topmenu/menu_replay.cpp:269
 #, c-format
 msgid "Current frame %u of %u"
 msgstr "Поточний кадр %u з %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:272
+#: src/ui-imgui/topmenu/menu_replay.cpp:274
 #: src/ui-imgui/topmenu/replay_window.cpp:606
 #: src/ui-imgui/topmenu/replay_window.cpp:614
 msgid "Seek"
 msgstr "Перейти"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:306
+#: src/ui-imgui/topmenu/menu_replay.cpp:308
 msgid "Record Inputs"
 msgstr "Записати введення"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:306
+#: src/ui-imgui/topmenu/menu_replay.cpp:308
 msgid "Play Replay"
 msgstr "Відтворити повтор"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:322
-#: src/ui-imgui/topmenu/menu_replay.cpp:351
+#: src/ui-imgui/topmenu/menu_replay.cpp:330
+#: src/ui-imgui/topmenu/menu_replay.cpp:374
 msgid "Replay failed"
 msgstr "Повтор не вдався"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:323
-#: src/ui-imgui/topmenu/menu_replay.cpp:352
+#: src/ui-imgui/topmenu/menu_replay.cpp:331
+#: src/ui-imgui/topmenu/menu_replay.cpp:375
 msgid "Replay Error"
 msgstr "Помилка повтору"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:338
+#: src/ui-imgui/topmenu/menu_replay.cpp:350
+msgid ""
+"The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu."
+msgstr ""
+"Диски GIDE від'єднано. Підключіть їх знову в меню GIDE (експериментально)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:352
+msgid ""
+"The replay disconnected the GIDE card. Connect it again in the GIDE "
+"(experimental) menu."
+msgstr ""
+"Повтор від'єднав карту GIDE. Підключіть її знову в меню GIDE "
+"(експериментально)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:356
 msgid "Replay recorded"
 msgstr "Повтор записано"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:342
+#: src/ui-imgui/topmenu/menu_replay.cpp:360
 msgid "Replay ended"
 msgstr "Повтор завершено"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:346
+#: src/ui-imgui/topmenu/menu_replay.cpp:364
 #, c-format
 msgid "Replay differs from the recording at frame %u (%s)"
 msgstr "Повтор відрізняється від запису на кадрі %u (%s)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:348
+#: src/ui-imgui/topmenu/menu_replay.cpp:371
 msgid "Replay Desync"
 msgstr "Розсинхронізація повтору"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:408
+#: src/ui-imgui/topmenu/menu_replay.cpp:433
 #, c-format
 msgid "REPLAY REC %u"
 msgstr "ПОВТОР ЗАП %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:412
+#: src/ui-imgui/topmenu/menu_replay.cpp:437
 #, c-format
 msgid "REPLAY SEEK %u -> %u"
 msgstr "ПОВТОР ПЕРЕХІД %u -> %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:416
+#: src/ui-imgui/topmenu/menu_replay.cpp:441
 #, c-format
 msgid "REPLAY PLAY %u / %u%s"
 msgstr "ПОВТОР ВІДТ %u / %u%s"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:417
+#: src/ui-imgui/topmenu/menu_replay.cpp:442
 msgid " (deviated)"
 msgstr " (відхилено)"
 
@@ -26435,6 +26904,35 @@ msgstr "Віртуальна клавіатура MZ-1500"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Віртуальна клавіатура MZ-800"
 
+#~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
+#~ msgstr "Біт 4 (DEV) останнього запису в регістр Пристрій / головка"
+
+#~ msgid ""
+#~ "High byte of the last word read from the drive; the data port returns it "
+#~ "as the second byte"
+#~ msgstr ""
+#~ "Старший байт останнього слова, прочитаного з пристрою; порт даних "
+#~ "повертає його другим байтом"
+
+#~ msgid "Last byte written to port base + 6"
+#~ msgstr "Останній байт, записаний у порт база + 6"
+
+#~ msgid ""
+#~ "The bits are valid only with ERR set in Status: UNC = the image cannot be "
+#~ "read or written, IDNF = the sector does not exist, ABRT = the command was "
+#~ "rejected. After a reset the register holds the diagnostic code, 0x01 = "
+#~ "passed."
+#~ msgstr ""
+#~ "Біти дійсні лише за встановленого ERR у стані: UNC = образ не вдається "
+#~ "прочитати або записати, IDNF = сектор не існує, ABRT = команду відхилено. "
+#~ "Після скидання регістр містить код діагностики, 0x01 = успішно."
+
+#~ msgid ""
+#~ "Last byte written to the Command register, also when the drive rejected "
+#~ "it. Not known after a snapshot load."
+#~ msgstr ""
+#~ "Останній байт, записаний у регістр команд, навіть якщо пристрій його "
+#~ "відхилив. Після завантаження знімка невідомий."
 
 #~ msgid "qdimage.mzq"
 #~ msgstr "qdimage.mzq"

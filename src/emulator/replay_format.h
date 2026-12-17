@@ -15,14 +15,19 @@
  * Pole médií, kazety, RTC a joysticku i sloupec `periph` jsou volitelná:
  * záznam bez nich se načte (formát verze 1 je stejný, jen rozšířený).
  *
- * Verze formátu (`version`): záznam s připojeným ROM diskem (položka média
- * REPLAY_MEDIA_ROMDISK_SLOT) se zapisuje jako verze
- * REPLAY_FORMAT_VERSION_ROMDISK (2), ostatní dál jako verze
- * REPLAY_FORMAT_VERSION_BASE (1). Emulátor, který zná jen verzi 1 (i vydání
- * 2.0.7), záznam verze 2 odmítne chybou "unsupported version", takže ho
- * nepřehraje s jiným obrazem ROM disku. Čtečka přijímá verze 1 i 2: verze 2
- * musí mít položku ROM disku vloženou (`embedded`) a nejvýš
- * REPLAY_MEDIA_ROMDISK_MAX bajtů, verze 1 ji mít nesmí.
+ * Verze formátu (`version`) je nejnižší, která vyjádří všechny závislosti
+ * záznamu. Starší emulátor novější verzi odmítne chybou "unsupported
+ * version", takže záznam nepřehraje s jiným hardwarem nebo obrazem:
+ *
+ * | Verze | Kdy se zapisuje | Média ve slotech `gide.N` | Médium `romdisk` |
+ * |-------|-----------------|---------------------------|------------------|
+ * | 1 (REPLAY_FORMAT_VERSION_BASE) | jinak; čte ji i vydání 2.0.7 | nesmí být | nesmí být |
+ * | 2 (REPLAY_FORMAT_VERSION_ROMDISK) | připojený ROM disk, karta GIDE ne | nesmí být | musí být |
+ * | 3 (REPLAY_FORMAT_VERSION_GIDE) | připojená karta GIDE | smí být | smí být |
+ *
+ * Médium `romdisk` musí mít obsah (`embedded`) a nejvýš
+ * REPLAY_MEDIA_ROMDISK_MAX bajtů. Verze 3 musí mít seznam médií (i prázdný).
+ * Čtečka jiné kombinace odmítne.
  *
  * Čas události je číslo snímku `f` od startu záznamu (f = 0 je okamžik
  * startu) a poloha `at` v rámci snímku:
@@ -62,11 +67,25 @@ extern "C"
 /** @brief Verze formátu záznamu s připojeným ROM diskem (povinná položka REPLAY_MEDIA_ROMDISK_SLOT). */
 #define REPLAY_FORMAT_VERSION_ROMDISK 2
 
-/** @brief Nejvyšší verze, kterou čtečka přijme (vyšší i nižší než REPLAY_FORMAT_VERSION_BASE se odmítne). */
-#define REPLAY_FORMAT_VERSION_MAX REPLAY_FORMAT_VERSION_ROMDISK
+/** @brief Verze formátu záznamu s připojenou kartou GIDE (i bez disků); ROM disk je v ní volitelný. */
+#define REPLAY_FORMAT_VERSION_GIDE 3
 
-/** @brief Slot média s obrazem připojeného ROM disku (zapisuje ho jen formát verze 2). */
+/** @brief Nejvyšší verze, kterou čtečka přijme (vyšší i nižší než REPLAY_FORMAT_VERSION_BASE se odmítne). */
+#define REPLAY_FORMAT_VERSION_MAX REPLAY_FORMAT_VERSION_GIDE
+
+/** @brief Slot média s obrazem připojeného ROM disku (formát verze 2 a 3). */
 #define REPLAY_MEDIA_ROMDISK_SLOT "romdisk"
+
+/** @brief Začátek jména slotů médií karty GIDE, následuje číslo disku (jen formát verze 3). */
+#define REPLAY_MEDIA_GIDE_SLOT_PREFIX "gide."
+
+/**
+ * @brief Počet disků karty GIDE (sloty `gide.0` a `gide.1`).
+ *
+ * Musí se rovnat GIDE_UNITS (kontroluje replay_media.c); modul formátu je
+ * jen datový a gide.h nezná.
+ */
+#define REPLAY_MEDIA_GIDE_DISKS 2
 
 /**
  * @brief Nejvyšší délka obrazu ROM disku v záznamu (64 KiB).
@@ -208,7 +227,7 @@ extern "C"
      */
     typedef struct st_REPLAY_MEDIA
     {
-        char *slot;       /**< Slot: `fdc0.N`, `fdc1.N`, `qd`, `ide8.N`, `cmt`, `cmthack.N`, `romdisk`. */
+        char *slot;       /**< Slot: `fdc0.N`, `fdc1.N`, `qd`, `ide8.N`, `gide.N`, `cmt`, `cmthack.N`, `romdisk`. */
         char *name;       /**< Cesta původního souboru při záznamu (jen pro informaci a jako jméno při přehrání). */
         uint64_t size;    /**< Velikost obsahu v bajtech. */
         char sha256[REPLAY_HASH_HEX_LEN + 1]; /**< SHA-256 obsahu (hex). */
@@ -239,7 +258,7 @@ extern "C"
     typedef struct st_REPLAY_DATA
     {
         char *emulator_version;   /**< Verze emulátoru, který záznam pořídil. */
-        uint32_t format_version;  /**< Verze formátu ze souboru (replay_data_read()); 0 = záznam nevznikl čtením. Zápis verzi určuje sám (podle položky ROM disku). */
+        uint32_t format_version;  /**< Verze formátu ze souboru (replay_data_read()); 0 = záznam nevznikl čtením. Zápis verzi určuje sám (podle `gide_connected` a položky ROM disku). */
         char *platform;           /**< Platforma (`mz700`, `mz800`, `mz1500`). */
         uint32_t screen_ticks;    /**< Takty GDG na snímek (VIDEO_SCREEN_TICKS); musí sedět při přehrání. */
         char *created;            /**< Čas pořízení ISO 8601 (místní čas). */
@@ -256,6 +275,7 @@ extern "C"
         GArray *hashes;           /**< Řádky hashů (st_REPLAY_HASH_ROW). */
         GPtrArray *media;         /**< Média (st_REPLAY_MEDIA *) v pořadí přidání. */
         bool media_known;         /**< Manifest má seznam médií (i prázdný); false = starší záznam bez médií. */
+        bool gide_connected;      /**< Stroj měl na startu připojenou kartu GIDE (i bez disků); po čtení platí právě pro verzi REPLAY_FORMAT_VERSION_GIDE. */
         char *rtc_base;           /**< Místní čas startu záznamu pro RTC (`YYYY-MM-DDTHH:MM:SS`), NULL = neuložen. */
         int32_t rtc_utc_offset;   /**< Posun místního času hostitele proti UTC v sekundách při startu záznamu (`rtc_utc_offset`, kladný = východně od Greenwiche); chybějící klíč (starší záznam) = 0, tj. `rtc_base` platí jako UTC. */
         char *cmt_json;           /**< Stav kazety při startu jako JSON objekt (text, obsah sestavuje replay.c), NULL = bez pásky. */

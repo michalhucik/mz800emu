@@ -620,13 +620,16 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
         /*
          * Submenu "Storage" - state okna ulozistovych radicu/zarizeni:
          * FDC (WD279x), QDisk (MZ-1F11), Memory Disk (ramdisky MZ-1R18 +
-         * Pezik), IDE8 (HDD radic). Tyto MenuItems jsou duplicitni k polozkam
-         * v sekci HW (menu_fdcontroller.cpp, menu_qdisk.cpp, menu_ramdisk.cpp,
-         * menu_ide8.cpp); zamer je mit je dostupne i z Debugger menu vedle
+         * Pezik), IDE8 (HDD radic), GIDE (karta ATA s hodinami). Tyto
+         * MenuItems jsou duplicitni k polozkam v sekci HW
+         * (menu_fdcontroller.cpp, menu_qdisk.cpp, menu_ramdisk.cpp,
+         * menu_ide8.cpp, menu_gide.cpp); zamer je mit je dostupne i z Debugger menu vedle
          * ostatnich state oken. Toggle stejnych g_gui flagu, takze obe cesty
          * udrzuji stejny stav.
          */
-        if (ImGui::BeginMenu(_L("Storage")))
+        const bool storage_open = ImGui::BeginMenu(_L("Storage"));
+        ui_test_mark("menu_dbg.storage");
+        if (storage_open)
         {
 #if CFG_HWEXT_HAVE_FDC
             if (ImGui::MenuItem(_L("FDC State"), NULL, g_gui->showFdcStateWindow))
@@ -651,6 +654,13 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
             {
                 g_gui->showIde8StateWindow = !g_gui->showIde8StateWindow;
             };
+#endif
+#if CFG_HWEXT_HAVE_GIDE
+            if (ImGui::MenuItem(_L("GIDE State"), NULL, g_gui->showGideStateWindow))
+            {
+                g_gui->showGideStateWindow = !g_gui->showGideStateWindow;
+            };
+            ui_test_mark("menu_dbg.gide_state");
 #endif
 
             ImGui::EndMenu();

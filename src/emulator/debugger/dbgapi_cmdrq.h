@@ -241,6 +241,8 @@ typedef enum en_DBGAPI_CMD
      *              ide8_drive_open_image, s filepath_is_temp
      *              ide8_drive_open_temp_image - IDE8 dočasný soubor
      *              převezme a smaže) / ide8_drive_close_image
+     *   - gide0, gide1 -> gide_drive_insert (s filepath_is_temp
+     *              gide_drive_open_temp) / gide_drive_eject
      * Vložení s cestou ukládá cestu do INI jako výběr v GUI (zápis při
      * ukončení), do historie médií [RECENT_MEDIA] MCP nezapisuje
      * (recent_media_suspend()).
@@ -3729,7 +3731,15 @@ typedef enum en_DBGAPI_MEDIA_SLOT
     DBGAPI_MEDIA_SLOT_FDC1_FD3,   /**< FDC1, mechanika 3. */
     DBGAPI_MEDIA_SLOT_QD,         /**< Quick Disk. */
     DBGAPI_MEDIA_SLOT_IDE8,       /**< IDE8 master (drive 0). */
+    DBGAPI_MEDIA_SLOT_GIDE0,      /**< Karta GIDE, disk 0 (master). */
+    DBGAPI_MEDIA_SLOT_GIDE1,      /**< Karta GIDE, disk 1 (slave). */
 } en_DBGAPI_MEDIA_SLOT;
+
+
+/** @brief out_result INSERT do slotu GIDE: dočasný obraz (`filepath_is_temp`) potřebuje připojenou kartu. */
+#define DBGAPI_MEDIA_ERR_NOT_CONNECTED (-5)
+/** @brief out_result INSERT a EJECT u slotů GIDE: běží záznam nebo přehrávání vstupů, beze změny. */
+#define DBGAPI_MEDIA_ERR_REPLAY (-6)
 
 
 /**
@@ -3750,15 +3760,17 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     předá tmp file path.
  * @field load_addr    IN: Z80 adresa pro LOAD_BINARY (0-65535). Ignorováno
  *                     pro ostatní CMD.
- * @field read_only    IN: 1 = R/O mount. Jen INSERT u slotů FDC a QD
+ * @field read_only    IN: 1 = R/O mount. Jen INSERT u slotů FDC, QD a GIDE
  *                     (ochrana proti zápisu jako přepínač v menu), jinde
- *                     ignorováno. FDC jen s `read_only_given`: s cestou se
+ *                     ignorováno. FDC a GIDE jen s `read_only_given`: s cestou se
  *                     volba zapíše do INI (`<prefix>_fddX_readonly`) před
  *                     vložením a při neúspěchu vložení se vrátí předchozí,
  *                     s `keep_cfg` platí jen pro vložený obraz
  *                     (FDC_MOUNT_RO_OVERRIDE, INI beze změny). QD vždy
- *                     (bez ohledu na `read_only_given`).
- * @field read_only_given IN: jen INSERT u slotů FDC: 1 = klient `read_only`
+ *                     (bez ohledu na `read_only_given`). GIDE: s cestou
+ *                     volba disku v INI (`hddN_readonly`, při neúspěchu
+ *                     se vrátí), s dočasným souborem jen pro něj.
+ * @field read_only_given IN: jen INSERT u slotů FDC a GIDE: 1 = klient `read_only`
  *                     zadal (MCP `ro`), 0 = ochrana mechaniky podle INI
  *                     beze změny (chování před opravou). Nulová
  *                     inicializace = 0.
@@ -3769,19 +3781,19 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     proti zápisu (`read_only` platí jen pro vložený
  *                     obraz) a cestu nesmaže ani přepnutím ze zavaděče
  *                     Unicard (qdisk_mount_image_keep_cfg()), IDE8
- *                     nezmění `hdd0_filepath`. 0 = vložení
+ *                     nezmění `hdd0_filepath`, GIDE svou sekci INI. 0 = vložení
  *                     s cestou, nastavení jako výběr v GUI. Nulová
  *                     inicializace = 0.
  * @field filepath_is_temp IN: jen INSERT: 1 = `filepath` je dočasný soubor,
  *                     který vytvořil volající (MCP `bytes_b64`,
  *                     `mcp-media-XXXXXX`) a smí ho převzít slot, který
- *                     obraz drží otevřený (IDE8, ide8_drive_open_temp_image():
- *                     soubor smaže při vysunutí, vložení jiného obrazu,
+ *                     obraz drží otevřený (IDE8, ide8_drive_open_temp_image(),
+ *                     GIDE, gide_drive_open_temp(): soubor smaže při vysunutí, vložení jiného obrazu,
  *                     odpojení disku a ukončení). 0 = soubor od uživatele
  *                     nebo z INI, nikdy se nepřebírá ani nemaže. Nulová
  *                     inicializace = 0.
  * @field out_temp_taken OUT: jen INSERT: 1 = slot dočasný soubor převzal
- *                     (filepath_is_temp a úspěšné vložení do IDE8);
+ *                     (filepath_is_temp a úspěšné vložení do IDE8 nebo GIDE);
  *                     volající ho pak NESMÍ smazat. 0 = soubor zůstal
  *                     volajícímu (smaže ho sám). Caller nuluje.
  * @field out_size     OUT: velikost nahraných dat v bajtech. Pro LOAD_MZF
@@ -3815,6 +3827,10 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     nic se nezměnilo, popis (médium, soubor, důvod)
  *                     v out_warning; -14 = jen INSERT: mechanika drží
  *                     obraz a nový soubor nejde otevřít, nic se nezměnilo.
+ *                     Sloty GIDE: -3 = obraz nejde použít, důvod
+ *                     v out_warning, dosavadní disk zůstal;
+ *                     DBGAPI_MEDIA_ERR_NOT_CONNECTED (-5),
+ *                     DBGAPI_MEDIA_ERR_REPLAY (-6).
  * @field discard_unsaved IN: jen INSERT a EJECT u slotů FDC a QD: 1 =
  *                     změny vloženého obrazu slotu, které nejde uložit,
  *                     zahodit (příkaz běží v režimu media_unsaved_discard_begin()
@@ -3835,7 +3851,8 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     "; " a varování otevření pásky; stejná cesta jako
  *                     DBGAPI_CMD_CMT_OPEN / CMT_TRANSPORT eject. Při
  *                     -13 popis neuložitelných změn (anglicky, i návod
- *                     `discard_unsaved`). Vždy ukončené nulou.
+ *                     `discard_unsaved`). U -3 slotu GIDE důvod
+ *                     (gide_image_result_text()). Vždy ukončené nulou.
  * @field has_device   IN: jen RUN_MZF: 1 = kód zařízení v BC z pole device
  *                     jen pro toto spuštění, 0 = z nastavení
  *                     `[CMT] run_mzf_device` (bootstrap_device.h). Nulová
@@ -3881,22 +3898,23 @@ typedef struct st_DBGAPI_MEDIA_SLOT_INFO
     en_DBGAPI_MEDIA_SLOT slot;        /**< Identifikace slotu. */
     uint8_t              inserted;    /**< 1 = aktuálně něco vloženo. */
     uint8_t              read_only;   /**< 1 = vložené médium je chráněné proti zápisu (efektivní stav, bez média 0). */
-    char                 filepath[1024]; /**< Aktuálně mountnutá cesta (prázdné = nic). */
+    uint8_t              read_only_requested; /**< Jen sloty GIDE: 1 = uživatel chce disk jen pro čtení (INI `hddN_readonly`, i bez vloženého obrazu; u obrazu z dočasného souboru ochrana žádaná při vložení). Ostatní sloty 0. */
+    char                 filepath[1024]; /**< Aktuálně mountnutá cesta (prázdné = nic). U slotů GIDE bez otevřeného obrazu cesta z INI (karta odpojená, disk vynechaný po načtení snapshotu nebo po přehrávání). */
 } st_DBGAPI_MEDIA_SLOT_INFO;
 
 
 /**
  * @brief Parametr pro DBGAPI_CMD_MEDIA_STATE.
  *
- * Pole `slots[]` má pevnou velikost 11 (= počet podporovaných slotů:
- * CMT, FDC0 mechaniky 0-3, FDC1 mechaniky 0-3, QD, IDE8).
+ * Pole `slots[]` má pevnou velikost 13 (= počet podporovaných slotů:
+ * CMT, FDC0 mechaniky 0-3, FDC1 mechaniky 0-3, QD, IDE8, GIDE disky 0-1).
  * Handler vyplní `count` a obsah `slots[]` v pořadí CMT, fdc0_fd0..3,
- * fdc1_fd0..3, QD, IDE8.
+ * fdc1_fd0..3, QD, IDE8, GIDE0, GIDE1.
  */
 typedef struct st_DBGAPI_MEDIA_STATE_PARAM
 {
     int                       count;     /**< Počet validních záznamů v slots[]. */
-    st_DBGAPI_MEDIA_SLOT_INFO slots[11];
+    st_DBGAPI_MEDIA_SLOT_INFO slots[13];
     struct {
         int  state;          /**< en_RAMDISK_FILE_STATE (ramdisk_writer_file_state()). */
         char filepath[1024]; /**< Soubor na hostiteli, "" = médium bez souboru. */
@@ -3943,7 +3961,8 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
 
 
 /** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` při záznamu nebo přehrávání vstupů, `UNICARD/net_cable`
- *         a pravidla sítě `UNICARD/net_profile`, `net_allow`, `net_deny` při přehrávání vstupů. */
+ *         a pravidla sítě `UNICARD/net_profile`, `net_allow`, `net_deny` při přehrávání vstupů, klíče `GIDE/`
+ *         při obojím. */
 #define DBGAPI_SETTINGS_ERR_REPLAY (-6)
 /** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` s deckem kazety mimo STOP. */
 #define DBGAPI_SETTINGS_ERR_NOT_STOPPED (-7)
@@ -3992,12 +4011,19 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  *         sítě `UNICARD/net_profile`, `net_allow`, `net_deny` (běží
  *         přehrávání vstupů), `UNICARD/boot_srom`, `UNICARD/fdc_hide_empty`
  *         a `ROMDISK/state`, `base`, `filepath` (běží záznam nebo
- *         přehrávání vstupů); pravidlo zásahu menu
+ *         přehrávání vstupů), všechny klíče `GIDE/` (totéž); pravidlo
+ *         zásahu menu
  *   -7  = DBGAPI_SETTINGS_ERR_NOT_STOPPED: jen `CMTHACK/direct_save`,
  *         deck kazety není ve STOP
  *   -9  = DBGAPI_SETTINGS_ERR_NO_FILE: jen `ROMDISK/state` = CONNECTED,
  *         `ROMDISK/filepath` není zvolený nebo soubor nejde použít (stav se
- *         nemění; nejdřív nastavit `ROMDISK/filepath`)
+ *         nemění; nejdřív nastavit `ROMDISK/filepath`). `GIDE/hddN_readonly`:
+ *         volba platí, ale obraz už nejde otevřít a disk je zavřený
+ *
+ * Sekce `GIDE` jde přes funkce karty (gide.h), účinek je okamžitý: -4 je
+ * i nepovolená základna a obraz, který nejde použít (dosavadní disk zůstane).
+ * Základna se zadává hexadecimálně ("80", "0x80", "80h") a out_value,
+ * out_live ji vracejí jako "0x80".
  *
  * Volba zařízení devbus (sekce INI zařízení, devbus_option_key()): SET
  * hodnotu ověří a nastaví přes devbus_option_set() (LIVE volba připojeného
@@ -4019,6 +4045,7 @@ typedef struct st_DBGAPI_SETTINGS_PARAM
     en_DBGAPI_SETTINGS_TYPE  out_type;     /**< OUT: typový kód elementu. */
     int                      out_result;   /**< OUT: 0 = OK, jinak chybový kód (viz výše). */
     const char              *out_applies;  /**< OUT (jen SET volby zařízení devbus): "now" (DEVBUS_APPLY_LIVE) / "on_connect" (DEVBUS_APPLY_CONNECT), jinak NULL; statický řetězec. */
+    const char              *out_detail;   /**< OUT (jen SET klíčů GIDE při chybě obrazu): důvod anglicky (gide_image_result_text()), jinak NULL; statický řetězec. */
     void                    *out_ui_elm;   /**< OUT (jen GET s out_result DBGAPI_SETTINGS_UI_OWNED): nalezený prvek (st_CFGELEMENT *) pro dbgapi_settings_get_ui_owned(); platí do zrušení konfigurace. */
 } st_DBGAPI_SETTINGS_PARAM;
 
@@ -4080,7 +4107,12 @@ typedef enum en_DBGAPI_PERIPH_KIND
     DBGAPI_PERIPH_KIND_GAL5    = 5, /**< Rezervováno; v emulátoru není, vždy -10 (zpětná kompatibilita). */
     DBGAPI_PERIPH_KIND_DEVBUS  = 6, /**< Volitelné zařízení devbus; id v st_DBGAPI_PERIPH_PARAM::devbus_id (MCP kind = id zařízení). */
     DBGAPI_PERIPH_KIND_UNICARD = 7, /**< Karta Unicard (unicard_set_connected()); varianta se ignoruje, out_type = id firmwaru. */
+    DBGAPI_PERIPH_KIND_GIDE    = 8, /**< Karta GIDE (gide_set_connected()); varianta se ignoruje, out_type = "gide". */
 } en_DBGAPI_PERIPH_KIND;
+
+
+/** @brief out_result PERIPH_ATTACH a DETACH karty GIDE: běží záznam nebo přehrávání vstupů, beze změny. */
+#define DBGAPI_PERIPH_ERR_REPLAY (-6)
 
 
 /**
@@ -4088,7 +4120,7 @@ typedef enum en_DBGAPI_PERIPH_KIND
  *
  * Připojení a odpojení za běhu stejnými funkcemi jako volba v menu
  * (memext_connect(), g_fdc[].connected, qdisk_apply_connection(),
- * ide8_drive_set_connected()). Prvky INI jsou navázané na živé proměnné,
+ * ide8_drive_set_connected(), gide_set_connected()). Prvky INI jsou navázané na živé proměnné,
  * stav se uloží při ukončení emulátoru jako volba v menu. Požadovaný stav,
  * který už platí, se znovu neaplikuje (out_changed = 0).
  *
@@ -4103,6 +4135,7 @@ typedef enum en_DBGAPI_PERIPH_KIND
  *   -4  = neplatná varianta nebo jednotka pro daný druh
  *   -5  = zařízení požadovaný stav nepřijalo (obraz disku IDE8 nejde
  *         otevřít ani vytvořit, Quick Disk "unicard" bez Unicardu)
+ *   -6  = DBGAPI_PERIPH_ERR_REPLAY (jen gide)
  *   -10 = periferie v této sestavě není (GAL5 vždy)
  *   -13 = jen qd: změna by zavřela obraz se změnami, které nejde uložit,
  *         a discard_unsaved je 0; nic se nezměnilo, popis v out_warning

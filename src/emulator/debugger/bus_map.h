@@ -4,8 +4,8 @@
  *
  * Skládá jeden snímek pro okno Bus Map a MCP get_bus_map: za každý port
  * 00h-0FFh a každou adresu okna MMIO 0E000h-0E0FFh seznam vlastníků
- * (statické čipy desky z tabulky platformy bus_owners.h, zařízení devbus
- * z deskriptorů), jejich směr, výstupní stupeň, přítomnost, příznaky
+ * (statické čipy desky z tabulky platformy bus_owners.h, připojená karta
+ * GIDE podle své základny, zařízení devbus z deskriptorů), jejich směr, výstupní stupeň, přítomnost, příznaky
  * (nemapováno, různí vlastníci podle směru, potenciální kolize, viděná
  * kolize, viděný ghost přístup) a živou aktivitu z io_activity.
  *
@@ -44,14 +44,14 @@ extern "C" {
 
 /** @brief Nejvyšší počet vlastníků jedné adresy ve snímku. */
 #define BUS_MAP_MAX_OWNERS 4
-/** @brief Nejvyšší počet zařízení v seznamu snímku (statické čipy + devbus; MZ-800 s ROM diskem má 23 statických, plán R1). */
+/** @brief Nejvyšší počet zařízení v seznamu snímku (statické čipy + devbus; MZ-800 s ROM diskem má 23 statických, plán R1; + GIDE). */
 #define BUS_MAP_MAX_DEVICES 32
 /** @brief První adresa okna MMIO ve snímku (buňky mmio[0..255] = 0E000h-0E0FFh). */
 #define BUS_MAP_MMIO_FIRST 0xE000u
 
 /** @brief Druh vlastníka. */
 typedef enum en_BUS_OWNER_KIND {
-    BUS_OWNER_STATIC = 0, /**< Čip nebo periferie základní desky (statický switch). */
+    BUS_OWNER_STATIC = 0, /**< Čip nebo periferie základní desky (statický switch), i karta GIDE (větev default switche). */
     BUS_OWNER_DEVBUS = 1, /**< Volitelné zařízení devbus (registrované; connected říká, zda je připojené). */
 } en_BUS_OWNER_KIND;
 
@@ -97,7 +97,7 @@ typedef struct st_BUS_OWNER {
  * a čítač aktivity.
  */
 typedef struct st_BUS_PORT {
-    st_BUS_OWNER owners[BUS_MAP_MAX_OWNERS]; /**< Vlastníci (statické první, pak devbus v pořadí slotů). */
+    st_BUS_OWNER owners[BUS_MAP_MAX_OWNERS]; /**< Vlastníci (statické první, pak karta GIDE, pak devbus v pořadí slotů). */
     uint8_t owner_count;      /**< Počet vlastníků. */
     uint8_t flags;            /**< BUS_PORT_*. */
     uint8_t last_read_valid;  /**< 1 = last_read_value platí. */
