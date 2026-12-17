@@ -172,14 +172,13 @@ Stejný soubor v obou discích emulátor nahraje, jen když jsou oba jen pro
 jednoho by druhý neviděl. Přepněte oba disky na **Read-only**, jeden vysuňte,
 nebo použijte kopii souboru.
 
-Přehrávání pracuje s kopiemi, vaše obrazy se nezmění. **Po jeho konci
-zůstanou disky odpojené**, i když jste ho zastavili nebo se rozjelo. Stroj je
-totiž ve stavu přehraného programu a zápis by mohl poškodit váš obraz.
-Emulátor to ohlásí a disky vrátí **Reconnect Image**. Platí to i tehdy, když
-přehrávání selže při načítání startovního stavu.
+Přehrávání pracuje s kopiemi, vaše obrazy se nezmění. **Po jeho konci jsou
+disky vložené, ale chráněné proti zápisu**, dokud stroj neresetujete. Stroj je
+totiž ve stavu přehraného programu a zápis by mohl poškodit váš obraz. Menu
+u disku ukazuje **(read-only: after input replay)** a ochranu jednoho disku
+v něm zrušíte volbou **Read-only**. Platí to pro všechna média, viz
+[replay.md](../replay.md), oddíl Média.
 
-- Záznam s obrazem uloženým jen jako otisk proto podruhé přehrajete, až když
-  disk znovu připojíte.
 - Záznam pořízený bez karty ji při přehrání odpojí a po konci zůstane
   odpojená. Emulátor to ohlásí, kartu znovu připojíte v menu volbou
   **Connected** a s ní i její disky. Záznam s kartou ji naopak připojí na
@@ -267,8 +266,9 @@ na port 8Fh) a krokujte přes čtení z portu 88h. Při každém kroku se přepn
   vkládejte cestou. Dočasný obraz se i se vším, co do něj program zapsal,
   smaže při vysunutí nebo výměně, při odpojení karty, když ho odpojí
   snapshot, na začátku přehrávání vstupů a při ukončení emulátoru.
-- `emu_media_state` ukáže u obou slotů cestu, `ro` (skutečná ochrana)
-  a `ro_requested` (volba **Read-only**). Odpojený disk má `inserted` false
+- `emu_media_state` ukáže u obou slotů cestu, `ro` (skutečná ochrana),
+  `ro_requested` (volba **Read-only**) a `ro_until_reset` (ochrana po
+  přehrání záznamu). Odpojený disk má `inserted` false
   a cestu z INI; znovu ho připojí `emu_media_insert` se stejnou cestou. Po
   dočasném obrazu je to cesta dřívějšího obrazu, nebo je prázdná.
 - `emu_settings_set` přijímá klíče `GIDE/connected`, `GIDE/base`,

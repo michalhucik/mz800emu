@@ -1,3 +1,15 @@
+	- Záznam vstupů - po konci přehrávání jsou vložená média chráněná proti zápisu (diskety, Quick Disk, disky IDE8 a GIDE), dokud stroj neresetujete (menu, klávesa, MCP, spuštění programu s resetem). Emulátor to ohlásí a menu, rychlé menu i okna zařízení ukážou důvod; jedno médium uvolníte novým vložením nebo v jeho menu (u IDE8 nová volba Allow Writing to HDD0 / HDD1). Disky GIDE po přehrávání nově zůstanou vložené, dosud byly odpojené. MCP: ro_until_reset v emu_media_state, emu_get_periph_fdc a emu_get_periph_qd. Nastavení v INI se nemění. Viz replay.md, oddíl Média.
+	
+	- BUGFIX: Záznam vstupů - po konci přehrávání (doběhnutí, zastavení, rozjetí i selhání načtení) emulátor vrátil vaše diskety, Quick Disk a disky IDE8 se zápisem, zatímco stroj zůstal ve stavu přehraného programu (i ve verzi 2.0.8): pokračující program mohl zapsat do vašeho obrazu podle adresáře ze záznamu a poškodit ho. Nově je chrání popsaná ochrana. Záznam ze starší verze bez seznamu vložených médií se nepřehraje, program by zapisoval přímo do vašich obrazů.
+	
+	- BUGFIX: Záznam vstupů - při přehrávání přes MCP šlo vložit a vysunout médium a připojit a odpojit zařízení (emu_media_insert, emu_media_eject, emu_periph_attach, emu_periph_detach), změna se pak po konci přehrávání ztratila (i ve verzi 2.0.8). Nově jsou příkazy odmítnuté, stejně jako v menu.
+	
+	- BUGFIX: Záznam vstupů a snapshot - když při ukládání nešel nahradit existující soubor .mzr nebo .mzs (například otevřený v jiném programu), emulátor ho mohl smazat a nový nevznikl (i ve verzi 2.0.8). Původní soubor nově zůstane.
+	
+	- BUGFIX: Automatický běh - --replay-record skončil kódem 0, i když záznam nezačal nebo ho nešlo uložit (i ve verzi 2.0.8). Nově skončí kódem 3 a důvod je v result.json.
+	
+	- BUGFIX: Krok zpět - po snapshotu, jehož načtení selhalo až po změně části stroje, šlo krokovat zpět přes tuto změnu a stav nesouhlasil (i ve verzi 2.0.8). Historie tam nově začíná znovu, jako po úspěšném načtení.
+	
 	- IDE8 - záznam vstupů s obrazem disku nad 64 MB nově při startu upozorní, že obraz v záznamu není a k přehrání je potřeba jeho kopie z této chvíle (zpráva, v MCP warning u emu_replay_record_start). Dosud se uživatel dozvěděl až při přehrání, že se obraz liší. Záznam nově nese i prázdný obraz a ochranu proti zápisu a nezačne, když obraz nejde přečíst nebo když stejný soubor drží dva disky (IDE8, GIDE) a některý do něj zapisuje. Viz replay.md, oddíl Média.
 	
 	- BUGFIX: IDE8 - načtení snapshotu s jiným připojeným obrazem, než byl při uložení, nechalo program dokončit rozdělaný přenos nad cizím obrazem a mohlo ho poškodit (i ve verzi 2.0.8). Disk se nově odpojí a zpráva ho vyjmenuje, volba v nastavení zůstane. Poškozený stav řadiče ve snapshotu se odmítne, dosud s ním řadič pracoval i mimo svou paměť.

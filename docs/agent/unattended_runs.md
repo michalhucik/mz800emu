@@ -69,7 +69,8 @@ mz1500emu --headless --speed max --qd game.qdf --qd-readonly \
 - First condition met wins; on the same frame `--exit-after-frames`
   beats the timeout.
 - Exit codes: 0 success, 1 test failed, 2 timeout, 3 error of the
-  emulator or the options (invalid option, missing `--run-mzf` file), 4
+  emulator or the options (invalid option, missing `--run-mzf` file;
+  with `--replay-record` a recording that could not start or be saved), 4
   a played-back replay differs (`--replay FILE --replay-verify`, see
   `emulator://docs/replay`), 5 the run ended but a floppy or Quick Disk
   image could not be saved (see "Disk images not saved at exit" below),

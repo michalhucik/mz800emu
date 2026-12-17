@@ -135,7 +135,7 @@ starts right there with `begin_reason`:
 | `state_changed` | a write to memory, registers, CPU flags or ports, or input, from the debugger or MCP in a pause **between** frame boundaries (e.g. after a step or a breakpoint); also commands that load programs (`emu_media_run_mzf`, `emu_media_load_mzf`, ...). A **soft** boundary: the past stays reachable (below) |
 | `device_changed` | media inserted or ejected, peripherals, the tape opened, edited or saved, the CMT hack choosing a file, a change through the Devices menu (not the Unicard network cable, see below) |
 | `settings_changed` | settings, platform, CMT hack setting, autotype delays changed while autotype runs |
-| `snapshot_loaded` | Load Snapshot, Quick Load, `emu_snapshot_load*` |
+| `snapshot_loaded` | Load Snapshot, Quick Load, `emu_snapshot_load*`; also a load that failed after it had changed a part of the machine |
 | `bp_action` | a breakpoint action `poke` or `set` |
 | `media_written` | the program wrote to a floppy, Quick Disk, IDE8, GIDE, or started a tape recording into a file |
 | `reset` | a reset that the history did not record (in a pause, from the debugger, starting an MZF) |

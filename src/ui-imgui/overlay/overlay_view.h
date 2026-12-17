@@ -142,7 +142,7 @@ typedef enum en_OVERLAY_FIXTURE {
  * @brief Stav jedné disketové mechaniky řadiče FDC0 v kopii.
  *
  * Invarianty: name a path jsou ukončené nulou a platné UTF-8; při
- * !mounted jsou prázdné a unsaved, readonly, fs_readonly, shared_readonly
+ * !mounted jsou prázdné a unsaved, readonly, replay_protect, fs_readonly, shared_readonly
  * i size_kb jsou nulové a shared_with i wp_blocker jsou -1. active platí
  * jen při connected. shared_readonly znamená readonly. shared_with a
  * wp_blocker jsou -1 nebo číslo mechaniky přes oba řadiče (0 až 3 = FDC0,
@@ -154,7 +154,8 @@ typedef struct st_OVERLAY_VIEW_FDD {
     bool mounted;                      /**< v mechanice je obraz diskety */
     char name[OVERLAY_VIEW_NAME_SIZE]; /**< jméno souboru obrazu bez cesty */
     char path[OVERLAY_VIEW_PATH_SIZE]; /**< celá cesta obrazu */
-    bool readonly;                     /**< obraz je chráněný proti zápisu (volba uživatele, soubor nebo sdílení s jinou mechanikou) */
+    bool readonly;                     /**< obraz je chráněný proti zápisu (volba uživatele, soubor, sdílení s jinou mechanikou nebo přehrání záznamu) */
+    bool replay_protect;               /**< obraz chrání přehrání záznamu vstupů, do resetu od uživatele (fdc_drive_replay_protected()); jen při readonly */
     bool user_readonly;                /**< volba "Read-only" mechaniky v konfiguraci (platí i pro prázdnou mechaniku; položka klasického menu) */
     bool fs_readonly;                  /**< soubor vloženého obrazu nejde zapisovat (volbu pak nejde změnit, jako v klasickém menu) */
     bool shared_readonly;              /**< obraz má ochranu, protože tentýž soubor byl při vložení už v jiné mechanice (fdc_drive_shared_readonly()) */
@@ -210,7 +211,7 @@ typedef struct st_OVERLAY_VIEW_QD {
     char name[OVERLAY_VIEW_NAME_SIZE]; /**< jméno souboru nebo adresáře bez cesty */
     char path[OVERLAY_VIEW_PATH_SIZE]; /**< celá cesta */
     bool unsaved;                      /**< obraz má neuložené změny (podmínka položky "Save now" klasického menu) */
-    bool write_protected;              /**< volba "Write Protected" Quick Disku v konfiguraci (položka klasického menu) */
+    bool write_protected;              /**< volba "Write Protected" Quick Disku v konfiguraci nebo ochrana po přehrání záznamu (položka klasického menu) */
 } st_OVERLAY_VIEW_QD;
 
 /**

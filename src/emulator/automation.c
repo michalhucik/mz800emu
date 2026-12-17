@@ -1197,29 +1197,88 @@ void automation_on_quit(void)
 }
 
 
-void automation_on_media_unsaved(const st_MEDIA_EXIT_REPORT *r, int exit_code)
+/**
+ * @brief Otevře zapsaný `result.json` k doplnění a nastaví v něm kód procesu.
+ * @param exit_code Skutečný kód procesu (i interní kód automatizace).
+ * @param[out] root Kořenový objekt (patří vrácenému parseru).
+ * @return Parser k předání am_result_close(), NULL = není co doplňovat nebo soubor nejde přečíst (řádek na stderr).
+ */
+static JsonParser *am_result_open(int exit_code, JsonObject **root)
 {
-    if (!r || r->count <= 0) return;
-    if (!s_am.requested || !s_am.result_written || !s_am.result_path) return;
+    if (!s_am.requested || !s_am.result_written || !s_am.result_path) return NULL;
 
     JsonParser *parser = json_parser_new();
     GError *err = NULL;
     if (!json_parser_load_from_file(parser, s_am.result_path, &err)
         || !JSON_NODE_HOLDS_OBJECT(json_parser_get_root(parser)))
     {
-        fprintf(stderr, "[EXIT] cannot add unsaved media to the result file '%s': %s\n", s_am.result_path,
+        fprintf(stderr, "[EXIT] cannot update the result file '%s': %s\n", s_am.result_path,
                 err ? err->message : "not a JSON object");
         g_clear_error(&err);
         g_object_unref(parser);
-        return;
+        return NULL;
     };
-    JsonObject *root = json_node_get_object(json_parser_get_root(parser));
+    *root = json_node_get_object(json_parser_get_root(parser));
 
     /* skutečný kód procesu: výsledek mohl zapsat dřívější konec bez ukončení
      * (--timeout-frames v pipe nebo GUI) s jiným kódem než ten, kterým proces
      * končí */
     s_am.code = exit_code;
-    json_object_set_int_member(root, "exit_code", exit_code);
+    json_object_set_int_member(*root, "exit_code", exit_code);
+    return parser;
+}
+
+
+/**
+ * @brief Přidá varování, zapíše `result.json` zpět a uvolní parser z am_result_open().
+ * @param parser Parser s upraveným obsahem. @param warn Řádek do `warnings`.
+ */
+static void am_result_close(JsonParser *parser, const char *warn)
+{
+    JsonObject *root = json_node_get_object(json_parser_get_root(parser));
+    if (json_object_has_member(root, "warnings")
+        && JSON_NODE_HOLDS_ARRAY(json_object_get_member(root, "warnings")))
+    {
+        json_array_add_string_element(json_object_get_array_member(root, "warnings"), warn);
+    }
+    else
+    {
+        JsonArray *w = json_array_new();
+        json_array_add_string_element(w, warn);
+        json_object_set_array_member(root, "warnings", w);
+    };
+
+    JsonGenerator *gen = json_generator_new();
+    json_generator_set_root(gen, json_parser_get_root(parser));
+    json_generator_set_pretty(gen, TRUE);
+    gsize len = 0;
+    GError *err = NULL;
+    gchar *data = json_generator_to_data(gen, &len);
+    if (!g_file_set_contents(s_am.result_path, data, (gssize)len, &err))
+    {
+        fprintf(stderr, "[EXIT] cannot write result file '%s': %s\n", s_am.result_path, err ? err->message : "?");
+        g_clear_error(&err);
+    };
+    g_free(data);
+    g_object_unref(gen);
+    g_object_unref(parser);
+}
+
+
+void automation_on_replay_unsaved(const char *message, int exit_code)
+{
+    JsonObject *root = NULL;
+    JsonParser *parser = am_result_open(exit_code, &root);
+    if (parser) am_result_close(parser, message);
+}
+
+
+void automation_on_media_unsaved(const st_MEDIA_EXIT_REPORT *r, int exit_code)
+{
+    if (!r || r->count <= 0) return;
+    JsonObject *root = NULL;
+    JsonParser *parser = am_result_open(exit_code, &root);
+    if (!parser) return;
 
     JsonArray *arr = json_array_new();
     for (int i = 0; i < r->count; i++)
@@ -1245,32 +1304,8 @@ void automation_on_media_unsaved(const st_MEDIA_EXIT_REPORT *r, int exit_code)
 
     char *warn = g_strdup_printf("%d %s with unsaved changes at exit (see unsaved_media)", r->count,
                                  (r->count == 1) ? "medium" : "media");
-    if (json_object_has_member(root, "warnings")
-        && JSON_NODE_HOLDS_ARRAY(json_object_get_member(root, "warnings")))
-    {
-        json_array_add_string_element(json_object_get_array_member(root, "warnings"), warn);
-    }
-    else
-    {
-        JsonArray *w = json_array_new();
-        json_array_add_string_element(w, warn);
-        json_object_set_array_member(root, "warnings", w);
-    };
+    am_result_close(parser, warn);
     g_free(warn);
-
-    JsonGenerator *gen = json_generator_new();
-    json_generator_set_root(gen, json_parser_get_root(parser));
-    json_generator_set_pretty(gen, TRUE);
-    gsize len = 0;
-    gchar *data = json_generator_to_data(gen, &len);
-    if (!g_file_set_contents(s_am.result_path, data, (gssize)len, &err))
-    {
-        fprintf(stderr, "[EXIT] cannot write result file '%s': %s\n", s_am.result_path, err ? err->message : "?");
-        g_clear_error(&err);
-    };
-    g_free(data);
-    g_object_unref(gen);
-    g_object_unref(parser);
 }
 
 

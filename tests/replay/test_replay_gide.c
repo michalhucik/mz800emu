@@ -7,8 +7,8 @@
  * @brief Testy karty GIDE v záznamu vstupů (formát `.mzr` verze 3, replay_media.c, replay.c).
  *
  * Verze formátu podle připojení karty, obrazy v limitu i nad ním, přehrání nad dočasnou
- * kopií (i s kartou v INI odpojenou), restart při návratu v záznamu, odpojené disky po
- * každém konci přehrávání a disky beze změny, když přehrávání nezačne.
+ * kopií (i s kartou v INI odpojenou), restart při návratu v záznamu, disky chráněné proti
+ * zápisu po každém konci přehrávání a disky beze změny, když přehrávání nezačne.
  *
  * Hlavní smyčku simuluje test: program() udělá práci jednoho snímku přes obsluhu portů
  * a next_frame() snímek ukončí. Výsledky čtení z disku jdou do RAM a otisk se porovnává
@@ -64,8 +64,8 @@
 #define FRAMES 5u
 /** @brief Adresa v RAM, kam program ukládá přečtené sektory. */
 #define RAM_BUF 0x5000u
-/** @brief Část textu výsledku, která říká, že disky zůstaly odpojené. */
-#define DETACHED "GIDE disks were detached"
+/** @brief Dovětek výsledku o discích chráněných do resetu. */
+#define PROTECTED "; the disks are write-protected until you reset the machine"
 /** @brief Část zprávy o kartě GIDE odpojené záznamem. */
 #define CARD_GONE "; the replay disconnected the GIDE card, connect it again in the GIDE (experimental) menu"
 
@@ -435,19 +435,19 @@ static void assert_outcome(en_REPLAY_OUTCOME want, const char *text)
 }
 
 /**
- * @brief Ověří výsledek přehrávání i to, co říká o kartě GIDE: stav a zpráva musí souhlasit.
- * @param want Očekávaný výsledek.
- * @param gide Očekávané oznámení o kartě.
+ * @brief Ověří výsledek přehrávání i to, co po něm zůstalo: stav a zpráva musí souhlasit.
+ * @param want      Očekávaný výsledek.
+ * @param protected Mají být disky chráněné proti zápisu?
+ * @param card_off  Má být karta odpojená záznamem?
  */
-static void assert_gide_end(en_REPLAY_OUTCOME want, en_REPLAY_GIDE_END gide)
+static void assert_end(en_REPLAY_OUTCOME want, bool protected, bool card_off)
 {
     assert_outcome(want, NULL);
     st_REPLAY_STATUS st = status();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(gide, st.gide_end, st.outcome_message);
-    TEST_ASSERT_EQUAL_MESSAGE(gide == REPLAY_GIDE_DISKS_DETACHED, strstr(st.outcome_message, DETACHED) != NULL,
-                              st.outcome_message);
-    TEST_ASSERT_EQUAL_MESSAGE(gide == REPLAY_GIDE_CARD_DISCONNECTED, strstr(st.outcome_message, CARD_GONE) != NULL,
-                              st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(protected, st.leftover.media_protected, st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(card_off, st.leftover.gide_card_off, st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(protected, strstr(st.outcome_message, PROTECTED) != NULL, st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(card_off, strstr(st.outcome_message, CARD_GONE) != NULL, st.outcome_message);
 }
 
 /**
@@ -532,18 +532,22 @@ static void assert_untouched(st_UNTOUCHED *u)
 }
 
 /**
- * @brief Ověří, že po přehrávání nemá karta žádný obraz, zápis programu nikam nejde
- *        a INI se nezměnilo.
- * @param ini Text INI před přehráváním.
+ * @brief Ověří disky karty po přehrávání: vrácené obrazy uživatele, zápis programu nikam
+ *        nejde a INI se nezměnilo.
+ * @param ini   Text INI před přehráváním.
+ * @param disk0 Očekávaný obraz disku 0, NULL = žádný.
+ * @param disk1 Očekávaný obraz disku 1, NULL = žádný.
  */
-static void assert_detached(const char *ini)
+static void assert_returned(const char *ini, const char *disk0, const char *disk1)
 {
+    const char *want[GIDE_UNITS] = { disk0, disk1 };
     char a[REPLAY_HASH_HEX_LEN + 1], b[REPLAY_HASH_HEX_LEN + 1];
     file_sha(s_a, a);
     file_sha(s_b, b);
     for (int u = 0; u < GIDE_UNITS; u++) {
-        TEST_ASSERT_NULL_MESSAGE(gide_drive_open_path(u), "the disk is still attached");
+        TEST_ASSERT_EQUAL_STRING(want[u], gide_drive_open_path(u));
         TEST_ASSERT_FALSE(g_gide.drive[u].temp);
+        TEST_ASSERT_EQUAL(want[u] != NULL, gide_drive_is_readonly(u));
         command(u, 9, 0x30);
         feed(512, 0xEE);
     }
@@ -617,7 +621,7 @@ static void expect_refused(const char *text)
     TEST_ASSERT_FALSE(st.request_ok);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st.request_message, text), st.request_message);
     TEST_ASSERT_EQUAL_INT(REPLAY_MODE_OFF, st.mode);
-    TEST_ASSERT_NULL_MESSAGE(strstr(st.request_message, DETACHED), "the disks stayed attached");
+    TEST_ASSERT_NULL_MESSAGE(strstr(st.request_message, PROTECTED), "nothing changed");
     assert_untouched(&u);
 }
 
@@ -695,16 +699,18 @@ static void test_embed_and_restore(void)
     run(1, FRAMES - 1);
     assert_file_sha(tmp, a1);
     run(FRAMES, FRAMES);
-    assert_outcome(REPLAY_OUTCOME_ENDED, DETACHED);
+    assert_end(REPLAY_OUTCOME_ENDED, true, false);
 
     char *dir = g_path_get_dirname(tmp);
     TEST_ASSERT_FALSE_MESSAGE(g_file_test(tmp, G_FILE_TEST_EXISTS), "the copy is deleted");
     TEST_ASSERT_FALSE_MESSAGE(g_file_test(dir, G_FILE_TEST_EXISTS), "nothing is left on the disk");
     assert_file_sha(s_a, a1);
     assert_file_sha(s_b, b0);
-    assert_detached(ini);
+    assert_returned(ini, s_a, s_b);
+    /* nové vložení ochranu ruší */
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_reopen(0));
     TEST_ASSERT_EQUAL_STRING(s_a, gide_drive_open_path(0));
+    TEST_ASSERT_FALSE(gide_drive_is_readonly(0));
     g_free(dir);
     g_free(tmp);
     g_free(ini);
@@ -740,7 +746,7 @@ static void test_card_disconnected_in_ini(void)
     run(4, FRAMES);
     assert_outcome(REPLAY_OUTCOME_ENDED, NULL);
     TEST_ASSERT_EQUAL_UINT(1, g_gide.connected);
-    assert_detached(ini);
+    assert_returned(ini, NULL, NULL);
     assert_file_sha(s_b, b0);
     g_free(ini);
 }
@@ -800,8 +806,8 @@ static void test_restart_keeps_source(void)
     file_sha(gide_drive_open_path(1), clean);
     TEST_ASSERT_TRUE_MESSAGE(strcmp(dirty, clean) != 0, "the restart gives a clean copy");
     run(2, FRAMES);
-    assert_outcome(REPLAY_OUTCOME_ENDED, DETACHED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_ENDED, true, false);
+    assert_returned(ini, s_big, s_a);
     assert_file_sha(s_big, big);
     assert_file_sha(s_a, a);
     g_free(written);
@@ -827,38 +833,90 @@ static char *record_then_user_disks(void)
     return ini_text();
 }
 
-/** @brief Řádný konec, zastavení, rozjetí: disky uživatele zůstanou odpojené a výsledek to řekne. */
-static void test_finish_detaches(void)
+/** @brief Řádný konec, zastavení, rozjetí: disky uživatele se vrátí chráněné a výsledek to řekne. */
+static void test_finish_protects(void)
 {
     char *ini = record_then_user_disks();
 
     play();
     run(1, FRAMES);
-    assert_gide_end(REPLAY_OUTCOME_ENDED, REPLAY_GIDE_DISKS_DETACHED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_ENDED, true, false);
+    assert_returned(ini, s_b, s_a);
 
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_reopen(0));
     play();
     run(1, 3);
     replay_request_stop();
     replay_on_paused();
-    assert_gide_end(REPLAY_OUTCOME_STOPPED, REPLAY_GIDE_DISKS_DETACHED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_STOPPED, true, false);
+    assert_returned(ini, s_b, s_a);
 
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_reopen(1));
     play();
     program(1);
     g_memory.RAM[RAM_BUF] ^= 1;
     next_frame();
-    assert_gide_end(REPLAY_OUTCOME_DESYNC, REPLAY_GIDE_DISKS_DETACHED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_DESYNC, true, false);
+    assert_returned(ini, s_b, s_a);
 
-    /* disky uživatele už vložené nejsou: není co hlásit */
+    /* vypnutí volby Read-only ochranu zruší, i když volba už vypnutá je */
+    TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_set_readonly(1, false));
+    TEST_ASSERT_FALSE(gide_drive_is_readonly(1));
+    TEST_ASSERT_TRUE(gide_drive_is_readonly(0));
+    char sha[REPLAY_HASH_HEX_LEN + 1], now[REPLAY_HASH_HEX_LEN + 1];
+    file_sha(s_a, sha);
+    command(1, 9, 0x30);
+    feed(512, 0xEE);
+    file_sha(s_a, now);
+    TEST_ASSERT_TRUE_MESSAGE(strcmp(sha, now) != 0, "the disk is writable again");
+    g_free(ini);
+
+    /* bez vložených disků není co hlásit */
+    gide_drive_eject(0);
+    gide_drive_eject(1);
+    ini = ini_text();
     play();
     run(1, FRAMES);
-    assert_gide_end(REPLAY_OUTCOME_ENDED, REPLAY_GIDE_KEPT);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_ENDED, false, false);
+    assert_returned(ini, NULL, NULL);
     g_free(ini);
+}
+
+/**
+ * @brief Chráněný disk zůstává zapisovatelem svého souboru: druhý disk s týmž souborem je jen
+ *        pro čtení a zůstane i po zrušení ochrany, také s volbou Read-only od uživatele.
+ */
+static void test_protected_disk_keeps_writer(void)
+{
+    gide_set_connected(true);
+    replay_data_free(record());
+    for (int ro = 0; ro < 2; ro++) {
+        insert(0, s_a, ro != 0);
+        gide_drive_eject(1);
+        play();
+        run(1, FRAMES);
+        assert_end(REPLAY_OUTCOME_ENDED, ro == 0, false);
+        insert(1, s_a, false);
+        TEST_ASSERT_EQUAL_MESSAGE(ro == 0, gide_drive_is_readonly(1), "one writer per file");
+        TEST_ASSERT_EQUAL(ro == 0, g_gide.drive[1].img.in_use);
+        TEST_ASSERT_FALSE(replay_media_set_protect(false));
+        TEST_ASSERT_EQUAL(ro != 0, gide_drive_is_readonly(0));
+        TEST_ASSERT_EQUAL(ro == 0, gide_drive_is_readonly(1));
+    }
+}
+
+/** @brief Zápis sektoru rozdělaný v okamžiku zapnutí ochrany se do souboru nedostane. */
+static void test_protect_stops_unfinished_write(void)
+{
+    char sha[REPLAY_HASH_HEX_LEN + 1];
+    file_sha(s_a, sha);
+    gide_set_connected(true);
+    insert(0, s_a, false);
+    command(0, 5, 0x30);
+    feed(500, 0xAB);
+    TEST_ASSERT_TRUE(replay_media_set_protect(true));
+    feed(12, 0xAB);
+    assert_file_sha(s_a, sha);
 }
 
 /** @brief Záznam bez karty uživateli s kartou: karta i disky jsou při přehrávání i po něm pryč, INI ne. */
@@ -879,14 +937,14 @@ static void test_recording_without_card(void)
         if (pass < 2) seek(0);
     }
     run(4, FRAMES);
-    assert_gide_end(REPLAY_OUTCOME_ENDED, REPLAY_GIDE_CARD_DISCONNECTED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_ENDED, false, true);
+    assert_returned(ini, NULL, NULL);
     assert_file_sha(s_a, a);
 
     /* karta už odpojená je: není co hlásit */
     play();
     run(1, FRAMES);
-    assert_gide_end(REPLAY_OUTCOME_ENDED, REPLAY_GIDE_KEPT);
+    assert_end(REPLAY_OUTCOME_ENDED, false, false);
     g_free(ini);
 }
 
@@ -913,7 +971,7 @@ static void test_card_disconnected_reported(void)
             g_memory.RAM[RAM_BUF] ^= 1;
             next_frame();
         }
-        assert_gide_end(k_cases[i].end, REPLAY_GIDE_CARD_DISCONNECTED);
+        assert_end(k_cases[i].end, false, true);
     }
 
     /* uživatel ji během přehrávání zase připojil: po konci připojená je */
@@ -933,14 +991,14 @@ static void test_card_disconnected_reported(void)
     gide_set_connected(false);
     replay_request_stop();
     replay_on_paused();
-    assert_gide_end(REPLAY_OUTCOME_STOPPED, REPLAY_GIDE_KEPT);
+    assert_end(REPLAY_OUTCOME_STOPPED, false, false);
 }
 
 /**
  * @brief Neúspěšný restart: návrat médií už disk uživatele otevřel a podruhé neproběhne,
- *        disk se přesto musí odpojit.
+ *        disk se přesto musí ochránit.
  */
-static void test_failed_restart_detaches(void)
+static void test_failed_restart_protects(void)
 {
     s_wr = 1;
     replay_media_test_set_embed_limit(1024 * 1024);
@@ -957,8 +1015,8 @@ static void test_failed_restart_detaches(void)
     replay_on_paused();
     TEST_ASSERT_FALSE(status().request_ok);
     assert_outcome(REPLAY_OUTCOME_ERROR, "slot gide.0: the mounted disk image differs from the recording");
-    assert_outcome(REPLAY_OUTCOME_ERROR, DETACHED);
-    assert_detached(ini);
+    assert_end(REPLAY_OUTCOME_ERROR, true, false);
+    assert_returned(ini, s_big, s_a);
     g_free(ini);
 }
 
@@ -1043,8 +1101,8 @@ static void break_start_snapshot(const char *entry)
     rewrite(d);
 }
 
-/** @brief Načítání startovního snapshotu selže po přepsání paměti: disky se odpojí. */
-static void test_snapshot_load_failure_detaches(void)
+/** @brief Načítání startovního snapshotu selže po přepsání paměti: disky se ochrání. */
+static void test_snapshot_load_failure_protects(void)
 {
     char *ini = record_then_user_disks();
     break_start_snapshot("cpu/z80.xml");
@@ -1055,9 +1113,9 @@ static void test_snapshot_load_failure_detaches(void)
     st_REPLAY_STATUS st = play_start();
     TEST_ASSERT_FALSE(st.request_ok);
     TEST_ASSERT_EACH_EQUAL_HEX8_MESSAGE(0, &g_memory.RAM[RAM_BUF], GIDE_SECTOR_SIZE, "the memory was not loaded");
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st.request_message, DETACHED), st.request_message);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st.request_message, PROTECTED), st.request_message);
     TEST_ASSERT_EQUAL_INT(REPLAY_MODE_OFF, st.mode);
-    assert_detached(ini);
+    assert_returned(ini, s_b, s_a);
     g_free(ini);
 }
 
@@ -1074,7 +1132,7 @@ static void test_snapshot_load_failure_reports_card(void)
         TEST_ASSERT_FALSE(st.request_ok);
         TEST_ASSERT_EQUAL_UINT(0, g_gide.connected);
         TEST_ASSERT_TRUE_MESSAGE(g_str_has_suffix(st.request_message, CARD_GONE), st.request_message);
-        TEST_ASSERT_NULL_MESSAGE(strstr(st.request_message, DETACHED), st.request_message);
+        TEST_ASSERT_NULL_MESSAGE(strstr(st.request_message, PROTECTED), st.request_message);
     }
     st_REPLAY_STATUS st = play_start(); /* karta už odpojená je */
     TEST_ASSERT_FALSE(st.request_ok);
@@ -1124,16 +1182,16 @@ static void test_failed_restart_status_agrees(void)
         TEST_ASSERT_FALSE(s_load_fails);
         TEST_ASSERT_FALSE(status().request_ok);
         assert_outcome(REPLAY_OUTCOME_ERROR, "start snapshot load failed");
-        assert_gide_end(REPLAY_OUTCOME_ERROR, card ? REPLAY_GIDE_DISKS_DETACHED : REPLAY_GIDE_CARD_DISCONNECTED);
+        assert_end(REPLAY_OUTCOME_ERROR, card != 0, card == 0);
         st_REPLAY_STATUS st = status();
         TEST_ASSERT_EQUAL_PTR_MESSAGE(strchr(st.outcome_message, ';'), strrchr(st.outcome_message, ';'), st.outcome_message);
-        assert_detached(ini);
+        assert_returned(ini, card ? s_a : NULL, NULL);
         g_free(ini);
     }
 }
 
-/** @brief Ukončení emulátoru při přehrávání: kopie smazané, disky zavřené, INI beze změny. */
-static void test_shutdown_detaches(void)
+/** @brief Ukončení emulátoru při přehrávání: kopie smazané, disky uživatele vrácené, INI beze změny. */
+static void test_shutdown_returns(void)
 {
     char *ini = record_then_user_disks();
     play();
@@ -1141,7 +1199,9 @@ static void test_shutdown_detaches(void)
     char *dir = g_path_get_dirname(gide_drive_open_path(0));
     replay_shutdown();
     TEST_ASSERT_FALSE(g_file_test(dir, G_FILE_TEST_EXISTS));
-    assert_detached(ini);
+    TEST_ASSERT_EQUAL_STRING(s_b, gide_drive_open_path(0));
+    TEST_ASSERT_EQUAL_STRING(s_a, gide_drive_open_path(1));
+    assert_ini_same(ini);
     g_free(dir);
     g_free(ini);
 }
@@ -1186,7 +1246,7 @@ static void test_prepare_fail_keeps(void)
     g_free(other);
 }
 
-/** @brief Chyba až při nasazení druhé kopie: disky uživatele se vrátí, vlastní dočasný obraz ne. */
+/** @brief Chyba až při nasazení druhé kopie: disky uživatele i vlastní dočasný obraz se vrátí, také s ochranou. */
 static void test_deploy_fail_returns_disks(void)
 {
     static const uint8_t k_short[1000];
@@ -1209,11 +1269,20 @@ static void test_deploy_fail_returns_disks(void)
     TEST_ASSERT_FALSE(g_gide.drive[1].temp);
     assert_ini_same(ini);
 
-    /* dočasný obraz mimo přehrávání se vrátit nedá; místo něj se nesmí objevit disk z INI */
+    /* ochrana z předchozího přehrávání se vrátí s diskem, nová se nezapne */
+    gide_drive_set_replay_protect(1, true);
+    TEST_ASSERT_FALSE(play_start().request_ok);
+    TEST_ASSERT_TRUE(g_gide.drive[1].replay_protect);
+    TEST_ASSERT_FALSE(g_gide.drive[0].replay_protect);
+
+    /* dočasný obraz (MCP bytes_b64) se jen odloží */
     char *own = make_file("own.img", IMG_LEN, 0x77);
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_open_temp(0, own, false));
     TEST_ASSERT_FALSE(play_start().request_ok);
-    TEST_ASSERT_NULL(gide_drive_open_path(0));
+    TEST_ASSERT_EQUAL_STRING(own, gide_drive_open_path(0));
+    TEST_ASSERT_TRUE(g_gide.drive[0].temp);
+    gide_drive_close(0);
+    TEST_ASSERT_FALSE_MESSAGE(g_file_test(own, G_FILE_TEST_EXISTS), "closing still deletes it");
     assert_ini_same(ini);
     g_free(own);
     g_free(ini);
@@ -1248,7 +1317,7 @@ static void test_readonly_over_limit(void)
     TEST_ASSERT_TRUE(g_gide.drive[1].temp);
     TEST_ASSERT_TRUE(gide_drive_is_readonly(1));
     run(1, FRAMES);
-    assert_outcome(REPLAY_OUTCOME_ENDED, DETACHED);
+    assert_end(REPLAY_OUTCOME_ENDED, false, false); /* disk je jen pro čtení i bez ochrany */
 }
 
 /**
@@ -1357,7 +1426,7 @@ static void test_same_file_in_both_slots(void)
     replay_data_free(d);
     play();
     run(1, FRAMES);
-    assert_outcome(REPLAY_OUTCOME_ENDED, DETACHED);
+    assert_end(REPLAY_OUTCOME_ENDED, false, false);
     g_free(alias);
 }
 
@@ -1375,7 +1444,7 @@ static void test_equal_files_in_both_slots(void)
         replay_data_free(record());
         play();
         run(1, FRAMES);
-        assert_outcome(REPLAY_OUTCOME_ENDED, DETACHED);
+        assert_end(REPLAY_OUTCOME_ENDED, true, false);
     }
     assert_file_sha(copy, sha);
     g_free(copy);
@@ -1581,11 +1650,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_card_disconnected_in_ini);
     RUN_TEST(test_prepare_closes_extra_disk);
     RUN_TEST(test_restart_keeps_source);
-    RUN_TEST(test_finish_detaches);
+    RUN_TEST(test_finish_protects);
+    RUN_TEST(test_protected_disk_keeps_writer);
+    RUN_TEST(test_protect_stops_unfinished_write);
     RUN_TEST(test_recording_without_card);
     RUN_TEST(test_card_disconnected_reported);
-    RUN_TEST(test_failed_restart_detaches);
-    RUN_TEST(test_snapshot_load_failure_detaches);
+    RUN_TEST(test_failed_restart_protects);
+    RUN_TEST(test_snapshot_load_failure_protects);
     RUN_TEST(test_snapshot_load_failure_reports_card);
     RUN_TEST(test_failed_restart_status_agrees);
     RUN_TEST(test_prepare_fail_keeps);
@@ -1599,7 +1670,7 @@ int main(int argc, char **argv)
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     RUN_TEST(test_history_not_refused);
 #endif
-    RUN_TEST(test_shutdown_detaches); /* poslední: vypne modul záznamu */
+    RUN_TEST(test_shutdown_returns); /* poslední: vypne modul záznamu */
     int failures = UNITY_END();
     mztest_teardown();
     return mztest_tmpdir_finish(failures);

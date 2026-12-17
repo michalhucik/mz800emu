@@ -294,7 +294,14 @@ typedef struct st_QDISK
      *   shared_readonly = ochrana kvůli sdílení: do souboru už zapisuje jiné
      *                   médium (RAM disk, FDD, druhá mechanika karty; E25 P2,
      *                   mediafile_writer.h); stav běhu, do INI se neukládá
-     *   readonly      = efektivní (= user_readonly || fs_readonly || shared_readonly)
+     *   replay_protect = ochrana po přehrání záznamu vstupů: stroj běží dál se
+     *                   stavem z přehrávání a mohl by zapisovat do vráceného
+     *                   média uživatele. Trvá do resetu od uživatele, nového
+     *                   vložení nebo zrušení ochrany; platí i pro virtuální
+     *                   Quick Disk. Zapisovatelem souboru mechanika zůstává,
+     *                   do INI se neukládá
+     *   readonly      = efektivní (= user_readonly || fs_readonly || shared_readonly
+     *                   || replay_protect)
      *
      * Status flag QDSTS_IMG_READONLY i handler.status READ_ONLY bit reflektují
      * efektivní hodnotu. Pole se přepočítává v qdisk_open_image() a v
@@ -302,7 +309,8 @@ typedef struct st_QDISK
     int user_readonly;         /**< persistentní user pref (mirror CFGELM mz1f11_write_protected) */
     int fs_readonly;           /**< runtime: soubor nemá W_OK přístup */
     int shared_readonly;       /**< 1 = soubor obrazu má při vložení jiného zapisovatele (E25 P2); vynuluje zavření obrazu a zrušení ochrany bez jiného zapisovatele */
-    int readonly;              /**< efektivní = user_readonly || fs_readonly || shared_readonly */
+    int replay_protect;        /**< 1 = ochrana po přehrání záznamu vstupů (qdisk_set_replay_protect()); vynuluje zavření média */
+    int readonly;              /**< efektivní = user_readonly || fs_readonly || shared_readonly || replay_protect */
 
     /* Fáze 3 (qdisk-rewrite): volba storage mode (CACHED / DIRECT / DISCARD).
      * Hodnota se čte z CFGELM mz1f11_storage_mode v qdisk_open_image() a řídí
@@ -757,6 +765,33 @@ extern "C"
      * média (media_unsaved.h): dřívější souhlas se zahozením změn neplatí.
      */
     void qdisk_umount_keep_cfg(void);
+
+    /**
+     * @brief Chrání hlavní mechaniku přehrání záznamu vstupů?
+     * @return 1 = ano (`replay_protect`), jinak 0.
+     */
+    int qdisk_replay_protected(void);
+
+    /**
+     * @brief Zapne nebo zruší ochranu vloženého média po přehrání záznamu vstupů.
+     *
+     * Médium se neotevírá znovu a volba uživatele, INI ani ostatní důvody
+     * ochrany se nemění. Zapnutí předem uloží čekající změny kopie (CACHED);
+     * když to nejde, zůstanou v kopii a uloží se po zrušení ochrany. Prázdná
+     * mechanika a obraz, který nepochází ze souboru, se nemění.
+     * @param on 1 = zapnout, 0 = zrušit.
+     * @pre Emu vlákno pod device_state_lock() nebo v pauze.
+     */
+    void qdisk_set_replay_protect(int on);
+
+    /**
+     * @brief Zavře médium a znovu otevře to, které pro mechaniku drží INI nebo karta.
+     *
+     * qdisk_close() a qdisk_open(), ochrana po přehrání záznamu ale zůstane:
+     * nejde o nové vložení uživatelem (změna režimu uložení, reset karty).
+     * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
+     */
+    void qdisk_reopen(void);
 
 #ifdef COMPILE_FOR_EMULATOR
     /**

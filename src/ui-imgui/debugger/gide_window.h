@@ -36,7 +36,8 @@ typedef enum en_GIDE_VIEW_PROTECTION {
     GIDE_VIEW_PROT_USER,    /**< Volba uživatele Read-only. */
     GIDE_VIEW_PROT_IN_USE,  /**< Do souboru už zapisuje jiné médium. */
     GIDE_VIEW_PROT_FILE,    /**< Do souboru hostitel zapisovat nedovolí. */
-    GIDE_VIEW_PROT_TEMP     /**< Dočasný obraz jen pro čtení, jak o to požádalo vložení. */
+    GIDE_VIEW_PROT_TEMP,    /**< Dočasný obraz jen pro čtení, jak o to požádalo vložení. */
+    GIDE_VIEW_PROT_REPLAY   /**< Jinak zapisovatelný obraz chrání přehrání záznamu vstupů do resetu od uživatele. */
 } en_GIDE_VIEW_PROTECTION;
 
 /**

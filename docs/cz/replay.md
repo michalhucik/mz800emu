@@ -380,6 +380,26 @@ nastavení; vložená páska se vloží znovu od začátku s rychlostmi bloků
 jako před přehráním. Když se soubor pásky během přehrání na disku změnil
 (má jiné bloky), rychlosti se nevrátí a okno Virtual CMT ukáže varování.
 
+**Po konci přehrání jsou vrácené diskety, Quick Disk a disky IDE8 a GIDE
+chráněné proti zápisu**, i když jste ho zastavili, rozjelo se nebo selhalo
+načtení startovního snapshotu. Stroj je ve stavu přehraného programu a jeho
+další zápis by mohl poškodit vaše obrazy. Emulátor to ohlásí a menu i okna
+zařízení ukážou důvod.
+
+- Ochranu zruší **reset**, který vyvoláte vy (menu, klávesa, MCP, spuštění
+  programu s resetem). Reset, který udělá sám program nebo karta Unicard, ne.
+- U jednoho média ji zrušíte jeho novým vložením nebo v jeho menu:
+  **Read-only** u disket a GIDE, **Write Protected** u Quick Disku, **Allow
+  Writing to HDD0 / HDD1** u IDE8.
+- Načtení snapshotu ochranu nezruší a další přehrání ji po svém konci vrátí.
+  Nastavení v INI se nemění.
+- Návrat na začátek záznamu ochranu nezapíná, přehrávání pokračuje nad
+  kopiemi. Reset během nahrávání ji nezruší.
+
+**Pozor na snapshot načtený až po resetu.** Když načtete snapshot uložený
+během přehrávání nebo po jeho konci až po resetu, ochrana už neplatí a program
+může podle starého obsahu paměti přepsat váš disk.
+
 Před přehráním emulátor uloží neuložené změny vložených disket a Quick
 Disku do jejich souborů. Když to nejde (soubor jen pro čtení, plný disk),
 přehrávání se nespustí a emulátor ohlásí chybu `Unsaved changes: ...`
@@ -408,7 +428,10 @@ i volbu karty Unicard. Záznam s ROM diskem má verzi formátu 2; emulátor,
 který zná jen verzi 1 (i vydání 2.0.7), ho odmítne načíst, místo aby ho
 přehrál s jiným obrazem. Záznamy bez ROM disku mají dál verzi 1.
 
-Disky karty GIDE ([devices/gide.md](devices/gide.md)) mají čtyři zvláštnosti:
+Záznam ze starší verze, který nemá seznam vložených médií, emulátor
+nepřehraje: program by zapisoval přímo do vašich obrazů.
+
+Disky karty GIDE ([devices/gide.md](devices/gide.md)) mají tři zvláštnosti:
 
 - Obraz se zápisem se nikdy neuloží jen jako hash. Když se do limitu
   nevejde, záznam nezačne a hlášení poradí přepnout disk na **Read-only**
@@ -416,11 +439,6 @@ Disky karty GIDE ([devices/gide.md](devices/gide.md)) mají čtyři zvláštnost
   a záznam dostane varování.
 - Je-li v obou discích stejný soubor a některý do něj může zapisovat, záznam
   nezačne. Dva soubory se stejným obsahem nevadí.
-- **Po konci přehrání zůstanou disky odpojené**, i když jste ho zastavili
-  nebo se rozjelo, a také když selže načtení startovního snapshotu. Stroj
-  je ve stavu přehraného programu a zápis by mohl poškodit váš obraz.
-  Vrátíte je volbou **Reconnect Image** v menu karty. Záznam, který má obraz
-  jen jako hash, se proto podruhé přehraje až po připojení disku.
 - Záznam pořízený bez karty ji při přehrání odpojí a po konci zůstane
   odpojená; byla-li předtím připojená, emulátor to ohlásí. Záznam s kartou ji
   připojí na základnu ze záznamu a po konci zůstane připojená. INI se nemění.

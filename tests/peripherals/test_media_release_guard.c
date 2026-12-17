@@ -22,6 +22,9 @@
  *    obraz karty v FDD (MOUNT firmwaru, vypnutí, změna firmwaru, MCP),
  *    obraz karty do Quick Disku se zavaděčem SROM (unicard_host_qd_attach()).
  *
+ * Ochrana médií po přehrání záznamu: karta Unicard, kterou řídí program, ji
+ * nezruší ani tím, že obraz vysune a pak vrátí uživateli (FDD i Quick Disk).
+ *
  * Chyba uložení se vkládá přes generic_driver_test_save_fault() (bez
  * proměnné prostředí). Obrazy vznikají v dočasném adresáři testu.
  */
@@ -36,6 +39,7 @@
 #include "emulator/emulator.h"
 #include "device_request.h"
 #include "replay.h"
+#include "replay_media.h"
 #include "media_unsaved.h"
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/qdisk/qdisk_request.h"
@@ -46,6 +50,7 @@
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/cmt/cmt.h"
 #include "emulator/snapshot/snapshot.h"
+#include "emulator/snapshot/snapshot_media.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "libs/dsk/dsk_tools.h"
 #include "libs/generic_driver/memory_driver.h"
@@ -805,6 +810,85 @@ void test_card_sd_root_discard_not_released(void)
     card_end();
 }
 
+/** @brief Disketa uživatele, kterou karta vysunula, se vrátí chráněná; po resetu uživatele bez ochrany. */
+void test_card_fdd_keeps_replay_protection(void)
+{
+    card_begin(0);
+    unicard_set_connected(UNICARD_CONNECTION_CONNECTED);
+    TEST_ASSERT_TRUE(UNICARD_TEST_IS_CONNECTED);
+    make_image(DRV_FDD, s_a);
+    char *card = g_build_filename(s_dir, "card.dsk", NULL);
+    make_image(DRV_FDD, card);
+    drv_insert(DRV_FDD, s_a);
+    (void) replay_media_set_protect(true);
+    st_FDDrive *drv = &g_fdc[FDC0].drive[0];
+
+    TEST_ASSERT_EQUAL_INT(1, unicard_fdc_mount_host(0, NULL));      /* UMOUNT programem */
+    TEST_ASSERT_FALSE(drv->mounted);
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_fdc_release(0));
+    TEST_ASSERT_TRUE(drv->mounted);
+    TEST_ASSERT_TRUE_MESSAGE(drv->readonly && fdc_drive_replay_protected(&g_fdc[FDC0], 0), "given back after UMOUNT");
+
+    TEST_ASSERT_EQUAL_INT(1, unicard_fdc_mount_host(0, NULL));
+    TEST_ASSERT_EQUAL_INT(1, unicard_fdc_mount_host(0, card));
+    TEST_ASSERT_TRUE_MESSAGE(fdc_drive_replay_protected(&g_fdc[FDC0], 0), "card image after UMOUNT");
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_fdc_release(0));
+    TEST_ASSERT_TRUE_MESSAGE(fdc_drive_replay_protected(&g_fdc[FDC0], 0), "given back after a card image");
+
+    /* ručně odemčenou mechaniku karta znovu nezamkne */
+    fdc_drive_set_replay_protect(&g_fdc[FDC0], 0, 0);
+    TEST_ASSERT_EQUAL_INT(1, unicard_fdc_mount_host(0, card));
+    TEST_ASSERT_FALSE(fdc_drive_replay_protected(&g_fdc[FDC0], 0));
+
+    /* média přehrávaného záznamu se nechrání */
+    g_replay_mode = REPLAY_MODE_PLAYING;
+    TEST_ASSERT_FALSE(replay_media_protect_wanted());
+    g_replay_mode = REPLAY_MODE_OFF;
+    snapshot_media_set_replay_load(true);
+    TEST_ASSERT_FALSE(replay_media_protect_wanted());
+    snapshot_media_set_replay_load(false);
+    TEST_ASSERT_TRUE(replay_media_protect_wanted());
+
+    (void) replay_media_set_protect(false);                         /* reset od uživatele */
+    TEST_ASSERT_EQUAL_INT(1, unicard_fdc_mount_host(0, NULL));
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_fdc_release(0));
+    TEST_ASSERT_TRUE(drv->mounted);
+    TEST_ASSERT_FALSE(drv->readonly);
+    g_free(card);
+    card_end();
+}
+
+/** @brief Quick Disk uživatele, který převzala a vrátila karta, zůstane chráněný; po resetu uživatele ne. */
+void test_card_qd_keeps_replay_protection(void)
+{
+    card_begin(1);
+    unicard_set_connected(UNICARD_CONNECTION_CONNECTED);
+    TEST_ASSERT_TRUE(UNICARD_TEST_IS_CONNECTED);
+    make_image(DRV_QD, s_a);
+    char *card = g_build_filename(s_dir, "card.mzq", NULL);
+    make_image(DRV_QD, card);
+    drv_insert(DRV_QD, s_a);
+    (void) replay_media_set_protect(true);
+    TEST_ASSERT_TRUE(qdisk_replay_protected());
+
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_qd_attach(card));
+    TEST_ASSERT_TRUE(QDISK_TEST_TYPE_UNICARD);
+    TEST_ASSERT_TRUE_MESSAGE(qdisk_replay_protected(), "card image");
+    TEST_ASSERT_EQUAL_INT(0, unicard_host_qd_attach(NULL));
+    TEST_ASSERT_TRUE(QDISK_TEST_TYPE_IMAGE);
+    TEST_ASSERT_TRUE(drv_mounted(DRV_QD));
+    TEST_ASSERT_TRUE_MESSAGE(g_qdisk.readonly && qdisk_replay_protected(), "given back to the user");
+
+    (void) replay_media_set_protect(false);                         /* reset od uživatele */
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_qd_attach(card));
+    TEST_ASSERT_FALSE(qdisk_replay_protected());
+    TEST_ASSERT_EQUAL_INT(0, unicard_host_qd_attach(NULL));
+    TEST_ASSERT_TRUE(drv_mounted(DRV_QD));
+    TEST_ASSERT_FALSE(g_qdisk.readonly);
+    g_free(card);
+    card_end();
+}
+
 /* ------------------------------------------------------------------ */
 /* Kostra                                                              */
 /* ------------------------------------------------------------------ */
@@ -834,6 +918,8 @@ void setUp(void)
         replay_on_paused();
     }
     g_replay_mode = REPLAY_MODE_OFF;
+    snapshot_media_set_replay_load(false);
+    (void) replay_media_set_protect(false);
     s_saved_fdc_connected = g_fdc[FDC0].connected;
     s_saved_qd_connected = g_qdisk.connected;
     s_saved_qd_type = g_qdisk.type;
@@ -925,6 +1011,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_card_srom_qd_cfg_connect_done);
     RUN_TEST(test_card_stale_refusal);
     RUN_TEST(test_card_sd_root_discard_not_released);
+    RUN_TEST(test_card_fdd_keeps_replay_protection);
+    RUN_TEST(test_card_qd_keeps_replay_protection);
     int result = UNITY_END();
 
     g_free(g_sdlapp->paths->cfg_dir);

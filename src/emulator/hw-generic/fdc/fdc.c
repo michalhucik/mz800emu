@@ -1326,6 +1326,7 @@ static void fdc_drive_close_ex(st_FDC *fdc, unsigned drive_id, int save)
     /* Sdílení souboru končí s obrazem: ostatní mechaniky si svou ochranu
      * kvůli sdílení nechávají (sundá ji jen uživatel), jen už ji sundat jde. */
     drv->shared_readonly = 0;
+    drv->replay_protect = 0;
     drv->file_backed = 0;
     drv->share_notice = 0;
     drv->cfg_keep = 0;
@@ -1362,6 +1363,23 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
 }
 
 /**
+ * @brief Je mechanika chráněná vlastním důvodem, tedy bez ohledu na ochranu po přehrání?
+ *
+ * Podle tohoto stavu se vede evidence zapisovatelů a otevírá soubor v režimu
+ * DIRECT: ochrana po přehrání (`replay_protect`) je dočasná, po jejím zrušení
+ * mechanika zapisuje dál, takže soubor musí držet jako zapisovatel celou dobu.
+ *
+ * @param drv Mechanika.
+ * @return 1 = volba uživatele, soubor jen pro čtení nebo sdílení, jinak 0.
+ * @pre Mechanika s obrazem ze souboru (`file_backed`); u obrazu z paměti platí
+ *      jen výsledné `readonly`.
+ */
+static int fdc_drive_own_readonly(const st_FDDrive *drv)
+{
+    return (drv->user_readonly || drv->fs_readonly || drv->shared_readonly) ? 1 : 0;
+}
+
+/**
  * @brief Najde jinou mechaniku, která drží tentýž soubor obrazu.
  *
  * Prochází všechny mechaniky obou řadičů (i odpojeného: obraz v něm zůstává
@@ -1372,7 +1390,8 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
  * @param fdc          Řadič mechaniky, která se z hledání vynechá (NULL = nevynechat žádnou).
  * @param drive_id     Vynechaná mechanika.
  * @param id           Hledaná identita souboru.
- * @param writers_only 1 = jen mechaniky se zápisem (readonly == 0).
+ * @param writers_only 1 = jen mechaniky se zápisem (fdc_drive_own_readonly() == 0,
+ *                     i dočasně chráněné po přehrání záznamu).
  * @return Číslo mechaniky přes oba řadiče (0-7), nebo -1.
  * @note Jen porovnává uložené identity; na souborový systém nesahá.
  */
@@ -1387,7 +1406,7 @@ static int fdc_find_other_holder(const st_FDC *fdc, unsigned drive_id, const st_
                 continue;
             if (!o->file_backed)
                 continue;
-            if (writers_only && o->readonly)
+            if (writers_only && fdc_drive_own_readonly(o))
                 continue;
             if (fdc_fileid_same(&o->fileid, id))
                 return FDC_GLOBAL_DRIVE_NO(f, n);
@@ -1407,7 +1426,7 @@ const char *fdc_file_writer(const st_FDC_FILEID *id)
         for (unsigned n = 0; n < FDC_NUM_DRIVES; n++)
         {
             const st_FDDrive *o = &g_fdc[f].drive[n];
-            if (!o->file_backed || o->readonly || o->storage_mode == FDC_STORAGE_DISCARD)
+            if (!o->file_backed || fdc_drive_own_readonly(o) || o->storage_mode == FDC_STORAGE_DISCARD)
                 continue;
             if (fdc_fileid_same(&o->fileid, id))
                 return "FDD drive";
@@ -1501,21 +1520,25 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
                        || (same_file ? ((prev_shared || holder_writer >= 0) ? 1 : 0) : ((holder_any >= 0) ? 1 : 0));
     const int share_is_new = (shared && !prev_shared) ? 1 : 0;
 
-    drv->readonly = (drv->user_readonly || drv->fs_readonly || shared) ? 1 : 0;
+    const int own_readonly = (drv->user_readonly || drv->fs_readonly || shared) ? 1 : 0;
+    const int replay_protect = (attrs & FDC_MOUNT_REPLAY_PROTECT) ? 1 : 0;
+    drv->readonly = (own_readonly || replay_protect) ? 1 : 0;
 
     /* Otevři DSK obraz - způsob závisí na storage_mode:
      *  - CACHED / DISCARD: memory driver (in-RAM kopie)
      *  - DIRECT: file driver (operace přímo na FS souboru)
      *
-     * DIRECT s readonly (= FS write-protected nebo user pref):
+     * DIRECT s vlastní ochranou (= FS write-protected nebo user pref):
      *   open mode = RO ("rb"), writes selžou.
-     * DIRECT s RW: open mode = RW ("r+b"). */
+     * DIRECT s RW: open mode = RW ("r+b"). Ochrana po přehrání na tom nic
+     * nemění, zápisy při ní odmítá stav handleru; její zrušení pak nemusí
+     * soubor otevírat znovu. */
     st_HANDLER *h = NULL;
     st_DRIVER *driver = NULL;
     if (drv->storage_mode == FDC_STORAGE_DIRECT)
     {
         driver = &g_file_driver;
-        en_FILE_DRIVER_OPEN_MODE om = drv->readonly ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW;
+        en_FILE_DRIVER_OPEN_MODE om = own_readonly ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW;
         h = generic_driver_open_file(&drv->handler, driver, drv->filename, om);
     }
     else
@@ -1543,6 +1566,7 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
     drv->fileid = new_id;
     drv->file_backed = 1;
     drv->shared_readonly = shared;
+    drv->replay_protect = replay_protect;
 
     /* DSK header repair (in-memory walk přes Track-Info magic stringy)
      * funguje jen pro memory handler. Pro DIRECT mode skip - oprava by
@@ -1620,7 +1644,8 @@ unsigned fdc_drive_mount_attrs(const st_FDC *fdc, unsigned drive_id)
     if (!fdc || drive_id >= FDC_NUM_DRIVES)
         return 0;
     const st_FDDrive *drv = &fdc->drive[drive_id];
-    return (drv->cfg_keep ? FDC_MOUNT_KEEP_CFG : 0u) | (drv->force_discard ? FDC_MOUNT_DISCARD : 0u);
+    return (drv->cfg_keep ? FDC_MOUNT_KEEP_CFG : 0u) | (drv->force_discard ? FDC_MOUNT_DISCARD : 0u)
+           | (drv->replay_protect ? FDC_MOUNT_REPLAY_PROTECT : 0u);
 }
 
 void fdc_drive_reopen(st_FDC *fdc, unsigned drive_id)
@@ -1811,6 +1836,29 @@ int fdc_drive_write_blocker(st_FDC *fdc, unsigned drive_id)
     return fdc_find_other_holder(fdc, drive_id, &drv->fileid, 1);
 }
 
+int fdc_drive_replay_protected(const st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return 0;
+    return fdc->drive[drive_id].replay_protect ? 1 : 0;
+}
+
+void fdc_drive_set_replay_protect(st_FDC *fdc, unsigned drive_id, int on)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return;
+    st_FDDrive *drv = &fdc->drive[drive_id];
+    if (!drv->handler_valid || !drv->file_backed || (drv->replay_protect ? 1 : 0) == (on ? 1 : 0))
+        return;
+    /* Chráněná mechanika kopii neukládá: co čeká, uložit předem. Neúspěch
+     * ochraně nebrání, změny zůstanou v kopii a uloží se po jejím zrušení. */
+    if (on)
+        (void)fdc_drive_flush_to_file(drv);
+    drv->replay_protect = on ? 1 : 0;
+    drv->readonly = (fdc_drive_own_readonly(drv) || drv->replay_protect) ? 1 : 0;
+    generic_driver_set_handler_readonly_status(&drv->handler, drv->readonly);
+}
+
 int fdc_drive_set_write_protect(st_FDC *fdc, unsigned drive_id, int readonly, int *blocker)
 {
     if (blocker)
@@ -1819,6 +1867,14 @@ int fdc_drive_set_write_protect(st_FDC *fdc, unsigned drive_id, int readonly, in
         return -2;
 
     st_FDDrive *drv = &fdc->drive[drive_id];
+    /* Chrání-li mechaniku jen přehrání záznamu, stačí tento důvod zrušit:
+     * soubor drží jako zapisovatel celou dobu, není co převzít ani otevírat. */
+    if (!readonly && drv->replay_protect && !fdc_drive_own_readonly(drv))
+    {
+        fdc_cfg_set_readonly(fdc, drive_id, 0);
+        fdc_drive_set_replay_protect(fdc, drive_id, 0);
+        return 0;
+    }
     if (!readonly)
     {
         int other = fdc_drive_write_blocker(fdc, drive_id);
@@ -1917,7 +1973,10 @@ int fdc_drive_set_write_protect(st_FDC *fdc, unsigned drive_id, int readonly, in
      * jinak zachovává (fdc_mount_dskfile()). */
     const int prev_cfg = fdc_cfg_get_readonly(fdc, drive_id) ? 1 : 0;
     if (!readonly)
+    {
         drv->shared_readonly = 0;
+        drv->replay_protect = 0;
+    }
 
     /* Nové otevření bere ochranu z INI (fdc_mount_dskfile_ex()), proto se
      * volba zapíše před ním. Když otevření přesto selže (obraz nejde
@@ -1959,7 +2018,7 @@ void fdc_enforce_single_writer(void)
             if (!drv->handler_valid || !drv->file_backed)
                 continue;
             int protect = drv->shared_readonly;
-            if (!protect && !drv->readonly)
+            if (!protect && !fdc_drive_own_readonly(drv))
             {
                 /* Zápis si nechává první v pořadí: hledá se dřívější
                  * mechanika se zápisem na tentýž soubor. */

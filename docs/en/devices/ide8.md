@@ -34,6 +34,11 @@ not writable)** next to the name, and the IDE8 State window shows the same. A
 write of the program ends with an error (status 61h). The protection lasts until
 the disk is disconnected.
 
+After an input replay ends the disk is protected until you reset the machine,
+the menu shows **(read-only: after input replay)**. **Allow Writing to HDD0** or
+**Allow Writing to HDD1**, which then appears in the menu, ends the protection
+earlier (see [replay.md](../replay.md), section Media).
+
 ## Addressing
 
 Register 7Eh selects the disk and the way of addressing: CHS (sectors from 1) or

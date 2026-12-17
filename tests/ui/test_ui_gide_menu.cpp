@@ -34,6 +34,7 @@ extern "C" {
 #include "cfgmain.h"
 #include "device_request.h"
 #include "replay.h"
+#include "replay_media.h"
 #include "emulator/emulator.h"
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/gide/gide.h"
@@ -550,7 +551,7 @@ static void test_detached(void)
     TEST_ASSERT_TRUE_MESSAGE(t.find("Eject") > t.find("Slave:"), "Eject of the master is replaced");
     const std::string tip = tooltip("gide.0.row");
     HAS(tip, s_a.c_str());
-    HAS(tip, "Detached after input replay or snapshot load to protect the image.");
+    HAS(tip, "Detached after snapshot load to protect the image.");
     click("gide.0.reconnect");
     TEST_ASSERT_NULL(gide_drive_open_path(0));
     emu_and_ui();
@@ -590,6 +591,29 @@ static void test_readonly_reason(void)
     t = open_menu(NULL);
     g_chmod(s_b.c_str(), 0644);
     HAS(t, "Slave: b.img (read-only: file not writable)");
+}
+
+/** @brief Ochrana po přehrání záznamu: řádek a bublina ji vysvětlí, odškrtnutí Read-only ji zruší, i u dočasného obrazu. */
+static void test_replay_protection(void)
+{
+    const std::string tmp = make_file("tmp_replay.img", IMG_LEN, 0x33);
+    gide_set_connected(true);
+    TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_insert(0, s_a.c_str()));
+    TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_open_temp(1, tmp.c_str(), false));
+    for (int u = 0; u < GIDE_UNITS; u++) gide_drive_set_replay_protect(u, true);
+    HAS(open_menu(NULL), "Master: a.img (read-only: after input replay)");
+    HAS(tooltip("gide.0.row"), "Write-protected after input replay, until reset");
+    open_menu(NULL);
+    click("gide.0.readonly");
+    emu_and_ui();
+    TEST_ASSERT_FALSE(gide_drive_is_readonly(0));
+    TEST_ASSERT_EQUAL_UINT(0, g_gide.drive[0].want_readonly);
+    TEST_ASSERT_TRUE(gide_drive_is_readonly(1));
+    HAS_NOT(open_menu(NULL), "a.img (");
+    click("gide.1.readonly");
+    emu_and_ui();
+    TEST_ASSERT_FALSE(gide_drive_is_readonly(1));
+    TEST_ASSERT_TRUE(g_gide.drive[1].temp);
 }
 
 /** @brief Dočasný obraz je označený a volba Read-only, která se ho netýká, je zakázaná. */
@@ -954,7 +978,8 @@ static void test_rejected_in_replay(void)
     check_all_rejected();
     replay_request_stop();
     replay_on_paused();
-    HAS(open_menu(NULL), "Master: a.img (detached)");
+    HAS(open_menu(NULL), "Master: a.img (read-only: after input replay)");
+    (void)replay_media_set_protect(false);
 }
 
 
@@ -980,6 +1005,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_detached);
     RUN_TEST(test_disconnected_card);
     RUN_TEST(test_readonly_reason);
+    RUN_TEST(test_replay_protection);
     RUN_TEST(test_temporary_image);
     RUN_TEST(test_long_name);
     RUN_TEST(test_missing_image);

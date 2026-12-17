@@ -111,7 +111,8 @@ void snapshot_request_poll(void)
         res->kind = r->kind;
         g_strlcpy(res->path, r->path, sizeof(res->path));
         res->result = snapshot_request_execute(r);
-        /* Načtený snapshot osu historie přeruší (replay.h). */
+        /* Načtený snapshot osu historie přeruší (replay.h); načtení, které
+         * selhalo až po změně stroje, ji přerušilo samo (snapshot_mgr.c). */
         if ((r->kind == SNAPSHOT_REQ_LOAD || r->kind == SNAPSHOT_REQ_QUICKLOAD) && res->result == SNAPSHOT_OK)
             replay_hist_note_cut("snapshot_loaded");
         g_free(r);

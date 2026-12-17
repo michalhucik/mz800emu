@@ -144,18 +144,12 @@ extern "C"
         REPLAY_OUTCOME_ERROR         /**< `error`: start nebo uložení selhalo (viz `message`). */
     } en_REPLAY_OUTCOME;
 
-    /**
-     * @brief Co po konci přehrávání zůstalo odpojené na kartě GIDE a má se říct uživateli.
-     *
-     * Hodnoty se vylučují: znovu připojená karta si obrazy z INI otevře sama, odpojená
-     * karta proto má přednost před disky.
-     */
-    typedef enum en_REPLAY_GIDE_END
+    /** @brief Co po konci přehrávání zůstalo jinak než před ním a má se říct uživateli. */
+    typedef struct st_REPLAY_LEFTOVER
     {
-        REPLAY_GIDE_KEPT = 0,         /**< Nic k ohlášení. */
-        REPLAY_GIDE_DISKS_DETACHED,   /**< Karta zůstala, její disky jsou odpojené na ochranu obrazů. */
-        REPLAY_GIDE_CARD_DISCONNECTED /**< Záznam bez karty odpojil připojenou kartu uživatele. */
-    } en_REPLAY_GIDE_END;
+        bool media_protected; /**< Vložené disky jsou chráněné proti zápisu (replay_media_set_protect()). */
+        bool gide_card_off;   /**< Záznam bez karty GIDE odpojil připojenou kartu uživatele. */
+    } st_REPLAY_LEFTOVER;
 
     /** @brief Délka textových polí ve st_REPLAY_STATUS (včetně nuly). */
 #define REPLAY_STATUS_TEXT_MAX 256
@@ -187,7 +181,7 @@ extern "C"
         uint32_t outcome_frame;      /**< Snímek konce nebo prvního rozjetí. */
         char outcome_message[REPLAY_STATUS_TEXT_MAX]; /**< Popis konce (anglicky). */
         char desync_parts[REPLAY_STATUS_TEXT_MAX];    /**< Rozjeté části oddělené čárkou (`cpu,ram,time`). */
-        en_REPLAY_GIDE_END gide_end; /**< Co po konci běžícího přehrávání zůstalo odpojené na kartě GIDE (říká to i `outcome_message`); neúspěšný start sem nic nepíše. */
+        st_REPLAY_LEFTOVER leftover; /**< Co po konci běžícího přehrávání zůstalo jinak (říká to i `outcome_message`); neúspěšný start sem nic nepíše. */
         uint32_t checkpoint_interval; /**< Interval checkpointů ve snímcích (0 = vypnuto). */
         uint32_t checkpoint_capacity; /**< Největší počet uchovaných checkpointů. */
         uint32_t checkpoints;        /**< Počet uchovaných checkpointů. */
@@ -286,10 +280,12 @@ extern "C"
      * @brief Ukončení: běžící záznam uloží (se závěrečným hashem, jen když emulace
      *        stojí na hranici snímku), přehrávání zahodí.
      *
+     * @return false = záznam, který se měl uložit (replay_set_record_must_save()), se
+     *         neuložil teď ani dřív za běhu; důvod je v `outcome_message`. Jinak true.
      * @pre Emu vlákno už neběží nebo stojí (volá se z emulator_quit*).
      * @post `g_replay_mode` == REPLAY_MODE_OFF.
      */
-    void replay_shutdown(void);
+    bool replay_shutdown(void);
 
     /* ----------------------------------------------------------------
      * Požadavky (libovolné vlákno)
@@ -795,6 +791,16 @@ extern "C"
     void replay_set_exit_at_end(bool enable);
 
     /**
+     * @brief Neuložený záznam je chyba běhu (`--replay-record` v automatickém běhu).
+     *
+     * @param enable true = odmítnutý start záznamu hned požádá automatizaci o konec
+     *               s kódem AUTOMATION_EXIT_ERROR a neúspěšné uložení ohlásí
+     *               replay_shutdown(); false = chyba jen ve stavu a na stderr.
+     * @pre Před startem emulace (CLI).
+     */
+    void replay_set_record_must_save(bool enable);
+
+    /**
      * @brief Text posledního odmítnutí příkazu branou záznamu (anglicky).
      *
      * Text si vezme jen jeden čtenář: po přečtení se vymaže, aby se
@@ -814,7 +820,8 @@ extern "C"
      *
      * Při záznamu odmítne příkaz, který mění stav a záznam ho neumí
      * zopakovat, a příkaz měnící stav nebo vstup v pauze mimo hranici
-     * snímku (text přes replay_take_refusal()).
+     * snímku. Při přehrávání odmítne vložení a vysunutí média a připojení
+     * a odpojení zařízení. Text přes replay_take_refusal().
      *
      * @return true = provést; false = odmítnuto (volající nastaví success = false).
      * @pre Emu vlákno; volá se jen při `g_replay_mode != REPLAY_MODE_OFF`.

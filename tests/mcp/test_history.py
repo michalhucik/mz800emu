@@ -48,14 +48,18 @@ Exit code: 0 = PASS, 1 = FAIL.
 """
 
 import base64
+import hashlib
+import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
 import tt_programs  # noqa: E402
+from gide_programs import refused  # noqa: E402
 from test_cmt_snapshot import PipeEmu, TestFailure, _find_exe, check  # noqa: E402
 from test_step_back import point, step_back  # noqa: E402
 
@@ -76,6 +80,21 @@ def ini_file(tmp, name, history="ALWAYS", extra=""):
 def hist(emu):
     """Objekt history z history_info."""
     return emu.call("history_info")["history"]
+
+
+def broken_snapshot(snap):
+    """Kopie snapshotu bez stavu procesoru s platným součtem: načtení selže až po změně stroje."""
+    with zipfile.ZipFile(snap) as z:
+        entries = {n: z.read(n) for n in z.namelist() if n != "cpu/z80.xml"}
+    # snapshot_io_compute_checksum(): obsah položek podle jména, bez manifestu
+    digest = hashlib.sha256(b"".join(entries[n] for n in sorted(entries) if n != "manifest.xml")).hexdigest()
+    entries["manifest.xml"], n = re.subn(rb"[0-9a-f]{64}", digest.encode(), entries["manifest.xml"])
+    check(n == 1, "the snapshot manifest has one checksum")
+    path = snap.with_name("broken.mzs")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in entries.items():
+            z.writestr(name, data)
+    return path
 
 
 def parts(emu):
@@ -219,6 +238,13 @@ def scenarios(emu, tmp):
     check(r.get("stop_reason") == "step_back", "5 step back on the new history works")
     snap = tmp / "h.mzs"
     emu.call("snapshot_save", {"path": str(snap)}, timeout=60)
+    # načtení, které selže uprostřed, už část stroje změnilo: řez jako po úspěšném
+    refused(emu, "snapshot_load", {"path": str(broken_snapshot(snap)), "on_history_change": "truncate"},
+            "5 a snapshot without the CPU state")
+    check(hist(emu)["begin_reason"] == "snapshot_loaded",
+          f"5 a failed snapshot load cuts ({hist(emu)['begin_reason']})")
+    check(step_back(emu).get("stop_reason") == "history_begin", "5 no step back over the failed load")
+    emu.call("reset", {"on_history_change": "truncate"})
     emu.call("snapshot_load", {"path": str(snap), "on_history_change": "truncate"}, timeout=60)
     check(hist(emu)["begin_reason"] == "snapshot_loaded",
           f"5 loading a snapshot cuts ({hist(emu)['begin_reason']})")

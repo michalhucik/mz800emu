@@ -371,6 +371,11 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
         if (have_fname && fname && fname[0] != '\0') {
             g_strlcpy(g_qdisk.filename, fname, sizeof(g_qdisk.filename));
         }
+        /* ochranu vloženého média po přehrání krok zpět nezruší */
+        if (g_qdisk.replay_protect) {
+            g_qdisk.readonly = 1;
+            g_qdisk.status |= QDSTS_IMG_READONLY;
+        }
         /* pole média přepsaná mimo vložení: souhlas se zahozením vydaný
          * dřív neplatí (media_unsaved.h) */
         if (g_qdisk.connected != old_connected || g_qdisk.type != old_type
@@ -385,10 +390,13 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
          * obraz, ale jiného vlastníka (E24 F5). */
         const bool kind_changed = (g_qdisk.type != snap_type)
                                   && (snap_qdisk_type_has_image(g_qdisk.type) || snap_qdisk_type_has_image(snap_type));
+        const int replay_protect = qdisk_replay_protected();
         if (kind_changed) qdisk_umount_keep_cfg();
         g_qdisk.connected = snap_connected;
         g_qdisk.type = snap_type;
         if (kind_changed && QDISK_TEST_CONNECTED) qdisk_open();
+        /* načtení snapshotu ochranu po přehrání nezruší (st_QDISK::replay_protect) */
+        if (kind_changed && replay_protect) qdisk_set_replay_protect(1);
 
         /* Stav mechaniky (poloha hlavy, synchronizace) ze snapshotu, bity
          * média podle vloženého média. */

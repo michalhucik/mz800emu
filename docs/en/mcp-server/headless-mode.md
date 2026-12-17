@@ -105,7 +105,7 @@ a run that must not reach the network with the environment variable
 | 0 | success: `--exit-after-frames` done, `--exit-on-pc`, `exit 0` |
 | 1 | test failed: `--fail-on-pc`, `exit 1` |
 | 2 | timeout |
-| 3 | error of the emulator or of the options (invalid option, missing file) |
+| 3 | error of the emulator or of the options (invalid option, missing file); with `--replay-record` a recording that did not start or could not be saved |
 | 4 | a replay played back with `--exit-at-replay-end` differs from the recording (`replay_desync`, see [../replay.md](../replay.md)) |
 | 5 | the run ended, but the changes of a floppy or Quick Disk image could not be saved to its file (see below) |
 | 64-255 | free for codes written by the program (`--exit-on-out`, `exit Value`) |

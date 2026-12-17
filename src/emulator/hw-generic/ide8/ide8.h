@@ -26,6 +26,7 @@
 #ifndef IDE8_H
 #define IDE8_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -155,8 +156,17 @@ typedef struct st_IDE8_DRIVE
      * 1 = do otevřeného obrazu se nezapisuje a příkaz SECTOR WRITE skončí
      * chybou: soubor má jiného zapisovatele (in_use), nejde otevřít
      * k zápisu, nebo si to vyžádal volající (IDE8_OPEN_READONLY).
+     * Podle něj se vede evidence zapisovatelů (ide8_file_writer()).
      */
     uint8_t readonly;
+    /**
+     * 1 = obraz chrání přehrání záznamu vstupů: stroj běží dál se stavem
+     * z přehrávání a mohl by zapisovat do vráceného obrazu uživatele. Trvá
+     * do resetu od uživatele, nového vložení nebo zrušení v menu. Program
+     * ho vidí jako `readonly`, zapisovatelem souboru ale disk zůstává.
+     * Nastavuje ide8_drive_set_replay_protect(), do INI se neukládá.
+     */
+    uint8_t replay_protect;
     uint8_t in_use;           /**< 1 = readonly proto, že soubor při otevření zapisovalo jiné médium (mediafile_writer.h) */
     st_FDC_FILEID id;         /**< identita otevřeného souboru, bez obrazu prázdná; vlastní ji modul */
     en_IDE8_DRIVE drive_id;
@@ -246,11 +256,29 @@ extern "C"
      *
      * @param drive Disk.
      * @post connected == IDE8_STATE_DISCONNECTED, fp == NULL,
-     *       image_path == NULL, image_is_temp == 0, readonly == 0, in_use == 0,
-     *       id prázdná; rozdělaný přenos je
+     *       image_path == NULL, image_is_temp == 0, readonly == 0, replay_protect == 0,
+     *       in_use == 0, id prázdná; rozdělaný přenos je
      *       zrušený (cmd IDE8_CMD_NONE, stav bez DRQ).
      */
     void ide8_drive_close_image(st_IDE8_DRIVE *drive);
+
+    /**
+     * @brief Skončí zápis programu na disk chybou? (readonly nebo replay_protect)
+     * @param drive Disk.
+     * @return true = ano; bez obrazu false.
+     */
+    bool ide8_drive_is_readonly(const st_IDE8_DRIVE *drive);
+
+    /**
+     * @brief Zapne nebo zruší ochranu disku po přehrání záznamu vstupů.
+     *
+     * Obraz se neotevírá znovu, INI ani st_IDE8_DRIVE::readonly se nemění.
+     * Zapnutí zruší rozdělaný zápis sektoru (ide8_drive_check_transfer()).
+     * @param drive Disk; bez obrazu se nic nezapne.
+     * @param on    true = chránit.
+     * @pre Emu vlákno pod device_state_lock() nebo v pauze.
+     */
+    void ide8_drive_set_replay_protect(st_IDE8_DRIVE *drive, bool on);
 
     /** @brief Volby ide8_drive_open_image_ex() (bitové příznaky). */
     typedef enum en_IDE8_OPEN

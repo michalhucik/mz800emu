@@ -4572,6 +4572,7 @@ void test_media_state_returns_all_slots(void) {
     const char *rq1 = strstr(rq0 + 1, "\"ro_requested\":true");
     TEST_ASSERT_NOT_NULL(rq1);
     TEST_ASSERT_TRUE(rq1 > gide1);
+    TEST_ASSERT_TRUE(strstr(resp, "\"ro_until_reset\":false") != NULL);
     free(resp);
     jsonl_msg_free(req);
 }

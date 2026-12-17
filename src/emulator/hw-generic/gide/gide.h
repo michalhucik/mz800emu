@@ -55,13 +55,20 @@ extern "C" {
 /**
  * @brief Jeden disk karty.
  *
- * Invarianty: `temp` je true jen s otevřeným obrazem; otevřený obraz má `open_result`
- * GIDE_IMG_OK. Vlastnictví: `filepath` i `img` patří struktuře.
+ * Invarianty: `temp` i `replay_protect` jsou true jen s otevřeným obrazem; otevřený
+ * obraz má `open_result` GIDE_IMG_OK. Vlastnictví: `filepath` i `img` patří struktuře.
  */
 typedef struct st_GIDE_DRIVE {
     char *filepath;         /**< Cesta z INI (`hddN_filepath`), relativní vůči cfg_dir; "" = bez disku. Po gide_init() nikdy NULL. */
     unsigned want_readonly; /**< Volba uživatele Read-only z INI (`hddN_readonly`). */
     st_GIDE_IMAGE img;      /**< Otevřený obraz, nebo vynulovaný. */
+    /**
+     * Obraz uživatele chrání přehrání záznamu vstupů: stroj běží dál se stavem
+     * z přehrávání a mohl by do něj zapisovat. Trvá do resetu od uživatele, nového
+     * vložení nebo vypnutí volby Read-only. Zapisovatelem souboru disk zůstává
+     * (@ref gide_file_writer hledí jen na `img.readonly`), do INI se neukládá.
+     */
+    bool replay_protect;
     bool temp;              /**< Obraz je dočasný soubor emulátoru, zavření ho smaže. */
     en_GIDE_IMG_RESULT open_result; /**< Proč obraz z INI není otevřený: chyba otevření, nebo GIDE_IMG_OK = zavřel se jen pro běh. */
 } st_GIDE_DRIVE;
@@ -237,17 +244,29 @@ en_GIDE_IMG_RESULT gide_drive_reopen(int unit);
  * @param unit Disk 0 nebo 1.
  * @param on   true = jen pro čtení. Vypnutí nesejme ochranu souboru ani ochranu kvůli
  *             jinému zapisovateli (@ref gide_drive_is_readonly); tu po jeho odchodu
- *             sejme @ref gide_drive_reopen.
+ *             sejme @ref gide_drive_reopen. Ochranu po přehrání záznamu
+ *             (`replay_protect`) sejme vždy, i když volba vypnutá už byla.
  * @return GIDE_IMG_OK; jinak volba platí, ale obraz už nejde otevřít a disk je zavřený.
  */
 en_GIDE_IMG_RESULT gide_drive_set_readonly(int unit, bool on);
 
 /**
- * @brief Skutečná ochrana otevřeného obrazu (volba, soubor, jiný zapisovatel).
+ * @brief Skutečná ochrana otevřeného obrazu (volba, soubor, jiný zapisovatel, přehrání záznamu).
  * @param unit Disk 0 nebo 1.
  * @return true = zápis programu skončí chybou; bez obrazu false.
  */
 bool gide_drive_is_readonly(int unit);
+
+/**
+ * @brief Zapne nebo zruší ochranu obrazu uživatele po přehrání záznamu vstupů.
+ *
+ * Obraz se neotevírá znovu, karta se nevypíná a INI se nemění. U disku bez obrazu
+ * se ochrana nezapne.
+ * @param unit Disk 0 nebo 1.
+ * @param on   true = chránit.
+ * @pre Emu vlákno pod device_state_lock() nebo v pauze.
+ */
+void gide_drive_set_replay_protect(int unit, bool on);
 
 /**
  * @brief Cesta právě otevřeného obrazu, rozřešená vůči cfg_dir.

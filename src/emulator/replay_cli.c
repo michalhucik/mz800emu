@@ -11,6 +11,7 @@
 #include "replay_cli.h"
 #include "replay.h"
 #include "emulator.h"
+#include "automation.h"
 #include "libs/sdlapp/sdlapp_options.h"
 
 
@@ -88,6 +89,7 @@ void replay_cli_start(void)
 
     if (rec && *rec)
     {
+        replay_set_record_must_save(automation_is_active());
         (void)replay_request_record(rec, s_cli_hash_interval, NULL);
     }
     else if (play && *play)

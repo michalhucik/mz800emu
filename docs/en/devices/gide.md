@@ -190,13 +190,12 @@ each disk and one would not see what the other wrote. Switch both disks to
 **Read-only**, eject one of them or use a copy of the file.
 
 Playback works on copies, your images do not change. **After it ends the
-disks stay detached**, also when you stopped it or it deviated: the machine
-is in the state of the replayed program and a write could damage your image.
-The emulator reports it and **Reconnect Image** brings the disks back. The
-same happens when the playback fails while loading the start state.
+disks are inserted but write-protected** until you reset the machine: it is in
+the state of the replayed program and a write could damage your image. The
+menu shows **(read-only: after input replay)** next to the disk, and
+**Read-only** there ends the protection of a single disk. This applies to all
+media, see [replay.md](../replay.md), section Media.
 
-- A recording with an image stored only as a hash can therefore be played a
-  second time only after you reconnect the disk.
 - A recording made without the card disconnects the card when played, and
   it stays disconnected afterwards. The emulator reports it; **Connected** in
   the menu connects the card again together with its disks. A recording with
@@ -294,7 +293,8 @@ written to port 8Fh) and step over the reads of port 88h. Every read switches
   replaced, when the card is disconnected, when a snapshot detaches it, at
   the start of an input playback and when the emulator exits.
 - `emu_media_state` shows for both slots the path, `ro` (the real
-  protection) and `ro_requested` (the **Read-only** option). A detached disk
+  protection), `ro_requested` (the **Read-only** option) and `ro_until_reset`
+  (the protection after a playback). A detached disk
   has `inserted` false and the path from the INI file; `emu_media_insert`
   with the same path connects it again. After a temporary image it is the
   path of the earlier image, or it is empty.

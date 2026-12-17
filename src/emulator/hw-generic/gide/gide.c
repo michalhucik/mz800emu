@@ -70,7 +70,8 @@ static int io_read(void *user, int unit, uint32_t lba, uint8_t *buf)
  * @brief Zápis sektoru pro model disků (st_GIDE_ATA_IO::write).
  *
  * Zápis na médium se zaznamená i při chybě hostitele: část sektoru v souboru být může
- * a checkpoint stroje by pak obrazu neodpovídal. Chráněný disk se sem nedostane.
+ * a checkpoint stroje by pak obrazu neodpovídal. Chráněný disk se sem dostane jen se
+ * zápisem rozdělaným při zapnutí ochrany po přehrávání; skončí chybou.
  * @param user Nepoužito.
  * @param unit Disk.
  * @param lba  Sektor.
@@ -80,6 +81,8 @@ static int io_read(void *user, int unit, uint32_t lba, uint8_t *buf)
 static int io_write(void *user, int unit, uint32_t lba, const uint8_t *buf)
 {
     (void)user;
+    if (g_gide.drive[unit].replay_protect)
+        return -1;
     MEDIA_WRITES_NOTE();
     return gide_image_write(&g_gide.drive[unit].img, lba, buf);
 }
@@ -154,6 +157,7 @@ static void close_image(int unit)
     char *temp = drv->temp ? g_strdup(drv->img.path) : NULL;
     gide_image_close(&drv->img);
     drv->temp = false;
+    drv->replay_protect = false;
     if (temp && g_unlink(temp) != 0)
         fprintf(stderr, "GIDE HDD%d - Can't delete temporary image '%s'\n", unit, temp);
     g_free(temp);
@@ -166,7 +170,7 @@ static void close_image(int unit)
 static void sync_media(int unit)
 {
     const st_GIDE_IMAGE *img = &g_gide.drive[unit].img;
-    gide_ata_set_media(&g_gide.card.ata, unit, img->sectors, img->readonly);
+    gide_ata_set_media(&g_gide.card.ata, unit, img->sectors, gide_drive_is_readonly(unit));
 }
 
 /**
@@ -489,15 +493,19 @@ en_GIDE_IMG_RESULT gide_drive_set_readonly(int unit, bool on)
     if (!unit_ok(unit))
         return GIDE_IMG_ERR_OPEN;
     st_GIDE_DRIVE *drv = &g_gide.drive[unit];
+    if (!on)
+        gide_drive_set_replay_protect(unit, false);
     if ((drv->want_readonly != 0) == on)
         return GIDE_IMG_OK;
     drv->want_readonly = on;
     if (!drv->img.fp || drv->temp)
         return GIDE_IMG_OK;
     char *path = g_strdup(drv->img.path);
+    const bool protect = drv->replay_protect;
     close_image(unit);
     en_GIDE_IMG_RESULT r = open_image(unit, path, on, &drv->img);
     drv->open_result = r;
+    drv->replay_protect = protect && r == GIDE_IMG_OK;
     g_free(path);
     power_cycle(unit);
     return r;
@@ -505,7 +513,18 @@ en_GIDE_IMG_RESULT gide_drive_set_readonly(int unit, bool on)
 
 bool gide_drive_is_readonly(int unit)
 {
-    return unit_ok(unit) && g_gide.drive[unit].img.readonly;
+    return unit_ok(unit) && (g_gide.drive[unit].img.readonly || g_gide.drive[unit].replay_protect);
+}
+
+void gide_drive_set_replay_protect(int unit, bool on)
+{
+    if (!unit_ok(unit))
+        return;
+    st_GIDE_DRIVE *drv = &g_gide.drive[unit];
+    if (on && !drv->img.fp)
+        return;
+    drv->replay_protect = on;
+    g_gide.card.ata.unit[unit].readonly = gide_drive_is_readonly(unit);
 }
 
 const char *gide_drive_open_path(int unit)

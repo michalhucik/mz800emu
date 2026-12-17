@@ -38,7 +38,7 @@
  * | 0 | úspěch, doběhl `--exit-after-frames`, nebo `exit 0` |
  * | 1 | selhání testu (`--fail-on-pc`, `exit 1`) |
  * | 2 | timeout |
- * | 3 | chyba emulátoru nebo voleb (jen při zadané automatizační volbě; jinak neplatná volba dál vrací 1) |
+ * | 3 | chyba emulátoru nebo voleb, nezačatý nebo neuložený záznam `--replay-record` (jen při zadané automatizační volbě; jinak neplatná volba dál vrací 1) |
  * | 4 | rozjetí přehrávaného záznamu (`--exit-at-replay-end`, replay.h) |
  * | 5 | běh skončil, ale změny obrazu FDD nebo Quick Disku se nepodařilo uložit (media_exit.h; jen místo kódu 0) |
  * | 6-63 | rezerva |
@@ -281,6 +281,18 @@ extern "C"
      * @post Při zápisu je i interní kód automatizace roven @p exit_code.
      */
     void automation_on_media_unsaved(const struct st_MEDIA_EXIT_REPORT *r, int exit_code);
+
+    /**
+     * @brief Doplní `result.json` o záznam vstupů, který se při konci neuložil.
+     *
+     * Podmínky a způsob zápisu jako automation_on_media_unsaved(); doplní
+     * `exit_code` a řádek do `warnings`.
+     *
+     * @param message Anglický popis chyby.
+     * @param exit_code Kód, kterým proces skončí (g_emulator_exit_value).
+     * @pre Emu vlákno v úklidu při konci emulace.
+     */
+    void automation_on_replay_unsaved(const char *message, int exit_code);
 
 #ifdef __cplusplus
 }

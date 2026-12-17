@@ -46,6 +46,24 @@ uint32_t ide8_request_set_connected(int drive_id, int connected)
 }
 
 
+/** @brief Zásah: zrušení ochrany po přehrání záznamu (i[0] mechanika). */
+static int ide8_request_exec_end_replay_protect(const st_DEVICE_REQ_ARGS *a)
+{
+    ide8_drive_set_replay_protect(&g_ide8.drive[a->i[0]], false);
+    return 0;
+}
+
+
+uint32_t ide8_request_end_replay_protect(int drive_id)
+{
+    if (drive_id != IDE8_DRIVE_MASTER && drive_id != IDE8_DRIVE_SLAVE) return 0;
+    st_DEVICE_REQ_ARGS a;
+    device_request_args_set_str(&a, NULL);
+    a.i[0] = drive_id;
+    return device_request_submit("ide8_end_replay_protect", ide8_request_exec_end_replay_protect, &a);
+}
+
+
 /** @brief Zásah: nový obraz (i[0] mechanika, str cesta). */
 static int ide8_request_exec_set_image(const st_DEVICE_REQ_ARGS *a)
 {

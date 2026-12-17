@@ -520,18 +520,24 @@ void imgui_menu_qdisk(void)
          * skutečnou ochranu vloženého obrazu (E27 N20). Zavaděč je jen pro
          * čtení, obraz z `qd.cfg` karta zapisuje (DIRECT), s Read-only SD
          * má kopii bez zápisu zpět (DISCARD); vysvětlivka podle
-         * menu_qdisk_card_hint(). */
+         * menu_qdisk_card_hint(). Zaškrtnuto je i při ochraně po přehrání
+         * záznamu; odškrtnutí ruší volbu i ji. */
         bool is_unicard = (QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD);
         bool wrprot_enabled = (QDISK_TEST_CONNECTED && !QDISK_TEST_TYPE_UNICARD);
-        bool wrprot_shown = is_unicard ? (g_qdisk.readonly != 0) : (qdisc_get_write_protected() != 0);
+        bool wrprot_shown = is_unicard ? (g_qdisk.readonly != 0) : (qdisc_get_write_protected() != 0 || qdisk_replay_protected() != 0);
 
         if (ImGui::MenuItem(_L("Write Protected"), NULL, wrprot_shown, wrprot_enabled))
         {
-            qdisk_request_set_write_protected(qdisc_get_write_protected() ? 0 : 1);
+            qdisk_request_set_write_protected(wrprot_shown ? 0 : 1);
         };
         if (is_unicard && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
             ui_tooltip_showf("%s", menu_qdisk_card_hint());
+        };
+
+        if (qdisk_replay_protected())
+        {
+            ImGui::MenuItem(_("Write-protected after input replay, until reset"), NULL, false, false);
         };
 
         /* Faze 2: vizualni indikator fs_readonly. Pokud je soubor na disku

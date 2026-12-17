@@ -1,6 +1,6 @@
 /**
  * @file chip_window_helpers.cpp
- * @brief Sdílená bublina řádku oken stavu čipů a zařízení - implementace.
+ * @brief Sdílená bublina řádku a text ochrany médií oken stavu čipů a zařízení - implementace.
  *
  * Viz `chip_window_helpers.h`.
  *
@@ -26,4 +26,17 @@ void chip_tooltip(const char *text, const char *internal)
     else
         snprintf(buf, sizeof(buf), "%s", has_text ? text : internal);
     ui_tooltip(buf);
+}
+
+void chip_protection_text(bool readonly, const char *own, const char *own2, bool replay, char *buf, size_t size)
+{
+    const char *const reasons[] = { own, own2, replay ? _("input replay") : NULL };
+    size_t used = (size_t)snprintf(buf, size, "%s", readonly ? _("yes") : _("no"));
+    const char *sep = " (";
+    for (const char *r : reasons) {
+        if (!r || used >= size) continue;
+        used += (size_t)snprintf(buf + used, size - used, "%s%s", sep, r);
+        sep = ", ";
+    }
+    if (sep[0] == ',' && used < size) snprintf(buf + used, size - used, ")");
 }

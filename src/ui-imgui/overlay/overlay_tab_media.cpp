@@ -621,6 +621,7 @@ void overlay_media_fdd_info_text(const st_OVERLAY_VIEW_FDD *d, char *buf, size_t
     char ro[128];
     ro[0] = '\0';
     if (d->shared_readonly && d->shared_with >= 0) snprintf(ro, sizeof(ro), _("Shared with FDD %d, write-protected"), d->shared_with);
+    else if (d->replay_protect) snprintf(ro, sizeof(ro), "%s", _("Read-only until reset"));
     else if (d->readonly) snprintf(ro, sizeof(ro), "%s", _("Read-only"));
     const size_t used = strlen(buf);
     if (ro[0] && used < size) snprintf(buf + used, size - used, "%s%s", used ? " \xC2\xB7 " : "", ro);

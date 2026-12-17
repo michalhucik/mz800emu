@@ -3337,7 +3337,18 @@ if(Python3_FOUND)
         LABELS  "e2e;mcp;pipe;ide8"
         TIMEOUT 180
     )
-    message(STATUS "  tests/mcp: registered mcp_gide, mcp_gide_state, mcp_ide8 "
+    # Ochrana disket, Quick Disku, IDE8 a GIDE po konci přehrávání záznamu vstupů.
+    add_test(
+        NAME    mcp_replay_end_media
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_replay_end_media.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_replay_end_media PROPERTIES
+        LABELS  "e2e;mcp;pipe;ide8;gide"
+        TIMEOUT 300
+    )
+    message(STATUS "  tests/mcp: registered mcp_gide, mcp_gide_state, mcp_ide8, mcp_replay_end_media "
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------

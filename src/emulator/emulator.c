@@ -70,6 +70,10 @@ bool emulator_is_initialized(void)
  * Jako první vrátí emulator_is_initialized() na false, aby nové přímé čtení paměti stroje
  * z jiného vlákna úklid nezačalo.
  *
+ * Neuložený záznam vstupů z `--replay-record` v automatickém běhu změní kód
+ * procesu 0 na AUTOMATION_EXIT_ERROR a doplní se do `result.json`
+ * (automation_on_replay_unsaved()).
+ *
  * Příprava ukončení (rc-save E2b, media_exit.h): po vrácení hostitelských
  * médií z přehrávání (replay_shutdown(); obrazy záznamu se do souborů
  * hostitele neukládají) poslední pokus o uložení FDD a Quick Disku, dokud
@@ -85,7 +89,7 @@ bool emulator_is_initialized(void)
  *
  * @pre Vlákno emulátoru; g_emulator_exit_value je nastavený volajícím.
  * @post emulator_is_initialized() vrací false; g_emulator_exit_value
- *       případně AUTOMATION_EXIT_MEDIA_UNSAVED.
+ *       případně AUTOMATION_EXIT_MEDIA_UNSAVED nebo AUTOMATION_EXIT_ERROR.
  */
 static void emulator_exit_cleanup(void)
 {
@@ -96,7 +100,13 @@ static void emulator_exit_cleanup(void)
     version_check_exit();
     /* Záznam vstupů: běžící záznam se uloží (před snapshot_exit, používá
      * snapshot_io), přehrávání se zahodí. */
-    replay_shutdown();
+    if (!replay_shutdown())
+    {
+        if (g_emulator_exit_value == 0) g_emulator_exit_value = AUTOMATION_EXIT_ERROR;
+        st_REPLAY_STATUS st;
+        replay_get_status(&st);
+        automation_on_replay_unsaved(st.outcome_message, g_emulator_exit_value);
+    };
     /* Příprava ukončení: poslední pokus o uložení FDD a QD (hostitelská média
      * už jsou zpět), uvolnění v mzarch_platform_fn_exit() neukládá. Výsledek
      * je velký (cesty), proto na haldě. */

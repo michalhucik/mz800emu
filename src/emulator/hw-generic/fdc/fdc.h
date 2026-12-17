@@ -175,15 +175,21 @@ extern "C"
      * podle storage_mode) a načtenou geometrii. Po úspěšném mountu
      * platí (mounted == 1) && (handler_valid == 1).
      *
-     * R/O state - čtyři příznaky:
+     * R/O state - pět příznaků:
      *  - user_readonly:   persistent user preference (cfgkey wd279x_fddX_readonly)
      *  - fs_readonly:     runtime auto-detected (FS write-protect attribute)
      *  - shared_readonly: ochrana kvůli sdílení - tentýž soubor byl při vložení
      *                     už v jiné mechanice (viz popis souboru), nebo do něj
      *                     zapisuje jiné médium (RAM disk, Quick Disk; E25 P2,
      *                     mediafile_writer.h); stav běhu, do INI se neukládá
+     *  - replay_protect:  ochrana po přehrání záznamu vstupů: stroj běží dál
+     *                     se stavem z přehrávání a mohl by zapisovat do
+     *                     vráceného obrazu uživatele. Trvá do resetu od
+     *                     uživatele, nového vložení nebo zrušení ochrany;
+     *                     stav běhu, do INI se neukládá
      *  - readonly:        effective R/O = user_readonly OR fs_readonly OR
-     *                     shared_readonly (= co chip respektuje pro WRITE odmítnutí)
+     *                     shared_readonly OR replay_protect (= co chip
+     *                     respektuje pro WRITE odmítnutí)
      *
      * Invarianty:
      *  - mounted == 1   <=> filename neprázdné a handler je v READY stavu.
@@ -199,14 +205,17 @@ extern "C"
      *  - file_backed == 1 jen u obrazu vloženého ze souboru (fdc_mount_dskfile());
      *    jen tehdy je `fileid` neprázdná a platí handler_valid == 1. Obraz
      *    z paměti má file_backed == 0.
-     *  - shared_readonly == 1 vyžaduje file_backed == 1 a znamená
-     *    readonly == 1.
+     *  - shared_readonly == 1 i replay_protect == 1 vyžaduje file_backed == 1
+     *    a znamená readonly == 1.
+     *  - Zapisovatelem souboru je mechanika bez vlastní ochrany (user, fs,
+     *    shared), i když ji dočasně chrání replay_protect: soubor jí zůstává
+     *    obsazený a po zrušení té ochrany do něj zapisuje dál.
      *  - cfg_keep == 1 jen u vloženého obrazu (mounted == 1); INI klíč cesty
      *    mechaniky pak drží hodnotu z doby před vložením.
      *  - force_discard == 1 jen u vloženého obrazu a znamená
      *    storage_mode == DISCARD.
      *  - Přes všechny mechaniky obou řadičů: mezi mechanikami se shodnou
-     *    `fileid` má nejvýš jedna readonly == 0.
+     *    `fileid` má nejvýš jedna user, fs i shared ochranu vypnutou.
      *
      * Ownership:
      *  - Paměť bufferu (CACHED/DISCARD) nebo FILE* (DIRECT) vlastní generic_driver
@@ -231,10 +240,11 @@ extern "C"
         char filename[1024];         /**< Cesta k DSK souboru (full path); u záznamu vstupů může nést jméno ze snapshotu (viz invarianty). */
         st_HANDLER handler;          /**< Handler s obsahem DSK obrazu (paměťový nebo souborový). */
         int handler_valid;           /**< 1 = handler je v platném stavu (otevřený, je nutné jej zavřít). */
-        int readonly;                /**< Effective R/O = user_readonly || fs_readonly || shared_readonly (obraz z paměti: hodnota z nasazení nebo ze snapshotu). Chip odmítá WRITE. */
+        int readonly;                /**< Effective R/O = user_readonly || fs_readonly || shared_readonly || replay_protect (obraz z paměti: hodnota z nasazení nebo ze snapshotu). Chip odmítá WRITE. */
         int user_readonly;           /**< Persistent user pref z cfgkey wd279x_fddX_readonly. */
         int fs_readonly;             /**< Runtime auto-detect z FS atributů (write-protect). */
         int shared_readonly;         /**< 1 = ochrana kvůli sdílení: soubor byl při vložení už v jiné mechanice nebo do něj zapisuje jiné médium (E25 P2). */
+        int replay_protect;          /**< 1 = ochrana po přehrání záznamu vstupů (fdc_drive_set_replay_protect()). */
         int file_backed;             /**< 1 = obraz je vložený ze souboru `filename` (ne z paměti). */
         int share_notice;            /**< Nevyzvednuté upozornění na sdílení: 0 = žádné, jinak číslo druhé mechaniky (0-7) + 1; viz fdc_drive_take_share_notice(). */
         int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje (atribut FDC_MOUNT_KEEP_CFG): obraz karty Unicard nebo dočasný soubor MCP `bytes_b64`; platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště) a pro návrat po přehrání záznamu, zruší ho odpojení. */
@@ -402,6 +412,7 @@ extern "C"
      * `cfg_keep` a `force_discard` v st_FDDrive): platí, dokud je obraz
      * vložený, nové otevření (fdc_drive_reopen()) a návrat po přehrání
      * záznamu je zachovají (fdc_drive_mount_attrs()), odpojení je zruší.
+     * Totéž platí pro FDC_MOUNT_REPLAY_PROTECT (pole `replay_protect`).
      * FDC_MOUNT_INI_KEEP_ON_FAIL, FDC_MOUNT_RO_OVERRIDE a FDC_MOUNT_RO_ON
      * platí jen pro jedno volání.
      *
@@ -418,7 +429,8 @@ extern "C"
         FDC_MOUNT_DISCARD = 0x02,          /**< Obraz v režimu DISCARD bez ohledu na INI (zápisy jen v paměti). Mechanika dostane `force_discard`. */
         FDC_MOUNT_INI_KEEP_ON_FAIL = 0x04, /**< Neúspěšné otevření INI nevyčistí (návrat obrazu, jehož cestu INI drží: vrácení uživateli, konec přehrání). */
         FDC_MOUNT_RO_OVERRIDE = 0x08,      /**< Ochranu uživatele (`user_readonly`) pro toto vložení určí FDC_MOUNT_RO_ON místo INI klíče `<prefix>_fddX_readonly`; INI se nemění. `--fdd-readonly` chrání dál. */
-        FDC_MOUNT_RO_ON = 0x10             /**< S FDC_MOUNT_RO_OVERRIDE: 1 = vložit s ochranou proti zápisu, bez něj (0) bez ochrany uživatele. Bez FDC_MOUNT_RO_OVERRIDE se nebere v úvahu. */
+        FDC_MOUNT_RO_ON = 0x10,            /**< S FDC_MOUNT_RO_OVERRIDE: 1 = vložit s ochranou proti zápisu, bez něj (0) bez ochrany uživatele. Bez FDC_MOUNT_RO_OVERRIDE se nebere v úvahu. */
+        FDC_MOUNT_REPLAY_PROTECT = 0x20    /**< Obraz s ochranou po přehrání záznamu vstupů (`replay_protect`), vedle ostatních důvodů ochrany. */
     } en_FDC_MOUNT_ATTR;
 
     /**
@@ -914,7 +926,8 @@ extern "C"
     /**
      * @brief Zapisovatel souboru mezi mechanikami FDD pro ostatní média (E25 P2, mediafile_writer.h).
      *
-     * Mechanika se zápisem (`file_backed`, `readonly` == 0, režim úložiště
+     * Mechanika se zápisem (`file_backed`, bez ochrany user, fs a shared;
+     * ochrana po přehrání záznamu nerozhoduje; režim úložiště
      * jiný než DISCARD; E25b H2: kdo do souboru nezapisuje, zapisovatelem
      * není) drží soubor s identitou @p id. Jen porovnává uložené identity,
      * na souborový systém nesahá.
@@ -947,12 +960,37 @@ extern "C"
      * @param fdc instance FDC řadiče (NULL = vrátí -1)
      * @param drive_id index mechaniky (0..3)
      * @return Číslo jiné mechaniky přes oba řadiče (0-7), která drží tentýž
-     *         soubor se zápisem (readonly == 0); -1 = žádná taková není
+     *         soubor se zápisem (bez vlastní ochrany, i dočasně chráněná po
+     *         přehrání záznamu); -1 = žádná taková není
      *         nebo mechanika nemá obraz ze souboru.
      * @pre Volající drží device_state_lock(), pokud není emu vlákno.
      * @note Porovnává uložené identity, na souborový systém nesahá.
      */
     extern int fdc_drive_write_blocker(st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Chrání mechaniku přehrání záznamu vstupů?
+     * @param fdc instance FDC řadiče (NULL = 0)
+     * @param drive_id index mechaniky (0..3)
+     * @return 1 = ano (`replay_protect`), jinak 0.
+     * @pre Volající drží device_state_lock(), pokud není emu vlákno.
+     */
+    extern int fdc_drive_replay_protected(const st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Zapne nebo zruší ochranu vloženého obrazu po přehrání záznamu vstupů.
+     *
+     * Obraz se neotevírá znovu a volba uživatele, INI ani ostatní důvody
+     * ochrany se nemění. Zapnutí předem uloží čekající změny kopie (CACHED);
+     * když to nejde, zůstanou v kopii a uloží se po zrušení ochrany.
+     * Mechanika bez obrazu ze souboru se nemění.
+     *
+     * @param fdc instance FDC řadiče (NULL = nic)
+     * @param drive_id index mechaniky (0..3)
+     * @param on 1 = zapnout, 0 = zrušit
+     * @pre Emu vlákno pod device_state_lock() nebo v pauze.
+     */
+    extern void fdc_drive_set_replay_protect(st_FDC *fdc, unsigned drive_id, int on);
 
     /**
      * @brief Nastaví ochranu mechaniky proti zápisu (volba uživatele) a nasazený obraz znovu otevře.
@@ -963,7 +1001,9 @@ extern "C"
      * sdílení - pokud ale tentýž soubor drží jiná mechanika se zápisem
      * nebo do něj zapisuje jiné médium (RAM disk, Quick Disk;
      * mediafile_writer_find(), E25b H3), nezmění nic, ani INI, a vrátí
-     * chybu. Prázdné mechanice se jen zapíše volba.
+     * chybu. Prázdné mechanice se jen zapíše volba. Vypnutí ruší i ochranu
+     * po přehrání záznamu (`replay_protect`); je-li jediným důvodem, obraz se
+     * znovu neotevírá.
      *
      * Nové otevření čte soubor `filename`. Zrušení ochrany obrazu ze
      * souboru, jehož jméno neoznačuje soubor, ze kterého byl obraz načten

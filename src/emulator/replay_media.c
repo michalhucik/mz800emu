@@ -9,6 +9,8 @@
 #include <glib/gstdio.h>
 
 #include "replay_media.h"
+#include "replay.h"
+#include "snapshot/snapshot_media.h"
 #include "mzarch/mzarch_config.h"
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/qdisk/qdisk.h"
@@ -48,6 +50,7 @@ G_STATIC_ASSERT(REPLAY_MEDIA_GIDE_DISKS == GIDE_UNITS);
 
 /* ---- stav přehrání (emu vlákno) ---- */
 static bool s_prepared = false; /**< replay_media_prepare() změnil média, restore je čeká. */
+static int s_protect_on = 0;    /**< 1 = ochrana po přehrání platí od posledního resetu (atomicky; replay_media_protect_is_on()). */
 static char *s_tmpdir = NULL;   /**< Dočasný adresář kopií disků IDE8 a GIDE (g_dir_make_tmp), NULL = nevytvořen. */
 
 /** @brief Původní stav mechaniky FDC před přehráním. */
@@ -61,13 +64,19 @@ typedef struct st_REPLAY_MEDIA_FDC_ORIG
 
 static st_REPLAY_MEDIA_FDC_ORIG s_orig_fdc[FDC_INSTANCE_COUNT][FDC_NUM_DRIVES];
 static bool s_qd_changed = false;                   /**< Přehrání změnilo Quick Disk. */
+static bool s_qd_protect = false;                   /**< Quick Disk chránilo předchozí přehrávání (qdisk_replay_protected()). */
 static bool s_ide8_changed[IDE8_DRIVES_COUNT];      /**< Přehrání změnilo disk IDE8. */
 static bool s_ide8_connected[IDE8_DRIVES_COUNT];    /**< Disk byl před přehráním připojený. */
 /** @brief Obraz disku IDE8 před přehráním zapisovalo jiné médium (st_IDE8_DRIVE::in_use). */
 static uint8_t s_ide8_in_use[IDE8_DRIVES_COUNT];
+static bool s_ide8_protect[IDE8_DRIVES_COUNT];      /**< Disk chránilo předchozí přehrávání (st_IDE8_DRIVE::replay_protect). */
+static char *s_ide8_temp[IDE8_DRIVES_COUNT];        /**< Odložený dočasný obraz disku (g_free), NULL = obraz z INI. */
 #if CFG_HWEXT_HAVE_GIDE
 static bool s_gide_changed[GIDE_UNITS];             /**< Přehrání změnilo disk karty GIDE. */
-static bool s_gide_open[GIDE_UNITS];                /**< Disk měl před přehráním otevřený obraz uživatele. */
+static bool s_gide_open[GIDE_UNITS];                /**< Disk měl před přehráním otevřený obraz. */
+static bool s_gide_protect[GIDE_UNITS];             /**< Disk chránilo předchozí přehrávání (st_GIDE_DRIVE::replay_protect). */
+static char *s_gide_temp[GIDE_UNITS];               /**< Odložený dočasný obraz disku (g_free), NULL = obraz z INI. */
+static bool s_gide_temp_ro[GIDE_UNITS];             /**< Odložený dočasný obraz byl jen pro čtení. */
 #endif
 
 /**
@@ -468,7 +477,7 @@ static const char *replay_media_shared(char *errbuf, size_t errsize)
     for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
     {
         const st_IDE8_DRIVE *drive = &g_ide8.drive[n];
-        if (drive->fp) disk[count++] = (st_REPLAY_OPEN_DISK){ "IDE8", n, &drive->id, drive->readonly != 0 };
+        if (drive->fp) disk[count++] = (st_REPLAY_OPEN_DISK){ "IDE8", n, &drive->id, ide8_drive_is_readonly(drive) };
     };
 #endif
 #if CFG_HWEXT_HAVE_GIDE
@@ -689,7 +698,7 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
         const st_IDE8_DRIVE *drive = &g_ide8.drive[n];
         if (!drive->fp) continue;
         const int64_t size = ide8_drive_image_size((en_IDE8_DRIVE)n);
-        const bool readonly = drive->readonly != 0;
+        const bool readonly = ide8_drive_is_readonly(drive);
         replay_media_ide8_slot(slot, n);
         if (size == 0)
         {
@@ -1505,6 +1514,11 @@ static const char *replay_media_prepare_ide8(const st_REPLAY_DATA *d, char *errb
         s_ide8_changed[n] = true;
         s_ide8_connected[n] = connected;
         s_ide8_in_use[n] = drive->in_use;
+        s_ide8_protect[n] = drive->replay_protect != 0;
+        g_free(s_ide8_temp[n]);
+        /* dočasný obraz se jen odloží: bez příznaku ho zavření nesmaže */
+        s_ide8_temp[n] = drive->image_is_temp ? g_strdup(drive->image_path) : NULL;
+        drive->image_is_temp = 0;
         ide8_drive_close_image(drive);
         if (copy[n] && ide8_drive_open_image_ex(drive, copy[n], media[n]->readonly ? IDE8_OPEN_READONLY : 0) != EXIT_SUCCESS)
         {
@@ -1558,9 +1572,14 @@ static const char *replay_media_prepare_gide(const st_REPLAY_DATA *d, char *errb
     for (int n = 0; n < GIDE_UNITS && !err; n++)
     {
         if (!copy[n] && !gide_drive_open_path(n)) continue;
+        st_GIDE_DRIVE *drv = &g_gide.drive[n];
         s_gide_changed[n] = true;
-        /* dočasný obraz mimo záznam se zavřením smaže, vrátit ho nejde */
-        s_gide_open[n] = gide_drive_open_path(n) && !g_gide.drive[n].temp;
+        s_gide_open[n] = gide_drive_open_path(n) != NULL;
+        s_gide_protect[n] = drv->replay_protect;
+        g_free(s_gide_temp[n]);
+        s_gide_temp[n] = drv->temp ? g_strdup(drv->img.path) : NULL;
+        s_gide_temp_ro[n] = drv->img.readonly;
+        drv->temp = false; /* dočasný obraz se jen odloží: bez příznaku ho zavření nesmaže */
         gide_drive_close(n);
         if (copy[n] && gide_drive_open_temp(n, copy[n], media[n]->readonly) != GIDE_IMG_OK)
         {
@@ -1577,8 +1596,10 @@ static const char *replay_media_prepare_gide(const st_REPLAY_DATA *d, char *errb
 /**
  * @brief Zavře dočasné obrazy karty GIDE a znovu otevře disky uživatele.
  *
- * Otevře jen disk, který byl otevřený před přehráním, a jen u připojené karty. Cesty
+ * Otevře jen disk, který byl otevřený před přehráním, a jen u připojené karty. Odložený
+ * dočasný obraz vrátí, u odpojené karty smaže: připojení otevírá obrazy z INI. Cesty
  * v INI se nemění; obraz, který otevřít nejde, vypíše na stderr a disk zůstane prázdný.
+ * Ochranu z předchozího přehrávání disk dostane zpět.
  * @pre Emu vlákno, emulace stojí nebo končí.
  */
 static void replay_media_restore_gide(void)
@@ -1590,33 +1611,90 @@ static void replay_media_restore_gide(void)
         if (!s_gide_changed[n]) continue;
         s_gide_changed[n] = false;
         gide_drive_close(n);
-        if (!s_gide_open[n] || !g_gide.connected) continue;
-        const en_GIDE_IMG_RESULT r = gide_drive_reopen(n);
+        char *temp = s_gide_temp[n];
+        s_gide_temp[n] = NULL;
+        if (!s_gide_open[n] || !g_gide.connected)
+        {
+            if (temp) g_remove(temp);
+            g_free(temp);
+            continue;
+        };
+        const en_GIDE_IMG_RESULT r = temp ? gide_drive_open_temp(n, temp, s_gide_temp_ro[n]) : gide_drive_reopen(n);
         if (r != GIDE_IMG_OK)
         {
-            fprintf(stderr, "[REPLAY] GIDE disk %d: cannot open '%s' again: %s\n", n, g_gide.drive[n].filepath,
+            fprintf(stderr, "[REPLAY] GIDE disk %d: cannot open '%s' again: %s\n", n, temp ? temp : g_gide.drive[n].filepath,
                     gide_image_result_text(r));
+            if (temp) g_remove(temp);
         };
+        g_free(temp);
+        if (s_gide_protect[n]) gide_drive_set_replay_protect(n, true);
     };
     if (took_lock) device_state_unlock();
 }
 #endif
 
 
-bool replay_media_detach_gide(void)
+bool replay_media_set_protect(bool on)
 {
-    bool detached = false;
-#if CFG_HWEXT_HAVE_GIDE
+    bool writable = false; /* zapisoval by některý disk, nebýt téhle ochrany? */
     const bool took_lock = !device_state_lock_held();
     if (took_lock) device_state_lock();
+    /* Ochrana se vždycky nejdřív zruší: teprve pak je vidět, jestli disk
+     * chrání i vlastní důvod. Otevřených souborů se to netýká. */
+#if CFG_HWEXT_HAVE_FDC
+    for (int f = 0; f < FDC_INSTANCE_COUNT; f++)
+    {
+        for (unsigned n = 0; n < FDC_NUM_DRIVES; n++)
+        {
+            fdc_drive_set_replay_protect(&g_fdc[f], n, 0);
+            if (!on) continue;
+            const bool readonly = g_fdc[f].drive[n].readonly != 0;
+            fdc_drive_set_replay_protect(&g_fdc[f], n, 1);
+            if (!readonly && fdc_drive_replay_protected(&g_fdc[f], n)) writable = true;
+        };
+    };
+#endif
+#if CFG_HWEXT_HAVE_QDISK
+    qdisk_set_replay_protect(0);
+    if (on)
+    {
+        const bool readonly = (g_qdisk.status & QDSTS_IMG_READONLY) != 0;
+        qdisk_set_replay_protect(1);
+        if (!readonly && qdisk_replay_protected()) writable = true;
+    };
+#endif
+#if CFG_HWEXT_HAVE_IDE8
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
+    {
+        st_IDE8_DRIVE *drive = &g_ide8.drive[n];
+        ide8_drive_set_replay_protect(drive, on);
+        if (drive->replay_protect && !drive->readonly) writable = true;
+    };
+#endif
+#if CFG_HWEXT_HAVE_GIDE
     for (int n = 0; n < GIDE_UNITS; n++)
     {
-        if (gide_drive_open_path(n)) detached = true;
-        gide_drive_close(n);
+        gide_drive_set_replay_protect(n, on);
+        if (g_gide.drive[n].replay_protect && !g_gide.drive[n].img.readonly) writable = true;
     };
-    if (took_lock) device_state_unlock();
 #endif
-    return detached;
+    if (took_lock) device_state_unlock();
+    g_atomic_int_set(&s_protect_on, on ? 1 : 0);
+    return writable;
+}
+
+
+bool replay_media_protect_is_on(void)
+{
+    return g_atomic_int_get(&s_protect_on) != 0;
+}
+
+
+bool replay_media_protect_wanted(void)
+{
+    /* Startovní snapshot se načítá ještě před režimem PLAYING. */
+    return replay_media_protect_is_on() && g_atomic_int_get(&g_replay_mode) != REPLAY_MODE_PLAYING
+        && !snapshot_media_is_replay_load();
 }
 
 
@@ -1632,7 +1710,8 @@ bool replay_media_gide_connected(void)
 
 const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t errsize)
 {
-    if (!d->media_known) return NULL;
+    /* Bez seznamu médií by záznam běžel nad obrazy uživatele a zapisoval do nich. */
+    if (!d->media_known) return "the replay has no list of inserted media, it cannot be played safely";
     char slot[REPLAY_SLOT_MAX];
     const char *err = replay_media_save_before_release(errbuf, errsize);
     if (err) return err;
@@ -1719,6 +1798,7 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
         if (m)
         {
             s_qd_changed = true;
+            s_qd_protect = qdisk_replay_protected() != 0;
             const uint8_t *data = m->data;
             uint8_t *current = NULL;
             if (!data)
@@ -1744,6 +1824,7 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
         else if (g_qdisk.handler_valid)
         {
             s_qd_changed = true;
+            s_qd_protect = qdisk_replay_protected() != 0;
             qdisk_umount_keep_cfg();
         };
     };
@@ -1813,6 +1894,7 @@ void replay_media_restore(void)
         s_qd_changed = false;
         qdisk_umount_keep_cfg();
         qdisk_open();
+        if (s_qd_protect) qdisk_set_replay_protect(1);
     };
 #endif
 
@@ -1826,11 +1908,21 @@ void replay_media_restore(void)
         st_IDE8_DRIVE *drive = &g_ide8.drive[n];
         ide8_drive_close_image(drive);
         if (!s_ide8_connected[n]) continue;
+        char *temp = s_ide8_temp[n];
+        s_ide8_temp[n] = NULL;
+        if (temp)
+        {
+            if (ide8_drive_open_temp_image(drive, temp) != EXIT_SUCCESS) g_remove(temp);
+            g_free(temp);
+            ide8_drive_set_replay_protect(drive, s_ide8_protect[n]);
+            continue;
+        };
         /* Obraz, který před přehráním zapisovalo jiné médium, zůstane jen
          * pro čtení: to se vrací až po IDE8 (karta GIDE). */
         if (ide8_drive_reopen_image(drive, s_ide8_in_use[n] ? IDE8_OPEN_READONLY : 0) == EXIT_SUCCESS)
         {
             drive->in_use |= s_ide8_in_use[n];
+            ide8_drive_set_replay_protect(drive, s_ide8_protect[n]);
         };
     };
     if (ide8_took_lock) device_state_unlock();

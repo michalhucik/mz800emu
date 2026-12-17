@@ -1,6 +1,6 @@
 ---
 title: GIDE card over MCP
-description: The experimental GIDE card (two ATA hard disks and an RTC-72421 clock, all machines, disconnected by default, not verified on a real board) over MCP - connect with `emu_periph_attach` kind `gide`, port base `GIDE/base` (10h, 20h, 30h, 40h, 80h, 90h, B0h, on the MZ-700 also A0h), disks as media slots `gide0` / `gide1` (`path` or `bytes_b64`, `ro` against `ro_requested`), a tested Z80 example for reading and writing a sector and for the clock, the byte phase of the data port, detached disks after a replay or a snapshot, recording limits, snapshot and step-back behaviour, pitfalls.
+description: The experimental GIDE card (two ATA hard disks and an RTC-72421 clock, all machines, disconnected by default, not verified on a real board) over MCP - connect with `emu_periph_attach` kind `gide`, port base `GIDE/base` (10h, 20h, 30h, 40h, 80h, 90h, B0h, on the MZ-700 also A0h), disks as media slots `gide0` / `gide1` (`path` or `bytes_b64`, `ro` against `ro_requested`), a tested Z80 example for reading and writing a sector and for the clock, the byte phase of the data port, write protection after a replay, detached disks after a snapshot, recording limits, snapshot and step-back behaviour, pitfalls.
 ---
 # GIDE card over MCP
 
@@ -18,7 +18,7 @@ built into all machines, like the IDE8 or the floppy controller.
 ```
 emu_media_insert(slot="gide0", path="/disks/work.img")   # master; gide1 = slave
 emu_periph_attach(kind="gide")
-emu_media_state()                                        # inserted, ro, ro_requested
+emu_media_state()                                        # inserted, ro, ro_requested, ro_until_reset
 ```
 
 The order does not matter: a `path` can be inserted while the card is
@@ -51,8 +51,9 @@ the file yourself (zeros) or use `bytes_b64`.
 - Writes go straight to the file. Work on a copy of an image you want to
   keep.
 - `ro` is the real protection, `ro_requested` the option. `ro` true with
-  `ro_requested` false means that another medium writes to the file or that
-  the file cannot be written. This is found out when the image is opened:
+  `ro_requested` false means that another medium writes to the file, that
+  the file cannot be written or, with `ro_until_reset` true, that a replay
+  ended and the machine was not reset yet. The first two are found out when the image is opened:
   insert it again after the other medium has released it.
 - The IDE8 follows the same rule in both directions: the disk that opens a
   file second gets it read-only.
@@ -168,11 +169,9 @@ clock from the program or use a replay.
 
 ## Detached disks
 
-After an input replay ends (also when stopped, after a deviation or when its
-start snapshot fails to load) both disks are **detached**: the machine is in
-the state of the replayed program and its next write could damage the
-image. The same happens after loading a snapshot that was saved with another
-disk. `emu_media_state` then shows `inserted: false` with the configured
+After loading a snapshot that was saved with another disk the disk is
+**detached**: the program in memory would damage the image. `emu_media_state`
+then shows `inserted: false` with the configured
 `path`. After a `bytes_b64` image this is the path configured earlier, or
 empty: the temporary image is gone. Insert the same path again:
 
@@ -184,8 +183,7 @@ Loading a snapshot without the card disconnects the card, and so does
 playing a recording made without it: use `emu_periph_attach(kind="gide")`,
 which opens the configured disks too. When the playback disconnected a
 connected card, `outcome_message` of `emu_replay_status` ends with "the replay
-disconnected the GIDE card, ..."; after detached disks it ends with "the GIDE
-disks were detached ...".
+disconnected the GIDE card, ...".
 The other way round, after a snapshot or a recording with the card the card
 stays connected at their base, even when the INI file says otherwise; the INI
 file does not change.
@@ -204,9 +202,9 @@ file does not change.
   (`media/gide.0.bin`, `media/gide.1.bin`) up to the common 64 MB. A larger
   writable image: `emu_replay_record_start` fails ("... is too large for an
   input recording while it is writable ..."). A larger read-only image is
-  stored as SHA-256 only and the playback needs the same image inserted; as
-  the disks are detached after the playback, insert it again before playing
-  the recording a second time.
+  stored as SHA-256 only and the playback needs the same image inserted.
+- After the playback the disks are inserted but write-protected until
+  `emu_reset` (`ro_until_reset` in `emu_media_state`, `emulator://docs/replay`).
 - One file in both slots is recorded only when both disks are read-only,
   otherwise `emu_replay_record_start` fails ("GIDE disks 0 and 1 use the same
   image file ..."): the playback has a copy per disk and one would not see

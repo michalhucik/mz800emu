@@ -80,6 +80,7 @@ struct st_FDC_VIEW_DRIVE
     bool readonly;                        /**< výsledná ochrana proti zápisu */
     bool user_readonly;                   /**< ochrana nastavená uživatelem */
     bool fs_readonly;                     /**< ochrana zjištěná ze souborového systému */
+    bool replay_protect;                  /**< ochrana po přehrání záznamu vstupů */
     bool geometry_valid;                  /**< pole geometrie platí */
     unsigned tracks;                      /**< počet stop na stranu */
     unsigned sides;                       /**< počet stran */
@@ -245,6 +246,7 @@ static void fdc_view_fill(st_FDC_VIEW *view)
             vd->readonly = d->readonly != 0;
             vd->user_readonly = d->user_readonly != 0;
             vd->fs_readonly = d->fs_readonly != 0;
+            vd->replay_protect = d->replay_protect != 0;
             vd->geometry_valid = d->geometry_valid != 0;
             vd->tracks = d->geometry.tracks;
             vd->sides = d->geometry.sides;
@@ -404,28 +406,6 @@ static void render_fdc_state(const st_FDC_VIEW *v, st_FDC_CHG *chg)
 }
 
 /**
- * @brief Text ochrany proti zápisu: výsledný stav a v závorce důvody, které jádro eviduje zvlášť.
- *
- * "no", "yes", "yes (user)", "yes (file system)", "yes (user, file system)";
- * důvod se uvádí i u stavu "no", pokud je jeho příznak nastavený (okno
- * dřív ukazovalo všechny tři hodnoty samostatně).
- *
- * @param readonly      Výsledná ochrana (st_FDDrive::readonly).
- * @param user_readonly Ochrana nastavená uživatelem.
- * @param fs_readonly   Ochrana zjištěná ze souborového systému.
- * @param[out] buf      Výstupní text, vždy ukončený nulou.
- * @param      size     Velikost výstupu v bajtech (> 0).
- */
-static void fdc_readonly_text(bool readonly, bool user_readonly, bool fs_readonly, char *buf, size_t size)
-{
-    const char *base = readonly ? _("yes") : _("no");
-    if (user_readonly && fs_readonly) snprintf(buf, size, "%s (%s, %s)", base, _("user"), _("file system"));
-    else if (user_readonly) snprintf(buf, size, "%s (%s)", base, _("user"));
-    else if (fs_readonly) snprintf(buf, size, "%s (%s)", base, _("file system"));
-    else snprintf(buf, size, "%s", base);
-}
-
-/**
  * @brief Porovnávací tabulka čtyř mechanik řadiče.
  * @param v   Kopie stavu řadiče.
  * @param chg Paměť zvýraznění změn řadiče.
@@ -464,14 +444,14 @@ static void render_fdc_drives(const st_FDC_VIEW *v, st_FDC_CHG *chg)
     }
 
     ui_cmp_row(_("Read-only"));
-    chip_tooltip(_("Effective write protection; in brackets the reasons kept separately (user setting, file system)"),
-                 "readonly, user_readonly, fs_readonly");
+    chip_tooltip(_("Effective write protection; in brackets the reasons kept separately (user setting, file system, input replay until reset)"),
+                 "readonly, user_readonly, fs_readonly, replay_protect");
     for (unsigned i = 0; i < FDC_NUM_DRIVES; i++)
     {
         const st_FDC_VIEW_DRIVE *d = &v->drive[i];
-        fdc_readonly_text(d->readonly, d->user_readonly, d->fs_readonly, buf, sizeof(buf));
+        chip_protection_text(d->readonly, d->user_readonly ? _("user") : NULL, d->fs_readonly ? _("file system") : NULL, d->replay_protect, buf, sizeof(buf));
         ui_cmp_cell_text(buf, !d->mounted, &chg->drive[FDC_DROW_READONLY][i],
-                         (d->readonly ? 1u : 0u) | (d->user_readonly ? 2u : 0u) | (d->fs_readonly ? 4u : 0u));
+                         (d->readonly ? 1u : 0u) | (d->user_readonly ? 2u : 0u) | (d->fs_readonly ? 4u : 0u) | (d->replay_protect ? 8u : 0u));
     }
 
     ui_cmp_divider();

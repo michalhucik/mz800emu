@@ -271,6 +271,7 @@ static void overlay_view_fill_fdd(st_OVERLAY_VIEW *v)
         overlay_view_copy_text(d->path, sizeof(d->path), path);
         overlay_view_copy_basename(d->name, sizeof(d->name), path);
         d->readonly = fdc->drive[i].readonly != 0;
+        d->replay_protect = fdc_drive_replay_protected(fdc, i) != 0;
         d->fs_readonly = fdc_drive_fs_readonly(fdc, i) != 0;
         /* tentýž soubor ve více mechanikách (fdc.h): porovnání uložených identit, bez přístupu na disk */
         d->shared_readonly = fdc_drive_shared_readonly(fdc, i) != 0;
@@ -299,7 +300,7 @@ static void overlay_view_fill_qd(st_OVERLAY_VIEW *v)
     q->connected = QDISK_TEST_CONNECTED;
     q->unicard = QDISK_TEST_TYPE_UNICARD;
     q->directory = QDISK_TEST_TYPE_VIRTUAL;
-    q->write_protected = qdisc_get_write_protected() != 0;
+    q->write_protected = qdisc_get_write_protected() != 0 || qdisk_replay_protected() != 0;
     /* vložené médium určuje nastavená cesta, jako v klasickém menu (menu_qdisk.cpp) */
     const char *path = NULL;
     if (QDISK_TEST_TYPE_IMAGE && QDISK_TEST_STD_PATH_IS_SET) path = qdisc_get_ui_std_filepath();

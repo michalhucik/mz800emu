@@ -50,7 +50,9 @@
 #include "libs/cfgfile/cfgmodule.h"
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/ide8/ide8.h"
+#include "hw-generic/ide8/ide8_request.h"
 #include "hw-generic/qdisk/qdisk.h"
+#include "hw-generic/memory/memory.h"
 #include "hw-generic/cmt/cmt.h"
 #include "fs_layer.h"
 #include "libs/dsk/dsk_tools.h"
@@ -620,6 +622,370 @@ void test_ide8_shared_image_refused(void)
     st_REPLAY_DATA *d;
     ide8_stop(mzr, "ide8.0", &d);
     replay_data_free(d);
+    ide8_cleanup(0, img, mzr);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Ochrana médií po konci přehrávání                                   */
+/* ------------------------------------------------------------------ */
+
+/** @brief Offset, na který testy ochrany zapisují (uvnitř dat všech obrazů). */
+#define PROT_OFF 0x400u
+/** @brief Délka testovacího obrazu Quick Disku. */
+#define PROT_QD_LEN 4096u
+
+/** @brief Obrazy testů ochrany: FDD 1 (cached), FDD 2 (direct), Quick Disk a disk IDE8. */
+typedef struct {
+    char *fdd1;             /**< Disketa v režimu cached (g_free). */
+    char *fdd2;             /**< Disketa v režimu direct (g_free). */
+    char *qd;               /**< Obraz Quick Disku (g_free). */
+    char *hdd;              /**< Obraz disku IDE8 (g_free). */
+    char *mzr;              /**< Záznam (g_free). */
+    unsigned qd_connected;  /**< Připojení Quick Disku před testem. */
+    unsigned qd_type;       /**< Druh Quick Disku před testem. */
+} st_PROT;
+
+/** @brief Zapíše sektor 2 disku IDE8 přes registry jako program; vrátí true, když ho disk přijal. */
+static bool ide8_program_write(uint8_t value)
+{
+    ide8_write_byte(IDE8_ADDR_HEAD, (uint8_t)(0xA0 | IDE8_HEAD_BUSMODEMASK));
+    ide8_write_byte(IDE8_ADDR_SCOUNT, 1);
+    ide8_write_byte(IDE8_ADDR_SECTOR, PROT_OFF / IDE8_SECTOR_SIZE);
+    ide8_write_byte(IDE8_ADDR_LCYL, 0);
+    ide8_write_byte(IDE8_ADDR_HCYL, 0);
+    ide8_write_byte(IDE8_ADDR_COMMAND, IDE8_CMD_SECTOR_WRITE);
+    for (int i = 0; i < IDE8_SECTOR_SIZE && g_ide8.drive[0].cmd == IDE8_CMD_SECTOR_WRITE; i++)
+        ide8_write_byte(IDE8_ADDR_DATA, value);
+    return ide8_peek(0, PROT_OFF) == value;
+}
+
+/**
+ * @brief Zkusí zapsat do všech čtyř médií cestou řadičů a ověří, zda to šlo.
+ * @param allowed Má zápis projít? Jinak se nesmí změnit obraz ani soubor.
+ * @param value   Zapisovaná hodnota, v obrazech zatím na PROT_OFF není.
+ */
+static void prot_write(const st_PROT *p, bool allowed, uint8_t value)
+{
+    st_HANDLER *const handler[] = { &g_fdc[0].drive[1].handler, &g_fdc[0].drive[2].handler, &g_qdisk.handler };
+    const char *const name[] = { "FDD 1", "FDD 2", "Quick Disk" };
+    for (int i = 0; i < 3; i++)
+    {
+        uint8_t v = value, back = 0;
+        TEST_ASSERT_EQUAL_MESSAGE(allowed, generic_driver_write(handler[i], PROT_OFF, &v, 1) == EXIT_SUCCESS, name[i]);
+        TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, generic_driver_read(handler[i], PROT_OFF, &back, 1));
+        TEST_ASSERT_EQUAL_MESSAGE(allowed, back == value, name[i]);
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(allowed, (g_qdisk.status & QDSTS_IMG_READONLY) == 0, "Quick Disk status");
+    TEST_ASSERT_EQUAL_MESSAGE(allowed, ide8_program_write(value), "IDE8");
+    if (!allowed) TEST_ASSERT_TRUE(file_byte(p->fdd2, PROT_OFF) != value && file_byte(p->hdd, PROT_OFF) != value);
+}
+
+/** @brief Ověří důvod ochrany všech čtyř médií; ostatní důvody zůstávají vypnuté. */
+static void prot_reason(bool on)
+{
+    for (unsigned n = 1; n <= 2; n++)
+    {
+        TEST_ASSERT_EQUAL(on, fdc_drive_replay_protected(&g_fdc[0], n) != 0);
+        TEST_ASSERT_FALSE(g_fdc[0].drive[n].user_readonly || g_fdc[0].drive[n].fs_readonly || g_fdc[0].drive[n].shared_readonly);
+    }
+    TEST_ASSERT_EQUAL(on, qdisk_replay_protected() != 0);
+    TEST_ASSERT_FALSE(g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.shared_readonly);
+    TEST_ASSERT_EQUAL(on, ide8_drive_is_readonly(&g_ide8.drive[0]));
+    TEST_ASSERT_EQUAL_UINT8(0, g_ide8.drive[0].readonly);
+}
+
+/** @brief Vloží čtyři obrazy a nahraje pět snímků s hashem každého snímku. */
+static st_PROT prot_begin(void)
+{
+    st_PROT p = { tmp_path("p1.dsk"), tmp_path("p2.dsk"), tmp_path("p.mzq"), NULL, tmp_path("p.mzr"),
+                  g_qdisk.connected, g_qdisk.type };
+    write_test_dsk(p.fdd1);
+    write_test_dsk(p.fdd2);
+    char *zeros = g_malloc0(PROT_QD_LEN);
+    TEST_ASSERT_TRUE(g_file_set_contents(p.qd, zeros, PROT_QD_LEN, NULL));
+    g_free(zeros);
+    fdc_cfg_set_storage_mode(&g_fdc[0], 1, "cached");
+    fdc_cfg_set_storage_mode(&g_fdc[0], 2, "direct");
+    fdc_mount_dskfile(&g_fdc[0], 1, p.fdd1);
+    fdc_mount_dskfile(&g_fdc[0], 2, p.fdd2);
+    QDISK_SET_CONNECTED();
+    QDISK_SET_TYPE_IMAGE();
+    qdisk_set_write_protected(0);
+    (void)qdisk_mount_path(p.qd, 0);
+    TEST_ASSERT_TRUE(g_qdisk.handler_valid);
+    p.hdd = ide8_user_image(0, "p.img", 4096);
+
+    replay_request_record(p.mzr, 1, NULL);
+    replay_on_paused();
+    for (int i = 0; i < 5; i++) next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+    TEST_ASSERT_FALSE(st.leftover.media_protected);
+    return p;
+}
+
+/** @brief Vysune obrazy, vrátí Quick Disk do původního stavu a smaže soubory. */
+static void prot_end(st_PROT *p)
+{
+    (void)replay_media_set_protect(false);
+    fdc_umount(&g_fdc[0], 1);
+    fdc_umount(&g_fdc[0], 2);
+    fdc_cfg_set_storage_mode(&g_fdc[0], 2, "cached");
+    qdisk_umount();
+    g_qdisk.connected = p->qd_connected;
+    g_qdisk.type = p->qd_type;
+    ide8_cleanup(0, p->hdd, p->mzr);
+    g_remove(p->fdd1);
+    g_remove(p->fdd2);
+    g_remove(p->qd);
+    g_free(p->fdd1);
+    g_free(p->fdd2);
+    g_free(p->qd);
+}
+
+/** @brief Spustí přehrání, které musí začít, a zůstane na snímku 0. */
+static void prot_play(const st_PROT *p)
+{
+    replay_request_play(p->mzr, true);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    prot_reason(false); /* přehrává se nad kopiemi */
+}
+
+/**
+ * @brief Přehraje záznam a ukončí ho daným způsobem; ověří oznámení.
+ * @param outcome  REPLAY_OUTCOME_ENDED, REPLAY_OUTCOME_STOPPED nebo REPLAY_OUTCOME_DESYNC.
+ * @param announce Má konec ohlásit ochranu?
+ */
+static void prot_play_end(const st_PROT *p, en_REPLAY_OUTCOME outcome, bool announce)
+{
+    prot_play(p);
+    if (outcome == REPLAY_OUTCOME_DESYNC) g_memory.RAM[0x8000] ^= 1;
+    if (outcome != REPLAY_OUTCOME_STOPPED) for (int i = 0; i < 5 && g_replay_mode == REPLAY_MODE_PLAYING; i++) next_frame();
+    else
+    {
+        next_frame();
+        replay_request_stop();
+        replay_on_paused();
+    }
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(outcome, st.outcome, st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(announce, st.leftover.media_protected, st.outcome_message);
+    TEST_ASSERT_EQUAL_MESSAGE(announce, strstr(st.outcome_message, "the disks are write-protected until you reset the machine") != NULL,
+                              st.outcome_message);
+    g_emulator.paused = true;
+}
+
+/* N1: po každém konci přehrávání jsou vrácená média chráněná proti zápisu, než
+ * ochranu zruší uživatel (reset); cesty, režimy a INI zůstanou. */
+void test_replay_end_protects_media(void)
+{
+    st_PROT p = prot_begin();
+    prot_write(&p, true, 0x11);
+    const en_REPLAY_OUTCOME ends[] = { REPLAY_OUTCOME_ENDED, REPLAY_OUTCOME_STOPPED, REPLAY_OUTCOME_DESYNC };
+    for (size_t i = 0; i < G_N_ELEMENTS(ends); i++)
+    {
+        prot_play_end(&p, ends[i], true);
+        TEST_ASSERT_TRUE(replay_media_protect_is_on());
+        prot_reason(true);
+        prot_write(&p, false, (uint8_t)(0x20 + i));
+        TEST_ASSERT_EQUAL_STRING(p.fdd1, g_fdc[0].drive[1].filename);
+        TEST_ASSERT_EQUAL_STRING(p.fdd2, cfg_dskpath(2));
+        TEST_ASSERT_EQUAL_INT(FDC_STORAGE_DIRECT, g_fdc[0].drive[2].storage_mode);
+        TEST_ASSERT_EQUAL_INT(0, fdc_cfg_get_readonly(&g_fdc[0], 1));
+        TEST_ASSERT_EQUAL_INT(0, qdisc_get_write_protected());
+        TEST_ASSERT_EQUAL_STRING(p.hdd, g_ide8.drive[0].image_path);
+
+        TEST_ASSERT_FALSE(replay_media_set_protect(false)); /* reset od uživatele */
+        TEST_ASSERT_FALSE(replay_media_protect_is_on());
+        prot_reason(false);
+        prot_write(&p, true, (uint8_t)(0x30 + i));
+    }
+    prot_end(&p);
+}
+
+/* Ochranu ruší i vypnutí volby Read-only, zásah menu IDE8 a nové vložení; jen u toho média. */
+void test_replay_protection_manual_end(void)
+{
+    st_PROT p = prot_begin();
+    prot_play_end(&p, REPLAY_OUTCOME_ENDED, true);
+
+    TEST_ASSERT_EQUAL_INT(0, fdc_drive_set_write_protect(&g_fdc[0], 1, 0, NULL));
+    TEST_ASSERT_FALSE(fdc_drive_replay_protected(&g_fdc[0], 1));
+    TEST_ASSERT_TRUE(fdc_drive_replay_protected(&g_fdc[0], 2));
+    fdc_mount_dskfile(&g_fdc[0], 2, p.fdd2);
+    TEST_ASSERT_FALSE(fdc_drive_replay_protected(&g_fdc[0], 2));
+    TEST_ASSERT_TRUE(qdisk_replay_protected());
+    qdisk_set_write_protected(0);
+    TEST_ASSERT_FALSE(qdisk_replay_protected());
+    TEST_ASSERT_TRUE(ide8_drive_is_readonly(&g_ide8.drive[0]));
+    TEST_ASSERT_TRUE(ide8_request_end_replay_protect(0) != 0);
+    device_request_poll();
+    prot_reason(false);
+    prot_write(&p, true, 0x41);
+
+    /* nic nezapisovatelného: není co hlásit, stávající ochrana se nemění */
+    fdc_umount(&g_fdc[0], 1);
+    TEST_ASSERT_EQUAL_INT(0, fdc_drive_set_write_protect(&g_fdc[0], 2, 1, NULL));
+    qdisk_set_write_protected(1);
+    ide8_drive_reopen_image(&g_ide8.drive[0], IDE8_OPEN_READONLY);
+    (void)replay_media_set_protect(true);
+    TEST_ASSERT_FALSE(replay_media_set_protect(true));
+    (void)replay_media_set_protect(false);
+    TEST_ASSERT_TRUE(g_fdc[0].drive[2].user_readonly && g_fdc[0].drive[2].readonly);
+    TEST_ASSERT_TRUE(g_qdisk.user_readonly && g_qdisk.readonly);
+    TEST_ASSERT_EQUAL_UINT8(1, g_ide8.drive[0].readonly);
+    qdisk_set_write_protected(0);
+    fdc_cfg_set_readonly(&g_fdc[0], 2, 0);
+    prot_end(&p);
+}
+
+/* Chráněné médium drží svůj soubor jako zapisovatel: tentýž soubor vložený jinam je
+ * jen pro čtení a zůstane i po zrušení ochrany. */
+void test_replay_protection_single_writer(void)
+{
+    st_PROT p = prot_begin();
+    prot_play_end(&p, REPLAY_OUTCOME_ENDED, true);
+
+    fdc_mount_dskfile(&g_fdc[0], 3, p.fdd1); /* FDD 1 -> FDD 3 */
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[3].shared_readonly);
+    TEST_ASSERT_EQUAL_INT(1, fdc_drive_write_blocker(&g_fdc[0], 3));
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, ide8_drive_open_image(&g_ide8.drive[1], p.fdd2)); /* FDD 2 -> IDE8 HDD1 */
+    TEST_ASSERT_EQUAL_UINT8(1, g_ide8.drive[1].in_use);
+    fdc_mount_dskfile(&g_fdc[1], 0, p.qd); /* Quick Disk -> FDC1; obraz to není, mechanika ho jen nesmí zapisovat */
+    TEST_ASSERT_FALSE(g_fdc[1].drive[0].mounted && !g_fdc[1].drive[0].readonly);
+
+    TEST_ASSERT_FALSE(replay_media_set_protect(false));
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[3].readonly);
+    TEST_ASSERT_EQUAL_UINT8(1, g_ide8.drive[1].readonly);
+    prot_write(&p, true, 0x51);
+
+    fdc_umount(&g_fdc[0], 3);
+    fdc_umount(&g_fdc[1], 0);
+    ide8_drive_eject_image(&g_ide8.drive[1]);
+
+    /* s volbou Read-only od uživatele zapisovatel není a soubor smí zapisovat druhá mechanika */
+    TEST_ASSERT_EQUAL_INT(0, fdc_drive_set_write_protect(&g_fdc[0], 1, 1, NULL));
+    prot_play_end(&p, REPLAY_OUTCOME_ENDED, true);
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[1].user_readonly);
+    TEST_ASSERT_FALSE(replay_media_set_protect(false));
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[1].readonly);
+    fdc_umount(&g_fdc[0], 1);
+    fdc_cfg_set_readonly(&g_fdc[0], 1, 0);
+    prot_end(&p);
+}
+
+/* Zápis sektoru IDE8 rozdělaný v okamžiku zapnutí ochrany do souboru nedojde. */
+void test_replay_protection_unfinished_write(void)
+{
+    char *img = ide8_user_image(0, "half.img", 4096);
+    ide8_write_byte(IDE8_ADDR_HEAD, (uint8_t)(0xA0 | IDE8_HEAD_BUSMODEMASK));
+    ide8_write_byte(IDE8_ADDR_FEATURES, IDE8_FEATURE_8BITON); /* sektor = 512 zápisů; v 16bitovém režimu 256 */
+    ide8_write_byte(IDE8_ADDR_COMMAND, IDE8_CMD_SET_FEATURES);
+    ide8_write_byte(IDE8_ADDR_SCOUNT, 1);
+    ide8_write_byte(IDE8_ADDR_SECTOR, 1);
+    ide8_write_byte(IDE8_ADDR_LCYL, 0);
+    ide8_write_byte(IDE8_ADDR_HCYL, 0);
+    ide8_write_byte(IDE8_ADDR_COMMAND, IDE8_CMD_SECTOR_WRITE);
+    for (int i = 0; i < IDE8_SECTOR_SIZE - 1; i++) ide8_write_byte(IDE8_ADDR_DATA, 0x77);
+    TEST_ASSERT_EQUAL_HEX8(0, file_byte(img, IDE8_SECTOR_SIZE)); /* sektor ještě není celý */
+    TEST_ASSERT_TRUE(replay_media_set_protect(true));
+    ide8_write_byte(IDE8_ADDR_DATA, 0x77);
+    TEST_ASSERT_EQUAL_HEX8(0, file_byte(img, IDE8_SECTOR_SIZE));
+    (void)replay_media_set_protect(false);
+    ide8_write_byte(IDE8_ADDR_DATA, 0x77);
+    TEST_ASSERT_EQUAL_HEX8(0, file_byte(img, IDE8_SECTOR_SIZE));
+    ide8_cleanup(0, img, NULL);
+}
+
+/* Další přehrávání ochranu vrátí, i když selže v přípravě; bez předchozího se při
+ * selhání přípravy nezapne. Záznam bez seznamu médií se odmítne před změnou stroje. */
+void test_replay_prepare_failure_keeps_protection(void)
+{
+    st_PROT p = prot_begin();
+    char *bad = tmp_path("bad.mzr"), *err = NULL;
+    st_REPLAY_DATA *d = replay_data_read(p.mzr, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(d, err ? err : "");
+    static const uint8_t k_bad[1000]; /* disky GIDE se nasazují poslední; tenhle není násobek sektoru */
+    TEST_ASSERT_TRUE(replay_data_add_media(d, "gide.1", "bad.img", k_bad, sizeof(k_bad), NULL, false) >= 0);
+    TEST_ASSERT_TRUE(replay_data_write(d, bad, &err));
+    replay_data_free(d);
+    d = replay_data_read(p.mzr, &err);
+    TEST_ASSERT_NOT_NULL(d);
+    d->media_known = false;
+    char errbuf[256];
+    TEST_ASSERT_EQUAL_STRING("the replay has no list of inserted media, it cannot be played safely",
+                             replay_media_prepare(d, errbuf, sizeof(errbuf)));
+    replay_data_free(d);
+
+    for (int prot = 0; prot < 2; prot++)
+    {
+        if (prot) prot_play_end(&p, REPLAY_OUTCOME_ENDED, true);
+        replay_request_play(bad, true);
+        replay_on_paused();
+        st_REPLAY_STATUS st;
+        replay_get_status(&st);
+        TEST_ASSERT_FALSE(st.request_ok);
+        prot_reason(prot != 0);
+        TEST_ASSERT_EQUAL(prot != 0, replay_media_protect_is_on());
+        prot_write(&p, prot == 0, (uint8_t)(0x61 + prot));
+    }
+    (void)replay_media_set_protect(false);
+
+    /* návrat na začátek záznamu ochranu nezapne a obrazy přehrávání jdou zapisovat */
+    prot_play(&p);
+    next_frame();
+    g_media_writes++;
+    replay_request_seek(0);
+    replay_on_paused();
+    prot_reason(false);
+    replay_request_stop();
+    replay_on_paused();
+    prot_reason(true);
+
+    g_remove(bad);
+    g_free(bad);
+    prot_end(&p);
+}
+
+/* Dočasný obraz z MCP (bytes_b64) se po přehrávání vrátí jako dočasný a chráněný; zavření ho pak smaže. */
+void test_replay_returns_temporary_ide8_image(void)
+{
+    char *img = tmp_path("b64.img"), *mzr = tmp_path("b64.mzr");
+    char *zeros = g_malloc0(4096);
+    TEST_ASSERT_TRUE(g_file_set_contents(img, zeros, 4096, NULL));
+    g_free(zeros);
+    st_IDE8_DRIVE *hd = &g_ide8.drive[0];
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, ide8_drive_open_temp_image(hd, img));
+    ide8_poke(0, 7, 0x5C);
+    st_REPLAY_STATUS st;
+    st_REPLAY_DATA *d;
+    ide8_record(mzr, &st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    ide8_stop(mzr, "ide8.0", &d);
+    replay_data_free(d);
+
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    TEST_ASSERT_TRUE(strcmp(img, hd->image_path) != 0);
+    next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+    TEST_ASSERT_EQUAL_INT(IDE8_STATE_CONNECTED, hd->connected);
+    TEST_ASSERT_EQUAL_STRING(img, hd->image_path);
+    TEST_ASSERT_TRUE(hd->image_is_temp);
+    TEST_ASSERT_TRUE(ide8_drive_is_readonly(hd));
+    TEST_ASSERT_EQUAL_HEX8(0x5C, ide8_peek(0, 7));
+    ide8_drive_close_image(hd);
+    TEST_ASSERT_FALSE_MESSAGE(g_file_test(img, G_FILE_TEST_EXISTS), "closing still deletes it");
+    (void)replay_media_set_protect(false);
     ide8_cleanup(0, img, mzr);
 }
 
@@ -3168,6 +3534,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_media_recorded_and_played_on_copies);
     RUN_TEST(test_media_restore_keeps_drive_attributes);
     RUN_TEST(test_qdisk_buffer_mount);
+    RUN_TEST(test_replay_end_protects_media);
+    RUN_TEST(test_replay_protection_manual_end);
+    RUN_TEST(test_replay_protection_single_writer);
+    RUN_TEST(test_replay_protection_unfinished_write);
+    RUN_TEST(test_replay_prepare_failure_keeps_protection);
+    RUN_TEST(test_replay_returns_temporary_ide8_image);
     RUN_TEST(test_media_writes_counted_ide8);
     RUN_TEST(test_ide8_empty_image);
     RUN_TEST(test_ide8_over_limit_is_announced);

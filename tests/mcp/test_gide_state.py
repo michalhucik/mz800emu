@@ -11,8 +11,9 @@
   12  návrat přehrávání před zápis na disk: stejný otisk i obsah disku jako
       poprvé; v historii živého běhu je zápis na disk řezem,
   13  po konci přehrávání (Stop za běhu, konec záznamu a pokračování z pauzy)
-      zapisuje program dál, disk uživatele ale nevidí: soubor i INI beze
-      změny, vrátí ho až ``media_insert``,
+      zapisuje program dál, disk uživatele je ale chráněný proti zápisu:
+      soubor i INI beze změny, ochranu zruší až ``media_insert`` (reset ověřuje
+      test_replay_end_media.py),
   14  při záznamu a přehrávání se zásahy do karty odmítnou a nic nezmění,
   15  zásahy přes MCP končí osu historie: krok zpět nevrátí rozdělaný zápis
       nad nově vložený disk,
@@ -312,7 +313,8 @@ def user_disk_safe(emu, b, before, what):
     check(counter(emu) != n, f"13 {what}: the program goes on writing")
     check(sha(b) == before, f"13 {what}: the user's disk is unchanged")
     s = slot(emu, "gide0")
-    check(not s["inserted"] and s["path"] == b.as_posix() and s["ro"] is False, f"13 {what}: media_state ({s})")
+    check(s["inserted"] and s["path"] == b.as_posix() and s["ro"] is True and s["ro_until_reset"] is True
+          and s["ro_requested"] is False, f"13 {what}: media_state ({s})")
 
 
 def t13_end(exe, d, rec, b):
@@ -418,7 +420,7 @@ def t17_without_card(exe, d):
     try:
         play_to_end(emu, rec, "17 connected card")
         msg = emu.call("replay_status")["outcome_message"]
-        check(CARD_GONE in msg and "detached" not in msg, f"17 connected card: reported ({msg})")
+        check(CARD_GONE in msg and "write-protected" not in msg, f"17 connected card: reported ({msg})")
         emu.call("periph_attach", {"kind": "gide"})
         s = slot(emu, "gide0")
         check(s["inserted"] is True and Path(s["path"]) == img, f"17 the connected card has its disk again ({s})")

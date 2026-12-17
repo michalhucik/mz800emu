@@ -33,6 +33,11 @@ zapisovat nedovolí. Menu pak u jména ukazuje **(read-only: file in use)** nebo
 **(read-only: file not writable)**, totéž je v okně IDE8 State. Zápis programu
 skončí chybou (stav 61h). Ochrana trvá do odpojení disku.
 
+Po přehrání záznamu vstupů je disk chráněný, dokud stroj neresetujete, menu
+ukazuje **(read-only: after input replay)**. Dřív ochranu zrušíte volbou
+**Allow Writing to HDD0** nebo **Allow Writing to HDD1**, která se v menu
+objeví (viz [replay.md](../replay.md), oddíl Média).
+
 ## Adresování
 
 Registr 7Eh vybírá disk a způsob adresování: CHS (sektory od 1) nebo LBA

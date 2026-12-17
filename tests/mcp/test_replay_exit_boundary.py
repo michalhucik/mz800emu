@@ -9,6 +9,9 @@ dřív posunula poslední bod hranice snímku záznamu (B_f) proti přehráván�
 ``periph``, ``time``). Test nahraje z příkazové řádky několik délek
 a každý záznam ověří v novém procesu: vždy kód 0.
 
+Záznam, který nejde uložit (cíl je adresář) nebo vůbec začít (tentýž obraz
+v obou slotech karty GIDE), končí kódem 3 a ``result.json`` řekne proč.
+
 Proces běží izolovaně (dočasný ``--cfg-dir``/``--work-dir``, vlastní INI,
 ``--no-save-ini``); zabíjí se jen vlastní PID. Výstup anglicky.
 
@@ -21,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
+from gide_programs import make_image  # noqa: E402
 from test_cmt_snapshot import TestFailure, _find_exe, check  # noqa: E402
 from test_replay import cli  # noqa: E402
 
@@ -58,6 +62,22 @@ def main():
             code, res = cli(exe, tmp, f"verify{n}", ["--replay", rec, "--replay-verify"])
             rp = (res or {}).get("replay") or {}
             check(code == 0, f"{n} frames: --replay-verify exit code 0 ({code}, {rp.get('outcome')}, frame {rp.get('outcome_frame')})")
+        # plný adresář místo souboru: start projde, uložení na konci ne
+        rec = tmp / "dir.mzr"
+        rec.mkdir()
+        (rec / "keep.txt").write_text("x")
+        code, res = cli(exe, tmp, "unsaved", ["--speed", "max", "--replay-record", rec, "--exit-after-frames", 5])
+        check(code == 3 and res["exit_code"] == 3 and any("cannot save the replay" in w for w in res["warnings"]),
+              f"a recording that cannot be saved: exit code 3 ({code}, {res['exit_code']}, {res['warnings']})")
+        check((rec / "keep.txt").is_file() and not Path(f"{rec}.tmp").exists(), "the target stays, no temporary file is left")
+
+        img = tmp / "same.img"
+        make_image(img, 1)
+        both = f"[GIDE]\nconnected = 1\nhdd0_filepath = {img.as_posix()}\nhdd1_filepath = {img.as_posix()}\n"
+        code, res = cli(exe, tmp, "refused", ["--speed", "max", "--replay-record", tmp / "no.mzr",
+                                              "--exit-after-frames", 5], ini_extra=both)
+        check(code == 3 and res["reason"] == "error" and "GIDE" in res["message"] and not (tmp / "no.mzr").exists(),
+              f"a refused recording: exit code 3 ({code}, {res['reason']}: {res['message']})")
         ok = True
     except TestFailure as e:
         print(f"FAIL: {e}")

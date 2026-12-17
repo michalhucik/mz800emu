@@ -113,7 +113,7 @@ static const char *reason_media(const st_OVERLAY_VIEW *v)
 
 bool overlay_fdd_wp_on(const st_OVERLAY_VIEW_FDD *d)
 {
-    return d->user_readonly || (d->mounted && (d->fs_readonly || d->shared_readonly));
+    return d->user_readonly || (d->mounted && (d->fs_readonly || d->shared_readonly || d->replay_protect));
 }
 
 /**
@@ -516,7 +516,7 @@ static void run_fdd_save(const st_OVERLAY_VIEW *v, int arg)
 static void run_fdd_wp(const st_OVERLAY_VIEW *v, int arg)
 {
 #if CFG_HWEXT_HAVE_FDC
-    /* vypnutí ruší volbu uživatele i ochranu kvůli sdílení (fdc_drive_set_write_protect()) */
+    /* vypnutí ruší volbu uživatele, ochranu kvůli sdílení i po přehrání záznamu (fdc_drive_set_write_protect()) */
     fdc_request_set_readonly(FDC0, (unsigned)arg, overlay_fdd_wp_on(&v->fdd[arg]) ? 0 : 1);
 #else
     (void)v;

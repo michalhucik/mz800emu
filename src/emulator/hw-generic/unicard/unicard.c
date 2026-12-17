@@ -66,6 +66,7 @@
 #include "libs/qd/qd_dir.h"
 #include "libs/qd/qd_mzq.h"
 #include "replay.h"
+#include "replay_media.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "mzarch/mzarch.h"
 #include "libs/cpu-z80/z80.h"
@@ -827,6 +828,20 @@ static int s_qd_user_took;
 
 
 /**
+ * @brief Má obraz, který do Quick Disku vloží karta, dostat ochranu po přehrání záznamu?
+ *
+ * Kartu řídí program, ne uživatel: ochrana mechaniky platí dál, i když
+ * program obraz mezitím vysunul. Obraz, který uživatel sám odemkl, ji nevrací.
+ * @return 1 = ano (volající po vložení zavolá qdisk_set_replay_protect()), 0 = ne.
+ * @pre Emu vlákno; volá se před zavřením dosavadního obrazu.
+ */
+static int unicard_qd_replay_protect ( void ) {
+    if ( qdisk_replay_protected ( ) ) return 1;
+    return ( !( g_qdisk.status & QDSTS_IMG_READY ) && replay_media_protect_wanted ( ) ) ? 1 : 0;
+}
+
+
+/**
  * @brief Karta převezme Quick Disk (typ UNICARD), volba uživatele zůstane v INI.
  *
  * Při prvním převzetí uloží připojení a typ uživatele a připne je do INI
@@ -840,7 +855,8 @@ static int s_qd_user_took;
  *
  * Obraz uživatele se změnami, které nejde uložit, karta nepřevezme
  * (unicard_qd_user_save_before_take(); dřív se zavřel bez kontroly):
- * mechanika i volba uživatele zůstanou beze změny.
+ * mechanika i volba uživatele zůstanou beze změny. Ochrana po přehrání
+ * záznamu přechází na obraz karty (unicard_qd_replay_protect()).
  * @return 1 = převzato, 0 = odmítnuto kvůli neuložitelným změnám.
  * @pre Emu vlákno nebo inicializace; připojená karta.
  */
@@ -851,12 +867,14 @@ static int unicard_qd_card_take ( void ) {
     };
     if ( s_qd_user.valid && !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) s_qd_user.valid = 0;
     s_qd_user_took = 0;
+    const int protect = unicard_qd_replay_protect ( );
     if ( !s_qd_user.valid ) {
         s_qd_user.type = (unsigned) g_qdisk.type;
         s_qd_user.connected = (unsigned) g_qdisk.connected;
         s_qd_user.valid = 1;
     };
     qdisk_activate_unicard_boot_loader ( );
+    if ( protect ) qdisk_set_replay_protect ( 1 );
     snapshot_config_pin_ini_value ( "QDISK", "mz1f11_type", s_qd_user.type );
     snapshot_config_pin_ini_value ( "QDISK", "mz1f11_connected", s_qd_user.connected );
     return 1;
@@ -898,6 +916,7 @@ static int unicard_qd_user_took ( void ) {
  * převzetí (E24 F6, unicard_qd_card_take()). Volá se při
  * odpojení Unicardu, ze startu, když Unicard připojený není, a při
  * připojení karty, která zavádí zavaděčem SROM (unicard_qd_loader_mode() 0).
+ * Trvá-li ochrana po přehrání záznamu, dostane ji i vrácený obraz.
  */
 static void unicard_qdisk_leave_boot_loader ( void ) {
     int qd_was_loader = QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD;
@@ -915,7 +934,10 @@ static void unicard_qdisk_leave_boot_loader ( void ) {
         };
     };
     s_qd_user.valid = 0;
-    if ( qd_was_loader ) qdisk_open ( );
+    if ( qd_was_loader ) {
+        qdisk_open ( );
+        if ( replay_media_protect_wanted ( ) ) qdisk_set_replay_protect ( 1 );
+    };
 }
 
 
@@ -1381,8 +1403,7 @@ void unicard_reset ( void ) {
          * to ze záznamu, aby otisk nezávisel na poloze kořene SD na hostiteli
          * (jinak přehrání s jiným kořenem SD rozjelo na prvním resetu). */
         char *old = ( g_replay_mode == REPLAY_MODE_PLAYING ) ? g_strdup ( g_qdisk.filename ) : NULL;
-        qdisk_close ( );
-        qdisk_open ( );
+        qdisk_reopen ( );
         if ( old && unicard_is_loader_path ( old ) && unicard_is_loader_path ( g_qdisk.filename ) ) {
             g_strlcpy ( g_qdisk.filename, old, sizeof ( g_qdisk.filename ) );
         };
@@ -2146,12 +2167,16 @@ static void unicard_card_fdc_give_back ( unsigned drive_id ) {
     CFGELM *e = m ? cfgmodule_get_element_by_name ( m, (char*) fdc_dskpath_keyname ( fdc, drive_id ) ) : NULL;
     if ( e ) path = cfgelement_get_text_value ( e );
     char *dup = ( path && path[0] ) ? g_strdup ( path ) : NULL;
+    /* Ochrana po přehrání záznamu platí pro mechaniku dál, vrácení není zásah
+     * uživatele. Karta mezitím mohla mechaniku vysunout, proto nestačí příznak mechaniky. */
+    const unsigned protect = ( fdc_drive_replay_protected ( fdc, drive_id ) || replay_media_protect_wanted ( ) )
+                             ? FDC_MOUNT_REPLAY_PROTECT : 0u;
     unicard_card_fdc_forget ( drive_id );
     recent_media_suspend ( );
     if ( dup ) {
         /* obraz uživatele, který chybí nebo nejde otevřít: mechanika zůstane
          * prázdná, INI uživatele se nezmění (E24c E) */
-        fdc_mount_dskfile_ex ( fdc, drive_id, dup, FDC_MOUNT_INI_KEEP_ON_FAIL );
+        fdc_mount_dskfile_ex ( fdc, drive_id, dup, FDC_MOUNT_INI_KEEP_ON_FAIL | protect );
     } else {
         fdc_umount_keep_cfg ( fdc, drive_id );
     };
@@ -2189,11 +2214,13 @@ int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path ) {
         recent_media_suspend ( );
         /* Read-only SD: obraz v paměti, zápisy programu na SD nejdou
          * (program ochranu nevidí, karta obraz otevřela jen pro čtení) */
-        if ( g_unicard.readonly ) {
-            fdc_mount_dskfile_keep_cfg_discard ( fdc, drive_id, (char*) host_path );
-        } else {
-            fdc_mount_dskfile_keep_cfg ( fdc, drive_id, (char*) host_path );
-        };
+        /* Ochrana po přehrání záznamu zůstává: kartu řídí program, ne uživatel.
+         * Platí i pro mechaniku, kterou program předtím vysunul. */
+        const unsigned protect = ( fdc_drive_replay_protected ( fdc, drive_id )
+                                   || ( !fdc->drive[drive_id].mounted && replay_media_protect_wanted ( ) ) )
+                                 ? FDC_MOUNT_REPLAY_PROTECT : 0u;
+        fdc_mount_dskfile_ex ( fdc, drive_id, (char*) host_path,
+                               FDC_MOUNT_KEEP_CFG | ( g_unicard.readonly ? FDC_MOUNT_DISCARD : 0u ) | protect );
         recent_media_resume ( );
         const st_FDDrive *drv = &fdc->drive[drive_id];
         s_card_fdc[drive_id].fdc = fdc;
@@ -2311,8 +2338,9 @@ int unicard_host_qd_attach ( const char *host_path ) {
          * (obraz karty i zavaděč `mzfloader.mzq` jsou pod kořenem SD). */
         if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) {
             if ( s_card_qd_path || had_card_qd ) {
-                qdisk_close ( );
-                qdisk_open ( );
+                const int protect = unicard_qd_replay_protect ( );
+                qdisk_reopen ( );
+                if ( protect ) qdisk_set_replay_protect ( 1 );
                 unicard_qd_keep_recorded_name ( old );
             };
         } else {

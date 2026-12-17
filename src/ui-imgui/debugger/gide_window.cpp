@@ -110,7 +110,7 @@ static en_GIDE_VIEW_IMAGE image_state(bool connected, const st_GIDE_DRIVE *drv)
 static en_GIDE_VIEW_PROTECTION image_protection(const st_GIDE_DRIVE *drv)
 {
     if (!drv->img.fp) return GIDE_VIEW_PROT_UNKNOWN;
-    if (!drv->img.readonly) return GIDE_VIEW_PROT_NO;
+    if (!drv->img.readonly) return drv->replay_protect ? GIDE_VIEW_PROT_REPLAY : GIDE_VIEW_PROT_NO;
     if (drv->temp) return GIDE_VIEW_PROT_TEMP;
     if (drv->want_readonly) return GIDE_VIEW_PROT_USER;
     return drv->img.in_use ? GIDE_VIEW_PROT_IN_USE : GIDE_VIEW_PROT_FILE;
@@ -366,7 +366,7 @@ static void cell_state(const st_GIDE_VIEW_DRIVE *d, st_UI_CHANGE *chg)
     case GIDE_VIEW_IMAGE_TEMP: text = _("temporary"); break;
     case GIDE_VIEW_IMAGE_DETACHED:
         text = _("image detached"); /* samotné "detached" je v katalozích HEAD gitu */
-        snprintf(tip, sizeof(tip), "%s", _("Detached after input replay or snapshot load to protect the image."));
+        snprintf(tip, sizeof(tip), "%s", _("Detached after snapshot load to protect the image."));
         break;
     case GIDE_VIEW_IMAGE_FAILED:
         text = _("cannot be opened");
@@ -392,6 +392,7 @@ static void cell_protection(const st_GIDE_VIEW_DRIVE *d, st_UI_CHANGE *chg)
     case GIDE_VIEW_PROT_IN_USE: reason = _("file in use"); break;
     case GIDE_VIEW_PROT_FILE: reason = _("file system"); break;
     case GIDE_VIEW_PROT_TEMP: reason = _("set on insertion"); break;
+    case GIDE_VIEW_PROT_REPLAY: reason = _("input replay"); break;
     case GIDE_VIEW_PROT_NO: break;
     }
     if (reason) snprintf(buf, sizeof(buf), "%s (%s)", _("yes"), reason);
@@ -503,7 +504,7 @@ static void render_drives(const st_GIDE_VIEW *v)
     }
     ui_cmp_row(_("Read-only"));
     chip_tooltip(_("Effective write protection and its reason; a write command then ends with ABRT"),
-                 "img.readonly, want_readonly, img.in_use");
+                 "img.readonly, want_readonly, img.in_use, replay_protect");
     for (int u = 0; u < GIDE_UNITS; u++) cell_protection(&v->drive[u], &s_chg.cell[GIDE_ROW_PROTECTION][u]);
     row_ata(v, GIDE_ROW_TOTAL, _("Total sectors"), _("Number of 512-byte sectors and the capacity"), "total_sectors");
     row_ata(v, GIDE_ROW_GEOMETRY, _("Geometry C/H/S"),

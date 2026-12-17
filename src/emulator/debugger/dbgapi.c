@@ -3268,9 +3268,10 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
         case DBGAPI_PERIPH_KIND_GIDE:
         {
 #if CFG_HWEXT_HAVE_GIDE
-            /* Při přehrávání by disk z INI dostal program ze záznamu; brána
-             * replay_dbg_before() odmítá jen při záznamu. Obraz, který nejde
-             * otevřít, připojení nebrání (jako v menu), hlásí ho media_state. */
+            /* Při přehrávání by disk z INI dostal program ze záznamu. Příkaz
+             * ladění odmítne už brána replay_dbg_before(), tady je pojistka
+             * pro přímé volání. Obraz, který nejde otevřít, připojení nebrání
+             * (jako v menu), hlásí ho media_state. */
             if ( replay_is_active ( ) ) return DBGAPI_PERIPH_ERR_REPLAY;
             p->out_changed = ( ( g_gide.connected != 0 ) != attach ) ? 1 : 0;
             if ( p->out_changed ) gide_set_connected ( attach );
@@ -7985,6 +7986,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                         int mounted = fdc_test_drive_id_mounted ( fdc, d );
                         p->slots[ idx ].inserted = mounted ? 1 : 0;
                         p->slots[ idx ].read_only = fdc->drive[ d ].readonly ? 1 : 0;
+                        p->slots[ idx ].read_only_until_reset = fdc_drive_replay_protected ( fdc, d ) ? 1 : 0;
                         if ( mounted && fdc->drive[ d ].filename[ 0 ] )
                         {
                             strncpy ( p->slots[ idx ].filepath,
@@ -8004,6 +8006,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * soubor bez práva zápisu, zavaděč Unicard vždy), ne uložená
              * volba z INI (qdisc_get_write_protected()): po vysunutí 0. */
             p->slots[ idx ].read_only = g_qdisk.readonly ? 1 : 0;
+            p->slots[ idx ].read_only_until_reset = qdisk_replay_protected ( ) ? 1 : 0;
             if ( g_qdisk.filename[ 0 ] )
             {
                 strncpy ( p->slots[ idx ].filepath, g_qdisk.filename,
@@ -8019,7 +8022,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->slots[ idx ].slot = DBGAPI_MEDIA_SLOT_IDE8;
             p->slots[ idx ].inserted =
                 IDE8_TEST_MASTER_CONNECTED ? 1 : 0;
-            p->slots[ idx ].read_only = g_ide8.drive[ 0 ].readonly ? 1 : 0;
+            p->slots[ idx ].read_only = ide8_drive_is_readonly ( &g_ide8.drive[ 0 ] ) ? 1 : 0;
+            p->slots[ idx ].read_only_until_reset = g_ide8.drive[ 0 ].replay_protect ? 1 : 0;
             {
                 /* Otevřený obraz (při přehrávání záznamu vstupů dočasná
                  * kopie, ne cesta z INI); bez obrazu jako dřív cesta z INI. */
@@ -8048,7 +8052,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 const st_GIDE_DRIVE *drv = &g_gide.drive[ u ];
                 s->inserted = ( g_gide.connected && drv->img.fp ) ? 1 : 0;
                 s->read_only = ( s->inserted && gide_drive_is_readonly ( u ) ) ? 1 : 0;
-                s->read_only_requested = ( s->inserted && drv->temp ) ? s->read_only : ( drv->want_readonly ? 1 : 0 );
+                s->read_only_until_reset = ( s->inserted && drv->replay_protect ) ? 1 : 0;
+                s->read_only_requested = ( s->inserted && drv->temp ) ? ( drv->img.readonly ? 1 : 0 ) : ( drv->want_readonly ? 1 : 0 );
                 g_strlcpy ( s->filepath, s->inserted ? gide_drive_open_path ( u ) : drv->filepath, sizeof ( s->filepath ) );
 #endif
             };
@@ -10175,6 +10180,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 const st_FDDrive          *src  = &g_fdc[FDC0].drive[ d ];
                 out->present        = (uint8_t)( src->mounted ? 1 : 0 );
                 out->readonly       = (uint8_t)( src->readonly ? 1 : 0 );
+                out->replay_protect = (uint8_t)( src->replay_protect ? 1 : 0 );
                 out->user_readonly  = (uint8_t)( src->user_readonly ? 1 : 0 );
                 out->fs_readonly    = (uint8_t)( src->fs_readonly ? 1 : 0 );
                 out->storage_mode   = (uint8_t)src->storage_mode;
@@ -10305,6 +10311,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->type              = (uint8_t)( g_qdisk.type & 0xFFu );
             p->status            = (uint8_t)( g_qdisk.status & 0xFFu );
             p->readonly          = (uint8_t)( g_qdisk.readonly ? 1 : 0 );
+            p->replay_protect    = (uint8_t)( g_qdisk.replay_protect ? 1 : 0 );
             p->user_readonly     = (uint8_t)( g_qdisk.user_readonly ? 1 : 0 );
             p->fs_readonly       = (uint8_t)( g_qdisk.fs_readonly ? 1 : 0 );
             p->storage_mode      = (uint8_t)g_qdisk.storage_mode;

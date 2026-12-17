@@ -214,6 +214,11 @@ void SubmenuFDDriveImage(st_FDC *fdc, int drive_id)
         g_snprintf(note, sizeof(note), _("Shared with FDD %d, write-protected"), shared_with);
         ImGui::MenuItem(note, NULL, false, false);
     };
+    const bool replay_ro = fdc_drive_replay_protected(fdc, drive_id) != 0;
+    if (replay_ro)
+    {
+        ImGui::MenuItem(_("Write-protected after input replay, until reset"), NULL, false, false);
+    };
 
     ImGui::Separator();
 
@@ -275,11 +280,11 @@ void SubmenuFDDriveImage(st_FDC *fdc, int drive_id)
     }
     else
     {
-        /* Zaškrtnuto i při ochraně kvůli sdílení; odškrtnutí ruší obojí
+        /* Zaškrtnuto i při ochraně kvůli sdílení a po přehrání záznamu; odškrtnutí ruší vše
          * (fdc_drive_set_write_protect()). Dokud tentýž soubor drží jiná
          * mechanika se zápisem, ochranu sundat nejde: položka je zakázaná
          * a důvod ukáže tooltip. */
-        bool ro_pref = (user_ro_cfg != 0) || shared_ro;
+        bool ro_pref = (user_ro_cfg != 0) || shared_ro || replay_ro;
         const bool locked = ro_pref && is_mounted && (wp_blocker >= 0);
         if (ImGui::MenuItem(_L("Read-only"), NULL, &ro_pref, !locked))
         {

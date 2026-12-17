@@ -10,6 +10,7 @@
 
 #include "ui-imgui/topmenu/topmenu.h"
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 #include "emulator/hw-generic/ide8/ide8.h"
 #include "emulator/hw-generic/ide8/ide8_request.h"
@@ -47,6 +48,12 @@ void imgui_ide8_gstring_add_filepath(GString *str, en_IDE8_DRIVE drive_id)
         {
             char *label = g_strdup_printf(drive->in_use ? _("%s (read-only: file in use)")
                                                         : _("%s (read-only: file not writable)"), str->str);
+            g_string_assign(str, label);
+            g_free(label);
+        }
+        else if (drive->replay_protect)
+        {
+            char *label = g_strdup_printf(_("%s (read-only: after input replay)"), str->str);
             g_string_assign(str, label);
             g_free(label);
         };
@@ -106,6 +113,22 @@ void imgui_ide8_open_file(en_IDE8_DRIVE drive_id)
     };
 }
 
+/**
+ * @brief Položka, která zruší ochranu disku po přehrání záznamu; jinak se nekreslí.
+ *
+ * Disk IDE8 nemá volbu Read-only, jejím vypnutím se ochrana ruší u ostatních médií.
+ *
+ * @param drive_id Disk.
+ * @param label    Přeložený popisek se stabilním ID.
+ * @pre Uvnitř menu, pod device_state_lock().
+ */
+static void imgui_ide8_allow_writing(en_IDE8_DRIVE drive_id, const char *label)
+{
+    if (!g_ide8.drive[drive_id].replay_protect) return;
+    if (ImGui::MenuItem(label)) ide8_request_end_replay_protect(drive_id);
+    ui_tooltipf("%s", _("The disk is write-protected after input replay until you reset the machine. This ends the protection now."));
+}
+
 void imgui_menu_ide8(void)
 {
     if (ImGui::BeginMenu(_L("IDE8")))
@@ -130,6 +153,7 @@ void imgui_menu_ide8(void)
         {
             imgui_ide8_open_file(IDE8_DRIVE_MASTER);
         };
+        imgui_ide8_allow_writing(IDE8_DRIVE_MASTER, _L("Allow Writing to HDD0"));
 
         ImGui::Separator();
 
@@ -153,6 +177,7 @@ void imgui_menu_ide8(void)
         {
             imgui_ide8_open_file(IDE8_DRIVE_SLAVE);
         };
+        imgui_ide8_allow_writing(IDE8_DRIVE_SLAVE, _L("Allow Writing to HDD1"));
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
         /* memory-disk-state: debugger okno se stavem IDE8 radice. */

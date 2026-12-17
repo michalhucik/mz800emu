@@ -10,6 +10,7 @@
 
 #include "mztest.h"
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <string.h>
 
 #include "emulator/snapshot/snapshot.h"
@@ -90,6 +91,21 @@ void test_mgr_result_to_string(void)
 /* ================================================================
  * UNIT TESTY
  * ================================================================ */
+
+/** @brief Cíl, který přepsat nejde (prázdný adresář), po neúspěšném uložení zůstane. */
+void test_mgr_save_keeps_target(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    g_emulator.paused = true;
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir(TMP_FILE, 0755));
+    en_SNAPSHOT_RESULT res = snapshot_save(TMP_FILE, "target is a directory");
+    const bool kept = g_file_test(TMP_FILE, G_FILE_TEST_IS_DIR);
+    const bool tmp_left = g_file_test("tests/data/tmp/test_mgr.mzs.tmp", G_FILE_TEST_EXISTS);
+    g_rmdir(TMP_FILE);
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_ERR_IO, res);
+    TEST_ASSERT_TRUE(kept);
+    TEST_ASSERT_FALSE(tmp_left);
+}
 
 /* save + load roundtrip — základní test celého pipeline */
 void test_mgr_save_load_roundtrip(void)
@@ -354,6 +370,7 @@ int main(int argc, char *argv[])
 
     /* unit */
     RUN_TEST(test_mgr_save_load_roundtrip);
+    RUN_TEST(test_mgr_save_keeps_target);
     RUN_TEST(test_mgr_save_requires_pause);
     RUN_TEST(test_mgr_save_via_snapshot_safepoint);
     RUN_TEST(test_mgr_safepoint_does_not_set_paused);

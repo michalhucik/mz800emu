@@ -48,8 +48,8 @@ static int s_dialog_open = 0;
 static uint32_t s_pending_seq = 0;
 /** @brief Naposledy ohlášený výsledek (výsledek + snímek + text = otisk). */
 static char s_last_outcome_key[REPLAY_STATUS_TEXT_MAX + 64] = "";
-/** @brief Naposledy ohlášený výsledek nechal odpojené disky nebo kartu GIDE: stejný výsledek dalšího přehrávání se ohlásí znovu. */
-static bool s_last_outcome_gide = false;
+/** @brief Naposledy ohlášený výsledek nechal chráněné disky nebo odpojenou kartu GIDE: stejný výsledek dalšího přehrávání se ohlásí znovu. */
+static bool s_last_outcome_leftover = false;
 /** @brief Požadavek z nabídky: otevřít dialog seeku. */
 static bool s_seek_dialog_request = false;
 /** @brief Cílový snímek v dialogu seeku. */
@@ -313,9 +313,9 @@ static void replay_open_dialog(bool record)
 /**
  * @brief Ohlásí chybu vyřízeného požadavku a nový výsledek záznamu / přehrávání.
  *
- * Zastavení uživatelem se hlásí jen tehdy, když po přehrávání zůstaly odpojené disky
- * nebo celá karta GIDE; u rozjetí se věta o nich přidá k hlášení. Text výsledku ji má
- * u ostatních konců už sám.
+ * Zastavení uživatelem se hlásí jen tehdy, když po přehrávání zůstaly disky chráněné
+ * proti zápisu nebo odpojená karta GIDE; u rozjetí se věta o nich přidá k hlášení. Text
+ * výsledku ji má u ostatních konců už sám.
  */
 static void replay_notify(void)
 {
@@ -335,21 +335,25 @@ static void replay_notify(void)
 
     if (st.outcome == REPLAY_OUTCOME_NONE || st.mode != REPLAY_MODE_OFF)
     {
-        if (s_last_outcome_gide) s_last_outcome_key[0] = '\0';
+        if (s_last_outcome_leftover) s_last_outcome_key[0] = '\0';
         return;
     };
     char key[sizeof(s_last_outcome_key)];
     g_snprintf(key, sizeof(key), "%d:%u:%s", (int)st.outcome, st.outcome_frame, st.outcome_message);
     if (strcmp(key, s_last_outcome_key) == 0) return;
     g_strlcpy(s_last_outcome_key, key, sizeof(s_last_outcome_key));
-    s_last_outcome_gide = st.gide_end != REPLAY_GIDE_KEPT;
+    s_last_outcome_leftover = st.leftover.media_protected || st.leftover.gide_card_off;
 
     char msg[2 * REPLAY_STATUS_TEXT_MAX + 64];
-    const char *gide = "";
-    if (st.gide_end == REPLAY_GIDE_DISKS_DETACHED)
-        gide = _("The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu.");
-    else if (st.gide_end == REPLAY_GIDE_CARD_DISCONNECTED)
-        gide = _("The replay disconnected the GIDE card. Connect it again in the GIDE (experimental) menu.");
+    char left[REPLAY_STATUS_TEXT_MAX] = "";
+    if (st.leftover.media_protected)
+        g_strlcat(left, _("The disks are write-protected until you reset the machine."), sizeof(left));
+    if (st.leftover.gide_card_off)
+    {
+        if (left[0]) g_strlcat(left, "\n", sizeof(left));
+        g_strlcat(left, _("The replay disconnected the GIDE card. Connect it again in the GIDE (experimental) menu."),
+                  sizeof(left));
+    };
     switch (st.outcome)
     {
         case REPLAY_OUTCOME_RECORDED:
@@ -363,10 +367,10 @@ static void replay_notify(void)
         case REPLAY_OUTCOME_DESYNC:
             g_snprintf(msg, sizeof(msg), _("Replay differs from the recording at frame %u (%s)"),
                        st.outcome_frame, st.desync_parts);
-            if (gide[0])
+            if (left[0])
             {
                 g_strlcat(msg, "\n", sizeof(msg));
-                g_strlcat(msg, gide, sizeof(msg));
+                g_strlcat(msg, left, sizeof(msg));
             };
             snapshot_notification_show_ex(msg, true, _("Replay Desync"));
             break;
@@ -375,7 +379,7 @@ static void replay_notify(void)
             snapshot_notification_show_ex(msg, true, _("Replay Error"));
             break;
         case REPLAY_OUTCOME_STOPPED:
-            if (gide[0]) snapshot_notification_show_ex(gide, false, NULL);
+            if (left[0]) snapshot_notification_show_ex(left, false, NULL);
             break;
         default:
             break;

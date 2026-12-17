@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 10:44+0100\n"
+"POT-Creation-Date: 2026-12-17 14:37+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Italiano\n"
@@ -66,24 +66,24 @@ msgstr ""
 "Indirizzo = 0x%04x\n"
 "Istruzione = '%s'\n"
 
-#: src/emulator/emulator.c:575 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "IN PAUSA"
 
-#: src/emulator/emulator.c:578 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:588 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "Velocità massima"
 
-#: src/emulator/emulator.c:581 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:591 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "Velocità personalizzata"
 
-#: src/emulator/emulator.c:583
+#: src/emulator/emulator.c:593
 msgid "Normal speed"
 msgstr "Velocità normale"
 
-#: src/emulator/emulator.c:589
+#: src/emulator/emulator.c:599
 msgid "MUTED"
 msgstr "MUTO"
 
@@ -102,7 +102,7 @@ msgstr ""
 "continuare."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3733
+#: src/emulator/hw-generic/qdisk/qdisk.c:3803
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -120,11 +120,11 @@ msgstr ""
 "%d, che può scriverci."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3743
+#: src/emulator/hw-generic/qdisk/qdisk.c:3813
 msgid "The image was not saved: another medium writes to its file."
 msgstr "L'immagine non è stata salvata: un altro supporto scrive nel suo file."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2042
+#: src/emulator/hw-generic/fdc/fdc.c:2101
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Seleziona il file immagine DSK per FDC%u unità FD%d"
@@ -147,7 +147,7 @@ msgstr ""
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:188
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:295
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "L'immagine è inserita anche in FDD %d, che può scriverci."
@@ -230,7 +230,7 @@ msgstr "errore sconosciuto"
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: l'immagine disco '%s' non può essere usata: %s"
 
-#: src/emulator/hw-generic/ide8/ide8.c:399
+#: src/emulator/hw-generic/ide8/ide8.c:413
 #: src/emulator/hw-generic/ide8/ide8_request.c:23
 #, c-format
 msgid ""
@@ -240,7 +240,7 @@ msgstr ""
 "IDE8 HDD%d: l'immagine disco '%s' non può essere aperta. Il disco resta "
 "scollegato."
 
-#: src/emulator/hw-generic/ide8/ide8.c:400
+#: src/emulator/hw-generic/ide8/ide8.c:414
 #, c-format
 msgid ""
 "IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
@@ -249,15 +249,15 @@ msgstr ""
 "IDE8 HDD%d: l'immagine disco '%s' non esiste. Il disco resta scollegato; "
 "collegalo in HW e dispositivi > IDE8 per creare una nuova immagine vuota."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1571
+#: src/emulator/hw-generic/qdisk/qdisk.c:1578
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Seleziona un file .MZQ o .QDF esistente o crea una nuova immagine QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1574
+#: src/emulator/hw-generic/qdisk/qdisk.c:1581
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Seleziona directory da montare come Quick Disk virtuale"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3565
+#: src/emulator/hw-generic/qdisk/qdisk.c:3635
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -339,18 +339,18 @@ msgstr ""
 "nell'unità. Rendi scrivibile il suo file (o espellilo senza salvare) e "
 "resetta l'MZ; la scheda inserirà allora la sua immagine Quick Disk."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2795
+#: src/emulator/hw-generic/unicard/unicard.c:2794
 msgid "Select SD root directory for Unicard"
 msgstr "Seleziona directory radice SD per Unicard"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:42
-#: src/ui-imgui/overlay/overlay_view.cpp:825
-#: src/ui-imgui/overlay/overlay_view.cpp:926
+#: src/ui-imgui/overlay/overlay_view.cpp:826
+#: src/ui-imgui/overlay/overlay_view.cpp:927
 msgid "Standard Sharp MZ-800 ROM"
 msgstr "ROM standard Sharp MZ-800"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:43
-#: src/ui-imgui/overlay/overlay_view.cpp:826
+#: src/ui-imgui/overlay/overlay_view.cpp:827
 msgid "JSS ROMs"
 msgstr "JSS ROMs"
 
@@ -363,46 +363,46 @@ msgid "JSS v1.03 - for Pezik (devel)"
 msgstr "JSS v1.03 - for Pezik (devel)"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:47
-#: src/ui-imgui/overlay/overlay_view.cpp:827
+#: src/ui-imgui/overlay/overlay_view.cpp:828
 msgid "JSS v1.08C - for MZ-1R18"
 msgstr "JSS v1.08C - for MZ-1R18"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:48
-#: src/ui-imgui/overlay/overlay_view.cpp:828
+#: src/ui-imgui/overlay/overlay_view.cpp:829
 msgid "JSS v1.06A - for Pezik"
 msgstr "JSS v1.06A - for Pezik"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:49
-#: src/ui-imgui/overlay/overlay_view.cpp:829
+#: src/ui-imgui/overlay/overlay_view.cpp:830
 msgid "Willy ROMs"
 msgstr "Willy ROMs"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:50
-#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:831
 msgid "Willy - English"
 msgstr "Willy - Inglese"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:51
-#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:832
 msgid "Willy - German"
 msgstr "Willy - Tedesco"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:52
-#: src/ui-imgui/overlay/overlay_view.cpp:832
+#: src/ui-imgui/overlay/overlay_view.cpp:833
 msgid "Willy - Japanese"
 msgstr "Willy - Giapponese"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:53
-#: src/ui-imgui/overlay/overlay_view.cpp:833
+#: src/ui-imgui/overlay/overlay_view.cpp:834
 msgid "User"
 msgstr "Utente"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:54
-#: src/ui-imgui/overlay/overlay_view.cpp:834
+#: src/ui-imgui/overlay/overlay_view.cpp:835
 msgid "User Defined ROM"
 msgstr "ROM definita dall'utente"
 
-#: src/emulator/replay.c:1912
+#: src/emulator/replay.c:1920
 #, c-format
 msgid ""
 "The image of %s is too large to be stored in the input recording. Playback "
@@ -417,7 +417,7 @@ msgstr ""
 #: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
-#: src/ui-imgui/debugger/fdc_window.cpp:446
+#: src/ui-imgui/debugger/fdc_window.cpp:426
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr "vuoto"
@@ -955,7 +955,7 @@ msgstr "Acquisisci audio avvia e ferma l'acquisizione."
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:98
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:403
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:409
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:124
 #: src/ui-imgui/topmenu/menu_replay.cpp:280
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:496
@@ -1040,7 +1040,7 @@ msgid "Last result"
 msgstr "Ultimo risultato"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:489
-#: src/ui-imgui/debugger/qdisk_window.cpp:432
+#: src/ui-imgui/debugger/qdisk_window.cpp:430
 msgid "Files"
 msgstr "File"
 
@@ -1633,7 +1633,7 @@ msgstr "Avviso dimensione MZF"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
-#: src/ui-imgui/debugger/qdisk_window.cpp:439
+#: src/ui-imgui/debugger/qdisk_window.cpp:437
 msgid "MZF file"
 msgstr "File MZF"
 
@@ -1830,7 +1830,7 @@ msgstr "Scarta registrazione"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
 #: src/ui-imgui/cmt/cmt_window.cpp:2400
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:756
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:757
 msgid "Stop recording"
 msgstr "Ferma registrazione"
 
@@ -2274,7 +2274,7 @@ msgstr "Registrazione grezza"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
 #: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:694
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:695
 msgid "No tape"
 msgstr "Nessun nastro"
 
@@ -2358,7 +2358,7 @@ msgstr "Tempo del blocco"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
 #: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
 #, c-format
 msgid "Block %d / %d"
 msgstr "Blocco %d / %d"
@@ -2417,7 +2417,7 @@ msgstr "Apri nastro..."
 #: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
 #: src/ui-imgui/cmt/cmt_window.cpp:4745
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:695
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "New tape"
 msgstr "Nuovo nastro"
 
@@ -2824,12 +2824,12 @@ msgstr "Proprietà del nastro"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4260
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
-#: src/ui-imgui/debugger/fdc_window.cpp:449
+#: src/ui-imgui/debugger/fdc_window.cpp:429
 #: src/ui-imgui/debugger/ide8_window.cpp:194
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
-#: src/ui-imgui/debugger/qdisk_window.cpp:349
+#: src/ui-imgui/debugger/qdisk_window.cpp:351
 #: src/ui-imgui/devices/media_exit_dialog.cpp:797
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
@@ -3599,7 +3599,7 @@ msgstr "Limite inferiore"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4542
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:220
-#: src/ui-imgui/debugger/gide_window.cpp:576
+#: src/ui-imgui/debugger/gide_window.cpp:577
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/pioz80_window.cpp:324
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:631
@@ -3793,12 +3793,12 @@ msgstr ""
 "Reference: docs/cz/debugger/breakpoints/match-modes.md"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:254
+#: src/ui-imgui/debugger/ide8_window.cpp:255
 msgid "8-bit"
 msgstr "8 bit"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:254
+#: src/ui-imgui/debugger/ide8_window.cpp:255
 msgid "16-bit"
 msgstr "16 bit"
 
@@ -4806,7 +4806,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "Breakpoint##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
-#: src/ui-imgui/debugger/gide_window.cpp:437
+#: src/ui-imgui/debugger/gide_window.cpp:438
 #: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
@@ -4845,12 +4845,12 @@ msgstr "rifiuta"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:330
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1781
-#: src/ui-imgui/debugger/qdisk_window.cpp:256
+#: src/ui-imgui/debugger/qdisk_window.cpp:258
 msgid "connected"
 msgstr "collegato"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:330
-#: src/ui-imgui/debugger/qdisk_window.cpp:256
+#: src/ui-imgui/debugger/qdisk_window.cpp:258
 msgid "not connected"
 msgstr "non collegato"
 
@@ -7369,7 +7369,7 @@ msgstr ""
 "data port"
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
-#: src/ui-imgui/debugger/gide_window.cpp:495
+#: src/ui-imgui/debugger/gide_window.cpp:496
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
 #: src/ui-imgui/topmenu/replay_window.cpp:349
 #: src/ui-imgui/topmenu/replay_window.cpp:558
@@ -7799,13 +7799,13 @@ msgid "Save##dasm_save_confirm"
 msgstr "Salva##dasm_save_confirm"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:995
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:396
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:402
 #, c-format
 msgid "The file %s already exists. Replace it?"
 msgstr "Il file %s esiste già. Sostituirlo?"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:996
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:385
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:391
 msgid "Replace File?"
 msgstr "Sostituire il file?"
 
@@ -9133,263 +9133,237 @@ msgstr "Trigger##evw_tab_triggers"
 msgid "Recording##evw_tab_recording"
 msgstr "Registrazione##evw_tab_recording"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:272
+#: src/ui-imgui/debugger/fdc_window.cpp:274
 #, c-format
 msgid "drive %u, motor on"
 msgstr "unità %u, motore acceso"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:273
+#: src/ui-imgui/debugger/fdc_window.cpp:275
 #, c-format
 msgid "drive %u, motor off"
 msgstr "unità %u, motore spento"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:286
+#: src/ui-imgui/debugger/fdc_window.cpp:288
 msgid "Registers"
 msgstr "Registri"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:289
+#: src/ui-imgui/debugger/fdc_window.cpp:291
 msgid "Status register (semantics per type I/II/III)"
 msgstr "Registro di stato (semantica per type I/II/III)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:291
+#: src/ui-imgui/debugger/fdc_window.cpp:293
 msgid "Last received command (true-bus opcode)"
 msgstr "Ultimo comando ricevuto (opcode true-bus)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:298
+#: src/ui-imgui/debugger/fdc_window.cpp:300
 msgid "Motor / drive select"
 msgstr "Motore / selezione unità"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:299
+#: src/ui-imgui/debugger/fdc_window.cpp:301
 msgid "bit 0..1 = drive id, bit 2 = EDR, bit 7 = motor"
 msgstr "bit 0..1 = id drive, bit 2 = EDR, bit 7 = motor"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:300
+#: src/ui-imgui/debugger/fdc_window.cpp:302
 msgid "Side"
 msgstr "Lato"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:302
+#: src/ui-imgui/debugger/fdc_window.cpp:304
 msgid "Density"
 msgstr "Densità"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:304
+#: src/ui-imgui/debugger/fdc_window.cpp:306
 msgid "HD Patch INT enable"
 msgstr "HD Patch: abilita INT"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:305
+#: src/ui-imgui/debugger/fdc_window.cpp:307
 msgid "HD Patch interrupt enable (port 0xDF)"
 msgstr "HD Patch: abilitazione interrupt (porta 0xDF)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:335
-#: src/ui-imgui/debugger/gide_window.cpp:525
+#: src/ui-imgui/debugger/fdc_window.cpp:337
+#: src/ui-imgui/debugger/gide_window.cpp:526
 msgid "Transfer"
 msgstr "Trasferimento"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:338
+#: src/ui-imgui/debugger/fdc_window.cpp:340
 msgid "Bytes remaining"
 msgstr "Byte rimanenti"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:338
+#: src/ui-imgui/debugger/fdc_window.cpp:340
 msgid "Bytes remaining in R/W transfer (0 = idle)"
 msgstr "Byte rimanenti per il trasferimento R/W (0 = idle)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:339
+#: src/ui-imgui/debugger/fdc_window.cpp:341
 msgid "Buffer position"
 msgstr "Posizione buffer"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:340
-#: src/ui-imgui/debugger/fdc_window.cpp:387
+#: src/ui-imgui/debugger/fdc_window.cpp:342
+#: src/ui-imgui/debugger/fdc_window.cpp:389
 msgid "Sector size (bytes)"
 msgstr "Dimensione settore (byte)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:342
+#: src/ui-imgui/debugger/fdc_window.cpp:344
 msgid "Status semantics"
 msgstr "Semantica di STATUS"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:343
+#: src/ui-imgui/debugger/fdc_window.cpp:345
 msgid "0 = Type I, 1 = Type II/III"
 msgstr "0 = Type I, 1 = Type II/III"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:346
+#: src/ui-imgui/debugger/fdc_window.cpp:348
 msgid "Multi-sector R/W"
 msgstr "L/S multisettore"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:350
+#: src/ui-imgui/debugger/fdc_window.cpp:352
 msgid "STATUS reads in a row"
 msgstr "Letture di STATUS consecutive"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:351
+#: src/ui-imgui/debugger/fdc_window.cpp:353
 msgid "HD Patch INT throttle"
 msgstr "HD Patch: limitatore INT"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:351
+#: src/ui-imgui/debugger/fdc_window.cpp:353
 msgid "HD Patch INT throttle counter (> 2 fires)"
 msgstr "Contatore throttle HD Patch INT (> 2 attiva)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:354
+#: src/ui-imgui/debugger/fdc_window.cpp:356
 msgid "Head track / side / sector"
 msgstr "Testina: traccia / lato / settore"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:361
+#: src/ui-imgui/debugger/fdc_window.cpp:363
 msgid "Flags"
 msgstr "Flag"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:365
+#: src/ui-imgui/debugger/fdc_window.cpp:367
 msgid "BUSY pending"
 msgstr "BUSY in attesa"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:366
+#: src/ui-imgui/debugger/fdc_window.cpp:368
 msgid "The next STATUS read returns BUSY"
 msgstr "La prossima lettura di STATUS restituisce BUSY"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:367
+#: src/ui-imgui/debugger/fdc_window.cpp:369
 msgid "DRQ delayed"
 msgstr "DRQ ritardato"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:368
+#: src/ui-imgui/debugger/fdc_window.cpp:370
 msgid "The next STATUS read returns BUSY without DRQ"
 msgstr "La prossima lettura di STATUS restituisce BUSY senza DRQ"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:370
+#: src/ui-imgui/debugger/fdc_window.cpp:372
 msgid "Step direction"
 msgstr "Direzione del passo"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:371
+#: src/ui-imgui/debugger/fdc_window.cpp:373
 msgid "+1 = the last step went inwards, -1 = outwards"
 msgstr "+1 = ultimo passo verso l'interno, -1 = verso l'esterno"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:374
+#: src/ui-imgui/debugger/fdc_window.cpp:376
 msgid "Track read / write"
 msgstr "Lettura / scrittura traccia"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:377
+#: src/ui-imgui/debugger/fdc_window.cpp:379
 msgid "Format stage"
 msgstr "Fase di formattazione"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:378
+#: src/ui-imgui/debugger/fdc_window.cpp:380
 msgid "0=idle, 1=wait IDAM, 2=ID, 3=data, 4=wait next, 5=done"
 msgstr "0=idle, 1=attesa IDAM, 2=ID, 3=dati, 4=attesa successivo, 5=fatto"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:385
+#: src/ui-imgui/debugger/fdc_window.cpp:387
 msgid "Format bytes in stage"
 msgstr "Byte di formato nella fase"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:386
+#: src/ui-imgui/debugger/fdc_window.cpp:388
 msgid "Sectors on track"
 msgstr "Settori sulla traccia"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:388
+#: src/ui-imgui/debugger/fdc_window.cpp:390
 msgid "Sector size code"
 msgstr "Codice dimensione settore"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:391
+#: src/ui-imgui/debugger/fdc_window.cpp:393
 msgid "Buffered sector index"
 msgstr "Indice settore nel buffer"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:421
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
-#: src/ui-imgui/debugger/gide_window.cpp:397
-#: src/ui-imgui/debugger/ide8_window.cpp:211
-#: src/ui-imgui/debugger/qdisk_window.cpp:364
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
-msgid "yes"
-msgstr "sì"
-
-#: src/ui-imgui/debugger/fdc_window.cpp:421
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
-#: src/ui-imgui/debugger/gide_window.cpp:398
-#: src/ui-imgui/debugger/ide8_window.cpp:208
-#: src/ui-imgui/debugger/qdisk_window.cpp:364
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
-msgid "no"
-msgstr "no"
-
-#: src/ui-imgui/debugger/fdc_window.cpp:422
-#: src/ui-imgui/debugger/fdc_window.cpp:423
-#: src/ui-imgui/debugger/gide_window.cpp:391
-#: src/ui-imgui/debugger/qdisk_window.cpp:365
-#: src/ui-imgui/debugger/qdisk_window.cpp:366
-msgid "user"
-msgstr "utente"
-
-#: src/ui-imgui/debugger/fdc_window.cpp:422
-#: src/ui-imgui/debugger/fdc_window.cpp:424
-#: src/ui-imgui/debugger/gide_window.cpp:393
-#: src/ui-imgui/debugger/ide8_window.cpp:211
-#: src/ui-imgui/debugger/qdisk_window.cpp:365
-#: src/ui-imgui/debugger/qdisk_window.cpp:367
-msgid "file system"
-msgstr "file system"
-
-#: src/ui-imgui/debugger/fdc_window.cpp:438
+#: src/ui-imgui/debugger/fdc_window.cpp:418
 msgid "Drives"
 msgstr "Unità"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:441
+#: src/ui-imgui/debugger/fdc_window.cpp:421
 msgid "Disk"
 msgstr "Disco"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:446
+#: src/ui-imgui/debugger/fdc_window.cpp:426
 msgid "mounted"
 msgstr "montato"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:457
+#: src/ui-imgui/debugger/fdc_window.cpp:437
 #: src/ui-imgui/topmenu/menu_debugger.cpp:630
 msgid "Storage"
 msgstr "Storage"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:462
-#: src/ui-imgui/debugger/qdisk_window.cpp:239
+#: src/ui-imgui/debugger/fdc_window.cpp:442
+#: src/ui-imgui/debugger/qdisk_window.cpp:241
 msgid "direct"
 msgstr "diretto"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:462
-#: src/ui-imgui/debugger/qdisk_window.cpp:241
+#: src/ui-imgui/debugger/fdc_window.cpp:442
+#: src/ui-imgui/debugger/qdisk_window.cpp:243
 msgid "discard"
 msgstr "scarta"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:462
-#: src/ui-imgui/debugger/qdisk_window.cpp:237
+#: src/ui-imgui/debugger/fdc_window.cpp:442
+#: src/ui-imgui/debugger/qdisk_window.cpp:239
 msgid "cached"
 msgstr "in cache"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:466
-#: src/ui-imgui/debugger/gide_window.cpp:504
+#: src/ui-imgui/debugger/fdc_window.cpp:446
+#: src/ui-imgui/debugger/gide_window.cpp:505
 #: src/ui-imgui/debugger/ide8_window.cpp:202
-#: src/ui-imgui/debugger/qdisk_window.cpp:369
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
+#: src/ui-imgui/debugger/qdisk_window.cpp:367
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:289
 msgid "Read-only"
 msgstr "Sola lettura"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:467
-#: src/ui-imgui/debugger/qdisk_window.cpp:369
+#: src/ui-imgui/debugger/fdc_window.cpp:447
+#: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid ""
 "Effective write protection; in brackets the reasons kept separately (user "
-"setting, file system)"
-msgstr ""
-"Protezione da scrittura effettiva; tra parentesi i motivi tenuti separati "
-"(impostazione utente, file system)"
+"setting, file system, input replay until reset)"
+msgstr "Protezione da scrittura effettiva; tra parentesi i motivi tenuti separati (impostazione utente, file system, replay fino al reset)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:478
+#: src/ui-imgui/debugger/fdc_window.cpp:452
+#: src/ui-imgui/debugger/gide_window.cpp:391
+#: src/ui-imgui/debugger/qdisk_window.cpp:366
+msgid "user"
+msgstr "utente"
+
+#: src/ui-imgui/debugger/fdc_window.cpp:452
+#: src/ui-imgui/debugger/gide_window.cpp:393
+#: src/ui-imgui/debugger/ide8_window.cpp:211
+#: src/ui-imgui/debugger/qdisk_window.cpp:366
+msgid "file system"
+msgstr "file system"
+
+#: src/ui-imgui/debugger/fdc_window.cpp:458
 msgid "Geometry"
 msgstr "Geometria"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:488
+#: src/ui-imgui/debugger/fdc_window.cpp:468
 #, c-format
 msgid "%u tracks, %u sides"
 msgstr "%u tracce, %u lati"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:492
+#: src/ui-imgui/debugger/fdc_window.cpp:472
 msgid "Total tracks"
 msgstr "Tracce totali"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:506
+#: src/ui-imgui/debugger/fdc_window.cpp:486
 msgid "Image size"
 msgstr "Dimensione immagine"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:568
+#: src/ui-imgui/debugger/fdc_window.cpp:548
 #: src/ui-imgui/debugger/gide_window.cpp:209
 #: src/ui-imgui/debugger/ide8_window.cpp:181
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
@@ -9399,26 +9373,26 @@ msgstr "Dimensione immagine"
 msgid "Connected"
 msgstr "Connesso"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:568
+#: src/ui-imgui/debugger/fdc_window.cpp:548
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:142
 #: src/ui-imgui/plotter/plotter_window.cpp:732
 msgid "Not connected"
 msgstr "Non connesso"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:609
+#: src/ui-imgui/debugger/fdc_window.cpp:589
 #: src/ui-imgui/topmenu/menu_debugger.cpp:635
 msgid "FDC State"
 msgstr "Stato FDC"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:628
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
+#: src/ui-imgui/debugger/fdc_window.cpp:608
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:482
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standard)"
 
-#: src/ui-imgui/debugger/fdc_window.cpp:628
+#: src/ui-imgui/debugger/fdc_window.cpp:608
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:488
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (secondario)"
@@ -9767,6 +9741,23 @@ msgstr "azzerato"
 msgid "HW scroll"
 msgstr "Scroll HW"
 
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:398
+#: src/ui-imgui/debugger/chip_window_helpers.cpp:34
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
+msgid "yes"
+msgstr "sì"
+
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
+#: src/ui-imgui/debugger/gide_window.cpp:399
+#: src/ui-imgui/debugger/chip_window_helpers.cpp:34
+#: src/ui-imgui/debugger/ide8_window.cpp:208
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
+msgid "no"
+msgstr "no"
+
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:285
 msgid "Scroll start"
 msgstr "Inizio scroll"
@@ -9921,16 +9912,16 @@ msgstr ""
 "unità."
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
-#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/gide_window.cpp:493
 #: src/ui-imgui/debugger/ide8_window.cpp:173
-#: src/ui-imgui/debugger/ide8_window.cpp:316
+#: src/ui-imgui/debugger/ide8_window.cpp:317
 msgid "Master"
 msgstr "Master"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
-#: src/ui-imgui/debugger/gide_window.cpp:492
+#: src/ui-imgui/debugger/gide_window.cpp:493
 #: src/ui-imgui/debugger/ide8_window.cpp:173
-#: src/ui-imgui/debugger/ide8_window.cpp:318
+#: src/ui-imgui/debugger/ide8_window.cpp:319
 msgid "Slave"
 msgstr "Slave"
 
@@ -9940,7 +9931,7 @@ msgstr "non inserito"
 
 #: src/ui-imgui/debugger/gide_window.cpp:365
 #: src/ui-imgui/debugger/ide8_window.cpp:199
-#: src/ui-imgui/debugger/qdisk_window.cpp:439
+#: src/ui-imgui/debugger/qdisk_window.cpp:437
 msgid "open"
 msgstr "aperto"
 
@@ -9954,10 +9945,8 @@ msgstr "immagine scollegata"
 
 #: src/ui-imgui/debugger/gide_window.cpp:369
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:172
-msgid "Detached after input replay or snapshot load to protect the image."
-msgstr ""
-"Scollegato dopo la riproduzione di un replay o il caricamento di "
-"un'istantanea per proteggere l'immagine."
+msgid "Detached after snapshot load to protect the image."
+msgstr "Scollegato dopo il caricamento di un'istantanea per proteggere l'immagine."
 
 #: src/ui-imgui/debugger/gide_window.cpp:372
 msgid "cannot be opened"
@@ -9978,20 +9967,25 @@ msgstr "file in uso"
 msgid "set on insertion"
 msgstr "impostato all'inserimento"
 
-#: src/ui-imgui/debugger/gide_window.cpp:437
+#: src/ui-imgui/debugger/gide_window.cpp:395
+#: src/ui-imgui/debugger/chip_window_helpers.cpp:33
+msgid "input replay"
+msgstr "replay"
+
+#: src/ui-imgui/debugger/gide_window.cpp:438
 msgid "read"
 msgstr "lettura"
 
-#: src/ui-imgui/debugger/gide_window.cpp:437
+#: src/ui-imgui/debugger/gide_window.cpp:438
 msgid "write"
 msgstr "scrittura"
 
-#: src/ui-imgui/debugger/gide_window.cpp:498
+#: src/ui-imgui/debugger/gide_window.cpp:499
 #: src/ui-imgui/debugger/ide8_window.cpp:185
 msgid "Image file"
 msgstr "File immagine"
 
-#: src/ui-imgui/debugger/gide_window.cpp:505
+#: src/ui-imgui/debugger/gide_window.cpp:506
 msgid ""
 "Effective write protection and its reason; a write command then ends with "
 "ABRT"
@@ -9999,22 +9993,22 @@ msgstr ""
 "Protezione da scrittura effettiva e il suo motivo; un comando di scrittura "
 "termina allora con ABRT"
 
-#: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:225
+#: src/ui-imgui/debugger/gide_window.cpp:509
+#: src/ui-imgui/debugger/ide8_window.cpp:226
 msgid "Total sectors"
 msgstr "Settori totali"
 
-#: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:226
+#: src/ui-imgui/debugger/gide_window.cpp:509
+#: src/ui-imgui/debugger/ide8_window.cpp:227
 msgid "Number of 512-byte sectors and the capacity"
 msgstr "Numero di settori da 512 byte e capacità"
 
-#: src/ui-imgui/debugger/gide_window.cpp:509
-#: src/ui-imgui/debugger/ide8_window.cpp:216
+#: src/ui-imgui/debugger/gide_window.cpp:510
+#: src/ui-imgui/debugger/ide8_window.cpp:217
 msgid "Geometry C/H/S"
 msgstr "Geometria C/H/S"
 
-#: src/ui-imgui/debugger/gide_window.cpp:510
+#: src/ui-imgui/debugger/gide_window.cpp:511
 msgid ""
 "Current geometry; INITIALIZE DEVICE PARAMETERS changes it, a reset restores "
 "16 heads and 63 sectors"
@@ -10022,42 +10016,42 @@ msgstr ""
 "Geometria corrente; INITIALIZE DEVICE PARAMETERS la cambia, un reset "
 "ripristina 16 testine e 63 settori"
 
-#: src/ui-imgui/debugger/gide_window.cpp:514
+#: src/ui-imgui/debugger/gide_window.cpp:515
 #: src/ui-imgui/debugger/ide8_window.cpp:134
 msgid "Features"
 msgstr "Features"
 
-#: src/ui-imgui/debugger/gide_window.cpp:515
+#: src/ui-imgui/debugger/gide_window.cpp:516
 #: src/ui-imgui/debugger/ide8_window.cpp:126
 msgid "Sector count"
 msgstr "Numero di settori"
 
-#: src/ui-imgui/debugger/gide_window.cpp:516
+#: src/ui-imgui/debugger/gide_window.cpp:517
 #: src/ui-imgui/debugger/ide8_window.cpp:128
 msgid "Sector number"
 msgstr "Numero settore"
 
-#: src/ui-imgui/debugger/gide_window.cpp:517
+#: src/ui-imgui/debugger/gide_window.cpp:518
 #: src/ui-imgui/debugger/ide8_window.cpp:130
 msgid "Cylinder"
 msgstr "Cilindro"
 
-#: src/ui-imgui/debugger/gide_window.cpp:518
+#: src/ui-imgui/debugger/gide_window.cpp:519
 #: src/ui-imgui/debugger/ide8_window.cpp:132
 msgid "Drive / head"
 msgstr "Unità / testina"
 
-#: src/ui-imgui/debugger/gide_window.cpp:519
-#: src/ui-imgui/debugger/ide8_window.cpp:241
+#: src/ui-imgui/debugger/gide_window.cpp:520
+#: src/ui-imgui/debugger/ide8_window.cpp:242
 msgid "Addressing"
 msgstr "Indirizzamento"
 
-#: src/ui-imgui/debugger/gide_window.cpp:522
-#: src/ui-imgui/debugger/ide8_window.cpp:236
+#: src/ui-imgui/debugger/gide_window.cpp:523
+#: src/ui-imgui/debugger/ide8_window.cpp:237
 msgid "Last command"
 msgstr "Ultimo comando"
 
-#: src/ui-imgui/debugger/gide_window.cpp:523
+#: src/ui-imgui/debugger/gide_window.cpp:524
 msgid ""
 "Last command the drive received, also when the drive rejected it. Not known "
 "after a snapshot load and a power cycle of the card."
@@ -10066,99 +10060,99 @@ msgstr ""
 "dopo il caricamento di un'istantanea e dopo lo spegnimento e la riaccensione "
 "della scheda."
 
-#: src/ui-imgui/debugger/gide_window.cpp:526
+#: src/ui-imgui/debugger/gide_window.cpp:527
 msgid "Current LBA"
 msgstr "LBA corrente"
 
-#: src/ui-imgui/debugger/gide_window.cpp:526
+#: src/ui-imgui/debugger/gide_window.cpp:527
 msgid "Sector being transferred; IDENTIFY DEVICE has none"
 msgstr "Settore in corso di trasferimento; IDENTIFY DEVICE non ne ha"
 
-#: src/ui-imgui/debugger/gide_window.cpp:527
-#: src/ui-imgui/debugger/ide8_window.cpp:265
+#: src/ui-imgui/debugger/gide_window.cpp:528
+#: src/ui-imgui/debugger/ide8_window.cpp:266
 msgid "Position in sector"
 msgstr "Posizione nel settore"
 
-#: src/ui-imgui/debugger/gide_window.cpp:527
+#: src/ui-imgui/debugger/gide_window.cpp:528
 msgid "Next 16-bit word / words in a sector"
 msgstr "Parola a 16 bit successiva / parole per settore"
 
-#: src/ui-imgui/debugger/gide_window.cpp:528
-#: src/ui-imgui/debugger/ide8_window.cpp:273
+#: src/ui-imgui/debugger/gide_window.cpp:529
+#: src/ui-imgui/debugger/ide8_window.cpp:274
 msgid "Sectors remaining"
 msgstr "Settori rimanenti"
 
-#: src/ui-imgui/debugger/gide_window.cpp:528
+#: src/ui-imgui/debugger/gide_window.cpp:529
 msgid "Including the sector being transferred"
 msgstr "Compreso il settore in corso di trasferimento"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Sunday"
 msgstr "domenica"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Monday"
 msgstr "lunedì"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Tuesday"
 msgstr "martedì"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Wednesday"
 msgstr "mercoledì"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Thursday"
 msgstr "giovedì"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Friday"
 msgstr "venerdì"
 
-#: src/ui-imgui/debugger/gide_window.cpp:558
+#: src/ui-imgui/debugger/gide_window.cpp:559
 msgid "Saturday"
 msgstr "sabato"
 
-#: src/ui-imgui/debugger/gide_window.cpp:568
+#: src/ui-imgui/debugger/gide_window.cpp:569
 msgid "Clock"
 msgstr "Orologio"
 
-#: src/ui-imgui/debugger/gide_window.cpp:570
+#: src/ui-imgui/debugger/gide_window.cpp:571
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:134
 msgid "Date"
 msgstr "Data"
 
-#: src/ui-imgui/debugger/gide_window.cpp:571
+#: src/ui-imgui/debugger/gide_window.cpp:572
 msgid "Year, month and day as the digits of the clock"
 msgstr "Anno, mese e giorno come cifre dell'orologio"
 
-#: src/ui-imgui/debugger/gide_window.cpp:572
+#: src/ui-imgui/debugger/gide_window.cpp:573
 msgid "Time of day"
 msgstr "Ora"
 
-#: src/ui-imgui/debugger/gide_window.cpp:574
+#: src/ui-imgui/debugger/gide_window.cpp:575
 msgid "Day of week"
 msgstr "Giorno della settimana"
 
-#: src/ui-imgui/debugger/gide_window.cpp:579
+#: src/ui-imgui/debugger/gide_window.cpp:580
 msgid "1 = the digits are frozen for reading"
 msgstr "1 = le cifre sono congelate per la lettura"
 
-#: src/ui-imgui/debugger/gide_window.cpp:581
-#: src/ui-imgui/debugger/gide_window.cpp:583
+#: src/ui-imgui/debugger/gide_window.cpp:582
+#: src/ui-imgui/debugger/gide_window.cpp:584
 msgid "1 = the clock is stopped"
 msgstr "1 = l'orologio è fermo"
 
-#: src/ui-imgui/debugger/gide_window.cpp:587
+#: src/ui-imgui/debugger/gide_window.cpp:588
 msgid "1 = the output of the clock is disabled; the card does not use it"
 msgstr "1 = l'uscita dell'orologio è disattivata; la scheda non la usa"
 
-#: src/ui-imgui/debugger/gide_window.cpp:590
+#: src/ui-imgui/debugger/gide_window.cpp:591
 msgid "Period"
 msgstr "Periodo"
 
-#: src/ui-imgui/debugger/gide_window.cpp:600
+#: src/ui-imgui/debugger/gide_window.cpp:601
 #: src/ui-imgui/topmenu/menu_debugger.cpp:659
 msgid "GIDE State"
 msgstr "Stato GIDE"
@@ -10948,7 +10942,7 @@ msgstr ""
 "3 DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:199
-#: src/ui-imgui/debugger/qdisk_window.cpp:439
+#: src/ui-imgui/debugger/qdisk_window.cpp:437
 msgid "closed"
 msgstr "chiuso"
 
@@ -10960,19 +10954,19 @@ msgstr ""
 "Protezione da scrittura effettiva e il suo motivo; un comando di scrittura "
 "termina allora con un errore"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:249
+#: src/ui-imgui/debugger/ide8_window.cpp:250
 msgid "Data bus"
 msgstr "Bus dati"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:257
+#: src/ui-imgui/debugger/ide8_window.cpp:258
 msgid "Current block"
 msgstr "Blocco corrente"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:266
+#: src/ui-imgui/debugger/ide8_window.cpp:267
 msgid "Position in the 512-byte sector buffer"
 msgstr "Posizione nel buffer di settore da 512 byte"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:274
+#: src/ui-imgui/debugger/ide8_window.cpp:275
 msgid ""
 "Loaded from the Sector count register by a command and decremented with "
 "every transferred sector"
@@ -10980,7 +10974,7 @@ msgstr ""
 "Caricato da un comando dal registro Sector count e decrementato a ogni "
 "settore trasferito"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:299
+#: src/ui-imgui/debugger/ide8_window.cpp:300
 #: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "Stato IDE8"
@@ -14180,7 +14174,7 @@ msgstr "Monta"
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:717
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:743
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:758
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:255
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:260
 msgid "Umount"
 msgstr "Smonta"
 
@@ -17169,25 +17163,25 @@ msgstr "Sinistro (chip 0)"
 msgid "Right (chip 1)"
 msgstr "Destro (chip 1)"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:217
+#: src/ui-imgui/debugger/qdisk_window.cpp:219
 msgid "Image"
 msgstr "Immagine"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:219
+#: src/ui-imgui/debugger/qdisk_window.cpp:221
 msgid "Virtual"
 msgstr "Virtuale"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:221
+#: src/ui-imgui/debugger/qdisk_window.cpp:223
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:457
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:647
 msgid "Unicard"
 msgstr "Unicard"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:258
+#: src/ui-imgui/debugger/qdisk_window.cpp:260
 msgid "Drive status"
 msgstr "Stato unità"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:261
+#: src/ui-imgui/debugger/qdisk_window.cpp:263
 msgid ""
 "Drive state word of the emulation: bit 0 IMG_READY, bit 1 HEAD_HOME, bit 2 "
 "IMG_SYNC, bit 3 IMG_READONLY (write protected)"
@@ -17195,121 +17189,121 @@ msgstr ""
 "Parola di stato dell'unità nell'emulazione: bit 0 IMG_READY, bit 1 "
 "HEAD_HOME, bit 2 IMG_SYNC, bit 3 IMG_READONLY (protetto da scrittura)"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:271
+#: src/ui-imgui/debugger/qdisk_window.cpp:273
 msgid "Channel A"
 msgstr "Canale A"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:271
+#: src/ui-imgui/debugger/qdisk_window.cpp:273
 msgid "Channel B"
 msgstr "Canale B"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:274
+#: src/ui-imgui/debugger/qdisk_window.cpp:276
 msgid "SIO registers"
 msgstr "Registri SIO"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:296
+#: src/ui-imgui/debugger/qdisk_window.cpp:298
 msgid "Register pointer A"
 msgstr "Puntatore registro A"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:297
 #: src/ui-imgui/debugger/qdisk_window.cpp:299
+#: src/ui-imgui/debugger/qdisk_window.cpp:301
 msgid "Register selected for the next write to the control port"
 msgstr ""
 "Registro selezionato per la prossima scrittura sulla porta di controllo"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:298
+#: src/ui-imgui/debugger/qdisk_window.cpp:300
 msgid "Register pointer B"
 msgstr "Puntatore registro B"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:346
+#: src/ui-imgui/debugger/qdisk_window.cpp:348
 msgid "Drive / Storage"
 msgstr "Drive / Storage"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:356
+#: src/ui-imgui/debugger/qdisk_window.cpp:358
 msgid "Head position (bytes)"
 msgstr "Posizione testina (byte)"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:361
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:596
+#: src/ui-imgui/debugger/qdisk_window.cpp:363
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:602
 msgid "Storage mode"
 msgstr "Modalità di archiviazione"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:374
+#: src/ui-imgui/debugger/qdisk_window.cpp:372
 msgid "Output CRC16"
 msgstr "CRC16 di uscita"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:378
+#: src/ui-imgui/debugger/qdisk_window.cpp:376
 msgid "Image open"
 msgstr "Immagine aperta"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:378
+#: src/ui-imgui/debugger/qdisk_window.cpp:376
 msgid "1 = the image handler is open"
 msgstr "1 = il gestore dell'immagine è aperto"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:384
-#: src/ui-imgui/debugger/qdisk_window.cpp:396
+#: src/ui-imgui/debugger/qdisk_window.cpp:382
+#: src/ui-imgui/debugger/qdisk_window.cpp:394
 msgid "Handler type"
 msgstr "Tipo di gestore"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:386
-#: src/ui-imgui/debugger/qdisk_window.cpp:397
+#: src/ui-imgui/debugger/qdisk_window.cpp:384
+#: src/ui-imgui/debugger/qdisk_window.cpp:395
 msgid "Handler status"
 msgstr "Stato del gestore"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:404
-#: src/ui-imgui/debugger/qdisk_window.cpp:411
+#: src/ui-imgui/debugger/qdisk_window.cpp:402
+#: src/ui-imgui/debugger/qdisk_window.cpp:409
 msgid "Buffer size"
 msgstr "Dimensione buffer"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:406
-#: src/ui-imgui/debugger/qdisk_window.cpp:412
+#: src/ui-imgui/debugger/qdisk_window.cpp:404
+#: src/ui-imgui/debugger/qdisk_window.cpp:410
 msgid "Size requested at open"
 msgstr "Dimensione richiesta all'apertura"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:407
-#: src/ui-imgui/debugger/qdisk_window.cpp:413
+#: src/ui-imgui/debugger/qdisk_window.cpp:405
+#: src/ui-imgui/debugger/qdisk_window.cpp:411
 msgid "Buffer written"
 msgstr "Buffer scritto"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:407
-#: src/ui-imgui/debugger/qdisk_window.cpp:413
+#: src/ui-imgui/debugger/qdisk_window.cpp:405
+#: src/ui-imgui/debugger/qdisk_window.cpp:411
 msgid "1 = a write into the buffer has happened"
 msgstr "1 = è avvenuta una scrittura nel buffer"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:416
+#: src/ui-imgui/debugger/qdisk_window.cpp:414
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:703
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:874
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:704
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:875
 msgid "Unsaved changes"
 msgstr "Modifiche non salvate"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:417
+#: src/ui-imgui/debugger/qdisk_window.cpp:415
 msgid "Changes in RAM"
 msgstr "Modifiche in RAM"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:423
+#: src/ui-imgui/debugger/qdisk_window.cpp:421
 msgid "Virtual mode"
 msgstr "Modalità virtuale"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:430
+#: src/ui-imgui/debugger/qdisk_window.cpp:428
 msgid "Virtual state"
 msgstr "Stato della modalità virtuale"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:434
+#: src/ui-imgui/debugger/qdisk_window.cpp:432
 msgid "Current file"
 msgstr "File corrente"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:435
+#: src/ui-imgui/debugger/qdisk_window.cpp:433
 msgid "Saved file name"
 msgstr "Nome del file salvato"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:438
+#: src/ui-imgui/debugger/qdisk_window.cpp:436
 msgid "MZF body size"
 msgstr "Dimensione corpo MZF"
 
-#: src/ui-imgui/debugger/qdisk_window.cpp:461
+#: src/ui-imgui/debugger/qdisk_window.cpp:459
 #: src/ui-imgui/topmenu/menu_debugger.cpp:641
 msgid "QDisk State"
 msgstr "Stato QDisk"
@@ -21590,7 +21584,7 @@ msgstr ""
 
 #: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:821
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:822
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
@@ -23083,7 +23077,7 @@ msgid "Browse files..."
 msgstr "Sfoglia file..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1266
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1039
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1040
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "Cancella supporti recenti"
@@ -23318,7 +23312,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:250
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
@@ -23432,7 +23426,7 @@ msgid "Now: %s"
 msgstr "Ora: %s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:902
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:959
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:960
 msgid "File not found"
 msgstr "File non trovato"
 
@@ -23453,7 +23447,7 @@ msgstr "FDD %d"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1066
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:606
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:878
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:879
 msgctxt "overlay drive"
 msgid "Empty"
 msgstr "Vuoto"
@@ -23675,45 +23669,49 @@ msgstr "%u KB"
 msgid "Shared with FDD %d, write-protected"
 msgstr "Condiviso con FDD %d, protetto da scrittura"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:638
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+msgid "Read-only until reset"
+msgstr "Sola lettura fino al reset"
+
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:639
 msgid "Floppy drives"
 msgstr "Unità floppy"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:674
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:675
 msgid "Cassette"
 msgstr "Cassetta"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:729
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:730
 msgid "Empty tape"
 msgstr "Nastro vuoto"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:730
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
 #, c-format
 msgid "Recording block %d"
 msgstr "Registrazione blocco %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
 #, c-format
 msgid "Block - / %d"
 msgstr "Blocco - / %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1002
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1003
 msgid "Recent media"
 msgstr "Supporti recenti"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1012
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1013
 msgid "No recent media yet. Use Browse files..."
 msgstr "Nessun supporto recente. Usa Sfoglia file..."
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1017
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1018
 msgid "Clear history"
 msgstr "Cancella cronologia"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1107
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1108
 msgid "Speed Max"
 msgstr "Velocità max"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1108
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
 #, c-format
 msgid "Speed %u %%"
 msgstr "Velocità %u %%"
@@ -24573,70 +24571,76 @@ msgid "Switch and discard"
 msgstr "Cambia e scarta"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:200
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:63
 msgid "No image"
 msgstr "Nessuna immagine"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:232
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:220
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:182
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:540
+msgid "Write-protected after input replay, until reset"
+msgstr "Protetto da scrittura dopo il replay, fino al reset"
+
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
 msgid "Mount..."
 msgstr "Monta..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:232
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
 msgid "Re-Mount..."
 msgstr "Rimonta..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:273
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:278
 msgid "Read-only (FS write-protected)"
 msgstr "Sola lettura (file protetto da scrittura)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:317
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:618
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:624
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync al reset/smontaggio/uscita)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:623
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:629
 msgid "Direct (write-through to file)"
 msgstr "Direct (scrittura diretta su file)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:628
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:634
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard modifiche (in-RAM, senza sync)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:335
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:340
 msgid "Sync now"
 msgstr "Sincronizza ora"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:349
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:354
 msgid "FDD "
 msgstr "FDD "
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:357
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:362
 msgid "(Empty)"
 msgstr "(Vuoto)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:386
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:391
 msgid "Hardware options"
 msgstr "Opzioni hardware"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:389
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:394
 msgid "HD Patch enabled"
 msgstr "HD Patch abilitato"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:395
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:400
 msgid "Bus translation: invert (Sharp)"
 msgstr "Traduzione bus: inverti (Sharp)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:400
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:405
 msgid "Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."
 msgstr "Predefinito Sharp MZ - XOR 0xFF tra bus CPU e chip WD279x."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:407
 msgid "Bus translation: passthrough"
 msgstr "Traduzione bus: passthrough"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:408
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:413
 msgid ""
 "NOT compatible with Sharp MZ - no inversion between CPU bus and WD279x chip. "
 "Reserved for future 'true bus' ROMs / experiments."
@@ -24644,43 +24648,43 @@ msgstr ""
 "NON compatibile con Sharp MZ - nessuna inversione tra bus CPU e chip WD279x. "
 "Riservato per future ROM / esperimenti 'true bus'."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:425
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:430
 msgid "Floppy Drives"
 msgstr "Unità floppy"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:439
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:444
 msgid "FD Controller"
 msgstr "Controller FD"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:449
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:454
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:408
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "Non connesso"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:459
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:464
 msgid "WD279x (standard)"
 msgstr "WD279x (standard)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:464
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:469
 msgid "Default FDC on ports 0xD8 - 0xDF"
 msgstr "FDC predefinito sulle porte 0xD8 - 0xDF"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:466
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:471
 msgid "WD279x (secondary)"
 msgstr "WD279x (secondario)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:471
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:476
 msgid "Unicard alternate FDC ports 0x58 - 0x5F"
 msgstr "Porte FDC alternative Unicard 0x58 - 0x5F"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:490
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:495
 #: src/ui-imgui/topmenu/menu_tools.cpp:32
 msgid "Tools"
 msgstr "Strumenti"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:497
 msgid "FDC State (debugger)..."
 msgstr "Stato FDC (debugger)..."
 
@@ -24704,90 +24708,96 @@ msgid "%s (temporary)"
 msgstr "%s (temporaneo)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:48
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
 #, c-format
 msgid "%s (read-only: file in use)"
 msgstr "%s (sola lettura: file in uso)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:50
 #, c-format
 msgid "%s (read-only: file not writable)"
 msgstr "%s (sola lettura: file non scrivibile)"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:179
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
+#, c-format
+msgid "%s (read-only: after input replay)"
+msgstr "%s (sola lettura: dopo il replay)"
+
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:184
 #, c-format
 msgid "Master: %s"
 msgstr "Master: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:180
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:184
 #, c-format
 msgid "Slave: %s"
 msgstr "Slave: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:235
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:239
 msgid "Select Image...###gide_select"
 msgstr "Seleziona immagine...###gide_select"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:241
 msgid "Select GIDE master disk image"
 msgstr "Seleziona l'immagine del disco GIDE master"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:241
 msgid "Select GIDE slave disk image"
 msgstr "Seleziona l'immagine del disco GIDE slave"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:241
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:245
 msgid "New Image###gide_new"
 msgstr "Nuova immagine###gide_new"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:246
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:250
 #, c-format
 msgid "%u MB"
 msgstr "%u MB"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:250
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:254
 msgid "Create GIDE disk image"
 msgstr "Crea immagine disco GIDE"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:260
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:266
 msgid "Read-only###gide_readonly"
 msgstr "Sola lettura###gide_readonly"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:265
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:271
 msgid "Reconnect Image###gide_reconnect"
 msgstr "Ricollega immagine###gide_reconnect"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:270
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:276
 msgid "Eject###gide_eject"
 msgstr "Espelli###gide_eject"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:279
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:285
 msgid "Base Address###gide_base"
 msgstr "Indirizzo base###gide_base"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:292
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:298
 #, c-format
 msgid "%02Xh (default)"
 msgstr "%02Xh (predefinito)"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:307
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:313
 msgid "GIDE (experimental)###gide_menu"
 msgstr "GIDE (sperimentale)###gide_menu"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:309
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:315
 msgid "Based on documentation; not verified on real hardware."
 msgstr "Basato sulla documentazione; non verificato su hardware reale."
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:314
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:320
 msgid "Connected###gide_connected"
 msgstr "Connesso###gide_connected"
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:330
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:336
 msgid "GIDE State (debugger)..."
 msgstr "Stato GIDE (debugger)..."
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:398
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:404
 #, c-format
 msgid ""
 "The file will be replaced with an empty disk image (%u MB), its content will "
@@ -24796,44 +24806,58 @@ msgstr ""
 "Il file verrà sostituito con un'immagine disco vuota (%u MB) e il suo "
 "contenuto andrà perso."
 
-#: src/ui-imgui/topmenu/devices/menu_gide.cpp:404
+#: src/ui-imgui/topmenu/devices/menu_gide.cpp:410
 msgid "Replace###gide_replace_ok"
 msgstr "Sostituisci###gide_replace_ok"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:107
 msgid "Select IDE8 HDD0 image file to open"
 msgstr "Seleziona immagine IDE8 HDD0 da aprire"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:107
 msgid "Select IDE8 HDD1 image file to open"
 msgstr "Seleziona immagine IDE8 HDD1 da aprire"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:111
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+msgid ""
+"The disk is write-protected after input replay until you reset the machine. "
+"This ends the protection now."
+msgstr "Dopo il replay il disco è protetto da scrittura finché non resetti la macchina. Questo comando toglie subito la protezione."
+
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:134
 msgid "IDE8"
 msgstr "IDE8"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:113
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
 msgid "IDE8 Master: "
 msgstr "IDE8 Master: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:120
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:143
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:167
 msgid "Disconnected"
 msgstr "Disconnesso"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
 msgid "Set HDD0 Image..."
 msgstr "Imposta immagine HDD0..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:156
+msgid "Allow Writing to HDD0"
+msgstr "Consenti la scrittura su HDD0"
+
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
 msgid "IDE8 Slave: "
 msgstr "IDE8 Slave: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:176
 msgid "Set HDD1 Image..."
 msgstr "Imposta immagine HDD1..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:180
+msgid "Allow Writing to HDD1"
+msgstr "Consenti la scrittura su HDD1"
+
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:185
 msgid "IDE8 State (debugger)..."
 msgstr "Stato IDE8 (debugger)..."
 
@@ -25069,58 +25093,58 @@ msgstr "Monta directory..."
 msgid "Unmount"
 msgstr "Smonta"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:528
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:529
 msgid "Write Protected"
 msgstr "Protetto da scrittura"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:544
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:550
 msgid "    [FS R/O]"
 msgstr "    [FS R/O]"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:548
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:554
 msgid ""
 "File on disk is not writable - effective R/O regardless of user setting."
 msgstr ""
 "Il file su disco non è scrivibile - sola lettura effettiva indipendentemente "
 "dall'impostazione utente."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:561
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:567
 msgid "Save now"
 msgstr "Salva ora"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:570
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:576
 msgid "Save Copy As"
 msgstr "Salva copia come"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:572
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:578
 msgid "MZQ Image..."
 msgstr "Immagine MZQ..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:576
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:582
 msgid "QDF Image..."
 msgstr "Immagine QDF..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:646
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:652
 msgid "Create New Image"
 msgstr "Crea nuova immagine"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:648
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:654
 msgid "Formatted MZQ..."
 msgstr "MZQ formattata..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:652
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:658
 msgid "Blank MZQ..."
 msgstr "MZQ vuota..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:656
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:662
 msgid "Formatted QDF..."
 msgstr "QDF formattata..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:660
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:666
 msgid "Blank QDF..."
 msgstr "QDF vuota..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:670
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:676
 msgid "QDisk State (debugger)..."
 msgstr "Stato QDisk (debugger)..."
 
@@ -26456,23 +26480,20 @@ msgid "Play Replay"
 msgstr "Riproduci replay"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:330
-#: src/ui-imgui/topmenu/menu_replay.cpp:374
+#: src/ui-imgui/topmenu/menu_replay.cpp:378
 msgid "Replay failed"
 msgstr "Replay non riuscito"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:331
-#: src/ui-imgui/topmenu/menu_replay.cpp:375
+#: src/ui-imgui/topmenu/menu_replay.cpp:379
 msgid "Replay Error"
 msgstr "Errore replay"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:350
-msgid ""
-"The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu."
-msgstr ""
-"I dischi GIDE sono stati scollegati. Ricollegali nel menu GIDE "
-"(sperimentale)."
+msgid "The disks are write-protected until you reset the machine."
+msgstr "I dischi sono protetti da scrittura finché non resetti la macchina."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:352
+#: src/ui-imgui/topmenu/menu_replay.cpp:354
 msgid ""
 "The replay disconnected the GIDE card. Connect it again in the GIDE "
 "(experimental) menu."
@@ -26480,39 +26501,39 @@ msgstr ""
 "Il replay ha scollegato la scheda GIDE. Ricollegala nel menu GIDE "
 "(sperimentale)."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:356
+#: src/ui-imgui/topmenu/menu_replay.cpp:360
 msgid "Replay recorded"
 msgstr "Replay registrato"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:360
+#: src/ui-imgui/topmenu/menu_replay.cpp:364
 msgid "Replay ended"
 msgstr "Replay terminato"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:364
+#: src/ui-imgui/topmenu/menu_replay.cpp:368
 #, c-format
 msgid "Replay differs from the recording at frame %u (%s)"
 msgstr "Il replay differisce dalla registrazione al fotogramma %u (%s)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:371
+#: src/ui-imgui/topmenu/menu_replay.cpp:375
 msgid "Replay Desync"
 msgstr "Desincronizzazione replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:433
+#: src/ui-imgui/topmenu/menu_replay.cpp:437
 #, c-format
 msgid "REPLAY REC %u"
 msgstr "REPLAY REG %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:437
+#: src/ui-imgui/topmenu/menu_replay.cpp:441
 #, c-format
 msgid "REPLAY SEEK %u -> %u"
 msgstr "REPLAY SALTO %u -> %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:441
+#: src/ui-imgui/topmenu/menu_replay.cpp:445
 #, c-format
 msgid "REPLAY PLAY %u / %u%s"
 msgstr "REPLAY RIPR %u / %u%s"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:442
+#: src/ui-imgui/topmenu/menu_replay.cpp:446
 msgid " (deviated)"
 msgstr " (deviato)"
 
@@ -27267,6 +27288,25 @@ msgstr "Tastiera virtuale MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Tastiera virtuale MZ-800"
+
+#~ msgid ""
+#~ "Effective write protection; in brackets the reasons kept separately (user "
+#~ "setting, file system)"
+#~ msgstr ""
+#~ "Protezione da scrittura effettiva; tra parentesi i motivi tenuti separati "
+#~ "(impostazione utente, file system)"
+
+#~ msgid "Detached after input replay or snapshot load to protect the image."
+#~ msgstr ""
+#~ "Scollegato dopo la riproduzione di un replay o il caricamento di "
+#~ "un'istantanea per proteggere l'immagine."
+
+#~ msgid ""
+#~ "The GIDE disks were detached. Reconnect them in the GIDE (experimental) "
+#~ "menu."
+#~ msgstr ""
+#~ "I dischi GIDE sono stati scollegati. Ricollegali nel menu GIDE "
+#~ "(sperimentale)."
 
 #, c-format
 #~ msgid ""

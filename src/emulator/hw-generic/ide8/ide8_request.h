@@ -49,6 +49,16 @@ uint32_t ide8_request_set_connected(int drive_id, int connected);
  */
 uint32_t ide8_request_set_image(int drive_id, const char *path);
 
+/**
+ * @brief Zařadí zrušení ochrany disku po přehrání záznamu vstupů (ide8_drive_set_replay_protect()).
+ *
+ * Disk bez této ochrany se nemění; obraz, který je jen pro čtení z jiného
+ * důvodu, jen pro čtení zůstane.
+ * @param drive_id IDE8_DRIVE_MASTER nebo IDE8_DRIVE_SLAVE.
+ * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
+ */
+uint32_t ide8_request_end_replay_protect(int drive_id);
+
 #ifdef __cplusplus
 }
 #endif

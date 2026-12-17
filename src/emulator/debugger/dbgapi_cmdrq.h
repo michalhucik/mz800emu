@@ -3900,6 +3900,7 @@ typedef struct st_DBGAPI_MEDIA_SLOT_INFO
     en_DBGAPI_MEDIA_SLOT slot;        /**< Identifikace slotu. */
     uint8_t              inserted;    /**< 1 = aktuálně něco vloženo. */
     uint8_t              read_only;   /**< 1 = vložené médium je chráněné proti zápisu (efektivní stav, bez média 0). */
+    uint8_t              read_only_until_reset; /**< 1 = médium chrání přehrání záznamu vstupů, dokud uživatel neresetuje stroj (replay_media_set_protect()); jen s read_only. */
     uint8_t              read_only_requested; /**< Jen sloty GIDE: 1 = uživatel chce disk jen pro čtení (INI `hddN_readonly`, i bez vloženého obrazu; u obrazu z dočasného souboru ochrana žádaná při vložení). Ostatní sloty 0. */
     char                 filepath[1024]; /**< Aktuálně mountnutá cesta (prázdné = nic). U slotů GIDE bez otevřeného obrazu cesta z INI (karta odpojená, disk vynechaný po načtení snapshotu nebo po přehrávání). */
 } st_DBGAPI_MEDIA_SLOT_INFO;
@@ -5226,7 +5227,8 @@ typedef struct st_DBGAPI_PERIPH_GDG_PARAM
 typedef struct st_DBGAPI_PERIPH_FDC_DRIVE
 {
     uint8_t  present;            /**< OUT: 1 = drive má namountovaný DSK. */
-    uint8_t  readonly;           /**< OUT: efektivní R/O (user || fs). */
+    uint8_t  readonly;           /**< OUT: efektivní R/O (user || fs || sdílení || replay_protect). */
+    uint8_t  replay_protect;     /**< OUT: ochrana po přehrání záznamu vstupů, do resetu od uživatele. */
     uint8_t  user_readonly;      /**< OUT: persistent user R/O preference. */
     uint8_t  fs_readonly;        /**< OUT: runtime auto-detect FS write-protect. */
     uint8_t  storage_mode;       /**< OUT: 0=CACHED, 1=DIRECT, 2=DISCARD. */
@@ -5345,6 +5347,7 @@ typedef struct st_DBGAPI_PERIPH_QD_PARAM
     uint8_t  type;               /**< OUT: 0=IMAGE, 1=VIRTUAL, 2=UNICARD. */
     uint8_t  status;             /**< OUT: g_qdisk.status (QDSTS_* bitfield). */
     uint8_t  readonly;           /**< OUT: efektivní R/O flag. */
+    uint8_t  replay_protect;     /**< OUT: ochrana po přehrání záznamu vstupů, do resetu od uživatele. */
     uint8_t  user_readonly;      /**< OUT: persistent user R/O preference. */
     uint8_t  fs_readonly;        /**< OUT: runtime FS write-protect detect. */
     uint8_t  storage_mode;       /**< OUT: en_QDISK_STORAGE_MODE (0/1/2). */

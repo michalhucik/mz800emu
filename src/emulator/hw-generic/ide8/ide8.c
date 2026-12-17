@@ -185,8 +185,22 @@ void ide8_drive_close_image(st_IDE8_DRIVE *drive)
     g_free(drive->image_path);
     drive->image_path = NULL;
     drive->readonly = 0;
+    drive->replay_protect = 0;
     drive->in_use = 0;
     fdc_fileid_clear(&drive->id);
+}
+
+/* Doxygen viz ide8.h. */
+bool ide8_drive_is_readonly(const st_IDE8_DRIVE *drive)
+{
+    return drive->readonly || drive->replay_protect;
+}
+
+/* Doxygen viz ide8.h. */
+void ide8_drive_set_replay_protect(st_IDE8_DRIVE *drive, bool on)
+{
+    drive->replay_protect = (on && drive->fp) ? 1 : 0;
+    ide8_drive_check_transfer(drive);
 }
 
 /* Doxygen viz ide8.h. */
@@ -557,7 +571,7 @@ void ide8_drive_check_transfer(st_IDE8_DRIVE *drive)
 {
     if (drive->cmd != IDE8_CMD_SECTOR_READ && drive->cmd != IDE8_CMD_SECTOR_WRITE) return;
     if (drive->fp && block_is_allowed(drive, drive->block) &&
-        (drive->cmd == IDE8_CMD_SECTOR_READ || !drive->readonly)) return;
+        (drive->cmd == IDE8_CMD_SECTOR_READ || !ide8_drive_is_readonly(drive))) return;
     drive->cmd = IDE8_CMD_NONE;
     drive->status &= (uint8_t)~IDE8_STS_DRQ;
 }
@@ -746,7 +760,7 @@ static int ide8_drive_cmd_write(st_IDE8_DRIVE *drive)
 {
     if (EXIT_SUCCESS != ide8_drive_assign_registers(drive))
         return EXIT_FAILURE;
-    if (drive->readonly)
+    if (ide8_drive_is_readonly(drive))
     {
         drive->status = IDE8_STS_READY | IDE8_STS_WRERROR | IDE8_STS_ERROR;
         return EXIT_FAILURE;

@@ -2830,7 +2830,14 @@ soubor bez práva zápisu nebo zapisovaný jiným médiem, zavaděč Unicard
 v Quick Disku); bez média
 `false`. Sloty `gide0` a `gide1` mají navíc `ro_requested`, volbu
 uživatele: `ro` true s `ro_requested` false znamená, že do souboru zapisuje
-jiné médium nebo že do něj nejde zapisovat.
+jiné médium, že do něj nejde zapisovat nebo že platí ochrana po přehrání
+záznamu.
+
+Po konci přehrávání záznamu mají vrácené diskety, Quick Disk a disky IDE8
+a GIDE `ro_until_reset` true a `ro` true: jsou chráněné proti zápisu do
+`emu_reset`, do nového vložení nebo do zrušení ochrany v menu (viz
+[replay.md](../replay.md), oddíl Média). Stejné pole mají
+`emu_get_periph_fdc` a `emu_get_periph_qd`.
 
 Na MZ-800 má odpověď navíc `romdisk`: ROM Disk se stavem `state`
 (`DISCONNECTED`, `CONNECTED`, `UNICARD`), bází portů `base` (`F8`, `A8`),

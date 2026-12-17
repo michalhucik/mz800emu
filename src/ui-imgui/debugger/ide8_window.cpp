@@ -200,16 +200,17 @@ static void render_ide8_drives(void)
     }
 
     ui_cmp_row(_("Read-only"));
-    chip_tooltip(_("Effective write protection and its reason; a write command then ends with an error"), "readonly, in_use");
+    chip_tooltip(_("Effective write protection and its reason; a write command then ends with an error"), "readonly, in_use, replay_protect");
     for (int i = 0; i < IDE8_DRIVES_COUNT; i++)
     {
         st_UI_CHANGE *chg = &s_chg.cell[IDE8_ROW_PROTECTION][i];
         if (!d[i].fp) ui_cmp_cell_text("-", true, chg, 0);
-        else if (!d[i].readonly) ui_cmp_cell_text(_("no"), false, chg, 1);
+        else if (!ide8_drive_is_readonly(&d[i])) ui_cmp_cell_text(_("no"), false, chg, 1);
         else
         {
-            snprintf(buf, sizeof(buf), "%s (%s)", _("yes"), d[i].in_use ? _("file in use") : _("file system"));
-            ui_cmp_cell_text(buf, false, chg, 2u + d[i].in_use);
+            const char *own = !d[i].readonly ? NULL : d[i].in_use ? _("file in use") : _("file system");
+            chip_protection_text(true, own, NULL, d[i].replay_protect != 0, buf, sizeof(buf));
+            ui_cmp_cell_text(buf, false, chg, 2u + d[i].in_use + (d[i].readonly ? 2u : 0u) + (d[i].replay_protect ? 4u : 0u));
         }
     }
 

@@ -14,7 +14,9 @@ smyčce):
      program (reset proběhl) a v souboru žádná událost ``reset``,
   2. přehrání v novém procesu s kartou nad **jiným kořenem SD** (kopie obsahu SD
      ze záznamu): konec ``replay_end``, bez odchýlení a bez rozjetí hashů, stav
-     (registry, RAM, VRAM) shodný se stavem na konci záznamu.
+     (registry, RAM, VRAM) shodný se stavem na konci záznamu,
+  3. disk IDE8 vložený před přehráním je po konci chráněný proti zápisu. Program
+     puštěný znovu kartu vyvolá k resetu a ochrana zůstane; reset od uživatele ji zruší.
 
 Totéž pro reset z UI s firmwarem uc3-0.37 (s volbou ``boot_srom`` se manažer
 po resetu zavede přes zavaděč SROM ze SD přehrávání, bez ní je na Quick Disku
@@ -41,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402,F401 - úklid spuštěných procesů
+from gide_programs import make_image, slot  # noqa: E402
 from test_cmt_snapshot import PipeEmu, TestFailure, _find_exe, check  # noqa: E402
 
 #: Smyčka 65536 x (DEC HL, LD A,H, OR L, JR NZ) před příkazem karty.
@@ -139,8 +142,25 @@ def no_reset_event(name, rec):
     check(not any(e.get("k") == "reset" for e in events), f"{name}: no reset event in the recording ({kinds})")
 
 
-def play(exe, tmp, name, rec, want, fw="uc3-0.37", boot_srom=0):
-    """Přehrání v novém procesu s kopií SD v jiném adresáři; stav musí být shodný se záznamem."""
+def card_reset_keeps_protection(emu, name, code):
+    """Krok 3: reset z karty po konci přehrávání ochranu disku nezruší, reset od uživatele ano."""
+    check(slot(emu, "ide8")["ro_until_reset"] is True, f"{name}: the disk is protected after the playback")
+    emu.call("pause")
+    emu.call("mem_write", {"addr": ADDR, "data_hex": code})
+    emu.call("set_register", {"reg": "PC", "value": ADDR})
+    emu.call("run", {"frames": 60}, timeout=60)
+    pc = int(emu.call("get_registers")["PC"])
+    check(not (ADDR <= pc < ADDR + len(code) // 2), f"{name}: the card reset the machine again (PC {pc:04X}h)")
+    check(slot(emu, "ide8")["ro_until_reset"] is True, f"{name}: the reset made by the card keeps the protection")
+    emu.call("reset")
+    check(slot(emu, "ide8")["ro_until_reset"] is False, f"{name}: the reset made by the user ends it")
+
+
+def play(exe, tmp, name, rec, want, fw="uc3-0.37", boot_srom=0, code=None):
+    """Přehrání v novém procesu s kopií SD v jiném adresáři; stav musí být shodný se záznamem.
+
+    S programem `code` navíc krok 3 (card_reset_keeps_protection()).
+    """
     sd = tmp / f"sd-play-{name}"
     shutil.copytree(tmp / f"sd-rec-{name}", sd)
     cfg, ini = _ini(tmp, f"play-{name}", sd, fw, boot_srom)
@@ -148,6 +168,9 @@ def play(exe, tmp, name, rec, want, fw="uc3-0.37", boot_srom=0):
     try:
         emu.call("pause")
         emu.call("set_speed", {"mode": "max"})
+        if code:
+            make_image(tmp / f"{name}.img", 1)
+            emu.call("media_insert", {"slot": "ide8", "path": (tmp / f"{name}.img").as_posix()})
         play_run = emu.call("get_state")["run_seq"] + 1
         st = emu.call("replay_play", {"path": str(rec)})
         check(st.get("mode") == "playing", f"{name}: playback started")
@@ -159,6 +182,8 @@ def play(exe, tmp, name, rec, want, fw="uc3-0.37", boot_srom=0):
         check(st.get("outcome") == "ended" and st.get("deviated") is False,
               f"{name}: no desync, no deviation ({st.get('outcome')}, {st.get('outcome_message')})")
         check(_state(emu) == want, f"{name}: state after playback equals the state at the end of the recording")
+        if code:
+            card_reset_keeps_protection(emu, name, code)
     finally:
         emu.close()
 
@@ -178,7 +203,7 @@ def main():
                     rec = tmp / f"{name}.mzr"
                     want = record(exe, tmp, name, code, rec, boot)
                     no_reset_event(name, rec)
-                    play(exe, tmp, name, rec, want, boot_srom=boot)
+                    play(exe, tmp, name, rec, want, boot_srom=boot, code=code)
             # Reset z UI s kartou: 0.37 s boot_srom zavádí manažer přes SROM
             # ze SD přehrávání, bez něj (a uc1) se znovu vloží zavaděč Quick
             # Disku z kořene SD přehrávání.

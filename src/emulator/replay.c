@@ -179,6 +179,8 @@ static bool s_applying = false;          /**< Přehrávač právě provádí ulo
 #endif
 static bool s_resume_after_request = false; /**< Pauzu vyvolal požadavek - po vyřízení rozběhnout. */
 static bool s_exit_at_end = false;       /**< --exit-at-replay-end. */
+static bool s_rec_must_save = false;     /**< Neuložený záznam je chyba běhu (replay_set_record_must_save()). */
+static bool s_rec_lost = false;          /**< Záznam se při zapnutém s_rec_must_save neuložil. */
 static char *s_autotype_buf = NULL;      /**< Text autotype spuštěného záznamem / přehrávačem (žije, dokud ho nenahradí další). */
 static uint64_t s_start_ticks = 0;       /**< gdg_get_total_ticks() při startu záznamu / přehrávání. */
 static uint64_t s_start_step = 0;        /**< Číslo kroku (g_mzarch_main.step_count) při startu záznamu / přehrávání: začátek osy pro krok zpět. */
@@ -433,6 +435,12 @@ void replay_set_exit_at_end(bool enable)
 }
 
 
+void replay_set_record_must_save(bool enable)
+{
+    s_rec_must_save = enable;
+}
+
+
 void replay_take_refusal(char *out, size_t size)
 {
     if (!out || !size) return;
@@ -644,16 +652,16 @@ static void replay_publish(void)
 }
 
 
-/** @brief Zapíše výsledek skončeného záznamu / přehrávání; @p gide_end = co zůstalo odpojené na kartě GIDE. */
+/** @brief Zapíše výsledek skončeného záznamu / přehrávání; @p left = co zůstalo jinak než před přehráváním, NULL = nic. */
 static void replay_publish_outcome(en_REPLAY_OUTCOME outcome, uint32_t frame, const char *message,
-                                   const char *desync_parts, en_REPLAY_GIDE_END gide_end)
+                                   const char *desync_parts, const st_REPLAY_LEFTOVER *left)
 {
     g_mutex_lock(&s_lock);
     s_status.outcome = outcome;
     s_status.outcome_frame = frame;
     g_strlcpy(s_status.outcome_message, message ? message : "", sizeof(s_status.outcome_message));
     g_strlcpy(s_status.desync_parts, desync_parts ? desync_parts : "", sizeof(s_status.desync_parts));
-    s_status.gide_end = gide_end;
+    s_status.leftover = left ? *left : (st_REPLAY_LEFTOVER){ false, false };
     g_mutex_unlock(&s_lock);
     fprintf(stderr, "[REPLAY] %s at frame %u%s%s\n", replay_outcome_name(outcome), frame,
             (message && message[0]) ? ": " : "", message ? message : "");
@@ -2046,7 +2054,7 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
     s_status.outcome_message[0] = '\0';
     s_status.desync_parts[0] = '\0';
     s_status.deviation[0] = '\0';
-    s_status.gide_end = REPLAY_GIDE_KEPT;
+    s_status.leftover = (st_REPLAY_LEFTOVER){ false, false };
     g_strlcpy(s_status.path, r->path, sizeof(s_status.path));
     g_mutex_unlock(&s_lock);
 
@@ -2073,7 +2081,7 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
 /**
  * @brief Konec záznamu: závěrečný hash (jen na hranici), zápis souboru.
  * @param at_boundary true = stav je na hranici snímku (B_f nebo pauza na hranici).
- * @return NULL = uloženo, jinak chyba anglicky.
+ * @return NULL = uloženo, jinak chyba anglicky (v automatickém běhu ji ohlásí i replay_shutdown()).
  */
 static const char *replay_rec_stop(bool at_boundary, char *errbuf, size_t errsize)
 {
@@ -2103,12 +2111,13 @@ static const char *replay_rec_stop(bool at_boundary, char *errbuf, size_t errsiz
     {
         g_snprintf(errbuf, errsize, "cannot save the replay: %s", err ? err : "?");
         g_free(err);
-        replay_publish_outcome(REPLAY_OUTCOME_ERROR, frames, errbuf, NULL, REPLAY_GIDE_KEPT);
+        if (s_rec_must_save) s_rec_lost = true;
+        replay_publish_outcome(REPLAY_OUTCOME_ERROR, frames, errbuf, NULL, NULL);
         return errbuf;
     };
     char msg[REPLAY_STATUS_TEXT_MAX];
     g_snprintf(msg, sizeof(msg), "%u frames, %u events, saved to '%s'", frames, events, path);
-    replay_publish_outcome(REPLAY_OUTCOME_RECORDED, frames, msg, NULL, REPLAY_GIDE_KEPT);
+    replay_publish_outcome(REPLAY_OUTCOME_RECORDED, frames, msg, NULL, NULL);
     return NULL;
 }
 
@@ -2362,56 +2371,50 @@ static void replay_seek_begin(uint32_t target)
 /**
  * @brief Záznam bez karty GIDE odpojil připojenou kartu uživatele a konec to ještě neohlásil.
  *
- * Nastaví replay_play_load_start(), bere si replay_play_release_gide(). Emu vlákno.
+ * Nastaví replay_play_load_start(), bere si replay_play_protect_media(). Emu vlákno.
  */
 static bool s_play_gide_card_off = false;
 
 
 /**
- * @brief Odpojí disky karty GIDE po konci přehrávání a zjistí, co o kartě říct uživateli.
+ * @brief Ochrání vrácená média před programem ve stavu ze záznamu a zjistí, co říct uživateli.
  *
- * Kartu ohlásí jednou, a jen když je pořád odpojená (uživatel ji mohl během přehrávání
- * připojit sám).
- * @return Co zůstalo odpojené; replay_gide_end_text() k tomu dá dovětek zprávy.
- * @pre Emu vlákno, emulace stojí nebo končí, replay_media_restore() už proběhlo.
+ * Kartu GIDE ohlásí jednou, a jen když je pořád odpojená (uživatel ji mohl během
+ * přehrávání připojit sám).
+ * @return Co zůstalo jinak než před přehráváním; replay_leftover_text() k tomu dá dovětek zprávy.
+ * @pre Emu vlákno, emulace stojí, replay_media_restore() už proběhlo.
  */
-static en_REPLAY_GIDE_END replay_play_release_gide(void)
+static st_REPLAY_LEFTOVER replay_play_protect_media(void)
 {
-    const bool detached = replay_media_detach_gide();
-    const bool card_off = s_play_gide_card_off && !replay_media_gide_connected();
+    const st_REPLAY_LEFTOVER left = {
+        .media_protected = replay_media_set_protect(true),
+        .gide_card_off = s_play_gide_card_off && !replay_media_gide_connected(),
+    };
     s_play_gide_card_off = false;
-    if (card_off) return REPLAY_GIDE_CARD_DISCONNECTED;
-    return detached ? REPLAY_GIDE_DISKS_DETACHED : REPLAY_GIDE_KEPT;
+    return left;
 }
 
 
 /**
- * @brief Dovětek zprávy o konci přehrávání podle toho, co zůstalo odpojené na kartě GIDE.
- * @param end Výsledek replay_play_release_gide().
- * @return Anglický text začínající středníkem, "" = nic k ohlášení.
+ * @brief Přidá ke zprávě o konci přehrávání, co zůstalo jinak než před ním.
+ * @param left Výsledek replay_play_protect_media().
+ * @param[in,out] msg Zpráva (anglicky); dostane dovětky začínající středníkem, nebo nic.
+ * @param size Velikost @p msg.
  */
-static const char *replay_gide_end_text(en_REPLAY_GIDE_END end)
+static void replay_leftover_text(const st_REPLAY_LEFTOVER *left, char *msg, size_t size)
 {
-    switch (end)
-    {
-        case REPLAY_GIDE_DISKS_DETACHED:
-            return "; the GIDE disks were detached to protect them from the replayed program, "
-                   "insert them again to use them";
-        case REPLAY_GIDE_CARD_DISCONNECTED:
-            return "; the replay disconnected the GIDE card, connect it again in the GIDE (experimental) menu";
-        case REPLAY_GIDE_KEPT:
-            break;
-    };
-    return "";
+    if (left->media_protected) g_strlcat(msg, "; the disks are write-protected until you reset the machine", size);
+    if (left->gide_card_off)
+        g_strlcat(msg, "; the replay disconnected the GIDE card, connect it again in the GIDE (experimental) menu", size);
 }
 
 
 /**
  * @brief Ukončí přehrávání: vrátí média a nastavení uživatele a ohlásí výsledek.
  *
- * Stroj zůstane ve stavu z konce přehrávání, disky karty GIDE se proto odpojí
- * (replay_play_release_gide()) a zpráva to řekne, byl-li některý vložený nebo odpojil-li
- * záznam celou kartu. Platí to i po neúspěšném restartu, kdy disky vrátil už on
+ * Stroj zůstane ve stavu z konce přehrávání, vrácená média se proto ochrání proti
+ * zápisu (replay_play_protect_media()) a zpráva to řekne; řekne i to, že záznam odpojil
+ * kartu GIDE. Platí to i po neúspěšném restartu, kdy média vrátil už on
  * a replay_media_restore() nic nedělá.
  * @param outcome Výsledek.
  * @param message Zpráva (anglicky).
@@ -2430,12 +2433,10 @@ static void replay_play_finish(en_REPLAY_OUTCOME outcome, const char *message, c
     s_play = NULL;
     replay_ckpt_end();
     replay_media_restore();
-    const en_REPLAY_GIDE_END gide_end = replay_play_release_gide();
-    if (gide_end != REPLAY_GIDE_KEPT)
-    {
-        g_snprintf(text, sizeof(text), "%s%s", message, replay_gide_end_text(gide_end));
-        message = text;
-    };
+    const st_REPLAY_LEFTOVER left = replay_play_protect_media();
+    g_strlcpy(text, message, sizeof(text));
+    replay_leftover_text(&left, text, sizeof(text));
+    message = text;
     /* síť karty dál živě (spojení ze záznamu padají jako při výpadku),
      * nastavení DHCP zase z INI */
     unicard_net_host_play_end();
@@ -2444,7 +2445,7 @@ static void replay_play_finish(en_REPLAY_OUTCOME outcome, const char *message, c
     replay_set_mode(REPLAY_MODE_OFF);
     replay_hist_wake();
     replay_publish();
-    replay_publish_outcome(outcome, f, message, parts, gide_end);
+    replay_publish_outcome(outcome, f, message, parts, &left);
 
     if (outcome == REPLAY_OUTCOME_STOPPED) return;
     if (s_exit_at_end)
@@ -2575,8 +2576,8 @@ static void replay_play_step(void)
  * @param errbuf Buffer pro text chyby. @param errsize Velikost bufferu.
  * @return NULL = načteno; jinak chyba a média jsou vrácená podle INI. Selže-li až
  *         načtení snapshotu, může být stav stroje zčásti ze záznamu a volající musí
- *         odpojit disky karty GIDE (replay_play_release_gide()); chyba přípravy médií
- *         stroj nemění a disky vrátí.
+ *         ochránit média (replay_play_protect_media()); chyba přípravy médií stroj
+ *         nemění a média vrátí.
  * @post Snímek 0, emulace stojí na hranici snímku. Odpojil-li snapshot připojenou kartu
  *       GIDE, ohlásí to konec přehrávání (s_play_gide_card_off).
  */
@@ -2764,7 +2765,8 @@ static const char *replay_play_start(const st_REPLAY_REQ *r, char *errbuf, size_
     {
         if (touched)
         {
-            g_strlcat(errbuf, replay_gide_end_text(replay_play_release_gide()), errsize);
+            const st_REPLAY_LEFTOVER left = replay_play_protect_media();
+            replay_leftover_text(&left, errbuf, errsize);
             lerr = errbuf;
         };
         replay_data_free(d);
@@ -2778,7 +2780,7 @@ static const char *replay_play_start(const st_REPLAY_REQ *r, char *errbuf, size_
     s_status.outcome_message[0] = '\0';
     s_status.desync_parts[0] = '\0';
     s_status.deviation[0] = '\0';
-    s_status.gide_end = REPLAY_GIDE_KEPT;
+    s_status.leftover = (st_REPLAY_LEFTOVER){ false, false };
     s_status.deviated = false;
     g_strlcpy(s_status.path, r->path, sizeof(s_status.path));
     g_mutex_unlock(&s_lock);
@@ -2845,11 +2847,11 @@ static void replay_play_restore_cursors(const st_REPLAY_CKPT *c)
  * Vrátí média podle INI a znovu nasadí čisté kopie ze záznamu, načte
  * startovní snapshot a provede snímek 0. Checkpointy se zahodí (patřily
  * obsahu médií, který už neplatí) a vznikne nový checkpoint snímku 0.
- * Vrácené disky karty GIDE zůstanou vložené: jsou zdrojem obrazů uložených jen
- * hashem a stroj do jejich výměny neprovede žádnou instrukci.
+ * Vrácená média se tu nechrání: jsou zdrojem obrazů uložených jen hashem a stroj
+ * do jejich výměny neprovede žádnou instrukci.
  *
  * @return NULL = hotovo; jinak chyba. Volající pak přehrávání ukončí
- *         (replay_play_finish()), tím se odpojí i vrácené disky karty GIDE.
+ *         (replay_play_finish()), tím se ochrání i vrácená média.
  */
 static const char *replay_play_restart(char *errbuf, size_t errsize)
 {
@@ -4549,7 +4551,11 @@ void replay_on_paused(void)
                     g_mutex_lock(&s_lock);
                     g_strlcpy(s_status.path, r->path ? r->path : "", sizeof(s_status.path));
                     g_mutex_unlock(&s_lock);
-                    replay_publish_outcome(REPLAY_OUTCOME_ERROR, 0, e, NULL, REPLAY_GIDE_KEPT);
+                    replay_publish_outcome(REPLAY_OUTCOME_ERROR, 0, e, NULL, NULL);
+                    if (s_rec_must_save)
+                    {
+                        automation_request_exit(AUTOMATION_EXIT_ERROR, AUTOMATION_REASON_ERROR, e, NULL);
+                    };
                 }
                 else note = errbuf;
                 break;
@@ -4559,7 +4565,7 @@ void replay_on_paused(void)
                 else e = replay_play_start(r, errbuf, sizeof(errbuf));
                 if (e)
                 {
-                    replay_publish_outcome(REPLAY_OUTCOME_ERROR, 0, e, NULL, REPLAY_GIDE_KEPT);
+                    replay_publish_outcome(REPLAY_OUTCOME_ERROR, 0, e, NULL, NULL);
                     if (s_exit_at_end)
                     {
                         automation_request_exit(AUTOMATION_EXIT_ERROR, AUTOMATION_REASON_ERROR, e, NULL);
@@ -4635,7 +4641,7 @@ void replay_on_paused(void)
 }
 
 
-void replay_shutdown(void)
+bool replay_shutdown(void)
 {
     if (s_rec)
     {
@@ -4650,8 +4656,7 @@ void replay_shutdown(void)
         replay_goto_finish();
         replay_data_free(s_play);
         s_play = NULL;
-        replay_media_restore();
-        (void)replay_play_release_gide(); /* stroj je ve stavu ze záznamu, proces končí */
+        replay_media_restore(); /* bez ochrany: proces končí, program už nic neprovede */
     };
     replay_ckpt_end();
     replay_joy_latch(false);
@@ -4672,6 +4677,7 @@ void replay_shutdown(void)
         replay_request_done(r->seq, false, "emulator is shutting down");
         replay_req_free(r);
     };
+    return !s_rec_lost;
 }
 
 
@@ -4868,8 +4874,11 @@ bool replay_divert_reset_request(void)
     int mode = g_atomic_int_get(&g_replay_mode);
     /* Osa historie za běhu: reset jako událost v bodě B_f (v poloze past
      * napřed zkrácení a dál živě). V pauze se provede hned jako bez osy
-     * a osu přeruší řez (replay_hist_on_reset()). */
-    if (mode == REPLAY_MODE_RECORDING || (g_atomic_int_get(&s_hist_on_flag) && !EMULATOR_TEST_PAUSED))
+     * a osu přeruší řez (replay_hist_on_reset()). Řezem jde i reset, který
+     * ruší ochranu médií po přehrávání: znovu provedený úsek před ním by
+     * jinak psal na disky, které byly v živém běhu chráněné. */
+    if (mode == REPLAY_MODE_RECORDING
+        || (g_atomic_int_get(&s_hist_on_flag) && !EMULATOR_TEST_PAUSED && !replay_media_protect_is_on()))
     {
         g_mutex_lock(&s_lock);
         s_pending_reset = true;
@@ -4924,6 +4933,19 @@ static bool replay_dbg_is_net_cable(const struct st_DBGAPI_CMDRQ *rq, en_DBGAPI_
 }
 
 
+/**
+ * @brief Mění příkaz vložené médium nebo připojené zařízení?
+ *
+ * Při přehrávání by vyměnil dočasnou kopii obrazu ze záznamu a konec přehrávání
+ * by pak volbu uživatele zahodil (replay_media_restore()).
+ */
+static bool replay_dbg_changes_media(en_DBGAPI_CMD cmd)
+{
+    return cmd == DBGAPI_CMD_MEDIA_INSERT || cmd == DBGAPI_CMD_MEDIA_EJECT
+        || cmd == DBGAPI_CMD_PERIPH_ATTACH || cmd == DBGAPI_CMD_PERIPH_DETACH;
+}
+
+
 bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
 {
     s_hist_dbg_cut = NULL;
@@ -4952,6 +4974,11 @@ bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
             replay_hist_go_live();
         };
         return true;
+    };
+    if (s_play && replay_dbg_changes_media(cmd))
+    {
+        replay_refuse("command %s is not allowed while a replay is played", dbgapi_cmd_to_str(cmd));
+        return false;
     };
     if (!s_rec) return true;
     if (cls == REPLAY_DBG_FORBIDDEN && !replay_dbg_is_net_cable(rq, cmd))

@@ -49,12 +49,12 @@ ADDR_D = 0x2010
 WAIT_MS = 20000
 
 
-def _ini(tmp, name):
-    """Vlastní INI a cfg adresář pro jeden proces."""
+def _ini(tmp, name, extra=""):
+    """Vlastní INI a cfg adresář pro jeden proces (``extra`` = další sekce INI)."""
     cfg = tmp / name
     cfg.mkdir()
     ini = cfg / "test.ini"
-    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n", encoding="utf-8")
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n" + extra, encoding="utf-8")
     return cfg, ini
 
 
@@ -148,11 +148,11 @@ def play_pipe(exe, tmp, rec, want):
         emu.close()
 
 
-def cli(exe, tmp, name, args, timeout=60):
+def cli(exe, tmp, name, args, timeout=60, ini_extra=""):
     """Headless běh do konce procesu; vrátí (kód, result.json)."""
     d = tmp / name
     d.mkdir()
-    cfg, ini = _ini(d, "cfg")
+    cfg, ini = _ini(d, "cfg", ini_extra)
     res = d / "result.json"
     cmd = [str(exe), "--headless", "--no-save-ini", "--no-version-check", f"--cfg-dir={cfg}",
            f"--work-dir={d}", f"--config={ini}", f"--result-json={res}"] + [str(a) for a in args]

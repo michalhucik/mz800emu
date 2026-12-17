@@ -169,13 +169,17 @@ static void drive_row(int unit)
             tip += "\n" + format1(_("The disk image cannot be used: %s"), _(gide_image_result_text(drv->open_result)));
         } else if (is_detached(drv)) {
             state = format1(_("%s (detached)"), state.c_str());
-            tip += std::string("\n") + _("Detached after input replay or snapshot load to protect the image.");
+            tip += std::string("\n") + _("Detached after snapshot load to protect the image.");
         } else if (drv->temp) {
             state = format1(_("%s (temporary)"), state.c_str());
         } else if (drv->img.fp && drv->img.readonly && !drv->want_readonly) {
             state = format1(drv->img.in_use ? _("%s (read-only: file in use)")
                                             : _("%s (read-only: file not writable)"), state.c_str());
+        } else if (drv->replay_protect && !drv->want_readonly) {
+            state = format1(_("%s (read-only: after input replay)"), state.c_str());
         }
+        if (drv->replay_protect)
+            tip += std::string("\n") + _("Write-protected after input replay, until reset");
     }
     const std::string row = format1(unit == 0 ? _("Master: %s") : _("Slave: %s"), state.c_str());
     ImGui::TextUnformatted(row.c_str());
@@ -256,9 +260,11 @@ static void drive_items(int unit)
         ImGui::EndMenu();
     }
 
-    /* volba se dočasného obrazu netýká, zaškrtnutí by o něm nic neříkalo */
-    if (ImGui::MenuItem(_L("Read-only###gide_readonly"), NULL, drv->want_readonly != 0, has_image && !drv->temp))
-        gide_request_set_readonly(unit, drv->want_readonly ? 0 : 1);
+    /* volba se dočasného obrazu netýká, zaškrtnutí by o něm nic neříkalo; ochrana po přehrání
+     * záznamu ano a její zrušení je odškrtnutí (gide_drive_set_readonly()) */
+    const bool ro = drv->want_readonly || drv->replay_protect;
+    if (ImGui::MenuItem(_L("Read-only###gide_readonly"), NULL, ro, has_image && (!drv->temp || drv->replay_protect)))
+        gide_request_set_readonly(unit, ro ? 0 : 1);
     ui_test_mark(m->readonly);
 
     if (is_detached(drv)) {

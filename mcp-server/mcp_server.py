@@ -6258,7 +6258,7 @@ async def emu_media_eject(slot: str,
     Args:
         slot: One of 'cmt' | 'fdc0_fd0'..'fdc0_fd3' |
             'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8' | 'gide0' | 'gide1'
-            (the GIDE disks not while an input replay is recorded or played).
+            (no slot while an input replay is recorded or played).
         discard_unsaved: 'fdc*' and 'qd' only. Ejecting saves the
             changes of the image first; when they cannot be saved
             (read-only file, full disk, image file renamed) the eject is
@@ -6321,13 +6321,17 @@ async def emu_media_state() -> str:
     value ``hdd0_filepath`` with ``inserted=false``.
     'gide0' and 'gide1' the opened image with ``inserted=true``; a disk
     the emulated program does not see (card disconnected, image that
-    cannot be opened, disk detached by a snapshot load or by the end of a
-    playback) has ``inserted=false`` and the configured path, inserting
+    cannot be opened, disk detached by a snapshot load) has ``inserted=false`` and the configured path, inserting
     that path again opens it. They also have ``ro_requested``, the
     Read-only option; ``ro`` is the real protection of the opened image
     (also a file without write access or one another medium writes to).
     For an image inserted with ``bytes_b64`` ``ro_requested`` equals
     ``ro``: its protection was given by the insert, not by the option.
+
+    ``ro_until_reset`` true: a replay ended and the returned floppy disks,
+    Quick Disk, IDE8 and GIDE disks are write-protected (``ro`` true), because
+    the machine is in the state of the replayed program. `emu_reset` ends it
+    for all of them, `emu_media_insert` for the inserted one.
 
     ``ramdisk`` lists the RAM disk media (``device`` "mz1r18", "unicard"
     for the RAM disk of the Unicard card, "pezik_68", "pezik_e8") with the

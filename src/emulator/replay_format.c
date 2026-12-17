@@ -1309,8 +1309,7 @@ bool replay_data_write(const st_REPLAY_DATA *d, const char *path, char **err)
         return false;
     };
 
-    /* Windows: cíl je nutné před přejmenováním smazat (jako snapshot_save). */
-    g_remove(path);
+    /* GLib i ve Windows přepíše existující soubor; když to nejde, původní zůstane. */
     if (g_rename(tmp, path) != 0)
     {
         g_remove(tmp);

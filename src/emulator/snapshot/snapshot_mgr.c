@@ -5,6 +5,7 @@
 
 #include "snapshot_mgr.h"
 #include "state_rev.h"
+#include "replay.h"
 #include "snapshot_io.h"
 #include "snapshot_xml.h"
 #include "snapshot_screenshot.h"
@@ -495,8 +496,8 @@ en_SNAPSHOT_RESULT snapshot_save(const char *filepath, const char *description)
         return result;
     }
 
-    /* 5. Atomicky přejmenovat tmp → cílový soubor */
-    g_remove(filepath);  /* Windows vyžaduje smazat cíl před rename */
+    /* 5. Nahradit cíl (GLib i ve Windows přepíše existující soubor); když
+     * to nejde, původní soubor zůstane. */
     if (g_rename(tmp_path, filepath) != 0) {
         g_remove(tmp_path);
         return SNAPSHOT_ERR_IO;
@@ -724,6 +725,9 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
             SNAP_ERR("load", "error in component '%s': %s",
                      g_snapshot_registry[i].name,
                      snapshot_result_to_string(result));
+            /* Část stroje je už ze snapshotu: krok zpět před načtení by
+             * navázal na jiný stav (úspěšné načtení řeže volající). */
+            replay_hist_note_cut("snapshot_loaded");
             /* i rozpracované načtení musí splnit invarianty zařízení */
             snapshot_reconcile_end();
             if (!snapshot_media_is_replay_load()) snapshot_media_notice_show();

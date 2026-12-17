@@ -2934,7 +2934,14 @@ Returns:
 choice, a file without write permission or written by another medium, the
 Unicard boot loader in the Quick Disk); `false` with no medium. Slots `gide0` and `gide1` also have
 `ro_requested`, the user's choice: `ro` true with `ro_requested` false means
-that another medium writes to the file or that the file cannot be written.
+that another medium writes to the file, that the file cannot be written or
+that the protection after a playback applies.
+
+After a replay ends, the returned floppy disks, Quick Disk, IDE8 and GIDE
+disks have `ro_until_reset` true and `ro` true: they are write-protected until
+`emu_reset`, until they are inserted again or until the protection is ended in
+the menu (see [replay.md](../replay.md), section Media).
+`emu_get_periph_fdc` and `emu_get_periph_qd` have the same field.
 
 On the MZ-800 the response also has `romdisk`: the ROM Disk with `state`
 (`DISCONNECTED`, `CONNECTED`, `UNICARD`), port `base` (`F8`, `A8`), the

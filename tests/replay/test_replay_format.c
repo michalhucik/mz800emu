@@ -395,6 +395,39 @@ void test_media_slots(void)
 
 
 /* Zápis bez startovního snapshotu selže a nic nevytvoří. */
+void test_write_replaces_target(void)
+{
+    st_REPLAY_DATA *d = replay_data_new();
+    static const uint8_t k_snap[] = { 'P', 'K' };
+    d->start_snapshot = g_memdup2(k_snap, sizeof(k_snap));
+    d->start_snapshot_size = sizeof(k_snap);
+    char *path = g_build_filename(s_tmpdir, "t.mzr", NULL);
+    char *tmp = g_strdup_printf("%s.tmp", path);
+    char *err = NULL;
+    TEST_ASSERT_TRUE(g_file_set_contents(path, "old", 3, NULL));
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    TEST_ASSERT_FALSE(g_file_test(tmp, G_FILE_TEST_EXISTS));
+    char *data = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(path, &data, &len, NULL));
+    TEST_ASSERT_TRUE(len > 3 && memcmp(data, "PK", 2) == 0);
+    g_free(data);
+
+    /* cíl, který přepsat nejde (prázdný adresář), zůstane */
+    g_remove(path);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir(path, 0755));
+    TEST_ASSERT_FALSE(replay_data_write(d, path, &err));
+    TEST_ASSERT_NOT_NULL(err);
+    TEST_ASSERT_TRUE(g_file_test(path, G_FILE_TEST_IS_DIR));
+    TEST_ASSERT_FALSE(g_file_test(tmp, G_FILE_TEST_EXISTS));
+    g_rmdir(path);
+    g_free(err);
+    g_free(tmp);
+    g_free(path);
+    replay_data_free(d);
+}
+
+
 void test_write_requires_snapshot(void)
 {
     st_REPLAY_DATA *d = make_sample();
@@ -935,6 +968,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_inputs_rejects_invalid);
     RUN_TEST(test_inputs_tolerates_blank_lines);
     RUN_TEST(test_file_roundtrip);
+    RUN_TEST(test_write_replaces_target);
     RUN_TEST(test_write_requires_snapshot);
     RUN_TEST(test_read_rejects_foreign);
     RUN_TEST(test_file_media_roundtrip);

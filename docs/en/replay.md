@@ -407,6 +407,28 @@ before the playback. When the tape file changed on the disk during the
 playback (its blocks differ), the speeds are not restored and the Virtual
 CMT window shows a warning.
 
+**After the playback the returned floppy disks, Quick Disk, IDE8 and GIDE
+disks are write-protected**, also when you stopped it, it deviated or loading
+the start snapshot failed. The machine is in the state of the replayed program
+and its next write could damage your images. The emulator reports it and the
+menus and the device windows show the reason.
+
+- A **reset** that you request (menu, key, MCP, running a program with a
+  reset) ends the protection. A reset made by the program itself or by the
+  Unicard card does not.
+- For a single medium it ends when you insert the medium again or in its menu:
+  **Read-only** for floppy disks and GIDE, **Write Protected** for the Quick
+  Disk, **Allow Writing to HDD0 / HDD1** for the IDE8.
+- Loading a snapshot does not end it, and another playback brings it back when
+  it ends. The settings in the INI file do not change.
+- Going back to the start of the replay does not switch the protection on, the
+  playback goes on with the copies. A reset while recording does not end it.
+
+**Beware of a snapshot loaded after the reset.** When you reset the machine
+first and only then load a snapshot saved during or after the playback, the
+protection no longer applies and the program may overwrite your disk according
+to the old contents of its memory.
+
 Before the playback the emulator saves the unsaved changes of the inserted
 floppies and Quick Disk to their files. When that fails (a read-only file,
 a full disk), the playback does not start and the emulator reports the
@@ -438,8 +460,11 @@ Disk has format version 2; an emulator that knows only version 1 (also
 release 2.0.7) refuses to load it instead of playing it with a different
 image. Replays without a ROM Disk keep version 1.
 
+A replay from an older version that has no list of the inserted media is not
+played: the program would write straight to your images.
+
 The disks of the GIDE card ([devices/gide.md](devices/gide.md)) differ in
-four ways:
+three ways:
 
 - A writable image is never stored as a hash only. When it does not fit into
   the limit, the recording does not start and the message advises to switch
@@ -447,12 +472,6 @@ four ways:
   the limit is stored as a hash and the recording gets a warning.
 - When both disks hold the same file and one of them can write to it, the
   recording does not start. Two files with the same contents are fine.
-- **After the playback the disks stay detached**, also when you stopped it or
-  it deviated, and also when loading the start snapshot fails. The machine is
-  in the state of the replayed program and a write could damage your image.
-  **Reconnect Image** in the menu of the card brings them back. A recording
-  that has an image only as a hash can therefore be played a second time only
-  after you reconnect the disk.
 - A recording made without the card disconnects it when played and it stays
   disconnected afterwards; when it was connected before, the emulator reports
   it. A recording with the card connects it at the

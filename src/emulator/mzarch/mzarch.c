@@ -87,6 +87,7 @@
 #endif
 
 #include "replay.h"
+#include "replay_media.h"
 #include "state_rev.h"
 #include "snapshot/snapshot_request.h"
 #include "device_request.h"
@@ -1795,7 +1796,12 @@ static void mzarch_main_reset(void)
     /* Reset z emulovaného HW (karta Unicard) je součást běhu programu. */
     bool hw_reset = s_hw_reset;
     s_hw_reset = false;
-    (void) hw_reset;   /* bez debuggeru se nepoužije */
+    /* Reset od uživatele končí ochranu médií po přehrání záznamu vstupů: program
+     * začne znovu a o discích z přehrávání nic neví. Reset od emulovaného HW ji
+     * nechá (patří k běhu téhož programu) a reset při záznamu a přehrávání také:
+     * změnil by, co program čte, proti nahranému průběhu. Před resetem karet,
+     * ty mohou média otevírat znovu. */
+    if (!hw_reset && g_atomic_int_get(&g_replay_mode) == REPLAY_MODE_OFF) (void) replay_media_set_protect(false);
 
     printf("\nMZ800 Reset!\n");
     if (EMULATOR_TEST_PAUSED)

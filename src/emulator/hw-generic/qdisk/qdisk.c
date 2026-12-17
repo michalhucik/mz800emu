@@ -649,6 +649,12 @@ static void qdisk_close_internal ( int save ) {
 
             g_qdisk.status &= ~QDSTS_IMG_READY;
 #ifdef COMPILE_FOR_EMULATOR
+            /* ochrana po přehrání patří médiu, které tu končí (virtuální
+             * Quick Disk `readonly` jinak nenuluje) */
+            if ( g_qdisk.replay_protect ) {
+                g_qdisk.replay_protect = 0;
+                g_qdisk.readonly = 0;
+            };
             /* médium zavřené: dřívější souhlas se zahozením neplatí */
             qd_note_medium_change ( );
 #endif
@@ -1026,13 +1032,14 @@ static int qdisk_qdf_probe ( const char *filepath, const char **out_reason ) {
  * větvích vložení, aby okno a MCP neukazovaly ochranu nebo režim obrazu,
  * který se nevložil.
  *
- * @post g_qdisk.user_readonly == g_qdisk.fs_readonly == g_qdisk.shared_readonly == g_qdisk.readonly == 0,
+ * @post g_qdisk.user_readonly == g_qdisk.fs_readonly == g_qdisk.shared_readonly == g_qdisk.replay_protect == g_qdisk.readonly == 0,
  *       g_qdisk.storage_mode == QDISK_STORAGE_CACHED.
  */
 static void qdisk_mount_state_clear ( void ) {
     g_qdisk.user_readonly = 0;
     g_qdisk.fs_readonly = 0;
     g_qdisk.shared_readonly = 0;
+    g_qdisk.replay_protect = 0;
     g_qdisk.readonly = 0;
     g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
 }
@@ -1614,6 +1621,65 @@ void qdisk_umount ( void ) {
 
 #ifdef COMPILE_FOR_EMULATOR
 /**
+ * @brief Je hlavní mechanika chráněná vlastním důvodem, tedy bez ohledu na ochranu po přehrání?
+ *
+ * Podle tohoto stavu se vede evidence zapisovatelů: ochrana po přehrání
+ * (`replay_protect`) je dočasná, po jejím zrušení mechanika zapisuje dál,
+ * takže soubor musí držet jako zapisovatel celou dobu.
+ * @return 1 = volba uživatele, soubor jen pro čtení nebo sdílení, jinak 0.
+ */
+static int qdisk_own_readonly ( void ) {
+    return ( g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.shared_readonly ) ? 1 : 0;
+}
+
+
+/**
+ * @brief Promítne pole `readonly` do bitu stavu a do handleru.
+ * @pre `readonly` je spočtené.
+ */
+static void qdisk_apply_readonly ( void ) {
+    if ( g_qdisk.readonly ) {
+        g_qdisk.status |= QDSTS_IMG_READONLY;
+    } else {
+        g_qdisk.status &= ~QDSTS_IMG_READONLY;
+    };
+    if ( g_qdisk.handler_valid ) {
+        generic_driver_set_handler_readonly_status ( &g_qdisk.handler, g_qdisk.readonly );
+    };
+}
+
+
+int qdisk_replay_protected ( void ) {
+    return g_qdisk.replay_protect ? 1 : 0;
+}
+
+
+void qdisk_set_replay_protect ( int on ) {
+    if ( ( g_qdisk.replay_protect ? 1 : 0 ) == ( on ? 1 : 0 ) ) return;
+    const int virt = ( g_qdisk.type == QDISK_TYPE_VIRTUAL ) ? 1 : 0;
+    if ( on ) {
+        if ( !( g_qdisk.status & QDSTS_IMG_READY ) || ( !virt && !g_qdisk.file_backed ) ) return;
+        /* Chráněná mechanika kopii neukládá: co čeká, uložit předem. Neúspěch
+         * ochraně nebrání, změny zůstanou v kopii a uloží se po jejím zrušení. */
+        if ( !virt ) ( void ) qdisk_sync_drive ( );
+    };
+    g_qdisk.replay_protect = on ? 1 : 0;
+    /* virtuální Quick Disk vlastní pole ochrany nevede, platí volba z INI */
+    const int own = virt ? ( cfgelement_get_bool_value ( g_elm_wrprt ) || qdisk_cli_readonly ( ) ) : qdisk_own_readonly ( );
+    g_qdisk.readonly = ( own || g_qdisk.replay_protect ) ? 1 : 0;
+    qdisk_apply_readonly ( );
+}
+
+
+void qdisk_reopen ( void ) {
+    const int protect = g_qdisk.replay_protect;
+    qdisk_close ( );
+    qdisk_open ( );
+    if ( protect ) qdisk_set_replay_protect ( 1 );
+}
+
+
+/**
  * @brief Jiný zapisovatel souboru obrazu hlavní mechaniky (E25 P2, E25b H3).
  * @return Anglický popis zapisovatele (RAM disk, FDD, druhá mechanika karty),
  *         NULL = žádný nebo obraz není ze souboru.
@@ -1697,12 +1763,21 @@ void qdisk_store_write_protected_pref ( int value ) {
  *         -6 = odmítnuto (čekající změny nejde uložit); -7 = odmítnuto
  *         (obraz DIRECT nejde otevřít pro zápis).
  * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
- * @post Při 0: `user_readonly` = value; `readonly` = user || fs || shared.
+ * Chrání-li mechaniku jen přehrání záznamu vstupů (`replay_protect`), zrušení
+ * ochrany zruší právě tento důvod: soubor drží mechanika jako zapisovatel
+ * celou dobu, není co načítat ani převzít.
+ * @post Při 0: `user_readonly` = value; `readonly` = user || fs || shared ||
+ *       replay_protect, po zrušení ochrany je `replay_protect` 0.
  */
 int qdisk_set_write_protected ( int value ) {
     int new_user_ro = value ? 1 : 0;
 
 #ifdef COMPILE_FOR_EMULATOR
+    if ( !new_user_ro && g_qdisk.replay_protect && !qdisk_own_readonly ( ) ) {
+        qdisk_store_write_protected_pref ( 0 );
+        qdisk_set_replay_protect ( 0 );
+        return 0;
+    };
     if ( new_user_ro && !g_qdisk.readonly && g_qdisk.file_backed ) {
         /* Zapnutí ochrany zapisující mechaniky je zásah, který ukládá
          * (E27 N17): chráněná mechanika kopii už neuloží (ani při vysunutí)
@@ -1793,18 +1868,12 @@ int qdisk_set_write_protected ( int value ) {
     g_qdisk.user_readonly = new_user_ro;
     /* zrušení ochrany bez jiného zapisovatele (ověřeno výše) ruší i ochranu
      * kvůli sdílení, jako fdc_drive_set_write_protect() */
-    if ( !new_user_ro ) g_qdisk.shared_readonly = 0;
-    g_qdisk.readonly = ( g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.shared_readonly ) ? 1 : 0;
-
-    /* Propagace effective stavu do status flagu a do handleru. */
-    if ( g_qdisk.readonly ) {
-        g_qdisk.status |= QDSTS_IMG_READONLY;
-    } else {
-        g_qdisk.status &= ~QDSTS_IMG_READONLY;
+    if ( !new_user_ro ) {
+        g_qdisk.shared_readonly = 0;
+        g_qdisk.replay_protect = 0;
     };
-    if ( g_qdisk.handler_valid ) {
-        generic_driver_set_handler_readonly_status ( &g_qdisk.handler, g_qdisk.readonly );
-    };
+    g_qdisk.readonly = ( qdisk_own_readonly ( ) || g_qdisk.replay_protect ) ? 1 : 0;
+    qdisk_apply_readonly ( );
 #else
     /* Unicard FW build: 3-state pole nejsou - fallback na puvodni full
      * remount, aby fopen() prebral novy open_mode. */
@@ -3062,7 +3131,7 @@ void qdisk_aux_close ( void ) {
 
 const char *qdisk_file_writer ( const st_FDC_FILEID *id ) {
     if ( !id || !id->path_key ) return NULL;
-    if ( g_qdisk.handler_valid && g_qdisk.file_backed && !g_qdisk.readonly
+    if ( g_qdisk.handler_valid && g_qdisk.file_backed && !qdisk_own_readonly ( )
          && g_qdisk.storage_mode != QDISK_STORAGE_DISCARD && fdc_fileid_same ( &g_qdisk.fileid, id ) ) {
         return "the Quick Disk drive";
     };
@@ -3094,7 +3163,7 @@ int qdisk_aux_open_ex ( const char *path, int discard ) {
     fdc_fileid_init ( &wid, path );
     if ( !discard ) {
         const char *who = mediafile_writer_find ( &wid, MEDIAFILE_SUBSYS_QDISK );
-        if ( !who && g_qdisk.handler_valid && g_qdisk.file_backed && !g_qdisk.readonly
+        if ( !who && g_qdisk.handler_valid && g_qdisk.file_backed && !qdisk_own_readonly ( )
              && g_qdisk.storage_mode != QDISK_STORAGE_DISCARD && fdc_fileid_same ( &g_qdisk.fileid, &wid ) ) {
             who = "the Quick Disk drive";
         };
@@ -3403,9 +3472,9 @@ void qdisk_apply_storage_mode_switch ( const char *target_mode ) {
      * POZN: existujici dirty RAM zmeny CACHED -> jiny mode by se ztratily
      * bez prompt. UI vrstva (menu_qdisk.cpp switch popup) detekuje tento
      * pripad pres qdisk_drive_has_ram_changes() a nabidne Save/Discard/Cancel
-     * pred volanim teto funkce. */
-    qdisk_close ( );
-    qdisk_open ( );
+     * pred volanim teto funkce. Ochranu po přehrání záznamu nové otevření
+     * zachová (qdisk_reopen()). */
+    qdisk_reopen ( );
 }
 
 
@@ -3451,6 +3520,7 @@ void qdisk_umount_keep_cfg ( void ) {
     g_qdisk.user_readonly = 0;
     g_qdisk.fs_readonly = 0;
     g_qdisk.shared_readonly = 0;
+    g_qdisk.replay_protect = 0;
     g_qdisk.readonly = 0;
     g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
     g_qdisk.status = QDSTS_NO_DISC;

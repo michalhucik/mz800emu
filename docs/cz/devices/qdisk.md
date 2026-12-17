@@ -364,8 +364,7 @@ from. Re-insert the image to continue." Neuložené změny pak zůstávají jen
 v paměti: vysunutí a výměnu obrazu emulátor odmítne s oknem **Unsaved
 changes** (viz výše) a při zavření okna emulátoru je okno **Disk images
 not saved** nabídne uložit do jiného souboru (**Save as...**).
-Po běžném načtení snapshotu k tomu nedochází. Nastat to může po přehrání
-staršího záznamu vstupů, který nenese seznam médií, a po návratu zpět
+Po běžném načtení snapshotu k tomu nedochází. Nastat to může po návratu zpět
 v čase během nahrávání záznamu vstupů: tam emulátor mechanice vrací jméno
 souboru ze snapshotu, aby přehrání odpovídalo nahrávce.
 

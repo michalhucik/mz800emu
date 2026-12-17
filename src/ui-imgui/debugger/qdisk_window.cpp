@@ -88,6 +88,7 @@ struct st_QDISK_VIEW
     bool readonly;                     /**< výsledná ochrana proti zápisu */
     bool user_readonly;                /**< ochrana nastavená uživatelem */
     bool fs_readonly;                  /**< soubor nejde zapisovat */
+    bool replay_protect;               /**< ochrana po přehrání záznamu vstupů */
     unsigned out_crc16;                /**< out_crc16 */
     bool handler_valid;                /**< ovladač obrazu je otevřený */
     int handler_type;                  /**< en_HANDLER_TYPE (platí při handler_valid) */
@@ -174,6 +175,7 @@ static void qdisk_view_fill(st_QDISK_VIEW *v)
     v->readonly = g_qdisk.readonly != 0;
     v->user_readonly = g_qdisk.user_readonly != 0;
     v->fs_readonly = g_qdisk.fs_readonly != 0;
+    v->replay_protect = g_qdisk.replay_protect != 0;
     v->out_crc16 = g_qdisk.out_crc16;
     v->handler_valid = g_qdisk.handler_valid != 0;
     v->handler_type = 0;
@@ -361,14 +363,10 @@ static void render_qdisk_drive(const st_QDISK_VIEW *v)
         kv_text(_("Storage mode"), NULL, "storage_mode", qdisk_storage_text(v->storage_mode), false, &s_chg.storage, (uint64_t)v->storage_mode);
 
         {
-            const char *base = v->readonly ? _("yes") : _("no");
-            if (v->user_readonly && v->fs_readonly) snprintf(buf, sizeof(buf), "%s (%s, %s)", base, _("user"), _("file system"));
-            else if (v->user_readonly) snprintf(buf, sizeof(buf), "%s (%s)", base, _("user"));
-            else if (v->fs_readonly) snprintf(buf, sizeof(buf), "%s (%s)", base, _("file system"));
-            else snprintf(buf, sizeof(buf), "%s", base);
-            kv_text(_("Read-only"), _("Effective write protection; in brackets the reasons kept separately (user setting, file system)"),
-                    "readonly, user_readonly, fs_readonly", buf, false, &s_chg.readonly,
-                    (v->readonly ? 1u : 0u) | (v->user_readonly ? 2u : 0u) | (v->fs_readonly ? 4u : 0u));
+            chip_protection_text(v->readonly, v->user_readonly ? _("user") : NULL, v->fs_readonly ? _("file system") : NULL, v->replay_protect, buf, sizeof(buf));
+            kv_text(_("Read-only"), _("Effective write protection; in brackets the reasons kept separately (user setting, file system, input replay until reset)"),
+                    "readonly, user_readonly, fs_readonly, replay_protect", buf, false, &s_chg.readonly,
+                    (v->readonly ? 1u : 0u) | (v->user_readonly ? 2u : 0u) | (v->fs_readonly ? 4u : 0u) | (v->replay_protect ? 8u : 0u));
         }
 
         ui_kv_row(_("Output CRC16"));

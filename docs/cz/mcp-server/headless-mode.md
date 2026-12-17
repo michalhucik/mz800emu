@@ -97,7 +97,7 @@ spusťte s proměnnou prostředí `MZ800EMU_UNICARD_NET=offline` (viz
 | 0 | úspěch: doběhl `--exit-after-frames`, `--exit-on-pc`, `exit 0` |
 | 1 | test selhal: `--fail-on-pc`, `exit 1` |
 | 2 | timeout |
-| 3 | chyba emulátoru nebo voleb (neplatná volba, chybějící soubor) |
+| 3 | chyba emulátoru nebo voleb (neplatná volba, chybějící soubor); s `--replay-record` záznam, který nezačal nebo ho nešlo uložit |
 | 4 | záznam přehrávaný s `--exit-at-replay-end` se liší od nahraného (`replay_desync`, viz [../replay.md](../replay.md)) |
 | 5 | běh skončil, ale změny obrazu diskety nebo Quick Disku nešlo uložit do jeho souboru (viz níže) |
 | 64-255 | volné pro kódy zapsané programem (`--exit-on-out`, `exit Value`) |

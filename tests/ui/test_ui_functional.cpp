@@ -914,8 +914,8 @@ static void test_replay_window_renders(void)
     g_free(dir);
 }
 
-/** @brief Věta o odpojených discích karty GIDE v hlášení konce přehrávání. */
-#define GIDE_DETACHED_NOTE "The GIDE disks were detached. Reconnect them in the GIDE (experimental) menu."
+/** @brief Věta o discích chráněných proti zápisu v hlášení konce přehrávání. */
+#define PROTECTED_NOTE "The disks are write-protected until you reset the machine."
 /** @brief Věta o kartě GIDE odpojené záznamem v hlášení konce přehrávání. */
 #define GIDE_CARD_NOTE "The replay disconnected the GIDE card. Connect it again in the GIDE (experimental) menu."
 
@@ -976,12 +976,12 @@ static void record_five_frames(const char *mzr)
 }
 
 /**
- * @brief Konec přehrávání, po kterém zůstal odpojený disk nebo celá karta GIDE: po zastavení oznámení,
+ * @brief Konec přehrávání, po kterém zůstal chráněný disk nebo odpojená karta GIDE: po zastavení oznámení,
  *        u rozjetí věta navíc, vždy jedno hlášení.
  *
  * Bez karty zastavení nehlásí nic a hlášení rozjetí větu nemá.
  */
-static void test_replay_notifies_detached_gide(void)
+static void test_replay_notifies_leftover(void)
 {
     if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
     char *dir = g_dir_make_tmp("ui_replay_gide_XXXXXX", NULL);
@@ -1026,18 +1026,18 @@ static void test_replay_notifies_detached_gide(void)
     gide_set_connected(true);
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_insert(0, img));
     record_five_frames(mzr);
-    for (int i = 0; i < 2; i++) { /* i stejný výsledek podruhé: disk se odpojil znovu */
+    for (int i = 0; i < 2; i++) { /* i stejný výsledek podruhé: disk se ochránil znovu */
         TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, false));
         TEST_ASSERT_FALSE(s_note_error);
-        TEST_ASSERT_EQUAL_STRING(GIDE_DETACHED_NOTE, s_note.c_str());
-        TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_reopen(0));
+        TEST_ASSERT_EQUAL_STRING(PROTECTED_NOTE, s_note.c_str());
     }
     TEST_ASSERT_EQUAL_INT(1, play_and_notify(mzr, true));
     TEST_ASSERT_TRUE(s_note_error);
     TEST_ASSERT_TRUE_MESSAGE(g_str_has_prefix(s_note.c_str(), "Replay differs from the recording at frame 1 ("),
                              s_note.c_str());
-    TEST_ASSERT_TRUE_MESSAGE(g_str_has_suffix(s_note.c_str(), "\n" GIDE_DETACHED_NOTE), s_note.c_str());
-    /* disk už odpojený je: zastavení nemá co hlásit */
+    TEST_ASSERT_TRUE_MESSAGE(g_str_has_suffix(s_note.c_str(), "\n" PROTECTED_NOTE), s_note.c_str());
+    /* disk jen pro čtení podle volby uživatele: zastavení nemá co hlásit */
+    TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_set_readonly(0, true));
     TEST_ASSERT_EQUAL_INT(0, play_and_notify(mzr, false));
 
     gide_exit();
@@ -1242,7 +1242,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_realtime_ui_renders);
     RUN_TEST(test_replay_shortcuts);
     RUN_TEST(test_replay_window_renders);
-    RUN_TEST(test_replay_notifies_detached_gide);
+    RUN_TEST(test_replay_notifies_leftover);
     RUN_TEST(test_tool_window_shortcuts);
     RUN_TEST(test_tool_windows_render);
     RUN_TEST(test_quicksave_saved_by_emu_thread);

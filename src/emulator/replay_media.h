@@ -35,10 +35,14 @@
  *
  * Disky karty GIDE jsou v limitu poslední. Zapisovatelný obraz, který se
  * nevejde, záznam odmítne: program ho během záznamu změní a přehrání by
- * výchozí obsah nemělo odkud vzít. Po konci přehrání zůstanou disky karty
- * odpojené (replay_media_detach_gide()): stroj zůstává ve stavu z konce
- * záznamu a program by do obrazů uživatele zapisoval podle paměti
- * z dočasných kopií. Cesty v INI zůstanou.
+ * výchozí obsah nemělo odkud vzít.
+ *
+ * Po konci přehrání zůstává stroj ve stavu z konce záznamu a program by do
+ * vrácených obrazů uživatele zapisoval podle paměti z dočasných kopií.
+ * Diskety, Quick Disk a disky IDE8 a GIDE proto dostanou ochranu proti
+ * zápisu (replay_media_set_protect()). Trvá do resetu od uživatele
+ * (mzarch_main_reset()), nového vložení média nebo ručního zrušení; INI se
+ * nemění a načtení snapshotu ji nezruší.
  *
  * Vlákna: všechny funkce volá emu vlákno v paused smyčce (start a konec
  * záznamu / přehrání) nebo při ukončení emulátoru.
@@ -154,8 +158,9 @@ extern "C"
      *
      * Sloty z manifestu dostanou kopie (vložené nebo ověřené hashem),
      * ostatní sloty se odpojí. Původní stav si zapamatuje pro
-     * replay_media_restore(). Záznam bez seznamu médií (starší) média
-     * nechá, jak jsou.
+     * replay_media_restore(), včetně ochrany z předchozího přehrávání.
+     * Záznam bez seznamu médií odmítne: běžel by nad obrazy uživatele.
+     * Dočasný obraz IDE8 a GIDE (MCP `bytes_b64`) se zavře bez smazání.
      *
      * ROM disk jde první (romdisk_replay_begin()): položka `romdisk` musí
      * být vložená a nejvýš 64 KiB (jinak chyba "slot romdisk: ..."); bez
@@ -164,9 +169,7 @@ extern "C"
      *
      * Disky karty GIDE jdou poslední a nezávisí na tom, je-li karta
      * připojená (připojí ji až startovní snapshot). Po úspěchu nemá karta
-     * otevřený žádný obraz uživatele; neplatí to pro záznam bez seznamu
-     * médií (jen verze 1), u kterého disky zavře až startovní snapshot,
-     * protože kartu nemá. Nesedí-li hash obrazu uloženého jen
+     * otevřený žádný obraz uživatele. Nesedí-li hash obrazu uloženého jen
      * otiskem, disky karty se nezavřou ani nezapnou znovu.
      *
      * Před výměnou se uloží změny vložených disket a obrazu Quick Disku
@@ -193,10 +196,12 @@ extern "C"
      * Bez předchozího úspěšného replay_media_prepare() nedělá nic.
      *
      * Disky karty GIDE otevře jen u připojené karty a jen ty, které před
-     * přehráním otevřené byly. Nové přehrání v nich hledá obrazy uložené jen
-     * hashem (návrat na začátek záznamu); nemá-li už následovat, volající
-     * je hned zavře přes replay_media_detach_gide(). Dočasný obraz, který
-     * v disku byl před přehráním, vrátit nejde.
+     * přehráním otevřené byly. Odložený dočasný obraz IDE8 a GIDE vrátí také;
+     * u odpojené karty GIDE ho smaže.
+     *
+     * Média dostanou zpět ochranu, kterou měla z předchozího přehrávání.
+     * Novou nezapíná: nemá-li hned následovat další přehrání (návrat na
+     * začátek záznamu), volající zavolá replay_media_set_protect().
      *
      * ROM disk vrátí z úschovy (romdisk_replay_end(): obraz, cesta, stav,
      * báze, ukazatel, volby; bez čtení souboru a bez zápisu do INI).
@@ -219,16 +224,40 @@ extern "C"
     void replay_media_restore(void);
 
     /**
-     * @brief Odpojí disky karty GIDE od stroje, jehož stav nahradil záznam.
+     * @brief Zapne nebo zruší ochranu všech vložených médií po přehrání.
      *
-     * Zavře obrazy obou disků (dočasné smaže), cesty v INI nechá. Volá se
-     * hned po replay_media_restore(), než stroj provede další instrukci,
-     * ale nezávisle na tom, jestli něco vracelo.
+     * Diskety, Quick Disk (i virtuální), disky IDE8 a GIDE. Zapíná se hned po
+     * replay_media_restore(), než stroj provede další instrukci, nezávisle na
+     * tom, jestli něco vracelo. Ostatní důvody ochrany, INI ani otevřené
+     * soubory se nemění.
      *
-     * @return true = některý disk měl otevřený obraz a uživateli se to má říct.
-     * @pre Emu vlákno, emulace stojí nebo končí.
+     * @param on true = chránit, false = zrušit (reset od uživatele).
+     * @return true = chrání i médium, které by jinak šlo zapisovat, a uživateli
+     *         se to má říct; při zrušení vždy false.
+     * @pre Emu vlákno, emulace stojí na hranici instrukce.
      */
-    bool replay_media_detach_gide(void);
+    bool replay_media_set_protect(bool on);
+
+    /**
+     * @brief Skončilo od posledního resetu uživatele některé přehrávání ochranou médií?
+     *
+     * Jednotlivá média už mohl uživatel mezitím vyměnit nebo odemknout.
+     * @return true = reset ještě bude ochranu rušit.
+     * Libovolné vlákno.
+     */
+    bool replay_media_protect_is_on(void);
+
+    /**
+     * @brief Má médium, které teď nevkládá uživatel, dostat ochranu po přehrání?
+     *
+     * Pro kartu Unicard: mechaniku ovládá program, který ji umí vysunout
+     * a později vrátit uživateli. Ochrana mechaniky vysunutím zanikla,
+     * ochrana po přehrání ale trvá do resetu od uživatele.
+     * @return true = replay_media_protect_is_on() a nejde o média
+     *         přehrávaného záznamu (přehrávání ani načítání jeho snapshotu).
+     * @pre Emu vlákno.
+     */
+    bool replay_media_protect_wanted(void);
 
     /**
      * @brief Je karta GIDE připojená?

@@ -10893,7 +10893,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  * @brief `media_state` - snapshot stavu všech slotů.
  *
  * Žádné parametry. Response obsahuje pole `slots` s objekty
- * {slot, inserted, path, ro}, u slotů gide0 a gide1 navíc `ro_requested`
+ * {slot, inserted, path, ro, ro_until_reset} (`ro_until_reset`: médium chrání
+ * přehrání záznamu vstupů do resetu od uživatele), u slotů gide0 a gide1 navíc `ro_requested`
  * (volba Read-only; `ro` je skutečná ochrana vloženého obrazu) a cesta
  * z nastavení i bez vloženého obrazu. Slot není přítomen v arch sestavě =
  * inserted=false, path="". Dále `ramdisk` a `unicard_ramdisk_refused`
@@ -10989,7 +10990,7 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
  * @brief Sestaví záznam slotu pro media_state a get_media_state.
  *
  * @param s Stav slotu.
- * @return Nový objekt {slot, inserted, path, ro}, u slotů GIDE i `ro_requested`
+ * @return Nový objekt {slot, inserted, path, ro, ro_until_reset}, u slotů GIDE i `ro_requested`
  *         (vlastní volající).
  */
 static JsonObject *_media_slot_json(const st_DBGAPI_MEDIA_SLOT_INFO *s) {
@@ -10998,6 +10999,7 @@ static JsonObject *_media_slot_json(const st_DBGAPI_MEDIA_SLOT_INFO *s) {
     json_object_set_boolean_member(item, "inserted", s->inserted ? TRUE : FALSE);
     json_object_set_string_member(item, "path", s->filepath);
     json_object_set_boolean_member(item, "ro", s->read_only ? TRUE : FALSE);
+    json_object_set_boolean_member(item, "ro_until_reset", s->read_only_until_reset ? TRUE : FALSE);
     if (_media_slot_is_gide(s->slot))
         json_object_set_boolean_member(item, "ro_requested", s->read_only_requested ? TRUE : FALSE);
     return item;
@@ -16642,6 +16644,7 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_wd1793(
         json_object_set_int_member(drv,     "index",            (gint64)d);
         json_object_set_boolean_member(drv, "present",          src->present ? TRUE : FALSE);
         json_object_set_boolean_member(drv, "readonly",         src->readonly ? TRUE : FALSE);
+        json_object_set_boolean_member(drv, "ro_until_reset",   src->replay_protect ? TRUE : FALSE);
         json_object_set_boolean_member(drv, "user_readonly",    src->user_readonly ? TRUE : FALSE);
         json_object_set_boolean_member(drv, "fs_readonly",      src->fs_readonly ? TRUE : FALSE);
         json_object_set_int_member(drv,     "storage_mode",     (gint64)src->storage_mode);
@@ -16776,6 +16779,7 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_qd(
     json_object_set_string_member(resp,  "type",              type_s);
     json_object_set_int_member(resp,     "status",            (gint64)param.status);
     json_object_set_boolean_member(resp, "readonly",          param.readonly ? TRUE : FALSE);
+    json_object_set_boolean_member(resp, "ro_until_reset",    param.replay_protect ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "user_readonly",     param.user_readonly ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "fs_readonly",       param.fs_readonly ? TRUE : FALSE);
     json_object_set_int_member(resp,     "storage_mode",      (gint64)param.storage_mode);

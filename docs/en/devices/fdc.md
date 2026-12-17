@@ -388,8 +388,7 @@ The unsaved changes then remain in memory only: the emulator refuses
 ejecting and replacing the image with the **Unsaved changes** window (see
 above), and when the emulator window is closed, the **Disk images not
 saved** window offers to save them to another file (**Save as...**). This does not
-happen after an ordinary snapshot load. It can happen after playing an
-older input replay that carries no media list, and after going back in
+happen after an ordinary snapshot load. It can happen after going back in
 time while an input replay is being recorded: there the emulator gives
 the drive the file name from the snapshot so that the playback matches
 the recording.

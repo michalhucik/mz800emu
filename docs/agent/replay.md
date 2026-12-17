@@ -80,11 +80,20 @@ Disk is stored whole (media item `romdisk`, never hash only; too large =
 the recording does not start) and such a `.mzr` has format version 2,
 which older builds refuse (`emulator://docs/romdisk`). With the GIDE card
 connected the format version is 3 (also without a disk): a writable image is
-never hash only (too large = the recording does not start), and after the
-playback, also a stopped, deviated or failed one, the GIDE disks stay
-**detached**: insert them again with `emu_media_insert` (path from
-`emu_media_state`), also before a second playback of a recording with a hash
-only image (`emulator://docs/gide`).
+never hash only (too large = the recording does not start;
+`emulator://docs/gide`).
+
+After the playback, also a stopped, deviated or failed one, the floppy disks,
+Quick Disk, IDE8 and GIDE disks are inserted again but **write-protected**:
+`ro_until_reset` true in `emu_media_state`, `outcome_message` ends with "the
+disks are write-protected until you reset the machine". The machine is in the
+state of the replayed program and its next write could damage the images.
+`emu_reset` ends the protection of all of them, `emu_media_insert` of the
+inserted one; loading a snapshot, a reset made by the program or the Unicard
+and the INI do not. Do not load a snapshot saved during or after the playback
+once you have reset the machine, unless the images are copies: the protection
+is gone then. A `.mzr` from an old build without a media list is refused ("the
+replay has no list of inserted media, it cannot be played safely").
 
 Not recorded: Unicard SD directory (warning), Quick Disk in directory
 mode (warning), INI settings. Snapshot load, inserting or ejecting media,
@@ -98,7 +107,10 @@ inserting another tape, tape speed and polarity (`emu_cmt_set_*`,
 are refused while recording; reading tools (`emu_cmt_tape_analyze`
 without apply, `emu_cmt_tape_info` without `set`, `emu_cmt_tape_check`)
 stay allowed. While
-playing, `emu_cmt_save` and `emu_cmt_record` with a path are refused too
+playing, inserting and ejecting media and attaching and detaching peripherals
+is refused (`command media_eject is not allowed while a replay is played`):
+the machine works on copies and the change would be lost at the end.
+`emu_cmt_save` and `emu_cmt_record` with a path are refused too
 (`Saving the tape is not allowed while a replay is played`, `Recording to
 a file is not allowed while a replay is played`): they would write your
 files from the playback's tape; the tape edits fail as well (`The tape

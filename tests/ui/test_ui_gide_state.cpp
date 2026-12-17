@@ -472,7 +472,7 @@ static void test_view_image_states(void)
     TEST_ASSERT_EQUAL_INT(GIDE_VIEW_IMAGE_NONE, v.drive[1].image);
 }
 
-/** @brief Ochrana obrazu a její důvod: volba, soubor jen pro čtení, soubor už zapisuje druhý disk. */
+/** @brief Ochrana obrazu a její důvod: volba, soubor jen pro čtení, soubor už zapisuje druhý disk, přehrání záznamu. */
 static void test_view_protection(void)
 {
     st_GIDE_VIEW v;
@@ -481,6 +481,11 @@ static void test_view_protection(void)
     gide_view_fill(&v);
     TEST_ASSERT_EQUAL_INT(GIDE_VIEW_PROT_USER, v.drive[0].protection);
     TEST_ASSERT_EQUAL_INT(GIDE_VIEW_PROT_NO, v.drive[1].protection);
+    for (int u = 0; u < GIDE_UNITS; u++) gide_drive_set_replay_protect(u, true);
+    gide_view_fill(&v);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(GIDE_VIEW_PROT_USER, v.drive[0].protection, "the user's choice stays");
+    TEST_ASSERT_EQUAL_INT(GIDE_VIEW_PROT_REPLAY, v.drive[1].protection);
+    gide_drive_set_replay_protect(1, false);
 
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_set_readonly(0, false));
     TEST_ASSERT_EQUAL_INT(GIDE_IMG_OK, gide_drive_insert(0, s_b.c_str()));
