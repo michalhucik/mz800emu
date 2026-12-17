@@ -294,12 +294,29 @@ extern "C" {
      *      nebo cfgelement_bind) a proměnná už obsahuje novou hodnotu.
      * @post Je-li nová hodnota proměnné rovna INI hodnotě, připnutí se
      *       zruší (není co chránit).
-     * @note Rozlišuje se jen hodnotou: když uživatel proměnnou změní a před
-     *       uložením vrátí zpět na hodnotu jen pro běh, zůstane INI hodnota.
+     * @note Rozlišuje se jen hodnotou: změnu, po které se proměnná vrátí na
+     *       hodnotu jen pro běh, pozná jen volání
+     *       cfgelement_refresh_save_pin() mezi nimi (aplikace ho volá po
+     *       každém zásahu uživatele).
      * @note Pro TEXT a FLOAT, nebo bez save handleru, se nic nestane (assert
      *       v debug buildu).
      */
     extern void cfgelement_pin_save_value ( st_CFGELEMENT *e, unsigned ini_value );
+
+
+    /**
+     * @brief Zruší připnutí, když proměnná už nedrží hodnotu jen pro běh.
+     *
+     * Volá se po změně, kterou udělal uživatel: další návrat proměnné na
+     * hodnotu jen pro běh je pak jeho volba a uloží se. Bez připnutí nic
+     * nedělá.
+     *
+     * @param e Ukazatel na element
+     * @return 1 = připnutí dál platí (do INI jde připnutá hodnota),
+     *         0 = element připnutý není (do INI jde proměnná).
+     * @note Čte navázanou proměnnou, volá proto vlákno, kterému patří.
+     */
+    extern int cfgelement_refresh_save_pin ( st_CFGELEMENT *e );
 
     /**
      * @brief Vazba s oddelenymi promennymi pro propagate a save

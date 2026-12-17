@@ -45,6 +45,7 @@
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/fdc/fdc_fileid.h"
 #include "hw-generic/fdc/fdc_request.h"
+#include "hw-generic/ide8/ide8.h"
 #include "hw-generic/unicard/unicard.h"
 #include "libs/dsk/dsk_tools.h"
 #include "libs/generic_driver/memory_driver.h"
@@ -265,6 +266,36 @@ void test_second_insert_is_protected(void)
     TEST_ASSERT_EQUAL_INT(0, poll_last_rc());
     TEST_ASSERT_EQUAL_INT(1, fdc_drive_shared_readonly(fdc, 3));
     TEST_ASSERT_EQUAL_INT(-1, fdc_drive_take_share_notice(fdc, 3)); /* vyzvedl ho zásah */
+}
+
+
+/**
+ * @brief Soubor, do kterého zapisuje disk IDE8: upozornění a poznámka mluví o jiném médiu, ne o mechanice.
+ */
+void test_file_written_by_other_medium(void)
+{
+    st_FDC *fdc = &g_fdc[FDC0];
+    st_IDE8_DRIVE *hdd = &g_ide8.drive[IDE8_DRIVE_MASTER];
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, ide8_drive_open_image(hdd, s_dsk));
+    fdc_mount_dskfile(fdc, 0, s_dsk);
+
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(fdc, 0));
+    TEST_ASSERT_EQUAL_INT(1, fdc->drive[0].readonly);
+    TEST_ASSERT_EQUAL_INT(FDC_SHARE_OTHER_MEDIUM, fdc_drive_shared_with(fdc, 0));
+    TEST_ASSERT_EQUAL_INT(FDC_SHARE_OTHER_MEDIUM, fdc_drive_take_share_notice(fdc, 0));
+    TEST_ASSERT_EQUAL_INT(-1, fdc_drive_take_share_notice(fdc, 0));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(-1, fdc_drive_write_blocker(fdc, 0), "no other drive writes");
+
+    /* druhá mechanika: zapisuje dál disk IDE8, ne chráněná FDD 0 */
+    fdc_mount_dskfile(fdc, 1, s_dsk);
+    TEST_ASSERT_EQUAL_INT(FDC_SHARE_OTHER_MEDIUM, fdc_drive_take_share_notice(fdc, 1));
+    TEST_ASSERT_EQUAL_INT(FDC_SHARE_OTHER_MEDIUM, fdc_drive_shared_with(fdc, 1));
+
+    /* disk soubor pustí: mechaniky ho sdílí už jen spolu, pak nikdo */
+    ide8_drive_close_image(hdd);
+    TEST_ASSERT_EQUAL_INT(1, fdc_drive_shared_with(fdc, 0));
+    fdc_umount(fdc, 1);
+    TEST_ASSERT_EQUAL_INT(-1, fdc_drive_shared_with(fdc, 0));
 }
 
 
@@ -739,6 +770,7 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_single_drive_unchanged);
     RUN_TEST(test_second_insert_is_protected);
+    RUN_TEST(test_file_written_by_other_medium);
     RUN_TEST(test_write_from_second_drive_fails);
     RUN_TEST(test_unprotect_refused_until_writer_leaves);
     RUN_TEST(test_writer_can_be_swapped);

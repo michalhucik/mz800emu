@@ -1236,6 +1236,43 @@ void test_pin_save_value_user_change_wins ( void ) {
 }
 
 
+/**
+ * @brief Změna a návrat na hodnotu ze snapshotu se uloží, když aplikace po změně
+ *        zavolá cfgroot_refresh_save_pins(); nezměněný prvek zůstane připnutý.
+ */
+void test_pin_save_value_refresh_after_change ( void ) {
+    st_CFGROOT *r = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *m = cfgroot_register_new_module ( r, "TEST" );
+    st_CFGELEMENT *e = cfgmodule_register_new_element ( m, "conn", CFGENTYPE_BOOL, 0 );
+    st_CFGELEMENT *other = cfgmodule_register_new_element ( m, "other", CFGENTYPE_BOOL, 0 );
+
+    int app_var = 1, other_var = 1;     /* snapshot, v INI je 0 */
+    cfgelement_set_handlers ( e, &app_var, &app_var );
+    cfgelement_set_handlers ( other, &other_var, &other_var );
+    cfgelement_pin_save_value ( e, 0 );
+    cfgelement_pin_save_value ( other, 0 );
+
+    cfgroot_refresh_save_pins ( r, CFGOWNER_ALL );
+    TEST_ASSERT_EQUAL_INT ( 1, e->save_pin_active );
+
+    app_var = 0;                        /* uživatel odpojil */
+    cfgroot_refresh_save_pins ( r, CFGOWNER_UI );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 1, e->save_pin_active, "element of another owner is not touched" );
+    cfgroot_refresh_save_pins ( r, CFGOWNER_CORE );
+    app_var = 1;                        /* a znovu připojil */
+    cfgroot_refresh_save_pins ( r, CFGOWNER_CORE );
+
+    open_ini_for_save ( r );
+    cfgelement_save ( e );
+    cfgelement_save ( other );
+    close_ini_after_save ( r );
+    TEST_ASSERT_EQUAL_INT ( 1, cfgelement_get_bool_value ( e ) );
+    TEST_ASSERT_EQUAL_INT ( 0, cfgelement_get_bool_value ( other ) );
+
+    cfgroot_destroy ( r );
+}
+
+
 /** @brief Druhý snapshot po prvním zachová původní INI hodnotu. */
 void test_pin_save_value_repeated_keeps_original ( void ) {
     st_CFGROOT *r = cfgroot_new ( test_ini_file );
@@ -2099,6 +2136,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_pointer_propagate_and_save );
     RUN_TEST ( test_pin_save_value_keeps_ini );
     RUN_TEST ( test_pin_save_value_user_change_wins );
+    RUN_TEST ( test_pin_save_value_refresh_after_change );
     RUN_TEST ( test_pin_save_value_repeated_keeps_original );
 
     /* Reset */

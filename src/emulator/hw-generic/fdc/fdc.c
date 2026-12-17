@@ -1614,9 +1614,12 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
     {
         /* Záznam pro běh bez okna (start z INI, příkazová řádka, MCP, Unicard);
          * okno nebo pole `warning` přidá volající přes fdc_drive_take_share_notice(). */
-        drv->share_notice = holder_any + 1;
-        fprintf(stderr, "fdc: the image '%s' is already inserted in FDD %d, inserted write-protected in FDD %d\n",
-                drv->filename, holder_any, FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
+        const int holder = (media_writer && holder_writer < 0) ? FDC_SHARE_OTHER_MEDIUM : holder_any;
+        drv->share_notice = holder + 1;
+        /* jiné médium už ohlásil záznam nahoře, kde se zapisovatel hledá */
+        if (holder != FDC_SHARE_OTHER_MEDIUM)
+            fprintf(stderr, "fdc: the image '%s' is already inserted in FDD %d, inserted write-protected in FDD %d\n",
+                    drv->filename, holder, FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
     }
 
     /* Jediné místo, kde vložení diskety ze souboru uspěje (menu, zkratka,
@@ -1820,10 +1823,12 @@ int fdc_drive_shared_with(st_FDC *fdc, unsigned drive_id)
     if (!fdc_drive_shared_readonly(fdc, drive_id))
         return -1;
     const st_FDDrive *drv = &fdc->drive[drive_id];
-    int other = fdc_find_other_holder(fdc, drive_id, &drv->fileid, 1);
-    if (other < 0)
-        other = fdc_find_other_holder(fdc, drive_id, &drv->fileid, 0);
-    return other;
+    const int other = fdc_find_other_holder(fdc, drive_id, &drv->fileid, 1);
+    if (other >= 0)
+        return other;
+    if (mediafile_writer_find(&drv->fileid, MEDIAFILE_SUBSYS_FDC))
+        return FDC_SHARE_OTHER_MEDIUM;
+    return fdc_find_other_holder(fdc, drive_id, &drv->fileid, 0);
 }
 
 int fdc_drive_write_blocker(st_FDC *fdc, unsigned drive_id)

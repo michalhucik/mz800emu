@@ -921,6 +921,20 @@ void cfgelement_pin_save_value ( st_CFGELEMENT *e, unsigned ini_value ) {
 
 
 /**
+ * @brief Zruší připnutí, když proměnná už nedrží hodnotu jen pro běh (viz cfgelement.h)
+ * @param e Ukazatel na element
+ * @return 1 = připnutí dál platí, 0 = element připnutý není.
+ */
+int cfgelement_refresh_save_pin ( st_CFGELEMENT *e ) {
+    assert ( e != NULL );
+    if ( e->save_pin_active && ( cfgelement_save_handler_value ( e ) != e->save_pin_runtime ) ) {
+        e->save_pin_active = 0;
+    };
+    return e->save_pin_active;
+}
+
+
+/**
  * @brief Prenese hodnotu elementu do aplikace (pres handler/pointer/callback)
  * @param e Ukazatel na element
  */
@@ -1057,14 +1071,7 @@ void cfgelement_collect ( st_CFGELEMENT *e ) {
 
         /* Připnutá INI hodnota platí, dokud proměnná drží hodnotu jen pro
          * běh; jakmile ji aplikace změnila, připnutí se ruší. */
-        int use_pin = 0;
-        if ( e->save_pin_active ) {
-            if ( cfgelement_save_handler_value ( e ) == e->save_pin_runtime ) {
-                use_pin = 1;
-            } else {
-                e->save_pin_active = 0;
-            };
-        };
+        int use_pin = cfgelement_refresh_save_pin ( e );
 
         if ( ( e->type == CFGENTYPE_KEYWORD ) || ( e->type == CFGENTYPE_BOOL ) ) {
             int *dst = *value_pointer;

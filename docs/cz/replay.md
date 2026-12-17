@@ -428,8 +428,9 @@ i volbu karty Unicard. Záznam s ROM diskem má verzi formátu 2; emulátor,
 který zná jen verzi 1 (i vydání 2.0.7), ho odmítne načíst, místo aby ho
 přehrál s jiným obrazem. Záznamy bez ROM disku mají dál verzi 1.
 
-Záznam ze starší verze, který nemá seznam vložených médií, emulátor
-nepřehraje: program by zapisoval přímo do vašich obrazů.
+Záznam bez seznamu vložených médií emulátor nepřehraje: program by zapisoval
+přímo do vašich obrazů. Takové záznamy vznikly jen ve vývojových verzích před
+říjnem 2026, vydání 2.0.7 a novější seznam ukládají vždy.
 
 Disky karty GIDE ([devices/gide.md](devices/gide.md)) mají tři zvláštnosti:
 

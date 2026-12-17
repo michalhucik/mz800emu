@@ -787,14 +787,11 @@ def _cleanup_work_dir(work_dir):
     """Smaže dočasný work_dir emulátoru.
 
     Emulátor (potomek mcp_server.py) může po skončení wrapperu ještě chvíli
-    běžet a při ukončení zapsat CDL export; proto se nejdřív počká (max.
-    10 s), až export vznikne, a mazání se pak zkusí opakovaně.
+    běžet a držet v adresáři otevřené soubory; mazání se proto zkouší
+    opakovaně (nejvýš 15 s).
     """
-    marker = Path(work_dir) / "cdl-export" / "cdl-export.json"
-    deadline = time.time() + 10.0
-    while time.time() < deadline and not marker.exists():
-        time.sleep(0.2)
-    for _ in range(25):
+    deadline = time.time() + 15.0
+    while time.time() < deadline:
         shutil.rmtree(work_dir, ignore_errors=True)
         if not Path(work_dir).exists():
             return

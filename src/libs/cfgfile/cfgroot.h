@@ -161,6 +161,18 @@ extern "C" {
     extern void cfgroot_collect ( st_CFGROOT *r, unsigned owners );
 
     /**
+     * @brief Zruší připnutí hodnot, které se od připnutí změnily.
+     *
+     * Pro každý element vybraných vlastníků zavolá
+     * cfgelement_refresh_save_pin(). Háčky nevolá, nic neukládá.
+     *
+     * @param r Ukazatel na root
+     * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+     * @pre Volá vlákno, kterému vlastníci v masce patří (jako cfgroot_collect()).
+     */
+    extern void cfgroot_refresh_save_pins ( st_CFGROOT *r, unsigned owners );
+
+    /**
      * @brief Zápis: uloží do INI souboru hodnoty, které elementy drží.
      *
      * Druhá fáze uložení: stejný postup jako cfgroot_save() (dočasný

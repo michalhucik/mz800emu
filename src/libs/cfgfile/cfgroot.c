@@ -395,6 +395,26 @@ void cfgroot_collect ( st_CFGROOT *r, unsigned owners ) {
 }
 
 
+/**
+ * @brief Zruší připnutí hodnot, které se od připnutí změnily (viz cfgroot.h)
+ * @param r Ukazatel na root
+ * @param owners Maska vlastníků
+ */
+void cfgroot_refresh_save_pins ( st_CFGROOT *r, unsigned owners ) {
+
+    assert ( r != NULL );
+
+    int i;
+    for ( i = 0; i < r->modules_count; i++ ) {
+        st_CFGMODULE *m = r->modules[i];
+        int j;
+        for ( j = 0; j < m->elements_count; j++ ) {
+            if ( 0 != ( (unsigned) m->elements[j]->owner & owners ) ) cfgelement_refresh_save_pin ( m->elements[j] );
+        };
+    };
+}
+
+
 static void cfgroot_write_file ( st_CFGROOT *r );
 
 

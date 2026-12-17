@@ -26,6 +26,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -265,7 +267,7 @@ int dsk_tools_create_track_header ( st_HANDLER *h, uint32_t dsk_offset, uint8_t 
  * @param ssize Kódovaná velikost sektoru
  * @param default_value Filler byte
  * @param sectors_total_bytes Výstup: celková velikost zapsaných dat
- * @return EXIT_FAILURE | EXIT_SUCCESS
+ * @return EXIT_SUCCESS; EXIT_FAILURE při první chybě zápisu (bug 2026-12-17-028)
  */
 int dsk_tools_create_track_sectors ( st_HANDLER *h, uint32_t dsk_offset, uint8_t sectors, en_DSK_SECTOR_SIZE ssize, uint8_t default_value, uint16_t *sectors_total_bytes ) {
 
@@ -285,7 +287,7 @@ int dsk_tools_create_track_sectors ( st_HANDLER *h, uint32_t dsk_offset, uint8_t
 
             memset ( sector_data, default_value, DSK_TOOLS_MIN_SECTOR_SIZE );
 
-            generic_driver_ppwrite ( h, dsk_offset, sector_data, DSK_TOOLS_MIN_SECTOR_SIZE );
+            if ( EXIT_SUCCESS != generic_driver_ppwrite ( h, dsk_offset, sector_data, DSK_TOOLS_MIN_SECTOR_SIZE ) ) return EXIT_FAILURE;
 
             *sectors_total_bytes += DSK_TOOLS_MIN_SECTOR_SIZE;
             dsk_offset += DSK_TOOLS_MIN_SECTOR_SIZE;
@@ -335,7 +337,7 @@ int dsk_tools_create_track ( st_HANDLER *h, uint32_t dsk_offset, uint8_t track, 
 
             memset ( sector_data, 0x00, DSK_TOOLS_MIN_SECTOR_SIZE );
 
-            generic_driver_ppwrite ( h, zero_filling_offset, sector_data, DSK_TOOLS_MIN_SECTOR_SIZE );
+            if ( EXIT_SUCCESS != generic_driver_ppwrite ( h, zero_filling_offset, sector_data, DSK_TOOLS_MIN_SECTOR_SIZE ) ) return EXIT_FAILURE;
 
             sectors_total_size += DSK_TOOLS_MIN_SECTOR_SIZE;
         }
@@ -349,6 +351,10 @@ int dsk_tools_create_track ( st_HANDLER *h, uint32_t dsk_offset, uint8_t track, 
 
 /**
  * Vytvoří postupně všechny stopy podle description.
+ *
+ * Při přechodu na další pravidlo se mapa ID sektorů vezme z pravidla
+ * (DSK_SEC_ORDER_CUSTOM s vlastní mapou), jinak se vždy přegeneruje
+ * z řazení a počtu sektorů pravidla (bug 2026-12-14-004).
  *
  * @param h Handler
  * @param desc Popis geometrie
@@ -373,7 +379,6 @@ int dsk_tools_create_image_tracks ( st_HANDLER *h, st_DSK_DESCRIPTION *desc, uin
     uint8_t abs_track = first_abs_track;
     uint8_t track;
 
-    en_DSK_SECTOR_ORDER_TYPE last_sector_order = sector_order;
     uint8_t local_sector_map [ DSK_MAX_SECTORS ];
     uint8_t *sector_map;
 
@@ -397,12 +402,11 @@ int dsk_tools_create_image_tracks ( st_HANDLER *h, st_DSK_DESCRIPTION *desc, uin
                     if ( ( sector_order == DSK_SEC_ORDER_CUSTOM ) && ( desc->rules[rule].sector_map != NULL ) ) {
                         sector_map = desc->rules[rule].sector_map;
                     } else {
-                        if ( sector_order != last_sector_order ) {
-                            dsk_tools_make_sector_map ( sectors, sector_order, local_sector_map );
-                            sector_map = local_sector_map;
-                        }
+                        /* mapa ID závisí na řazení i na počtu sektorů: přegenerovat
+                           při každém přechodu na pravidlo bez vlastní mapy */
+                        dsk_tools_make_sector_map ( sectors, sector_order, local_sector_map );
+                        sector_map = local_sector_map;
                     }
-                    last_sector_order = sector_order;
 
                     rule++;
                 }
@@ -442,9 +446,27 @@ int dsk_tools_create_image ( st_HANDLER *h, st_DSK_DESCRIPTION *desc ) {
 
 
 /**
+ * @brief Ověří, že obraz sahá až na konec poslední stopy podle hlavičky.
+ * @param h     Handler.
+ * @param iinfo Informace o obrazu.
+ * @return EXIT_SUCCESS, nebo EXIT_FAILURE: useknutý obraz (h->err = DSK_ERROR_TRUNCATED) či nezjistitelná velikost.
+ */
+static int dsk_tools_check_complete ( st_HANDLER *h, const st_DSK_SHORT_IMAGE_INFO *iinfo ) {
+    uint32_t size = 0;
+    if ( EXIT_SUCCESS != generic_driver_get_size ( h, &size ) ) return EXIT_FAILURE;
+    if ( size < dsk_compute_track_offset ( iinfo->tracks * iinfo->sides, iinfo->tsize ) ) {
+        h->err = (en_HANDLER_ERROR) DSK_ERROR_TRUNCATED;
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}
+
+
+/**
  * Změna parametrů a default obsahu konkrétní absolutní stopy.
  *
- * Pokud se změní velikost stopy, přesune data následujících stop.
+ * Pokud se změní velikost stopy, přesune data následujících stop; useknutý
+ * obraz v tom případě odmítne beze změny (DSK_ERROR_TRUNCATED).
  *
  * @param h Handler
  * @param short_image_info Informace o obrazu (NULL = načte se)
@@ -482,6 +504,9 @@ int dsk_tools_change_track ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_image
     uint32_t last_image_byte = last_track_offset + last_track_size;
 
     if ( track_size != new_track_size ) {
+
+        /* bez konce obrazu by přesun skončil chybou uprostřed */
+        if ( EXIT_SUCCESS != dsk_tools_check_complete ( h, iinfo ) ) return EXIT_FAILURE;
 
         uint8_t buffer [ DSK_TOOLS_MIN_SECTOR_SIZE ];
 
@@ -547,6 +572,11 @@ int dsk_tools_change_track ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_image
 
 
 int dsk_tools_add_tracks ( st_HANDLER *h, st_DSK_DESCRIPTION *desc ) {
+
+    /* nové stopy by chybějící konec skryly; kontrola před prvním zápisem */
+    st_DSK_SHORT_IMAGE_INFO old_info;
+    if ( EXIT_SUCCESS != dsk_read_short_image_info ( h, &old_info ) ) return EXIT_FAILURE;
+    if ( EXIT_SUCCESS != dsk_tools_check_complete ( h, &old_info ) ) return EXIT_FAILURE;
 
     st_DSK_HEADER dskhdr_buffer;
     st_DSK_HEADER *dskhdr = NULL;
@@ -729,6 +759,66 @@ static int dsk_diag_read_image_info ( st_HANDLER *h, st_DSK_DIAG_RESULT *result,
 
 
 /**
+ * @brief Velikost dat stopy v obrazu.
+ *
+ * Údaje o velikosti jsou v obrazu třikrát a kterýkoli může být chybný: tsize v hlavičce obrazu, velikosti jednotlivých
+ * sektorů v Sector Info (sektory stopy je smějí mít různé) a velikost v hlavičce stopy. Rozhoduje, za kterou z nich
+ * leží další hlavička stopy; vyhoví-li víc velikostí, platí nejmenší, aby se žádná stopa nepřeskočila. Když další
+ * hlavička není za žádnou, platí tsize, pokud ho potvrzuje součet velikostí sektorů (poslední stopa může být useknutá
+ * právě za jednou z ostatních velikostí), jinak velikost, za kterou přesně končí obraz, potom součet velikostí
+ * sektorů nebo tsize, podle toho, co potvrzují délky dat sektorů, a nakonec počet sektorů krát velikost z hlavičky stopy.
+ *
+ * @param h           Handler obrazu.
+ * @param offset      Offset hlavičky stopy v obrazu.
+ * @param file_size   Velikost obrazu v bajtech.
+ * @param tinfo       Hlavička stopy (sectors a ssize už ověřené).
+ * @param header_tsize tsize stopy z hlavičky obrazu (násobek 256 B včetně hlavičky stopy).
+ * @param data_sum    Součet délek dat sektorů ze Sector Info zaokrouhlený nahoru na násobek 256 B (0 = neznámý).
+ * @param[out] sector_sum Součet velikostí sektorů, jak je počítá čtení (zaokrouhlený stejně jako návratová hodnota).
+ * @return Velikost dat v bajtech zaokrouhlená nahoru na násobek 256 B, bez hlavičky stopy.
+ */
+static uint16_t dsk_diag_track_data_size ( st_HANDLER *h, uint32_t offset, uint32_t file_size,
+    const st_DSK_SHORT_TRACK_INFO *tinfo, uint8_t header_tsize, uint32_t data_sum, uint32_t *sector_sum ) {
+
+    const uint16_t ssize = dsk_decode_sector_size ( (en_DSK_SECTOR_SIZE) tinfo->ssize );
+    uint32_t mixed = 0;
+    uint32_t uniform = (uint32_t) ssize * tinfo->sectors;
+    uint8_t i;
+    for ( i = 0; i < tinfo->sectors; i++ ) {
+        mixed += ( tinfo->sector_sizes[i] != 0 ) ? dsk_decode_sector_size ( (en_DSK_SECTOR_SIZE) tinfo->sector_sizes[i] ) : ssize;
+    }
+    mixed = ( mixed + 0xff ) & ~(uint32_t) 0xff;
+    uniform = ( uniform + 0xff ) & ~(uint32_t) 0xff;
+    *sector_sum = mixed;
+    const uint32_t track_size = dsk_decode_track_size ( header_tsize );
+    const uint32_t declared = ( track_size > sizeof ( st_DSK_TRACK_INFO ) ) ? track_size - sizeof ( st_DSK_TRACK_INFO ) : 0;
+
+    const uint32_t candidates[3] = { mixed, uniform, declared };
+    const uint32_t data_start = offset + sizeof ( st_DSK_TRACK_INFO );
+    uint32_t next_track = 0; /* nejmenší velikost, za kterou leží hlavička stopy (0 = žádná) */
+    int ends_image = -1;     /* kandidát, za kterým přesně končí obraz (-1 = žádný) */
+    for ( i = 0; i < 3; i++ ) {
+        if ( candidates[i] == 0 ) continue;
+        const uint32_t end = data_start + candidates[i];
+        if ( end == file_size ) {
+            if ( ends_image < 0 ) ends_image = i;
+        } else if ( end + DSK_TRACKINFO_FIELD_LENGTH <= file_size
+                    && ( next_track == 0 || candidates[i] < next_track )
+                    && DSK_TOOLS_CHCKTRKINFO_SUCCESS == dsk_tools_check_dsk_trackinfo_on_offset ( h, end ) ) {
+            next_track = candidates[i];
+        }
+    }
+    if ( next_track != 0 ) return (uint16_t) next_track;
+    if ( mixed == declared ) return (uint16_t) mixed;
+    if ( ends_image >= 0 ) return (uint16_t) candidates[ends_image];
+    if ( data_sum == mixed ) return (uint16_t) mixed;
+    /* sektory s delšími daty (víc kopií slabého sektoru): kratší velikost by opravou uřízla konec stopy */
+    if ( data_sum != 0 && data_sum == declared ) return (uint16_t) declared;
+    return (uint16_t) uniform;
+}
+
+
+/**
  * Interní: diagnostika jedné stopy.
  *
  * @param h Handler
@@ -736,6 +826,7 @@ static int dsk_diag_read_image_info ( st_HANDLER *h, st_DSK_DIAG_RESULT *result,
  * @param iinfo Image info
  * @param abs_track Absolutní číslo stopy
  * @param offset Offset stopy v souboru
+ * @param file_size Velikost obrazu v bajtech
  * @param expected_track Očekávané číslo stopy
  * @param expected_side Očekávaná strana
  * @param computed_tsize Výstup: spočtená tsize
@@ -743,7 +834,7 @@ static int dsk_diag_read_image_info ( st_HANDLER *h, st_DSK_DIAG_RESULT *result,
  * @return 0 = stopa přečtena (i s chybami), 1 = nelze pokračovat (konec skenování)
  */
 static int dsk_diag_check_single_track ( st_HANDLER *h, st_DSK_DIAG_TRACK *dt,
-    const st_DSK_SHORT_IMAGE_INFO *iinfo, uint8_t abs_track, uint32_t offset,
+    const st_DSK_SHORT_IMAGE_INFO *iinfo, uint8_t abs_track, uint32_t offset, uint32_t file_size,
     uint8_t expected_track, uint8_t expected_side,
     uint8_t *computed_tsize, uint16_t *track_total_size ) {
 
@@ -820,21 +911,29 @@ static int dsk_diag_check_single_track ( st_HANDLER *h, st_DSK_DIAG_TRACK *dt,
      * neposuzuje. Chybu čtení hlavičky zde neřešíme, zachytí ji kontrola
      * čitelnosti dat níže. */
     st_DSK_TRACK_INFO trkhdr;
+    uint32_t data_sum = 0; /* součet délek dat sektorů, 0 = některá chybí */
     if ( EXIT_SUCCESS == dsk_read_on_offset ( h, offset, &trkhdr, sizeof ( trkhdr ) ) ) {
         uint8_t si;
         for ( si = 0; si < sh_trk_info.sectors; si++ ) {
-            if ( dsk_sector_info_get_data_length ( &trkhdr.sinfo[si] ) == 0 ) {
+            const uint16_t data_length = dsk_sector_info_get_data_length ( &trkhdr.sinfo[si] );
+            if ( data_length == 0 ) {
                 dt->flags |= DSK_DIAG_TRACK_ZERO_DATALEN;
+                data_sum = 0;
                 break;
             }
+            data_sum += data_length;
         }
     }
+    data_sum = ( data_sum + 0xff ) & ~(uint32_t) 0xff;
 
     /* Výpočet velikosti sektorových dat a kontrola čitelnosti */
-    uint16_t sectors_size = dsk_decode_sector_size ( sh_trk_info.ssize ) * sh_trk_info.sectors;
+    uint32_t sector_sum = 0;
+    const uint16_t sectors_size = dsk_diag_track_data_size ( h, offset, file_size, &sh_trk_info, dt->header_tsize, data_sum, &sector_sum );
 
-    if ( ( sh_trk_info.ssize == DSK_SECTOR_SIZE_128 ) && ( sh_trk_info.sectors & 1 ) ) {
-        sectors_size += 0x80;
+    /* Čtení sektorů počítá jejich polohu z velikostí v Sector Info; nesedí-li součet, zápis by poškodil jiná data.
+     * Menší součet potvrzený délkami dat je jen výplň za posledním sektorem, sektory leží správně. */
+    if ( sector_sum > sectors_size || ( sector_sum < sectors_size && data_sum != sector_sum ) ) {
+        dt->flags |= DSK_DIAG_TRACK_SECTOR_SIZES;
     }
 
     uint8_t sector_buffer[0x80];
@@ -895,7 +994,7 @@ static int dsk_diag_scan_tracks ( st_HANDLER *h, st_DSK_DIAG_RESULT *result, con
         uint16_t track_total_size = 0;
 
         int stop = dsk_diag_check_single_track ( h, &result->tracks[abs_tracks],
-            iinfo, abs_tracks, offset, expected_track, expected_side,
+            iinfo, abs_tracks, offset, result->actual_file_size, expected_track, expected_side,
             &computed_tsize, &track_total_size );
 
         /* Aktualizace expected track/side pro další stopu */
@@ -922,9 +1021,36 @@ static int dsk_diag_scan_tracks ( st_HANDLER *h, st_DSK_DIAG_RESULT *result, con
 
     result->actual_tracks = abs_tracks;
     result->count_tracks = abs_tracks;
+
+    /* Stopa, jejíž hlavička leží za koncem obrazu, neexistuje: záznam zůstává
+       v tracks[] (READ_ERROR), ale do počtu stop nepatří. Jinak by useknutá
+       poslední stopa prošla jako "OK" (bug 2026-12-17-005). */
+    const st_DSK_DIAG_TRACK *last = &result->tracks[abs_tracks - 1];
+    if ( ( last->flags & DSK_DIAG_TRACK_READ_ERROR )
+         && last->offset + sizeof ( st_DSK_TRACK_INFO ) > result->actual_file_size ) {
+        result->actual_tracks--;
+    }
     result->expected_image_size = offset;
 
     return EXIT_SUCCESS;
+}
+
+
+/**
+ * @brief Zda od daného místa do konce obrazu leží ještě nějaká hlavička stopy.
+ *
+ * Hlavičky stop začínají vždy na násobku 256 B od začátku obrazu, proto se hledá jen tam.
+ *
+ * @param h         Handler obrazu.
+ * @param offset    Konec nalezených stop (násobek 256 B).
+ * @param file_size Velikost obrazu v bajtech.
+ * @return true = nalezena aspoň jedna.
+ */
+static bool dsk_diag_tracks_follow ( st_HANDLER *h, uint32_t offset, uint32_t file_size ) {
+    for ( ; offset < file_size && file_size - offset >= DSK_TRACKINFO_FIELD_LENGTH; offset += 0x100 ) {
+        if ( DSK_TOOLS_CHCKTRKINFO_SUCCESS == dsk_tools_check_dsk_trackinfo_on_offset ( h, offset ) ) return true;
+    }
+    return false;
 }
 
 
@@ -987,6 +1113,11 @@ static void dsk_diag_analyze_summary ( st_DSK_DIAG_RESULT *result, const st_DSK_
         result->image_flags |= DSK_DIAG_IMAGE_TRACK_ERRORS;
     }
 
+    /* Obraz končí uvnitř poslední nalezené stopy */
+    if ( result->actual_tracks > 0 && result->actual_file_size < result->expected_image_size ) {
+        result->image_flags |= DSK_DIAG_IMAGE_TRUNCATED;
+    }
+
     /* Trailing data detekce */
     if ( result->actual_file_size > result->expected_image_size ) {
         result->image_flags |= DSK_DIAG_IMAGE_TRAILING_DATA;
@@ -1035,6 +1166,9 @@ st_DSK_DIAG_RESULT* dsk_tools_diagnose ( st_HANDLER *h ) {
 
     /* Sumarizace */
     dsk_diag_analyze_summary ( result, &iinfo );
+    if ( dsk_diag_tracks_follow ( h, result->expected_image_size, result->actual_file_size ) ) {
+        result->image_flags |= DSK_DIAG_IMAGE_TRACKS_FOLLOW;
+    }
 
     return result;
 }
@@ -1049,8 +1183,19 @@ void dsk_tools_destroy_diag_result ( st_DSK_DIAG_RESULT *result ) {
 }
 
 
+/**
+ * @brief Zda hlavička slibuje stopy, ale v obrazu není ani jedna.
+ * @param result Diagnostický výsledek (ne NULL).
+ * @return 1 = není co opravit (obraz končí před první stopou), jinak 0.
+ */
+static int dsk_diag_no_tracks ( const st_DSK_DIAG_RESULT *result ) {
+    return ( result->header_tracks > 0 && result->actual_tracks == 0 ) ? 1 : 0;
+}
+
+
 int dsk_tools_diag_has_repairable_errors ( const st_DSK_DIAG_RESULT *result ) {
     if ( result == NULL ) return 0;
+    if ( dsk_diag_no_tracks ( result ) ) return 0;
 
     /* Audit H-11: TRACKCOUNT_EXCEEDED je opravitelná (clamp hlavičky),
      * ale zároveň fatální - blokuje auto-repair při open, vyžaduje
@@ -1059,7 +1204,8 @@ int dsk_tools_diag_has_repairable_errors ( const st_DSK_DIAG_RESULT *result ) {
                              | DSK_DIAG_IMAGE_BAD_TSIZE
                              | DSK_DIAG_IMAGE_TRAILING_DATA
                              | DSK_DIAG_IMAGE_TRACKCOUNT_EXCEEDED
-                             | DSK_DIAG_IMAGE_ZERO_DATALEN;
+                             | DSK_DIAG_IMAGE_ZERO_DATALEN
+                             | DSK_DIAG_IMAGE_TRUNCATED;
 
     return ( result->image_flags & repairable_mask ) ? 1 : 0;
 }
@@ -1076,12 +1222,20 @@ int dsk_tools_diag_has_fatal_errors ( const st_DSK_DIAG_RESULT *result ) {
      * Důvod: auto-clamp hlavičky tiše maže trailing stopy (pokud jsou). */
     if ( result->image_flags & DSK_DIAG_IMAGE_TRACKCOUNT_EXCEEDED ) return 1;
 
+    if ( result->image_flags & DSK_DIAG_IMAGE_TRACKS_FOLLOW ) return 1;
+
+    if ( dsk_diag_no_tracks ( result ) ) return 1;
+
     /* Per-track fatální chyby */
     uint16_t fatal_track_mask = DSK_DIAG_TRACK_BAD_TRACK_NUM
                               | DSK_DIAG_TRACK_BAD_SIDE_NUM
                               | DSK_DIAG_TRACK_BAD_SECTORS
                               | DSK_DIAG_TRACK_BAD_SSIZE
-                              | DSK_DIAG_TRACK_DATA_UNREADABLE;
+                              | DSK_DIAG_TRACK_DATA_UNREADABLE
+                              | DSK_DIAG_TRACK_SECTOR_SIZES;
+    /* U useknutého obrazu chybějí data jen za koncem a repair je doplní;
+       jiná nečitelná data ukáže diagnostika po opravě. */
+    if ( result->image_flags & DSK_DIAG_IMAGE_TRUNCATED ) fatal_track_mask &= (uint16_t) ~DSK_DIAG_TRACK_DATA_UNREADABLE;
 
     uint8_t i;
     for ( i = 0; i < result->count_tracks; i++ ) {
@@ -1089,6 +1243,86 @@ int dsk_tools_diag_has_fatal_errors ( const st_DSK_DIAG_RESULT *result ) {
     }
 
     return 0;
+}
+
+
+/**
+ * @brief Doplní chybějící konec poslední stopy useknutého obrazu (TRUNCATED).
+ *
+ * Chybějící data sektorů vyplní filler bytem z hlavičky stopy, chybějící
+ * zbytek hlavičky stopy (Sector Info nepoužitých sektorů) nulami. Existující
+ * bajty se nemění.
+ *
+ * @param h    Handler otevřený pro zápis.
+ * @param diag Diagnostika s flagem DSK_DIAG_IMAGE_TRUNCATED a aspoň jednou stopou.
+ * @return EXIT_SUCCESS / EXIT_FAILURE (chyba čtení filler bytu nebo zápisu).
+ * @post Obraz má velikost `expected_image_size`.
+ */
+static int dsk_repair_pad_truncated ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
+    const st_DSK_DIAG_TRACK *dt = &diag->tracks[diag->actual_tracks - 1];
+    uint8_t filler = 0;
+    if ( EXIT_SUCCESS != dsk_read_on_offset ( h, dt->offset + offsetof ( st_DSK_TRACK_INFO, filler ), &filler, 1 ) ) return EXIT_FAILURE;
+
+    const uint32_t data_start = dt->offset + sizeof ( st_DSK_TRACK_INFO );
+    uint32_t pos = diag->actual_file_size;
+    dsk_log ( DSK_LOG_WARNING, "Image is truncated: filling %u missing byte(s) of track %d, sector data with 0x%02x",
+              (unsigned) ( diag->expected_image_size - pos ), dt->abstrack, filler );
+    while ( pos < diag->expected_image_size ) {
+        uint8_t block[256];
+        uint32_t end = ( pos < data_start ) ? data_start : diag->expected_image_size;
+        uint32_t count = end - pos;
+        if ( count > sizeof ( block ) ) count = sizeof ( block );
+        memset ( block, ( pos < data_start ) ? 0x00 : filler, count );
+        if ( EXIT_SUCCESS != dsk_write_on_offset ( h, pos, block, (uint16_t) count ) ) {
+            dsk_log ( DSK_LOG_ERROR, "can't fill the missing data of track %d", dt->abstrack );
+            return EXIT_FAILURE;
+        }
+        pos += count;
+    }
+    return EXIT_SUCCESS;
+}
+
+
+/**
+ * @brief Přidá za poslední stopu prázdnou druhou stranu se stejnou geometrií.
+ *
+ * Volá se, když v dvoustranném obrazu useknutém za lichým počtem stop chybí
+ * druhá strana: hlavička DSK umí jen celé dvojice, bez přidané stopy by se
+ * zahodila data existující strany. Sektory se vyplní filler bytem poslední
+ * stopy. Počet sektorů, jejich ID a velikost se berou z hlavičky poslední stopy;
+ * má-li stopa sektory různých velikostí, přidaná má všechny stejně velké podle
+ * její hlavičky.
+ *
+ * @param h    Handler otevřený pro zápis; obraz končí na `expected_image_size`.
+ * @param diag Diagnostika; `actual_tracks` je liché.
+ * @return EXIT_SUCCESS / EXIT_FAILURE (nečitelná hlavička poslední stopy, stopa bez sektorů, neplatná velikost sektoru nebo chyba zápisu).
+ * @post Za poslední stopou je nová stopa a její tsize v hlavičce DSK.
+ */
+static int dsk_repair_add_missing_side ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
+    const st_DSK_DIAG_TRACK *last = &diag->tracks[diag->actual_tracks - 1];
+    const st_DSK_DIAG_TRACK *missing = &diag->tracks[diag->actual_tracks];
+
+    st_DSK_SHORT_TRACK_INFO tinfo;
+    uint8_t filler = 0;
+    if ( EXIT_SUCCESS != dsk_read_short_track_info_on_offset ( h, last->offset, &tinfo )
+         || EXIT_SUCCESS != dsk_read_on_offset ( h, last->offset + offsetof ( st_DSK_TRACK_INFO, filler ), &filler, 1 )
+         || tinfo.sectors == 0 || tinfo.ssize > DSK_SECTOR_SIZE_1024 ) {
+        dsk_log ( DSK_LOG_ERROR, "can't add the missing side of the last track" );
+        return EXIT_FAILURE;
+    }
+
+    uint32_t track_size = 0;
+    if ( EXIT_SUCCESS != dsk_tools_create_track ( h, missing->offset, missing->expected_track, missing->expected_side,
+                                                  tinfo.sectors, (en_DSK_SECTOR_SIZE) tinfo.ssize, tinfo.sinfo, filler, &track_size ) ) {
+        dsk_log ( DSK_LOG_ERROR, "can't add the missing side of the last track" );
+        return EXIT_FAILURE;
+    }
+    const uint8_t tsize = (uint8_t) ( track_size / 0x0100 );
+    if ( EXIT_SUCCESS != dsk_write_on_offset ( h, offsetof ( st_DSK_HEADER, tsize ) + missing->abstrack, &tsize, 1 ) ) return EXIT_FAILURE;
+
+    dsk_log ( DSK_LOG_WARNING, "Image is truncated: added empty track %d (side %d) filled with 0x%02x",
+              missing->abstrack, missing->expected_side, filler );
+    return EXIT_SUCCESS;
 }
 
 
@@ -1104,14 +1338,23 @@ int dsk_tools_diag_has_fatal_errors ( const st_DSK_DIAG_RESULT *result ) {
  *   velikost, se kterou sektor počítá dsk_compute_sector_offset()
  *   (dekódované ssize sektoru, při nule ssize stopy); nenulové délky,
  *   data sektorů a ostatní pole Sector Info zůstávají beze změny
+ * - useknutý konec (TRUNCATED) - chybějící data poslední stopy se doplní
+ *   jejím filler bytem (dsk_repair_pad_truncated()); chybí-li druhá strana
+ *   poslední stopy, přidá se prázdná (dsk_repair_add_missing_side())
  *
  * @param h Handler (musí být otevřený pro zápis)
  * @param diag Diagnostický výsledek z dsk_tools_diagnose()
- * @return EXIT_SUCCESS / EXIT_FAILURE
+ * @return EXIT_SUCCESS / EXIT_FAILURE (i s DSK_DIAG_IMAGE_TRACKS_FOLLOW, obraz se nezmění)
  */
 int dsk_tools_repair ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
 
     if ( h == NULL || diag == NULL ) return EXIT_FAILURE;
+
+    /* Oprava by obraz ukončila před stopami, které v něm ještě jsou */
+    if ( diag->image_flags & DSK_DIAG_IMAGE_TRACKS_FOLLOW ) {
+        dsk_log ( DSK_LOG_ERROR, "track headers found behind offset 0x%08x, not repairing", (unsigned) diag->expected_image_size );
+        return EXIT_FAILURE;
+    }
 
     /* Není co opravovat */
     if ( !dsk_tools_diag_has_repairable_errors ( diag ) ) return EXIT_SUCCESS;
@@ -1124,6 +1367,13 @@ int dsk_tools_repair ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
     }
 
     int modified = 0;
+
+    /* Chybí druhá strana poslední stopy: hlavička obrazu zná jen dvojice */
+    const int add_side = ( diag->sides == 2 && ( diag->actual_tracks & 1 ) && diag->count_tracks > diag->actual_tracks );
+
+    if ( diag->image_flags & DSK_DIAG_IMAGE_TRUNCATED ) {
+        if ( EXIT_SUCCESS != dsk_repair_pad_truncated ( h, diag ) ) return EXIT_FAILURE;
+    }
 
     /* Audit H-11: oprava hlavičky při TRACKCOUNT_EXCEEDED (raw tracks*sides
      * > DSK_MAX_TOTAL_TRACKS). Provádí se před BAD_TRACKCOUNT, aby dhdr.tracks
@@ -1143,7 +1393,7 @@ int dsk_tools_repair ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
 
     /* Oprava počtu stop */
     if ( diag->image_flags & DSK_DIAG_IMAGE_BAD_TRACKCOUNT ) {
-        uint8_t new_tracks = diag->actual_tracks / diag->sides;
+        uint8_t new_tracks = ( diag->actual_tracks + ( add_side ? 1 : 0 ) ) / diag->sides;
         if ( dhdr.tracks != new_tracks ) {
             dsk_log ( DSK_LOG_INFO, "Repairing track count: %d -> %d", dhdr.tracks, new_tracks );
             dhdr.tracks = new_tracks;
@@ -1239,6 +1489,9 @@ int dsk_tools_repair ( st_HANDLER *h, const st_DSK_DIAG_RESULT *diag ) {
         }
     }
 
+    /* až nakonec: nová stopa leží za expected_image_size */
+    if ( add_side ) return dsk_repair_add_missing_side ( h, diag );
+
     return EXIT_SUCCESS;
 }
 
@@ -1321,6 +1574,10 @@ int dsk_tools_check_dsk ( st_HANDLER *h, int print_info, int dsk_autofix ) {
             dsk_log ( DSK_LOG_ERROR, "error when reading track data on 0x%08x, abstrack: %d",
                 dt->offset, dt->abstrack );
         }
+        if ( dt->flags & DSK_DIAG_TRACK_SECTOR_SIZES ) {
+            dsk_log ( DSK_LOG_ERROR, "sector sizes do not match the track size on 0x%08x, abstrack: %d",
+                dt->offset, dt->abstrack );
+        }
     }
 
     int errors = 0;
@@ -1344,6 +1601,12 @@ int dsk_tools_check_dsk ( st_HANDLER *h, int print_info, int dsk_autofix ) {
 
     if ( diag->image_flags & DSK_DIAG_IMAGE_ODD_DOUBLE ) {
         dsk_log ( DSK_LOG_WARNING, "DSK BUG: The disc is double-sided, but the count of tracks is odd." );
+        errors++;
+    }
+
+    if ( diag->image_flags & DSK_DIAG_IMAGE_TRUNCATED ) {
+        dsk_log ( DSK_LOG_WARNING, "DSK BUG: The image is truncated: %u of %u bytes.",
+                  (unsigned) diag->actual_file_size, (unsigned) diag->expected_image_size );
         errors++;
     }
 

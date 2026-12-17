@@ -2747,8 +2747,10 @@ inserted in another floppy drive, the image is inserted
 **write-protected** (only one drive may write to one image file) and the
 response has `warning`: "The image is already inserted in FDD n. It was
 inserted write-protected here to keep the image file safe." (n = 0-3 for
-FDC0, 4-7 for FDC1). `emu_media_state` then shows `ro: true` for the
-slot. Without this case the response has no `warning`. See
+FDC0, 4-7 for FDC1). When another medium writes to the file, e.g. an IDE8
+disk, `warning` starts with "Another medium already writes to this image
+file." `emu_media_state` then shows `ro: true` for the
+slot. Otherwise the response has no `warning`. See
 devices/fdc.md, section "The same image in more than one drive".
 
 Slots `fdc0_fd*` and `fdc1_fd*` and `ro`: `ro=True` inserts the floppy
@@ -2763,6 +2765,12 @@ again when it is opened again (storage mode or protection changed in the
 menu). Up to and including version 2.0.8 the floppy slots ignored `ro`:
 the floppy was inserted as configured and changes were saved to the
 image file.
+
+In a pipe or TCP request `ro` must be JSON `true` or `false`. A string, a
+number or `null` is refused with the error `Invalid ro (must be true or
+false)` and the inserted medium does not change; leave the field out when you
+do not want to set it. Up to and including version 2.0.8 such a value counted
+as `false`, so it removed the protection.
 
 Slot `ide8`: when another medium already writes to the file, or when the
 file cannot be written, the image is inserted read-only, the response has

@@ -701,8 +701,8 @@ Buttons:
   changes flag do not change: at the next start the emulator inserts the
   original file again, so open the saved file yourself. A target is
   refused when it is the original or the recovery copy of a medium, a file
-  of another inserted medium (floppy, Quick Disk, RAM disk backup, tape,
-  IDE8 or GIDE image, printer output), a file the emulator writes to (the files of
+  of another inserted medium (floppy, Quick Disk, RAM disk backup, the
+  image of a connected ROM Disk, tape, IDE8 or GIDE image, printer output), a file the emulator writes to (the files of
   a running audio capture including `capture.json`, the PSG write log), a
   file in the SD card of a connected Unicard (also when the path goes
   through a link or a directory junction), or a file that Save as of

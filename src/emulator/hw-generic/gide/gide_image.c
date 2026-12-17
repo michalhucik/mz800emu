@@ -30,10 +30,6 @@
 #define O_BINARY 0
 #endif
 
-#if CFG_HWEXT_HAVE_ROMDISK
-#include "../romdisk/romdisk.h"
-#endif
-
 /**
  * @brief Nastaví 64bitovou pozici v souboru.
  * @param fp     Soubor.
@@ -134,33 +130,6 @@ int gide_image_write(st_GIDE_IMAGE *img, uint32_t lba, const uint8_t *buf)
     if (fflush(img->fp) != 0 || n != GIDE_SECTOR_SIZE)
         return -1;
     return 0;
-}
-
-/**
- * @brief Drží soubor emulátor, i kdyby do něj nezapisoval?
- *
- * Společná kontrola s "Save as" (media_exit_file_in_use()); navíc obraz připojeného
- * ROM Disku, který ona nehlídá.
- * @param path Cesta (UTF-8).
- * @return Anglický důvod, NULL = soubor je volný.
- */
-static const char *image_file_held(const char *path)
-{
-    const char *why = media_exit_file_in_use(path);
-#if CFG_HWEXT_HAVE_ROMDISK
-    if (!why && g_romdisk.state == ROMDISK_STATE_CONNECTED && g_romdisk.filepath && g_romdisk.filepath[0]) {
-        char *resolved = sdlapp_paths_resolve_cfg(g_sdlapp->paths, g_romdisk.filepath);
-        st_FDC_FILEID id, rom;
-        fdc_fileid_init(&id, path);
-        fdc_fileid_init(&rom, resolved);
-        if (fdc_fileid_same(&id, &rom))
-            why = "the file is the image of the connected ROM Disk";
-        fdc_fileid_clear(&id);
-        fdc_fileid_clear(&rom);
-        g_free(resolved);
-    }
-#endif
-    return why;
 }
 
 #ifdef MZTEST_HEADLESS
@@ -278,7 +247,7 @@ en_GIDE_IMG_RESULT gide_image_create(const char *path, unsigned mib, bool overwr
 {
     if (mib != 8 && mib != 32 && mib != 128)
         return GIDE_IMG_ERR_SIZE;
-    const char *why = image_file_held(path);
+    const char *why = media_exit_file_in_use(path);
     if (why) {
         fprintf(stderr, "GIDE - Can't create image '%s': %s\n", path, why);
         return GIDE_IMG_ERR_IN_USE;

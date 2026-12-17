@@ -31,6 +31,7 @@ from gide_programs import (  # noqa: E402
     CHS0, CMD_READ, CMD_WRITE, LBA0, LBA1, RBUF, RESULT, WBUF, image_bytes, image_sector, make_image, mem_read,
     mem_write, refused, run_prog, sector, slot)
 from test_cmt_snapshot import PipeEmu, TestFailure, _find_exe, check  # noqa: E402
+from test_gide import make_shared_dsk  # noqa: E402
 from test_replay_media import _ini_values  # noqa: E402
 
 #: Stavový registr: hotovo, data, zápis na chráněný disk, odpojený disk, neplatná adresa.
@@ -111,6 +112,14 @@ def t3_one_writer(exe, tmp):
         r = emu.call("media_insert", {"slot": "ide8", "path": img.as_posix()})
         check("read-only" in r.get("warning", ""), f"3 media_insert warns ({r.get('warning')})")
         check(slot(emu, "ide8")["ro"] is True, "3 media_state shows the protection")
+        # opačně: disketa ze souboru, do kterého zapisuje disk IDE8
+        dsk = make_shared_dsk(tmp / "t3.dsk")
+        emu.call("media_insert", {"slot": "ide8", "path": dsk.as_posix()})
+        r = emu.call("media_insert", {"slot": "fdc0_fd0", "path": dsk.as_posix()})
+        check("Another medium already writes" in r.get("warning", "") and slot(emu, "fdc0_fd0")["ro"] is True,
+              f"3 a floppy image written by the IDE8 disk: protected, with a warning ({r.get('warning')})")
+        emu.call("media_eject", {"slot": "fdc0_fd0"})
+        emu.call("media_insert", {"slot": "ide8", "path": img.as_posix()})
         mem_write(emu, WBUF, sector(0x77, 0))
         st = access(emu, LBA0, 2, CMD_WRITE)
         check(st[0] == WRITE_PROTECTED and img.read_bytes() == image_bytes(5), f"3 the write ends with an error ({bytes(st).hex(' ')})")

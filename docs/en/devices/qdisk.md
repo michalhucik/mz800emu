@@ -64,6 +64,13 @@ side of a Quick Disk); neither is a file with the header alone and no
 track. An empty track (all zeros) is inserted: it is a disk the program
 must format first (QF in the monitor).
 
+An MZQ image written in version 2.0.8 or older may hold a file with a bad
+end (the text `CRC` is missing after the data). It depended on the data of
+the file, and the ROM reported `OK!`. Such a file loads correctly in the
+emulator, but may not in another program; load it and save it to a new disk
+to repair it. The MCP tool `emu_qd_dir` shows the bad end (problem
+`body_tail`).
+
 A new image created by typing a new name in the Mount Image... dialog is
 a blank disk: with the name .qdf a blank QDF track, otherwise a blank MZQ
 image. Create New Image makes a formatted disk (next section).

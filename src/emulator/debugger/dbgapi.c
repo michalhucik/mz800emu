@@ -7682,10 +7682,16 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = FDC_TEST_DRIVE_ID_MOUNTED ( fdc, drive ) ? 0 : -3;
                     if ( rc != 0 && prev_ro_cfg >= 0 )
                         fdc_cfg_set_readonly ( fdc, drive, prev_ro_cfg );
-                    /* tentýž soubor už drží jiná mechanika: obraz je vložený
+                    /* tentýž soubor už drží jiná mechanika nebo do něj zapisuje jiné médium: obraz je vložený
                      * s ochranou proti zápisu (fdc.h), klient to dostane v out_warning */
                     int shared_with = fdc_drive_take_share_notice ( fdc, drive );
-                    if ( rc == 0 && shared_with >= 0 )
+                    if ( rc == 0 && shared_with == FDC_SHARE_OTHER_MEDIUM )
+                    {
+                        g_strlcpy ( p->out_warning,
+                                    "Another medium already writes to this image file. It was inserted write-protected here to keep the image file safe.",
+                                    sizeof ( p->out_warning ) );
+                    }
+                    else if ( rc == 0 && shared_with >= 0 )
                     {
                         g_snprintf ( p->out_warning, sizeof ( p->out_warning ),
                                      "The image is already inserted in FDD %d. It was inserted write-protected here to keep the image file safe.",
@@ -12341,6 +12347,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
     };
 
     if (dev_locked) device_state_unlock();
+
+    /* Příkaz mohl změnit volbu, kterou drží připnutí INI po snapshotu
+     * (připojení zařízení); viz device_request_poll() u zásahů GUI. */
+    if (!rev_stop && !rp_refused && dbgapi_cmd_mutates(cmd)) snapshot_config_note_user_change();
 
     /* Revize stavu (state_rev.h, Z3): příkaz, který při vyřízení mohl
      * změnit stav stroje (tabulka vlastností, nezařazený také). Ne při

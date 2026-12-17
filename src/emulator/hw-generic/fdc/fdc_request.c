@@ -118,7 +118,9 @@ static int fdc_request_exec_mount(const st_DEVICE_REQ_ARGS *a)
     fdc_mount_dskfile(fdc, drive_id, path);
     g_free(path);
     int other = fdc_drive_take_share_notice(fdc, drive_id);
-    if (other >= 0) {
+    if (other == FDC_SHARE_OTHER_MEDIUM) {
+        baseui_show_message_tr(0, N_("Another medium already writes to this image file. It was inserted write-protected here to keep the image file safe."));
+    } else if (other >= 0) {
         baseui_show_message_tr(0, N_("The image is already inserted in FDD %d. It was inserted write-protected here to keep the image file safe."),
                                other);
     }

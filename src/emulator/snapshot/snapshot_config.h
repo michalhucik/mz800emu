@@ -69,6 +69,22 @@ unsigned snapshot_config_user_value(const char *module_name, const char *element
  */
 void snapshot_config_unpin(const char *module_name, const char *element_name);
 
+/**
+ * @brief Po zásahu uživatele nebo příkazu MCP: zruší připnutí hodnot, které zásah změnil.
+ *
+ * Bez toho by se volba, kterou uživatel změní a pak vrátí na hodnotu ze
+ * snapshotu (odpojí a znovu připojí řadič), do INI neuložila: při ukládání
+ * by vypadala jako nezměněná. Volají ji společná místa všech zásahů
+ * (device_request_poll() a zpracování příkazů dbgapi), zařízení ji volat
+ * nemusí. Hodnota, které se zásah nedotkl, zůstane připnutá.
+ *
+ * Bez g_cfgmain (unit testy) nic nedělá. Cena je průchod registrovaných
+ * prvků INI, háčky se nevolají.
+ *
+ * @note Emu vlákno (prvky vlastníka CFGOWNER_CORE), jako snapshot_config_pin_ini_value().
+ */
+void snapshot_config_note_user_change(void);
+
 #ifdef __cplusplus
 }
 #endif

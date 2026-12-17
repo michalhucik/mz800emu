@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 14:37+0100\n"
+"POT-Creation-Date: 2026-12-17 19:01+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Michal Hucik <hucik@ordoz.com>\n"
 "Language-Team: Czech\n"
@@ -101,7 +101,7 @@ msgstr ""
 "obrazu, než ze kterého byl načten. Pro pokračování vložte obraz znovu."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3803
+#: src/emulator/hw-generic/qdisk/qdisk.c:3807
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -119,11 +119,11 @@ msgstr ""
 "která do něj může zapisovat."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3813
+#: src/emulator/hw-generic/qdisk/qdisk.c:3817
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz se neuložil: do jeho souboru zapisuje jiné médium."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2101
+#: src/emulator/hw-generic/fdc/fdc.c:2106
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Vyberte soubor obrazu DSK pro FDC%u mechaniku FD%d"
@@ -135,6 +135,12 @@ msgid "The image file %s cannot be opened. The drive keeps its disk."
 msgstr "Soubor obrazu %s nejde otevřít. V mechanice zůstává dosavadní disk."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:122
+msgid ""
+"Another medium already writes to this image file. It was inserted write-"
+"protected here to keep the image file safe."
+msgstr "Do tohoto souboru obrazu už zapisuje jiné médium. Tady byl vložen s ochranou proti zápisu, aby se soubor obrazu nepoškodil."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:124
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -143,21 +149,21 @@ msgstr ""
 "Obraz je už vložený v mechanice FDD %d. Tady byl vložen s ochranou proti "
 "zápisu, aby se soubor obrazu nepoškodil."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:188
+#: src/emulator/hw-generic/fdc/fdc_request.c:190
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:295
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Obraz je vložený i v mechanice FDD %d, která do něj může zapisovat."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:190
+#: src/emulator/hw-generic/fdc/fdc_request.c:192
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:335
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Do tohoto souboru obrazu zapisuje jiné médium, ochrana proti zápisu proto "
 "zůstává."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:192
+#: src/emulator/hw-generic/fdc/fdc_request.c:194
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:323
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
@@ -166,16 +172,16 @@ msgstr ""
 "Mechanika teď ukazuje na jiný soubor obrazu než ten, ze kterého byl načten. "
 "Pro pokračování obraz vložte znovu."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:194
+#: src/emulator/hw-generic/fdc/fdc_request.c:196
 msgid "The image file cannot be opened again."
 msgstr "Soubor obrazu nejde znovu otevřít."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:196
+#: src/emulator/hw-generic/fdc/fdc_request.c:198
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:327
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr "Obraz nešel uložit, proto se ochrana proti zápisu nezměnila."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:198
+#: src/emulator/hw-generic/fdc/fdc_request.c:200
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:331
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
@@ -184,24 +190,24 @@ msgstr ""
 "Soubor obrazu nejde otevřít pro zápis, proto mechanika zůstává chráněná "
 "proti zápisu."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:239
+#: src/emulator/hw-generic/fdc/fdc_request.c:241
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:385
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Obraz nešel uložit, proto se režim ukládání nezměnil."
 
-#: src/emulator/hw-generic/gide/gide_image.c:301
+#: src/emulator/hw-generic/gide/gide_image.c:270
 msgid "the file cannot be opened"
 msgstr "soubor nejde otevřít"
 
-#: src/emulator/hw-generic/gide/gide_image.c:303
+#: src/emulator/hw-generic/gide/gide_image.c:272
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr "nepodporovaná velikost obrazu (násobek 512 bajtů, 504 KiB až 128 GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:305
+#: src/emulator/hw-generic/gide/gide_image.c:274
 msgid "the file already exists"
 msgstr "soubor už existuje"
 
-#: src/emulator/hw-generic/gide/gide_image.c:307
+#: src/emulator/hw-generic/gide/gide_image.c:276
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -209,11 +215,11 @@ msgstr ""
 "soubor používá emulátor (vložené médium, výstupní soubor nebo složka SD "
 "karty Unicardu)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:309
+#: src/emulator/hw-generic/gide/gide_image.c:278
 msgid "the file cannot be written"
 msgstr "do souboru nejde zapsat"
 
-#: src/emulator/hw-generic/gide/gide_image.c:311
+#: src/emulator/hw-generic/gide/gide_image.c:280
 msgid "unknown error"
 msgstr "neznámá chyba"
 
@@ -247,7 +253,7 @@ msgstr "Vyberte existující soubor .MZQ nebo .QDF nebo vytvořte nový obraz QD
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Vyberte adresář pro připojení jako virtuální Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3635
+#: src/emulator/hw-generic/qdisk/qdisk.c:3639
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -312,7 +318,7 @@ msgstr "Do souboru %s už zapisuje jiné médium, proto nebyl použit."
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr "RAM disk se nezměnil: záložní soubor nejde přečíst."
 
-#: src/emulator/hw-generic/unicard/unicard.c:1091
+#: src/emulator/hw-generic/unicard/unicard.c:1113
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -324,7 +330,7 @@ msgstr ""
 "jejího souboru (nebo ji vysuňte bez uložení) a resetujte MZ; karta pak vloží "
 "svůj obraz Quick Disku."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2794
+#: src/emulator/hw-generic/unicard/unicard.c:2823
 msgid "Select SD root directory for Unicard"
 msgstr "Vyberte kořenový adresář SD pro Unicard"
 
@@ -1796,7 +1802,7 @@ msgstr "Zahodit nahrávání"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
 #: src/ui-imgui/cmt/cmt_window.cpp:2400
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:757
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "Zastavit nahrávání"
 
@@ -2224,7 +2230,7 @@ msgstr "Surový záznam"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
 #: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:695
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "Bez pásky"
 
@@ -2308,7 +2314,7 @@ msgstr "Čas bloku"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
 #: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "Blok %d / %d"
@@ -2367,7 +2373,7 @@ msgstr "Otevřít pásku..."
 #: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
 #: src/ui-imgui/cmt/cmt_window.cpp:4745
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "Nová páska"
 
@@ -9161,8 +9167,8 @@ msgstr "v paměti"
 #: src/ui-imgui/debugger/gide_window.cpp:505
 #: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:289
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:626
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:293
 msgid "Read-only"
 msgstr "Jen pro čtení"
 
@@ -9171,7 +9177,9 @@ msgstr "Jen pro čtení"
 msgid ""
 "Effective write protection; in brackets the reasons kept separately (user "
 "setting, file system, input replay until reset)"
-msgstr "Výsledná ochrana proti zápisu; v závorce důvody vedené zvlášť (nastavení uživatele, souborový systém, přehrání vstupů do resetu)"
+msgstr ""
+"Výsledná ochrana proti zápisu; v závorce důvody vedené zvlášť (nastavení "
+"uživatele, souborový systém, přehrání vstupů do resetu)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:452
 #: src/ui-imgui/debugger/gide_window.cpp:391
@@ -9225,14 +9233,14 @@ msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:482
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:486
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standardní)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:488
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (sekundární)"
@@ -13926,7 +13934,7 @@ msgstr "Připojit"
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:717
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:743
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:758
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:260
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:264
 msgid "Umount"
 msgstr "Odpojit"
 
@@ -16952,7 +16960,7 @@ msgid "Head position (bytes)"
 msgstr "Poloha hlavy (bajty)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:363
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:308
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:602
 msgid "Storage mode"
 msgstr "Režim úložiště"
@@ -17002,8 +17010,8 @@ msgstr "1 = do bufferu se zapisovalo"
 #: src/ui-imgui/debugger/qdisk_window.cpp:414
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:704
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:875
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:705
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:876
 msgid "Unsaved changes"
 msgstr "Neuložené změny"
 
@@ -21217,7 +21225,7 @@ msgstr ""
 
 #: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:822
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
@@ -22694,7 +22702,7 @@ msgid "Browse files..."
 msgstr "Procházet soubory..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1266
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1040
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1041
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "Vymazat nedávná média"
@@ -22929,7 +22937,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:250
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:254
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
@@ -23042,7 +23050,7 @@ msgid "Now: %s"
 msgstr "Nyní: %s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:902
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:960
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:961
 msgid "File not found"
 msgstr "Soubor nenalezen"
 
@@ -23063,7 +23071,7 @@ msgstr "FDD %d"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1066
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:606
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:879
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:880
 msgctxt "overlay drive"
 msgid "Empty"
 msgstr "Prázdná"
@@ -23280,54 +23288,59 @@ msgid "%u KB"
 msgstr "%u KB"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:623
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:214
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:213
+msgid "Write-protected, file in use"
+msgstr "Chráněno proti zápisu, soubor se používá"
+
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:218
 #, c-format
 msgid "Shared with FDD %d, write-protected"
 msgstr "Sdíleno s FDD %d, chráněno proti zápisu"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
 msgid "Read-only until reset"
 msgstr "Jen pro čtení do resetu"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:639
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:640
 msgid "Floppy drives"
 msgstr "Disketové mechaniky"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:675
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:676
 msgid "Cassette"
 msgstr "Kazeta"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:730
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
 msgid "Empty tape"
 msgstr "Prázdná páska"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
 #, c-format
 msgid "Recording block %d"
 msgstr "Nahrává se blok %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
 #, c-format
 msgid "Block - / %d"
 msgstr "Blok - / %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1003
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1004
 msgid "Recent media"
 msgstr "Nedávná média"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1013
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1014
 msgid "No recent media yet. Use Browse files..."
 msgstr "Zatím žádná nedávná média. Použijte Procházet soubory..."
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1018
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1019
 msgid "Clear history"
 msgstr "Vymazat historii"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1108
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
 msgid "Speed Max"
 msgstr "Rychlost Max"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1110
 #, c-format
 msgid "Speed %u %%"
 msgstr "Rychlost %u %%"
@@ -24181,72 +24194,72 @@ msgstr "Přepnout a zahodit"
 msgid "No image"
 msgstr "Bez obrazu"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:220
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:224
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:182
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:540
 msgid "Write-protected after input replay, until reset"
 msgstr "Chráněno proti zápisu po přehrání vstupů, do resetu"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Mount..."
 msgstr "Připojit..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Re-Mount..."
 msgstr "Znovu připojit..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:278
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:282
 msgid "Read-only (FS write-protected)"
 msgstr "Jen pro čtení (soubor chráněn proti zápisu)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:326
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:624
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync při resetu/odpojení/konci)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:331
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:629
 msgid "Direct (write-through to file)"
 msgstr "Direct (přímý zápis do souboru)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:336
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:634
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (jen v RAM, bez synchronizace)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:340
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:344
 msgid "Sync now"
 msgstr "Synchronizovat nyní"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:354
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:358
 msgid "FDD "
 msgstr "FDD "
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:366
 msgid "(Empty)"
 msgstr "(Prázdný)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:395
 msgid "Hardware options"
 msgstr "Nastavení hardwaru"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:394
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:398
 msgid "HD Patch enabled"
 msgstr "HD Patch povolen"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:400
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:404
 msgid "Bus translation: invert (Sharp)"
 msgstr "Překlad sběrnice: invertovat (Sharp)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:405
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:409
 msgid "Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."
 msgstr "Výchozí pro Sharp MZ - XOR 0xFF mezi CPU sběrnicí a čipem WD279x."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:407
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:411
 msgid "Bus translation: passthrough"
 msgstr "Překlad sběrnice: passthrough"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:417
 msgid ""
 "NOT compatible with Sharp MZ - no inversion between CPU bus and WD279x chip. "
 "Reserved for future 'true bus' ROMs / experiments."
@@ -24254,43 +24267,43 @@ msgstr ""
 "NENÍ kompatibilní se Sharp MZ - bez inverze mezi CPU sběrnicí a čipem "
 "WD279x. Vyhrazeno pro budoucí 'true bus' ROM / experimenty."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:430
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:434
 msgid "Floppy Drives"
 msgstr "Disketové mechaniky"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:444
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:448
 msgid "FD Controller"
 msgstr "FD řadič"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:458
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:408
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "Nepřipojeno"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:464
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:468
 msgid "WD279x (standard)"
 msgstr "WD279x (standardní)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:469
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:473
 msgid "Default FDC on ports 0xD8 - 0xDF"
 msgstr "Výchozí FDC na portech 0xD8 - 0xDF"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:471
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:475
 msgid "WD279x (secondary)"
 msgstr "WD279x (sekundární)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:476
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:480
 msgid "Unicard alternate FDC ports 0x58 - 0x5F"
 msgstr "Alternativní porty 0x58 - 0x5F pro Unicard FDC"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:495
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:499
 #: src/ui-imgui/topmenu/menu_tools.cpp:32
 msgid "Tools"
 msgstr "Nástroje"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:497
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:501
 msgid "FDC State (debugger)..."
 msgstr "Stav FDC (debugger)..."
 
@@ -24427,7 +24440,9 @@ msgstr "Vyberte soubor obrazu IDE8 HDD1"
 msgid ""
 "The disk is write-protected after input replay until you reset the machine. "
 "This ends the protection now."
-msgstr "Disk je po přehrání vstupů chráněný proti zápisu, dokud stroj neresetujete. Tato volba ochranu zruší hned."
+msgstr ""
+"Disk je po přehrání vstupů chráněný proti zápisu, dokud stroj neresetujete. "
+"Tato volba ochranu zruší hned."
 
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:134
 msgid "IDE8"
@@ -26327,11 +26342,11 @@ msgstr "OK##ui_modal_ok"
 msgid "Cancel##ui_modal_cancel"
 msgstr "Zrušit##ui_modal_cancel"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2207
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
 msgid "Follow##ui_follow"
 msgstr "Sledovat##ui_follow"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2209
 msgid "Keep the table at the newest row. Scrolling up switches it off."
 msgstr "Drží tabulku na nejnovějším řádku. Posun nahoru to vypne."
 

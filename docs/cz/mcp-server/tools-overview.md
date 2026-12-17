@@ -2650,7 +2650,9 @@ v jiné disketové mechanice, vloží se obraz **chráněný proti zápisu** (do
 jednoho souboru obrazu smí zapisovat jen jedna mechanika) a odpověď má
 `warning`: "The image is already inserted in FDD n. It was inserted
 write-protected here to keep the image file safe." (n = 0-3 pro FDC0,
-4-7 pro FDC1). `emu_media_state` pak u slotu ukazuje `ro: true`. Jinak
+4-7 pro FDC1). Když do souboru zapisuje jiné médium, např. disk IDE8,
+začíná `warning` slovy "Another medium already writes to this image file."
+`emu_media_state` pak u slotu ukazuje `ro: true`. Jinak
 odpověď `warning` nemá. Viz devices/fdc.md, oddíl "Stejný obraz ve více
 mechanikách".
 
@@ -2664,6 +2666,11 @@ mechanice a mechanika s `--fdd-readonly` zůstanou chráněné i s
 když se znovu otevře (změna režimu úložiště nebo ochrany v menu). Do verze
 2.0.8 včetně sloty disket `ro` nebraly v úvahu: disketa se vložila podle
 konfigurace a změny se ukládaly do souboru obrazu.
+
+`ro` v požadavku pipe nebo TCP musí být JSON `true` nebo `false`. Text,
+číslo nebo `null` se odmítne chybou `Invalid ro (must be true or false)`
+a vložené médium se nemění; kdo `ro` zadat nechce, pole vynechá. Do verze
+2.0.8 včetně taková hodnota platila jako `false`, a ochranu tedy sundala.
 
 Slot `ide8`: když do souboru už zapisuje jiné médium, nebo když do něj
 nejde zapisovat, vloží se obraz jen pro čtení, odpověď má `warning`

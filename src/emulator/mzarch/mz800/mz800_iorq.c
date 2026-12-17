@@ -85,7 +85,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 
     uint8_t retval;
     uint8_t port_lsb = addr & 0xff;
-#ifdef CFG_HWEXT_HAVE_FDC
+#if CFG_HWEXT_HAVE_FDC
     uint8_t uc_fdc = 0;
 #endif
 
@@ -123,7 +123,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         };
         break;
 
-#ifdef CFG_HWEXT_HAVE_RAMDISK
+#if CFG_HWEXT_HAVE_RAMDISK
     case 0x68:
     case 0x69:
     case 0x6a:
@@ -145,7 +145,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_IDE8
+#if CFG_HWEXT_HAVE_IDE8
     case 0x78:
     case 0x79:
     case 0x7a:
@@ -205,7 +205,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         };
         break;
 
-#ifdef CFG_HWEXT_HAVE_FDC
+#if CFG_HWEXT_HAVE_FDC
     case 0xd8:
     case 0xd9:
     case 0xda:
@@ -230,7 +230,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_FDC
+#if CFG_HWEXT_HAVE_FDC
     /* FDC1 (sekundární) - chip data porty 0x58 - 0x5b. */
     case 0x58:
     case 0x59:
@@ -263,7 +263,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         TRACELOG_IORQ_MARK_UNCONNECTED();
         break;
 
-#ifdef CFG_HWEXT_HAVE_RAMDISK
+#if CFG_HWEXT_HAVE_RAMDISK
     case 0xe8:
     case 0xe9:
     case 0xeb:
@@ -346,7 +346,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_RAMDISK
+#if CFG_HWEXT_HAVE_RAMDISK
     case 0xf8:
     case 0xf9:
     {
@@ -538,7 +538,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_IDE8
+#if CFG_HWEXT_HAVE_IDE8
     case 0x78:
     case 0x79:
     case 0x7a:
@@ -599,7 +599,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         /* MZ-700 mode: CTC mapped jen na E004-E007, IORQ D4-D7 = ghost. */
         break;
 
-#ifdef CFG_HWEXT_HAVE_FDC
+#if CFG_HWEXT_HAVE_FDC
     case 0xd8:
     case 0xd9:
     case 0xda:
@@ -618,7 +618,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_FDC
+#if CFG_HWEXT_HAVE_FDC
     /* FDC1 (sekundární) - porty 0x58 - 0x5f. */
     case 0x58:
     case 0x59:
@@ -709,7 +709,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_RAMDISK
+#if CFG_HWEXT_HAVE_RAMDISK
     case 0xfa:
         /* ROM Disk na bázi 0F8h zápis převezme (u ROM bez účinku), ve stavu
          * Unicard ho nabídne kartě (uc3: zápis do SROM); pak ho RAM disk
@@ -746,7 +746,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 #endif
 
-#ifdef CFG_HWEXT_HAVE_RAMDISK
+#if CFG_HWEXT_HAVE_RAMDISK
     case 0xe9:
     case 0xea:
     case 0xeb:

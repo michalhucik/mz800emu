@@ -349,6 +349,11 @@ mz800emu --run-mzf game.mzf \
          --cdl-save-on-exit on
 ```
 
+Export při ukončení se zapíše, jen když je v čítačích aspoň jeden přístup.
+Běh, ve kterém se nic nenahrálo, tak nepřepíše nulami export z dřívějšího
+běhu a na výstup napíše, že export vynechal. Ruční `Export...` zapíše
+čítače vždy.
+
 Volby z příkazové řádky mají přednost před hodnotami v `mz800emu.ini`
 (uplatní se po `cfgmodule_propagate`).
 
@@ -359,7 +364,7 @@ Sekce `[DEBUGGER]` v `mz800emu.ini`:
 | Klíč | Typ | Výchozí | Popis |
 |------|-----|---------|-------|
 | `cdl_mode` | KEYWORD | `OFF` | OFF / WITH_WINDOW / ALWAYS |
-| `cdl_export_on_exit` | BOOL | 1 | Automatický export při ukončení |
+| `cdl_export_on_exit` | BOOL | 1 | Automatický export při ukončení (jen když je co) |
 | `cdl_export_dir` | TEXT | `cdl-export` | Cílový adresář exportu |
 | `cdl_export_name` | TEXT | `cdl-export` | Základní jméno exportu |
 | `mhwindow_color_mode` | KEYWORD | `RGB` | RGB / R / W / X / S |

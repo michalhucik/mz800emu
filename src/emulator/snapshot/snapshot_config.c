@@ -262,3 +262,9 @@ void snapshot_config_unpin(const char *module_name, const char *element_name)
     CFGELM *elm = mod ? cfgmodule_get_element_by_name(mod, (char *)element_name) : NULL;
     if (elm) elm->save_pin_active = 0;
 }
+
+
+void snapshot_config_note_user_change(void)
+{
+    if (g_cfgmain) cfgroot_refresh_save_pins(g_cfgmain, CFGOWNER_CORE);
+}

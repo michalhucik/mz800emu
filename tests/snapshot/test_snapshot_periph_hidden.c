@@ -129,6 +129,32 @@ void test_fdc_hidden_roundtrip(void)
     memcpy(chip->rt_sinfo, backup_sinfo, sizeof(backup_sinfo));
 }
 
+/* Velikosti sektorů READ TRACK: stopa s různými se obnoví přesně, u stopy s jednou velikostí se neukládají
+ * (snapshot je stejný jako ze starší verze) a po načtení platí kód z hlavičky stopy. */
+void test_fdc_read_track_sector_sizes(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    st_WD279X *chip = &g_fdc[FDC0].wd279x;
+    const st_WD279X backup = *chip;
+    const uint8_t mixed[5] = { 2, 1, 2, 3, 1 };
+
+    for (int k = 0; k < 2; k++) {
+        chip->rt_sectors = 5;
+        chip->rt_ssize_code = 2;
+        memset(chip->rt_sec_ssize, 0, sizeof(chip->rt_sec_ssize));
+        for (int i = 0; i < 5; i++) chip->rt_sec_ssize[i] = k ? mixed[i] : 2;
+        size_t size = 0;
+        uint8_t *buf = save(&size);
+        memset(chip->rt_sec_ssize, 0x55, sizeof(chip->rt_sec_ssize));
+        load(buf, size);
+        for (int i = 0; i < 5; i++) {
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(k ? mixed[i] : 2, chip->rt_sec_ssize[i], "rt_sec_ssize");
+        }
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(k ? 0 : 2, chip->rt_sec_ssize[5], "k = 0: not stored, filled from the track code");
+    }
+    *chip = backup;
+}
+
 /* === MAIN === */
 
 int main(int argc, char *argv[])
@@ -143,6 +169,7 @@ int main(int argc, char *argv[])
 #endif
     RUN_TEST(test_hwscroll_roundtrip);
     RUN_TEST(test_fdc_hidden_roundtrip);
+    RUN_TEST(test_fdc_read_track_sector_sizes);
 
     int result = UNITY_END();
     mztest_teardown();

@@ -13,7 +13,9 @@
  *   a nové přidání souboru ho zařadí na konec, rozsah (Shift) a Ctrl+A
  *   v pořadí, jak dialog soubory zobrazuje; GetSelection() zůstává podle
  *   jména; pole File Name po odznačení nese jméno zbylého souboru (bez
- *   výběru je prázdné) a změna složky výběr smaže;
+ *   výběru je prázdné) a změna složky výběr smaže; cesty výběru mají jeden
+ *   oddělovač, i když jím adresář už končí; dvojklik myší na složku do ní jen
+ *   vstoupí a řádek pod kurzorem v novém výpisu neotevře;
  * - obal dialogu (baseui_filechooser): otevření jednoho souboru beze změny
  *   (countSelectionMax 1, selected_paths NULL), otevření více souborů
  *   (countSelectionMax 0, selected_paths v pořadí výběru, první položka
@@ -371,6 +373,150 @@ void test_s28_igfd_folder_change_clears_selection(void)
 }
 
 /*
+ * Adresář, který už končí oddělovačem (ve Windows po ".." nebo po kliku v cestě): cesta souboru i vybrané složky
+ * má před jménem jeden oddělovač.
+ */
+void test_s28_igfd_no_doubled_separator(void)
+{
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    s28_click(&d, "b.mzf", false, false);
+    IGFD::FileManager &fm = s28_internal(&d).fileManager;
+    const std::string sep = IGFD::Utils::GetPathSeparator();
+    const std::string dir = d.GetCurrentPath();
+    const std::string want = dir + sep + "b.mzf";
+    TEST_ASSERT_FALSE_MESSAGE(dir.empty() || dir.back() == sep[0], "the directory has no separator at the end");
+    for (int k = 0; k < 2; k++) {
+        fm.SetCurrentPath(k ? dir + sep : dir);
+        TEST_ASSERT_EQUAL_STRING(want.c_str(), d.GetFilePathName().c_str());
+        std::vector<std::string> ordered = d.GetSelectionOrdered();
+        TEST_ASSERT_EQUAL_UINT(1, (unsigned)ordered.size());
+        TEST_ASSERT_EQUAL_STRING(want.c_str(), ordered[0].c_str());
+        auto by_name = d.GetSelection();
+        TEST_ASSERT_EQUAL_UINT(1, (unsigned)by_name.size());
+        TEST_ASSERT_EQUAL_STRING(want.c_str(), by_name.begin()->second.c_str());
+        fm.dLGDirectoryMode = true; /* výběr složky: vybraná položka za adresářem */
+        const std::string picked = d.GetCurrentPath();
+        fm.dLGDirectoryMode = false;
+        TEST_ASSERT_EQUAL_STRING(want.c_str(), picked.c_str());
+    }
+    d.Close();
+}
+
+/** @brief Počet snímků mezi dvěma kliky, které nemají být dvojklik (výchozí doba dvojkliku 0,3 s). */
+#define S28_CLICK_PAUSE 40
+
+/**
+ * @brief Snímek 1/60 s s dialogem @p d. @return true = dialog byl potvrzen (OK nebo dvojklik na soubor).
+ */
+static bool s28_mouse_frame(IGFD::FileDialog *d)
+{
+    ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+    ImGui::NewFrame();
+    const bool ok = d->Display(S28_KEY) && d->IsOk();
+    ImGui::EndFrame();
+    return ok;
+}
+
+/** @brief Klik levým tlačítkem myši na @p pos. @return true = dialog byl klikem potvrzen. */
+static bool s28_mouse_click(IGFD::FileDialog *d, ImVec2 pos)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(pos.x, pos.y);
+    bool ok = s28_mouse_frame(d);
+    io.AddMouseButtonEvent(0, true);
+    ok = s28_mouse_frame(d) || ok;
+    io.AddMouseButtonEvent(0, false);
+    ok = s28_mouse_frame(d) || ok;
+    return s28_mouse_frame(d) || ok;
+}
+
+/*
+ * Dvojklik na složku (s klávesovou navigací ji otevře už první klik): druhý klik nesmí otevřít soubor ani složku,
+ * které se v novém výpisu objeví pod kurzorem. Pozdější dvojklik na soubor dialog potvrdí.
+ * Řádky se hledají klikáním po výšce seznamu, poloha prvního závisí na písmu.
+ */
+void test_s28_igfd_double_click_enters_dir_only(void)
+{
+    char *sub = s28_path("sub");
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir(sub, 0777));
+    const char *names[] = {"d.mzf", "e.mzf", "f.mzf"};
+    for (const char *n : names) {
+        char *p = g_build_filename(sub, n, NULL);
+        TEST_ASSERT_TRUE(g_file_set_contents(p, "x", 1, NULL));
+        g_free(p);
+    }
+    ImGuiIO &io = ImGui::GetIO();
+    const ImGuiConfigFlags flags = io.ConfigFlags;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    IGFD::FileDialog d;
+    IGFD::FileDialogConfig cfg;
+    cfg.path = s_dir;
+    cfg.countSelectionMax = 1;
+    d.OpenDialog(S28_KEY, "S28", ".mzf", cfg);
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize(ImVec2(900.0f, 600.0f));
+    d.Display(S28_KEY);
+    ImGui::EndFrame();
+    for (int i = 0; i < 4; i++) s28_mouse_frame(&d);
+
+    ImGuiContext &g = *GImGui;
+    const ImGuiTable *table = NULL;
+    for (int i = 0; i < g.Tables.GetMapSize(); i++) {
+        ImGuiTable *t = g.Tables.TryGetMapData(i);
+        if (t && t->LastFrameActive >= g.FrameCount - 1) table = t;
+    }
+    bool entered = false, confirmed = false, opened = false, later = false;
+    std::string after, dir;
+    size_t selected = 0;
+    if (table) {
+        const float row = ImGui::GetTextLineHeightWithSpacing();
+        const ImVec2 first(table->WorkRect.Min.x + 40.0f, table->WorkRect.Min.y + row * 0.5f);
+        ImVec2 at = first;
+        for (int r = 0; r < 6 && !entered; r++) {
+            at.y = first.y + row * (float)r;
+            s28_mouse_click(&d, at);
+            dir = d.GetCurrentPath();
+            entered = dir.size() > 4 && dir.compare(dir.size() - 4, 4, std::string(1, G_DIR_SEPARATOR) + "sub") == 0;
+            for (int i = 0; !entered && i < S28_CLICK_PAUSE; i++) s28_mouse_frame(&d);
+        }
+        if (entered) {
+            confirmed = s28_mouse_click(&d, at);
+            after = d.GetCurrentPath();
+            opened = d.IsOpened();
+            selected = d.GetSelection().size();
+        }
+        cfg.path = sub;
+        for (int r = 0; entered && r < 8 && !later; r++) {
+            d.Close();
+            d.OpenDialog(S28_KEY, "S28", ".mzf", cfg);
+            for (int i = 0; i < S28_CLICK_PAUSE; i++) s28_mouse_frame(&d);
+            const ImVec2 p(first.x, first.y + row * (float)r);
+            s28_mouse_click(&d, p);
+            if (d.GetCurrentPath() == dir) later = s28_mouse_click(&d, p);
+        }
+    }
+    d.Close();
+    io.ConfigFlags = flags;
+    for (const char *n : names) {
+        char *p = g_build_filename(sub, n, NULL);
+        g_remove(p);
+        g_free(p);
+    }
+    g_rmdir(sub);
+    g_free(sub);
+
+    TEST_ASSERT_NOT_NULL_MESSAGE(table, "the dialog draws the file table");
+    TEST_ASSERT_TRUE_MESSAGE(entered, "one click enters the folder");
+    TEST_ASSERT_FALSE_MESSAGE(confirmed, "the second click of a double click confirms nothing");
+    TEST_ASSERT_TRUE_MESSAGE(opened, "the dialog stays open");
+    TEST_ASSERT_EQUAL_STRING(dir.c_str(), after.c_str());
+    TEST_ASSERT_EQUAL_UINT(0, (unsigned)selected);
+    TEST_ASSERT_TRUE_MESSAGE(later, "a double click on a file confirms the dialog");
+}
+
+/*
  * Shift rozsah (klik na poslední zobrazený, Shift+klik na první) a Ctrl+A: v pořadí zobrazení.
  */
 void test_s28_igfd_range_display_order(void)
@@ -519,6 +665,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_s28_igfd_deselect_name_field);
     RUN_TEST(test_s28_igfd_folder_change_clears_selection);
     RUN_TEST(test_s28_igfd_range_display_order);
+    RUN_TEST(test_s28_igfd_no_doubled_separator);
+    RUN_TEST(test_s28_igfd_double_click_enters_dir_only);
     RUN_TEST(test_s28_fchooser_single_unchanged);
     RUN_TEST(test_s28_fchooser_multi_paths);
     int result = UNITY_END();

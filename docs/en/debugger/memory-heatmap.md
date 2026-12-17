@@ -356,6 +356,11 @@ mz800emu --run-mzf game.mzf \
          --cdl-save-on-exit on
 ```
 
+The export on exit is written only when the counters hold at least one
+access. A run that recorded nothing therefore does not overwrite the export
+of an earlier run with zeros; it prints that the export was skipped. The
+manual `Export...` always writes the counters.
+
 CLI overrides take precedence over values in `mz800emu.ini` (they are
 applied after `cfgmodule_propagate`).
 
@@ -366,7 +371,7 @@ Section `[DEBUGGER]` in `mz800emu.ini`:
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `cdl_mode` | KEYWORD | `OFF` | OFF / WITH_WINDOW / ALWAYS |
-| `cdl_export_on_exit` | BOOL | 1 | Auto-export on shutdown |
+| `cdl_export_on_exit` | BOOL | 1 | Auto-export on shutdown (only when something was recorded) |
 | `cdl_export_dir` | TEXT | `cdl-export` | Export target directory |
 | `cdl_export_name` | TEXT | `cdl-export` | Export basename |
 | `mhwindow_color_mode` | KEYWORD | `RGB` | RGB / R / W / X / S |

@@ -32,9 +32,9 @@
  *
  * Layout (minimalistický, bez nadbytečných GAP fillerů):
  *  - 1 byte 0xFE (IDAM)
- *  - 4 byty ID (track, side, sector_id, ssize_code)
+ *  - 4 byty ID (track, side, sector_id, ssize_code sektoru)
  *  - 1 byte 0xFB (DAM)
- *  - N bytů sektor data (N = sector size)
+ *  - data sektoru v jeho vlastní velikosti (sektory stopy ji smějí mít různou)
  */
 #define RT_PER_SECTOR_OVERHEAD 6 /**< Markery + ID = 6 bytes před daty. */
 
@@ -119,13 +119,20 @@ void do_read_track_setup(st_WD279X *chip, uint8_t command)
         return;
     }
 
-    /* Cache sektor ID list (sinfo[0..sectors-1]). */
-    uint8_t copy_n = (tinfo.sectors > 29) ? 29 : tinfo.sectors;
-    memcpy(chip->rt_sinfo, tinfo.sinfo, copy_n);
-
-    /* Total bytes = 1 (IAM) + sectors × (6 overhead + N data). */
-    chip->data_counter = (uint16_t)(1 + (uint32_t)chip->rt_sectors *
-                                            (RT_PER_SECTOR_OVERHEAD + chip->rt_sector_bytes));
+    /* Cache ID a velikosti sektorů (0..sectors-1). Nevyplněný kód u sektoru:
+     * platí kód z hlavičky stopy (stejně jako libs/dsk).
+     * Total bytes = 1 (IAM) + za každý sektor 6 overhead + jeho data. */
+    if (chip->rt_sectors > sizeof(chip->rt_sinfo))
+        chip->rt_sectors = sizeof(chip->rt_sinfo);
+    memset(chip->rt_sec_ssize, 0, sizeof(chip->rt_sec_ssize));
+    uint16_t total = 1;
+    for (uint8_t i = 0; i < chip->rt_sectors; i++)
+    {
+        chip->rt_sinfo[i] = tinfo.sinfo[i];
+        chip->rt_sec_ssize[i] = (tinfo.sector_sizes[i] != 0) ? tinfo.sector_sizes[i] : tinfo.ssize;
+        total = (uint16_t)(total + RT_PER_SECTOR_OVERHEAD + wd279x_rt_sector_bytes(chip, i));
+    }
+    chip->data_counter = total;
 
     chip->regSTATUS = WDST_BUSY | WDST_T2_DRQ;
 }
@@ -138,14 +145,14 @@ void do_read_track_setup(st_WD279X *chip, uint8_t command)
  *
  * Position-to-byte mapping (chip->buffer_pos = absolutní pozice v streamu):
  *  - pos == 0: 0xFC (IAM)
- *  - pos >= 1: per-sector block
- *      block_index = (pos - 1) / (6 + N)
- *      in_block    = (pos - 1) % (6 + N)
+ *  - pos >= 1: per-sector blocky za sebou, každý 6 + N bajtů, kde N je
+ *    velikost dat daného sektoru (wd279x_rt_sector_bytes()); block_index je
+ *    pořadí sektoru, in_block poloha v jeho bloku
  *      in_block 0: 0xFE (IDAM)
  *      in_block 1: track
  *      in_block 2: side
  *      in_block 3: sector_id = rt_sinfo[block_index]
- *      in_block 4: ssize_code
+ *      in_block 4: ssize_code = rt_sec_ssize[block_index]
  *      in_block 5: 0xFB (DAM)
  *      in_block 6..N+5: sector data byte (k = in_block - 6)
  *
@@ -160,14 +167,20 @@ uint8_t rt_synth_byte(st_WD279X *chip)
     if (pos == 0)
         return 0xFC; /* IAM */
 
-    uint32_t p = pos - 1;
-    uint32_t block_size = (uint32_t)RT_PER_SECTOR_OVERHEAD + chip->rt_sector_bytes;
-    uint8_t sec_idx = (uint8_t)(p / block_size);
-    uint32_t in_block = p % block_size;
+    uint32_t in_block = pos - 1;
+    uint8_t sec_idx = 0;
+    while (sec_idx < chip->rt_sectors && sec_idx < sizeof(chip->rt_sinfo))
+    {
+        const uint32_t block_size = (uint32_t)RT_PER_SECTOR_OVERHEAD + wd279x_rt_sector_bytes(chip, sec_idx);
+        if (in_block < block_size)
+            break;
+        in_block -= block_size;
+        sec_idx++;
+    }
 
     /* Hranice safety - pokud bychom vypočítali sec_idx mimo rozsah,
      * vrátíme 0x00 (= sync filler) - lépe než garbage. */
-    if (sec_idx >= chip->rt_sectors)
+    if (sec_idx >= chip->rt_sectors || sec_idx >= sizeof(chip->rt_sinfo))
         return 0x00;
 
     if (in_block == 0)
@@ -179,7 +192,7 @@ uint8_t rt_synth_byte(st_WD279X *chip)
     if (in_block == 3)
         return chip->rt_sinfo[sec_idx];
     if (in_block == 4)
-        return chip->rt_ssize_code;
+        return chip->rt_sec_ssize[sec_idx];
     if (in_block == 5)
         return 0xFB; /* DAM */
 
@@ -211,9 +224,6 @@ uint8_t rt_synth_byte(st_WD279X *chip)
         }
     }
 
-    uint32_t data_offset = in_block - RT_PER_SECTOR_OVERHEAD;
-    if (data_offset >= chip->rt_sector_bytes)
-        return 0x00; /* safety */
-    return chip->buffer[data_offset];
+    return chip->buffer[in_block - RT_PER_SECTOR_OVERHEAD];
 }
 

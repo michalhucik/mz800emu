@@ -364,7 +364,8 @@ void overlay_focus_item(ImGuiID id);
  *
  * Velikost obrazu a za ní ochrana proti zápisu: u obrazu, který má ochranu
  * kvůli sdílení souboru s jinou mechanikou (shared_readonly a shared_with
- * >= 0), poznámka "Shared with FDD n, write-protected", u obrazu chráněného
+ * >= 0), poznámka "Shared with FDD n, write-protected" (nebo
+ * "Write-protected, file in use", když do souboru zapisuje jiné médium), u obrazu chráněného
  * po přehrání záznamu "Read-only until reset", jinak "Read-only".
  * Řádek s neuloženými změnami tento text neukazuje (kreslí "Unsaved changes").
  *

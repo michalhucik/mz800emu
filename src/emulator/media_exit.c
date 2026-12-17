@@ -43,6 +43,9 @@
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#endif
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/fdc/fdc_fileid.h"
 #if CFG_HWEXT_HAVE_IDE8
@@ -727,7 +730,8 @@ static void media_exit_saved_to_record(en_MEDIA_UNSAVED_KIND kind, int index, co
  * Porovnává s identitou z vložení i s dnešní identitou cesty média (soubor
  * mohl za běhu vzniknout nebo se vyměnit). Kromě disket a Quick Disku
  * hlídá soubory, které emulátor drží otevřené pro zápis nebo čte jako
- * obsah média: zálohy RAM disků, pásku kazety, obrazy disků IDE8
+ * obsah média: zálohy RAM disků, obraz připojeného ROM Disku (emulátor ho jen
+ * čte, přepis by ale uživateli soubor zničil), pásku kazety, obrazy disků IDE8
  * a GIDE, výstup tiskárny, kořen SD karty Unicard a cíle dřívějších "Save as".
  *
  * @param target Identita cíle.
@@ -770,6 +774,16 @@ static const char *media_exit_save_as_collision(const st_FDC_FILEID *target, con
 #if CFG_HWEXT_HAVE_RAMDISK
     if (ramdisk_file_writer(target))
         return "the file is the backup file of an inserted RAM disk";
+#endif
+#if CFG_HWEXT_HAVE_ROMDISK
+    if (g_romdisk.state == ROMDISK_STATE_CONNECTED && g_romdisk.filepath && g_romdisk.filepath[0]) {
+        /* cesta vůči cfg_dir jako při čtení obrazu */
+        char *resolved = g_sdlapp ? sdlapp_paths_resolve_cfg(g_sdlapp->paths, g_romdisk.filepath)
+                                  : g_strdup(g_romdisk.filepath);
+        const bool same = media_exit_same_path(target, resolved);
+        g_free(resolved);
+        if (same) return "the file is the image of the connected ROM Disk";
+    }
 #endif
     if (media_exit_same_path(target, g_cmt.last_filename))
         return "the file is the inserted cassette tape";

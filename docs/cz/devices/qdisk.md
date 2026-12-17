@@ -60,6 +60,12 @@ stejně jako soubor se samotnou hlavičkou bez stopy. Prázdná stopa (samé
 nuly) se vloží: je to disk, který program ještě musí naformátovat (QF
 v monitoru).
 
+Obraz MZQ zapsaný ve verzi 2.0.8 a starší může mít u některého souboru
+vadný konec (za daty chybí text `CRC`). Záleželo na datech souboru a ROM
+přitom ohlásila `OK!`. Takový soubor se v emulátoru načte správně, v jiném
+programu ale nemusí; opravíte ho tím, že ho načtete a uložíte na nový disk.
+Vadný konec ukáže MCP nástroj `emu_qd_dir` (problém `body_tail`).
+
 Nový obraz, který vznikne zadáním nového jména v dialogu Mount Image...,
 je prázdný disk: se jménem .qdf prázdná stopa QDF, jinak prázdný obraz
 MZQ. Naformátovaný disk připraví Create New Image (další oddíl).

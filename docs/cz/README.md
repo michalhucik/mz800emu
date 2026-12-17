@@ -680,8 +680,8 @@ Tlačítka:
   změn se nemění: emulátor při příštím startu vloží zase původní soubor,
   takže uložený soubor otevřete sami. Odmítne se cíl, který je
   originálem nebo obnovovací kopií některého média, souborem jiného
-  vloženého média (disketa, Quick Disk, záloha RAM disku, kazeta, obraz
-  IDE8 nebo GIDE, výstup tiskárny), souborem, do kterého emulátor zapisuje
+  vloženého média (disketa, Quick Disk, záloha RAM disku, obraz
+  připojeného ROM Disku, kazeta, obraz IDE8 nebo GIDE, výstup tiskárny), souborem, do kterého emulátor zapisuje
   (soubory běžícího zachycení zvuku včetně `capture.json`, záznam zápisů
   PSG), souborem v kartě SD připojené karty Unicard (i když cesta vede
   přes odkaz nebo spojení adresářů), nebo souborem, do kterého v tomtéž

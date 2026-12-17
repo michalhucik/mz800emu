@@ -2818,6 +2818,7 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
 
             /* MZQ: konec bloku jako text "CRC" (stopa QDF vysílá skutečné CRC sama) */
             if ( !QD_IS_TRACK ( q ) && ( ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ] & 0x1a ) == 0x0a ) ) {
+                /* 0 = od resetu CRC se nic neodeslalo (viz st_QDISK::out_crc16) */
                 if ( q->out_crc16 != 0 ) {
                     qd_write_into_drive ( q, 'C' );
                     qd_write_into_drive ( q, 'R' );
@@ -3064,7 +3065,10 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
 
     } else {
         if ( channel->name == 'A' ) {
-            q->out_crc16 ^= value;
+            /* součet je osmibitový; odeslaná data se součtem 0 se musí lišit od
+             * stavu po resetu CRC, jinak by blok MZQ zůstal bez konce "CRC" */
+            uint8_t sum = ( uint8_t ) ( q->out_crc16 ^ value );
+            q->out_crc16 = sum ? sum : QDISK_OUT_SUM_ZERO;
 #ifdef COMPILE_FOR_EMULATOR
             if ( QD_IS_TRACK ( q ) ) {
                 qd_track_tx_data ( q, value );

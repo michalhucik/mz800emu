@@ -191,10 +191,11 @@ extern "C"
          * příkazu. Pro každý DATA read se vypočítá byte ze struktury
          * Track-Info nacachované při setup. */
         uint8_t rt_sectors;             /**< Počet sektorů na aktuální stopě (z tinfo). */
-        uint16_t rt_sector_bytes;       /**< Velikost sektoru v bajtech (decoded z ssize). */
-        uint8_t rt_ssize_code;          /**< WD279x ssize code (datasheet 0..3) - byte 4 ID bloku. */
+        uint16_t rt_sector_bytes;       /**< Velikost sektoru v bajtech podle rt_ssize_code; velikost jednotlivých sektorů viz wd279x_rt_sector_bytes(). */
+        uint8_t rt_ssize_code;          /**< Kód velikosti N z hlavičky stopy (platí pro sektory bez vlastního kódu). */
         int8_t rt_cached_sec_idx;       /**< Index sektoru právě v chip->buffer (-1 = žádný). */
         uint8_t rt_sinfo[29];           /**< Sector ID list (DSK_MAX_SECTORS = 29). */
+        uint8_t rt_sec_ssize[29];       /**< Kódy velikosti N jednotlivých sektorů (bajt 4 ID bloku); sektory stopy je smějí mít různé. */
 
         /* Drives accessor - pointer na pole 4 mechanik (vlastní fdc.c).
          * Nastavuje fdc_init() po init chipu. */
@@ -213,6 +214,19 @@ extern "C"
     } st_WD279X;
 
     /**
+     * @brief Velikost dat sektoru v proudu READ TRACK.
+     *
+     * @param chip ukazatel na strukturu chipu (musí být platný).
+     * @param idx pořadí sektoru na stopě, menší než velikost rt_sec_ssize.
+     * @return 128 << N v bajtech; N nad 3 se bere jako 3, stejně jako v libs/dsk.
+     */
+    static inline uint16_t wd279x_rt_sector_bytes(const st_WD279X *chip, uint8_t idx)
+    {
+        const uint8_t n = chip->rt_sec_ssize[idx];
+        return (uint16_t)(0x80u << ((n > 3) ? 3 : n));
+    }
+
+    /**
      * @brief Nese buffer za hranicí WD279X_BUFFER_BASE_SIZE rozpracovaná data?
      *
      * Platí jen při nedokončeném přenosu sektoru 1024 B (READ SECTOR, WRITE
@@ -223,8 +237,16 @@ extern "C"
      */
     static inline int wd279x_buffer_ext_active(const st_WD279X *chip)
     {
-        const uint16_t sector_bytes = ((chip->regCOMMAND & 0xF0) == 0xE0) ? chip->rt_sector_bytes : chip->current_sector_size;
-        return (chip->data_counter > 0) && (sector_bytes > WD279X_BUFFER_BASE_SIZE);
+        if (chip->data_counter == 0)
+            return 0;
+        if ((chip->regCOMMAND & 0xF0) != 0xE0)
+            return chip->current_sector_size > WD279X_BUFFER_BASE_SIZE;
+        for (uint8_t i = 0; i < chip->rt_sectors && i < sizeof(chip->rt_sec_ssize); i++)
+        {
+            if (wd279x_rt_sector_bytes(chip, i) > WD279X_BUFFER_BASE_SIZE)
+                return 1;
+        }
+        return 0;
     }
 
     /**

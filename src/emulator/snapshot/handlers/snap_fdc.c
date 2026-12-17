@@ -6,6 +6,8 @@
  * Ukládá stav chipu WD279x (registry, state machine včetně přechodného
  * RNF na konci stopy `pending_rnf_end` a seznamu ID sektorů READ TRACK
  * `rt_sinfo`) a per-drive informace (`mounted`, `readonly`, `filename`).
+ * Kódy velikosti sektorů READ TRACK (`rt_sec_ssize`) jen u stopy se sektory
+ * různých velikostí.
  *
  * Buffer chipu je v samostatné položce `fdc_buffer.bin` (512 B). Druhá
  * polovina bufferu (sektory 1024 B) má položku `fdc_buffer_ext.bin`, která
@@ -157,6 +159,28 @@ static void snap_fdc_media_compare(const st_FDC *fdc, unsigned drive, unsigned s
  * ============================================================ */
 
 /**
+ * @brief Přečte pole bajtů uložené jako hex řetězec (2 znaky na bajt).
+ *
+ * @param r čtečka XML na prvku řadiče.
+ * @param name jméno prvku.
+ * @param[out] out cílové pole; bez prvku nebo za koncem řetězce se nemění.
+ * @param size velikost pole v bajtech, delší řetězec se ořízne.
+ */
+static void read_hex_bytes(snapshot_xml_reader_t *r, const char *name, uint8_t *out, size_t size)
+{
+    char *hex = NULL;
+    if (snapshot_xml_read_string(r, name, &hex) && hex) {
+        size_t n = strlen(hex) / 2;
+        if (n > size) n = size;
+        for (size_t k = 0; k < n; k++) {
+            const char byte[3] = { hex[k * 2], hex[k * 2 + 1], 0 };
+            out[k] = (uint8_t)strtoul(byte, NULL, 16);
+        }
+    }
+    g_free(hex);
+}
+
+/**
  * @brief Uloží stav jednoho řadiče.
  *
  * @param ctx       snapshot kontext.
@@ -236,6 +260,15 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
             snprintf(&hex[k * 2], 3, "%02x", fdc->wd279x.rt_sinfo[k]);
         }
         snapshot_xml_write_string(w, "rt_sinfo", hex);
+
+        /* Kódy velikosti sektorů READ TRACK, jen když se některý liší od kódu
+         * stopy (jinak je XML stejné jako ve verzích, které prvek neznají). */
+        int mixed = 0;
+        for (size_t k = 0; k < sizeof(fdc->wd279x.rt_sec_ssize); k++) {
+            if (k < fdc->wd279x.rt_sectors && fdc->wd279x.rt_sec_ssize[k] != fdc->wd279x.rt_ssize_code) mixed = 1;
+            snprintf(&hex[k * 2], 3, "%02x", fdc->wd279x.rt_sec_ssize[k]);
+        }
+        if (mixed) snapshot_xml_write_string(w, "rt_sec_ssize", hex);
     }
 
     /* Mechaniky */
@@ -340,18 +373,10 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         fdc->wd279x.next_id_pos = 0;
         if (snapshot_xml_read_hex8(r, "next_id_pos", &hval8)) fdc->wd279x.next_id_pos = hval8;
         memset(fdc->wd279x.rt_sinfo, 0, sizeof(fdc->wd279x.rt_sinfo));
-        {
-            char *hex = NULL;
-            if (snapshot_xml_read_string(r, "rt_sinfo", &hex) && hex) {
-                size_t n = strlen(hex) / 2;
-                if (n > sizeof(fdc->wd279x.rt_sinfo)) n = sizeof(fdc->wd279x.rt_sinfo);
-                for (size_t k = 0; k < n; k++) {
-                    char byte[3] = { hex[k * 2], hex[k * 2 + 1], 0 };
-                    fdc->wd279x.rt_sinfo[k] = (uint8_t)strtoul(byte, NULL, 16);
-                }
-            }
-            g_free(hex);
-        }
+        read_hex_bytes(r, "rt_sinfo", fdc->wd279x.rt_sinfo, sizeof(fdc->wd279x.rt_sinfo));
+        /* Bez prvku mají všechny sektory velikost z hlavičky stopy. */
+        memset(fdc->wd279x.rt_sec_ssize, fdc->wd279x.rt_ssize_code, sizeof(fdc->wd279x.rt_sec_ssize));
+        read_hex_bytes(r, "rt_sec_ssize", fdc->wd279x.rt_sec_ssize, sizeof(fdc->wd279x.rt_sec_ssize));
 
         for (int i = 0; i < FDC_NUM_DRIVES; i++) {
             char elem_name[16];

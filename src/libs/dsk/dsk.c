@@ -8,6 +8,8 @@
  * získání geometrie disku.
  *
  * @par Changelog:
+ * - 2026-12-17: Sektor se čte a zapisuje ve své vlastní velikosti (bug 2026-12-17-013).
+ * - 2026-12-17: Čtení za koncem paměťového obrazu je chyba (bug 2026-12-17-005).
  * - 2026-03-14: Proběhla kompletní revize a refaktorizace. Vytvořeny unit testy.
  *
  * @par Licence:
@@ -54,12 +56,41 @@ const char* dsk_error_message ( st_HANDLER *h, st_DRIVER *d ) {
         "sector not found",
         "not available on double-sided disk",
         "no tracks",
-        "invalid parameter"
+        "invalid parameter",
+        "image is truncated, repair it with \"mzdsk-dsk <image> repair\" first",
+        "sector has an unexpected size"
     };
 
     if ( (en_DSK_ERROR) h->err >= DSK_ERROR_UNKNOWN ) return "unknown error";
 
     return dsk_err_msg[h->err];
+}
+
+
+/**
+ * @brief Ověří, že čtený rozsah leží v paměťovém obrazu.
+ *
+ * Paměťový driver s realokací (g_memory_driver_realloc) obraz při přípravě
+ * (generic_driver_prepare()) zvětší i před čtením. U useknutého DSK by tak
+ * knihovna četla hlavičky a data chybějících stop z přidané části: do
+ * generic_driver 2.2.0 z náhodného obsahu paměti (bug 2026-12-17-005), od
+ * 2.2.1 nuly. Každé čtení proto nejdřív projde touto
+ * kontrolou; chová se pak stejně jako souborový handler, který za koncem
+ * souboru vrátí chybu. Zápis za konec obrazu se neomezuje (tvorba stop).
+ *
+ * @param h      Handler. Souborový a nepřipravený handler funkce neposuzuje (chybu vrátí samo čtení).
+ * @param offset Offset prvního čteného bajtu.
+ * @param count  Počet čtených bajtů.
+ * @return EXIT_SUCCESS, když se smí číst; EXIT_FAILURE s chybou driveru
+ *         GENERIC_DRIVER_ERROR_SIZE, když rozsah přesahuje konec obrazu.
+ * @post Velikost ani obsah obrazu se nemění.
+ */
+static int dsk_check_read_range ( st_HANDLER *h, uint32_t offset, uint32_t count ) {
+    uint32_t size = 0;
+    if ( h->type != HANDLER_TYPE_MEMORY || EXIT_SUCCESS != generic_driver_get_size ( h, &size ) ) return EXIT_SUCCESS;
+    if ( offset <= size && count <= size - offset ) return EXIT_SUCCESS;
+    ( (st_DRIVER *) h->driver )->err = GENERIC_DRIVER_ERROR_SIZE;
+    return EXIT_FAILURE;
 }
 
 
@@ -83,6 +114,21 @@ uint32_t dsk_compute_track_offset ( uint8_t abstrack, const uint8_t *tsizes ) {
 
 
 /**
+ * @brief Velikost jednoho sektoru stopy v bajtech.
+ *
+ * Nula v Sector Info znamená velikost z hlavičky stopy (kód 0 proto neodliší 128 B sektor na stopě s jinou velikostí).
+ *
+ * @param tinfo Informace o stopě (ne NULL).
+ * @param i     Pořadí sektoru na stopě (< tinfo->sectors).
+ * @return Velikost v bajtech, nejvýš DSK_MAX_SECTOR_SIZE.
+ */
+static uint16_t dsk_sector_size_at ( const st_DSK_SHORT_TRACK_INFO *tinfo, int i ) {
+    const uint8_t code = ( tinfo->sector_sizes[i] != 0 ) ? tinfo->sector_sizes[i] : tinfo->ssize;
+    return dsk_decode_sector_size ( (en_DSK_SECTOR_SIZE) code );
+}
+
+
+/**
  * Výpočet offsetu sektoru v rámci stopy.
  *
  * @param sector ID sektoru
@@ -93,17 +139,12 @@ int32_t dsk_compute_sector_offset ( uint8_t sector, const st_DSK_SHORT_TRACK_INF
     if ( tinfo == NULL ) return -1;
 
     uint32_t offset = sizeof ( st_DSK_TRACK_INFO );
-    uint32_t ssize_bytes = dsk_decode_sector_size ( tinfo->ssize );
     int i;
     for ( i = 0; i < tinfo->sectors; i++ ) {
         if ( tinfo->sinfo[i] == sector ) {
             return offset;
         }
-        /* Pokud stopa podporuje per-sector sizes, použijeme je */
-        uint32_t this_sector_size = ( tinfo->sector_sizes[i] != 0 )
-            ? dsk_decode_sector_size ( tinfo->sector_sizes[i] )
-            : ssize_bytes;
-        offset += this_sector_size;
+        offset += dsk_sector_size_at ( tinfo, i );
     }
     return -1;
 }
@@ -133,6 +174,7 @@ int dsk_read_short_image_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_im
 
     uint32_t offset = DSK_FILEINFO_FIELD_LENGTH + DSK_CREATOR_FIELD_LENGTH;
 
+    if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, 2 ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, (void**) &buffer, &tmpbuffer, 2 ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_read ( h, offset, buffer, 2 ) ) return EXIT_FAILURE;
 
@@ -160,6 +202,7 @@ int dsk_read_short_image_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_im
 
     offset += 4;
 
+    if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, total_tracks ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, (void**) &buffer, &tmpbuffer, total_tracks ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_read ( h, offset, buffer, total_tracks ) ) return EXIT_FAILURE;
 
@@ -194,6 +237,7 @@ int dsk_read_short_track_info_on_offset ( st_HANDLER *h, uint32_t track_offset, 
 
     uint32_t offset = track_offset + DSK_TRACKINFO_FIELD_LENGTH + 4;
 
+    if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, 6 ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, (void**) &buffer, &tmpbuffer, 6 ) ) return EXIT_FAILURE;
     if ( EXIT_SUCCESS != generic_driver_read ( h, offset, buffer, 6 ) ) return EXIT_FAILURE;
 
@@ -219,6 +263,7 @@ int dsk_read_short_track_info_on_offset ( st_HANDLER *h, uint32_t track_offset, 
     for ( i = 0; i < short_track_info->sectors; i++ ) {
         st_DSK_SECTOR_INFO tmpbuffer2;
         st_DSK_SECTOR_INFO *sinfo_buf = NULL;
+        if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, sizeof ( st_DSK_SECTOR_INFO ) ) ) return EXIT_FAILURE;
         if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, (void**) &sinfo_buf, &tmpbuffer2, sizeof ( st_DSK_SECTOR_INFO ) ) ) return EXIT_FAILURE;
         if ( EXIT_SUCCESS != generic_driver_read ( h, offset, sinfo_buf, sizeof ( st_DSK_SECTOR_INFO ) ) ) return EXIT_FAILURE;
         offset += sizeof ( st_DSK_SECTOR_INFO );
@@ -280,7 +325,7 @@ int dsk_read_short_track_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_im
  * @param abstrack Absolutní stopa
  * @param sector ID sektoru
  * @param sector_offset Výstup: absolutní pozice sektoru v souboru
- * @param ssize_bytes Výstup: velikost sektoru v bajtech
+ * @param ssize_bytes Výstup: velikost sektoru v bajtech podle dsk_sector_size_at()
  * @return EXIT_FAILURE | EXIT_SUCCESS
  */
 int dsk_read_short_sector_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_image_info, st_DSK_SHORT_TRACK_INFO *short_track_info, uint8_t abstrack, uint8_t sector, uint32_t *sector_offset, uint16_t *ssize_bytes ) {
@@ -329,7 +374,9 @@ int dsk_read_short_sector_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_i
     }
 
     *sector_offset = track_offset + sector_on_track_offset;
-    *ssize_bytes = dsk_decode_sector_size ( tinfo->ssize );
+    int i = 0;
+    while ( tinfo->sinfo[i] != sector ) i++; /* sektor na stopě je, našel ho dsk_compute_sector_offset() */
+    *ssize_bytes = dsk_sector_size_at ( tinfo, i );
 
     return EXIT_SUCCESS;
 }
@@ -359,7 +406,7 @@ int dsk_rw_sector ( st_HANDLER *h, en_DSK_RWOP rwop, st_DSK_SHORT_IMAGE_INFO *sh
 
     if ( EXIT_SUCCESS != dsk_read_short_sector_info ( h, short_image_info, short_track_info, abstrack, sector, &sector_offset, &ssize_bytes ) ) return EXIT_FAILURE;
 
-    if ( DSK_RWOP_READ == rwop ) return generic_driver_read ( h, sector_offset, buffer, ssize_bytes );
+    if ( DSK_RWOP_READ == rwop ) return dsk_read_on_offset ( h, sector_offset, buffer, ssize_bytes );
     return generic_driver_write ( h, sector_offset, buffer, ssize_bytes );
 }
 
@@ -370,9 +417,10 @@ int dsk_rw_sector ( st_HANDLER *h, en_DSK_RWOP rwop, st_DSK_SHORT_IMAGE_INFO *sh
  * @param offset Offset v souboru.
  * @param buffer Cílový buffer.
  * @param buffer_size Počet bajtů ke čtení.
- * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
+ * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě, i když rozsah přesahuje konec obrazu.
  */
 int dsk_read_on_offset ( st_HANDLER *h, uint32_t offset, void *buffer, uint16_t buffer_size ) {
+    if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, buffer_size ) ) return EXIT_FAILURE;
     return generic_driver_read ( h, offset, buffer, buffer_size );
 }
 
@@ -413,6 +461,44 @@ int dsk_read_sector ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buf
  */
 int dsk_write_sector ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer ) {
     return dsk_rw_sector ( h, DSK_RWOP_WRITE, NULL, NULL, abstrack, sector, buffer );
+}
+
+
+/**
+ * @brief Přečte nebo zapíše sektor, který má přesně očekávanou velikost.
+ * @param h Handler.
+ * @param rwop Typ operace (READ / WRITE).
+ * @param abstrack Absolutní stopa.
+ * @param sector ID sektoru.
+ * @param buffer Datový buffer velikosti aspoň size.
+ * @param size Očekávaná velikost sektoru v bajtech.
+ * @return EXIT_SUCCESS / EXIT_FAILURE (h->err = DSK_ERROR_SECTOR_SIZE při jiné velikosti, data se nepřenesla).
+ */
+static int dsk_rw_sector_sized ( st_HANDLER *h, en_DSK_RWOP rwop, uint8_t abstrack, uint8_t sector, void *buffer, uint16_t size ) {
+    uint32_t sector_offset = 0;
+    uint16_t ssize_bytes = 0;
+
+    if ( buffer == NULL ) {
+        h->err = (en_HANDLER_ERROR) DSK_ERROR_INVALID_PARAM;
+        return EXIT_FAILURE;
+    }
+    if ( EXIT_SUCCESS != dsk_read_short_sector_info ( h, NULL, NULL, abstrack, sector, &sector_offset, &ssize_bytes ) ) return EXIT_FAILURE;
+    if ( ssize_bytes != size ) {
+        h->err = (en_HANDLER_ERROR) DSK_ERROR_SECTOR_SIZE;
+        return EXIT_FAILURE;
+    }
+    if ( DSK_RWOP_READ == rwop ) return dsk_read_on_offset ( h, sector_offset, buffer, size );
+    return generic_driver_write ( h, sector_offset, buffer, size );
+}
+
+
+int dsk_read_sector_sized ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer, uint16_t size ) {
+    return dsk_rw_sector_sized ( h, DSK_RWOP_READ, abstrack, sector, buffer, size );
+}
+
+
+int dsk_write_sector_sized ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer, uint16_t size ) {
+    return dsk_rw_sector_sized ( h, DSK_RWOP_WRITE, abstrack, sector, buffer, size );
 }
 
 

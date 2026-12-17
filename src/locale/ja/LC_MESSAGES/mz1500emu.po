@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 14:37+0100\n"
+"POT-Creation-Date: 2026-12-17 19:01+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -102,7 +102,7 @@ msgstr ""
 "ファイルを参照しています。続けるにはイメージを挿入し直してください。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3803
+#: src/emulator/hw-generic/qdisk/qdisk.c:3807
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -120,13 +120,13 @@ msgstr ""
 "そちらが書き込める状態です。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3813
+#: src/emulator/hw-generic/qdisk/qdisk.c:3817
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "イメージは保存されませんでした: 別のメディアがそのファイルに書き込んでいま"
 "す。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:2101
+#: src/emulator/hw-generic/fdc/fdc.c:2106
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "FDC%u ドライブ FD%d 用の DSK イメージファイルを選択"
@@ -139,6 +139,12 @@ msgstr ""
 "イメージファイル %s を開けません。ドライブには現在のディスクが残ります。"
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:122
+msgid ""
+"Another medium already writes to this image file. It was inserted write-"
+"protected here to keep the image file safe."
+msgstr "別のメディアがすでにこのイメージファイルに書き込んでいます。イメージファイルを守るため、ここでは書き込み保護で挿入しました。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:124
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -147,21 +153,21 @@ msgstr ""
 "イメージはすでにFDD %dに挿入されています。イメージファイルを守るため、ここで"
 "は書き込み保護で挿入しました。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:188
+#: src/emulator/hw-generic/fdc/fdc_request.c:190
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:295
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "イメージはFDD %dにも挿入されており、そちらが書き込める状態です。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:190
+#: src/emulator/hw-generic/fdc/fdc_request.c:192
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:335
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "別のメディアがこのイメージファイルに書き込んでいるため、書き込み禁止のままで"
 "す。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:192
+#: src/emulator/hw-generic/fdc/fdc_request.c:194
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:323
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
@@ -170,16 +176,16 @@ msgstr ""
 "ドライブは現在、読み込み元とは別のイメージファイルを指しています。続行するに"
 "はイメージを挿入し直してください。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:194
+#: src/emulator/hw-generic/fdc/fdc_request.c:196
 msgid "The image file cannot be opened again."
 msgstr "イメージファイルを再度開けません。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:196
+#: src/emulator/hw-generic/fdc/fdc_request.c:198
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:327
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr "イメージを保存できなかったため、書き込み保護は変更されませんでした。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:198
+#: src/emulator/hw-generic/fdc/fdc_request.c:200
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:331
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
@@ -188,25 +194,25 @@ msgstr ""
 "イメージファイルを書き込み用に開けないため、ドライブは書き込み保護のままで"
 "す。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:239
+#: src/emulator/hw-generic/fdc/fdc_request.c:241
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:385
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "イメージを保存できなかったため、保存モードは変更されませんでした。"
 
-#: src/emulator/hw-generic/gide/gide_image.c:301
+#: src/emulator/hw-generic/gide/gide_image.c:270
 msgid "the file cannot be opened"
 msgstr "ファイルを開けません"
 
-#: src/emulator/hw-generic/gide/gide_image.c:303
+#: src/emulator/hw-generic/gide/gide_image.c:272
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "サポートされていないイメージサイズです (512バイトの倍数、504 KiB～128 GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:305
+#: src/emulator/hw-generic/gide/gide_image.c:274
 msgid "the file already exists"
 msgstr "ファイルは既に存在します"
 
-#: src/emulator/hw-generic/gide/gide_image.c:307
+#: src/emulator/hw-generic/gide/gide_image.c:276
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -214,11 +220,11 @@ msgstr ""
 "ファイルはエミュレータが使用中です (挿入中のメディア、出力ファイル、または"
 "UnicardのSDカードフォルダ)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:309
+#: src/emulator/hw-generic/gide/gide_image.c:278
 msgid "the file cannot be written"
 msgstr "ファイルに書き込めません"
 
-#: src/emulator/hw-generic/gide/gide_image.c:311
+#: src/emulator/hw-generic/gide/gide_image.c:280
 msgid "unknown error"
 msgstr "不明なエラー"
 
@@ -254,7 +260,7 @@ msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQD�
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3635
+#: src/emulator/hw-generic/qdisk/qdisk.c:3639
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -321,7 +327,7 @@ msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr ""
 "RAMディスクは変更されませんでした: バックアップファイルを読み取れません。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:1091
+#: src/emulator/hw-generic/unicard/unicard.c:1113
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -333,7 +339,7 @@ msgstr ""
 "ファイルを書き込み可能にする (または保存せずに取り出す) と、MZ をリセットした"
 "ときにカードが自身の Quick Disk イメージを挿入します。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:2794
+#: src/emulator/hw-generic/unicard/unicard.c:2823
 msgid "Select SD root directory for Unicard"
 msgstr "UnicardのSDルートディレクトリを選択"
 
@@ -1768,7 +1774,7 @@ msgstr "録音を破棄"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
 #: src/ui-imgui/cmt/cmt_window.cpp:2400
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:757
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "録音を停止"
 
@@ -2194,7 +2200,7 @@ msgstr "生の録音"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
 #: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:695
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "テープなし"
 
@@ -2278,7 +2284,7 @@ msgstr "ブロック時間"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
 #: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "ブロック %d / %d"
@@ -2337,7 +2343,7 @@ msgstr "テープを開く..."
 #: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
 #: src/ui-imgui/cmt/cmt_window.cpp:4745
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "新しいテープ"
 
@@ -9121,8 +9127,8 @@ msgstr "キャッシュ"
 #: src/ui-imgui/debugger/gide_window.cpp:505
 #: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:289
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:626
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:293
 msgid "Read-only"
 msgstr "読み取り専用"
 
@@ -9131,7 +9137,9 @@ msgstr "読み取り専用"
 msgid ""
 "Effective write protection; in brackets the reasons kept separately (user "
 "setting, file system, input replay until reset)"
-msgstr "実効の書き込み保護。括弧内は個別に保持される理由 (ユーザー設定、ファイルシステム、リセットまでのリプレイ保護)"
+msgstr ""
+"実効の書き込み保護。括弧内は個別に保持される理由 (ユーザー設定、ファイルシス"
+"テム、リセットまでのリプレイ保護)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:452
 #: src/ui-imgui/debugger/gide_window.cpp:391
@@ -9185,14 +9193,14 @@ msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:482
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:486
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (標準)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:488
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (セカンダリ)"
@@ -13931,7 +13939,7 @@ msgstr "マウント"
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:717
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:743
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:758
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:260
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:264
 msgid "Umount"
 msgstr "アンマウント"
 
@@ -16949,7 +16957,7 @@ msgid "Head position (bytes)"
 msgstr "ヘッド位置 (バイト)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:363
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:308
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:602
 msgid "Storage mode"
 msgstr "ストレージモード"
@@ -16999,8 +17007,8 @@ msgstr "1 = バッファへの書き込みがあった"
 #: src/ui-imgui/debugger/qdisk_window.cpp:414
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:704
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:875
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:705
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:876
 msgid "Unsaved changes"
 msgstr "未保存の変更"
 
@@ -21224,7 +21232,7 @@ msgstr ""
 
 #: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:822
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
@@ -22706,7 +22714,7 @@ msgid "Browse files..."
 msgstr "ファイルを参照..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1266
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1040
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1041
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "最近使用したメディアを消去"
@@ -22941,7 +22949,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:250
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:254
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
@@ -23057,7 +23065,7 @@ msgid "Now: %s"
 msgstr "現在: %s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:902
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:960
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:961
 msgid "File not found"
 msgstr "ファイルが見つかりません"
 
@@ -23078,7 +23086,7 @@ msgstr "FDD %d"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1066
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:606
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:879
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:880
 msgctxt "overlay drive"
 msgid "Empty"
 msgstr "空"
@@ -23297,55 +23305,60 @@ msgid "%u KB"
 msgstr "%u KB"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:623
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:214
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:213
+msgid "Write-protected, file in use"
+msgstr "書き込み保護、ファイルは使用中"
+
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:218
 #, c-format
 msgid "Shared with FDD %d, write-protected"
 msgstr "FDD %dと共有、書き込み保護"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
 msgid "Read-only until reset"
 msgstr "リセットまで読み取り専用"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:639
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:640
 msgid "Floppy drives"
 msgstr "フロッピードライブ"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:675
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:676
 msgid "Cassette"
 msgstr "カセット"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:730
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
 msgid "Empty tape"
 msgstr "空のテープ"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
 #, c-format
 msgid "Recording block %d"
 msgstr "ブロック%dを録音中"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
 #, c-format
 msgid "Block - / %d"
 msgstr "ブロック - / %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1003
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1004
 msgid "Recent media"
 msgstr "最近使用したメディア"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1013
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1014
 msgid "No recent media yet. Use Browse files..."
 msgstr ""
 "最近使用したメディアはまだありません。ファイルを参照...を使ってください。"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1018
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1019
 msgid "Clear history"
 msgstr "履歴を消去"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1108
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
 msgid "Speed Max"
 msgstr "速度 最大"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1110
 #, c-format
 msgid "Speed %u %%"
 msgstr "速度 %u %%"
@@ -24238,72 +24251,72 @@ msgstr "切り替えて破棄"
 msgid "No image"
 msgstr "イメージなし"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:220
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:224
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:182
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:540
 msgid "Write-protected after input replay, until reset"
 msgstr "リプレイ後の書き込み保護 (リセットまで)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Mount..."
 msgstr "マウント..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Re-Mount..."
 msgstr "再マウント..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:278
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:282
 msgid "Read-only (FS write-protected)"
 msgstr "読み取り専用 (FS書き込み保護)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:326
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:624
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (reset/umount/exit時にsync)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:331
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:629
 msgid "Direct (write-through to file)"
 msgstr "Direct (ファイルへwrite-through)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:336
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:634
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (RAMのみ、syncなし)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:340
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:344
 msgid "Sync now"
 msgstr "今すぐsync"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:354
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:358
 msgid "FDD "
 msgstr "FDD "
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:366
 msgid "(Empty)"
 msgstr "(空)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:395
 msgid "Hardware options"
 msgstr "ハードウェアオプション"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:394
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:398
 msgid "HD Patch enabled"
 msgstr "HD Patch 有効"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:400
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:404
 msgid "Bus translation: invert (Sharp)"
 msgstr "バス変換: invert (Sharp)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:405
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:409
 msgid "Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."
 msgstr "Sharp MZのデフォルト - CPUバスとWD279xチップ間でXOR 0xFF。"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:407
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:411
 msgid "Bus translation: passthrough"
 msgstr "バス変換: passthrough"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:417
 msgid ""
 "NOT compatible with Sharp MZ - no inversion between CPU bus and WD279x chip. "
 "Reserved for future 'true bus' ROMs / experiments."
@@ -24311,43 +24324,43 @@ msgstr ""
 "Sharp MZと非互換 - CPUバスとWD279xチップ間に反転なし。将来の'true bus' ROM / "
 "実験用に予約。"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:430
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:434
 msgid "Floppy Drives"
 msgstr "フロッピードライブ"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:444
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:448
 msgid "FD Controller"
 msgstr "FDコントローラ"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:458
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:408
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "未接続"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:464
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:468
 msgid "WD279x (standard)"
 msgstr "WD279x (標準)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:469
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:473
 msgid "Default FDC on ports 0xD8 - 0xDF"
 msgstr "標準 FDC (ポート 0xD8 - 0xDF)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:471
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:475
 msgid "WD279x (secondary)"
 msgstr "WD279x (セカンダリ)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:476
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:480
 msgid "Unicard alternate FDC ports 0x58 - 0x5F"
 msgstr "Unicard 代替 FDC ポート 0x58 - 0x5F"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:495
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:499
 #: src/ui-imgui/topmenu/menu_tools.cpp:32
 msgid "Tools"
 msgstr "ツール"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:497
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:501
 msgid "FDC State (debugger)..."
 msgstr "FDC State (debugger)..."
 
@@ -24484,7 +24497,9 @@ msgstr "開くIDE8 HDD1イメージファイルを選択"
 msgid ""
 "The disk is write-protected after input replay until you reset the machine. "
 "This ends the protection now."
-msgstr "リプレイ後、マシンをリセットするまでディスクは書き込み保護されます。この操作で保護をすぐに解除します。"
+msgstr ""
+"リプレイ後、マシンをリセットするまでディスクは書き込み保護されます。この操作"
+"で保護をすぐに解除します。"
 
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:134
 msgid "IDE8"
@@ -26402,11 +26417,11 @@ msgstr "OK##ui_modal_ok"
 msgid "Cancel##ui_modal_cancel"
 msgstr "キャンセル##ui_modal_cancel"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2207
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
 msgid "Follow##ui_follow"
 msgstr "追従##ui_follow"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2209
 msgid "Keep the table at the newest row. Scrolling up switches it off."
 msgstr "表を最新の行に保ちます。上にスクロールするとオフになります。"
 

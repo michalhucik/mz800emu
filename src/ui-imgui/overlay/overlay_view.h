@@ -146,7 +146,8 @@ typedef enum en_OVERLAY_FIXTURE {
  * i size_kb jsou nulové a shared_with i wp_blocker jsou -1. active platí
  * jen při connected. shared_readonly znamená readonly. shared_with a
  * wp_blocker jsou -1 nebo číslo mechaniky přes oba řadiče (0 až 3 = FDC0,
- * 4 až 7 = FDC1), nikdy číslo této mechaniky.
+ * 4 až 7 = FDC1), nikdy číslo této mechaniky. shared_other_medium
+ * znamená shared_readonly a shared_with -1.
  */
 typedef struct st_OVERLAY_VIEW_FDD {
     bool present;                      /**< build mechaniky má (CFG_HWEXT_HAVE_FDC); false = řádek se nekreslí */
@@ -158,8 +159,9 @@ typedef struct st_OVERLAY_VIEW_FDD {
     bool replay_protect;               /**< obraz chrání přehrání záznamu vstupů, do resetu od uživatele (fdc_drive_replay_protected()); jen při readonly */
     bool user_readonly;                /**< volba "Read-only" mechaniky v konfiguraci (platí i pro prázdnou mechaniku; položka klasického menu) */
     bool fs_readonly;                  /**< soubor vloženého obrazu nejde zapisovat (volbu pak nejde změnit, jako v klasickém menu) */
-    bool shared_readonly;              /**< obraz má ochranu, protože tentýž soubor byl při vložení už v jiné mechanice (fdc_drive_shared_readonly()) */
+    bool shared_readonly;              /**< obraz má ochranu, protože tentýž soubor byl při vložení už v jiné mechanice nebo do něj zapisovalo jiné médium (fdc_drive_shared_readonly()) */
     int shared_with;                   /**< mechanika, která tentýž soubor drží (fdc_drive_shared_with()); -1 = žádná nebo obraz ochranu kvůli sdílení nemá */
+    bool shared_other_medium;          /**< do souboru zapisuje jiné médium než disketa (fdc_drive_shared_with() vrací FDC_SHARE_OTHER_MEDIUM) */
     int wp_blocker;                    /**< mechanika, která tentýž soubor drží se zápisem, takže tady ochranu nejde sundat (fdc_drive_write_blocker()); -1 = žádná */
     bool unsaved;                      /**< obraz má neuložené změny, které jde uložit (režim cached; podmínka položky "Sync now" klasického menu) */
     bool active;                       /**< mechanika je vybraná a motor běží (registr 0DCh řadiče v okamžiku plnění) */

@@ -10627,7 +10627,9 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  *     jen sloty `fdc*`, `qd` a `gide*` (u `cmt` a `ide8` bez účinku). S `path` se
  *     volba uloží do INI, s `bytes_b64` platí jen pro vložený obraz.
  *     Vynechané `ro`: u `fdc*` a `gide*` ochrana mechaniky podle INI beze změny
- *     (param.read_only_given = 0), u `qd` jako `false`. Do mz800new
+ *     (param.read_only_given = 0), u `qd` jako `false`. Jiná hodnota než true
+ *     a false (text, číslo, null) = MCP_DISPATCH_INVALID_PARAMS beze změny
+ *     média, u všech slotů. Do mz800new
  *     `147e6b11b` sloty `fdc*` `ro` ignorovaly.
  *
  * Slot `qd`: obraz MZ-1F11; když mechanika není připojená jako MZ-1F11,
@@ -10667,8 +10669,10 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  *
  * Sloty `fdc0` / `fdc1`: je-li tentýž soubor už vložený v jiné mechanice,
  * vloží se obraz s ochranou proti zápisu a odpověď nese `warning`
- * ("The image is already inserted in FDD n. ..."); pole přibývá jen
- * v tomto případě, jinak je odpověď beze změny.
+ * ("The image is already inserted in FDD n. ..."). Totéž, když do souboru
+ * zapisuje jiné médium, např. disk IDE8 ("Another medium already writes to
+ * this image file. ..."). Pole přibývá jen v těchto případech, jinak je
+ * odpověď beze změny.
  *
  * Sloty `fdc*` a `qd` s vloženým obrazem (výměna): nový soubor musí jít
  * otevřít (jinak chyba "... cannot be opened; the drive keeps its disk.")
@@ -10707,10 +10711,14 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
                              "Provide exactly one of: path, bytes_b64",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
-    gboolean ro = FALSE;
+    /* `ro` jen true nebo false: převod jiného typu by dal false a tiše sundal
+     * ochranu obrazu. null se neliší od překlepu, vynechané `ro` je bez pole. */
+    bool ro = false;
     const bool ro_given = json_object_has_member(data_obj, "ro");
-    if (ro_given) {
-        ro = json_object_get_boolean_member(data_obj, "ro");
+    if (ro_given && _obj_strict_bool(data_obj, "ro", &ro) != MCP_STRICT_INT_OK) {
+        g_free(path); g_free(b64);
+        return _err_response(req_id, "Invalid ro (must be true or false)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     bool discard = false, discard_given = false;
     if (!_obj_discard_unsaved(data_obj, &discard, &discard_given)) {

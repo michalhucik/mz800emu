@@ -1451,6 +1451,42 @@ static void test_icon_button_styled_no_nav_focus(void)
     ut_context_destroy(ctx);
 }
 
+/**
+ * @brief Vypnutý přepínač má popisek v hlavní barvě textu jako tlačítko, ne v tlumené; stav ukazuje plocha a linka.
+ */
+static void test_toggle_off_text_color(void)
+{
+    ImGuiContext *ctx = ut_context_create();
+    ut_set_scale(0);
+    bool off = false, on = true;
+    /* počty vrcholů barev textu a akcentu v přepínačích: [0] vypnutý, [1] zapnutý */
+    int main_text[2] = {0, 0}, dim_text[2] = {0, 0}, accent[2] = {0, 0};
+    auto draw = [&]() {
+        bool *states[2] = {&off, &on};
+        const char *labels[2] = {"Echo##ut_off", "Blocks##ut_on"};
+        for (int k = 0; k < 2; k++) {
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            const int from = dl->VtxBuffer.Size;
+            ui_toggle_button_sized(labels[k], ICON_LC_LIST, states[k], NULL, 0.0f, 0.0f);
+            main_text[k] = dim_text[k] = accent[k] = 0;
+            for (int i = from; i < dl->VtxBuffer.Size; i++) {
+                const ImU32 c = dl->VtxBuffer[i].col;
+                if (c == ImGui::GetColorU32(UI_COL_TEXT)) main_text[k]++;
+                if (c == ImGui::GetColorU32(UI_COL_TEXT_SECONDARY)) dim_text[k]++;
+                if (c == ImGui::GetColorU32(UI_COL_ACCENT)) accent[k]++;
+            }
+        }
+    };
+    for (int i = 0; i < 3; i++) ut_frame(draw);
+    for (int k = 0; k < 2; k++) {
+        TEST_ASSERT_TRUE_MESSAGE(main_text[k] > 0, k ? "on" : "off");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, dim_text[k], k ? "on" : "off");
+    }
+    TEST_ASSERT_EQUAL_INT(0, accent[0]);
+    TEST_ASSERT_TRUE(accent[1] > 0);
+    ut_context_destroy(ctx);
+}
+
 /** @brief Co test pravé skupiny řádku nabídky zjistil o posledním snímku (ut_menubar_frame()). */
 struct st_UT_MENUBAR {
     ImRect bar;          /**< řádek nabídky okna */
@@ -1649,6 +1685,7 @@ int main(void)
     RUN_TEST(test_statusline_led_toggles);
     RUN_TEST(test_statusline_state);
     RUN_TEST(test_icon_button_styled_no_nav_focus);
+    RUN_TEST(test_toggle_off_text_color);
     RUN_TEST(test_menubar_right_group);
     return UNITY_END();
 }

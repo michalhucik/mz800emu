@@ -27,8 +27,8 @@ CDL recording is controlled from the debug window menu under
 - `Always` - records continuously.
 
 The `Export on Exit` and `Set directory...` options in the same menu
-control automatic export on emulator shutdown and the target export
-directory. All options are persistent in the emulator INI configuration
+control automatic export on emulator shutdown (only when something was
+recorded) and the target export directory. All options are persistent in the emulator INI configuration
 (section `[DEBUGGER]`, keys `cdl_mode`, `cdl_export_on_exit`,
 `cdl_export_dir`).
 

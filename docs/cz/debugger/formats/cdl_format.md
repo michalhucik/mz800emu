@@ -27,7 +27,8 @@ CDL recording se ovládá z menu debug okna v položce
 - `Always` - zaznamenává se trvale.
 
 Volby `Export on Exit` a `Set directory...` v témže menu řídí automatický
-export dat při ukončení emulátoru a cílový adresář pro export. Všechny
+export dat při ukončení emulátoru (jen když se něco nahrálo) a cílový
+adresář pro export. Všechny
 volby jsou persistentní v emulátorové ini konfiguraci (sekce `[DEBUGGER]`,
 klíče `cdl_mode`, `cdl_export_on_exit`, `cdl_export_dir`).
 

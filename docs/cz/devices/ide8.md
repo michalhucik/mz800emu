@@ -53,6 +53,9 @@ Obraz opravíte tak, že před něj vložíte 512 nulových bajtů:
 head -c 512 /dev/zero | cat - stary.img > novy.img
 ```
 
+Zápis do sektoru 0 v LBA tyto verze uložily jinam a přepsaly tím cizí sektor.
+Jeho původní obsah vložení 512 bajtů nevrátí.
+
 Obrazů naplněných v CHS se to netýká. Pracujte s kopií.
 
 ## Snapshot a záznam vstupů

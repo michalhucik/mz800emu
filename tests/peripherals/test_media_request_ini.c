@@ -13,6 +13,8 @@
  *  - Quick Disk (MZ-1F11, typ STANDARD): `[QDISK] mz1f11_std_filepath`, `qd_1`,
  *  - IDE8: `[IDE8] hdd0_filepath` = vložený obraz, `hdd0_connected = 1`,
  *  - páska: v INI žádný klíč s cestou pásky není, jen `[RECENT_MEDIA] cmt_1`.
+ * Zásah, který po načtení snapshotu změní volbu a vrátí ji zpět, ji uloží
+ * do INI (připnutí hodnoty ze snapshotu skončí prvním zásahem).
  * Řádky INI před a po zásahu vypisuje (měření S34 G2a, vložení z GUI).
  *
  * Licence: GPLv3
@@ -30,6 +32,7 @@
 #include "device_request.h"
 #include "replay.h"
 #include "recent_media/recent_media.h"
+#include "snapshot/snapshot_config.h"
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmt_request.h"
 #include "hw-generic/fdc/fdc.h"
@@ -265,6 +268,33 @@ void test_cmt_gui_open_saves_recent_only(void)
 }
 
 
+/**
+ * @brief Řadič připojený snapshotem (v INI odpojený): odpojení a připojení
+ *        uživatelem se uloží; jiný zásah volbu ze snapshotu neuloží.
+ */
+void test_gui_toggle_after_snapshot_is_saved(void)
+{
+    const unsigned saved = g_fdc[FDC0].connected;
+    g_fdc[FDC0].connected = FDC_CONNECTED;                  /* stav ze snapshotu */
+    snapshot_config_pin_ini_value("FDC", "connected", FDC_DISCONNECTED);
+    check_line("after the snapshot", "FDC", "connected", "0");
+
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, fdc_request_set_connected(FDC0, 1));
+    device_request_poll();
+    take_ok();
+    check_line("after a request that changes nothing", "FDC", "connected", "0");
+
+    for (int conn = 0; conn <= 1; conn++)
+    {
+        TEST_ASSERT_NOT_EQUAL_UINT32(0, fdc_request_set_connected(FDC0, conn));
+        device_request_poll();
+        take_ok();
+    };
+    check_line("after disconnect and connect", "FDC", "connected", "1");
+    g_fdc[FDC0].connected = saved;
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -277,6 +307,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_qdisk_gui_mount_saves_path);
     RUN_TEST(test_ide8_gui_set_image_saves_path);
     RUN_TEST(test_cmt_gui_open_saves_recent_only);
+    RUN_TEST(test_gui_toggle_after_snapshot_is_saved);
     int result = UNITY_END();
 
     char *dsk = g_build_filename(s_tmpdir, "gui.dsk", NULL);

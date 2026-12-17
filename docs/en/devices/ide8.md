@@ -54,6 +54,9 @@ change. To repair the image put 512 zero bytes in front of it:
 head -c 512 /dev/zero | cat - old.img > new.img
 ```
 
+These versions stored a write to sector 0 in LBA somewhere else and overwrote
+another sector. Inserting 512 bytes does not bring back what that sector held.
+
 Images filled in CHS mode are not affected. Work on a copy.
 
 ## Snapshot and input recording

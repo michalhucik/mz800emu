@@ -1,3 +1,23 @@
+	- BUGFIX: Quick Disk - a block whose bytes XOR to zero was written to an MZQ image without the closing text CRC (also in version 2.0.8). With a file header saving in the ROM monitor ended with the error QD:Unformat err, with file data the monitor reported OK and the bad end stayed in the image. The end of the block is now always written. To repair an older image load the file in the emulator and save it to a new disk; emu_qd_dir lists such blocks. See devices/qdisk.md.
+	
+	- BUGFIX: Memory Heatmap - the automatic export on exit (CDL Export on Exit, on by default) was written even when nothing had been recorded and overwrote the export of an earlier run with zeros (also in version 2.0.8). Such an export is now skipped and the emulator prints it. The manual Export... always writes the counters. See debugger/memory-heatmap.md.
+	
+	- BUGFIX: Settings - a device option changed by a snapshot that you then turned off and on again in the menu or over MCP was not saved to the INI file, which kept the value from before the snapshot was loaded (also in version 2.0.8). The last choice of the user is now saved. Values you do not touch after loading a snapshot are still not saved.
+	
+	- BUGFIX: MCP - emu_media_insert with the parameter ro of another type than true or false (the text "true", a number, null) inserted the medium without the write protection and reported success (also in version 2.0.8). It now ends with an error and the inserted medium does not change. See mcp-server/tools-overview.md.
+	
+	- BUGFIX: Floppy disk - when another medium than a floppy disk (for example a RAM disk or a Quick Disk) was already writing to the image file, the emulator correctly inserted it into the drive write-protected but did not say so (also in version 2.0.8). A message, the menu, the overlay menu and MCP (warning in emu_media_insert) now report it. See devices/fdc.md.
+	
+	- BUGFIX: Floppy disk - on a track with sectors of different sizes (Extended CPC DSK) the controller read and wrote all sectors in the size from the track header (also in version 2.0.8). A write to a shorter sector overwrote the beginning of the next one, with the last sector the header of the next track. Each sector is now transferred in its own size. Common Sharp floppy disks are not affected. See devices/fdc.md.
+	
+	- BUGFIX: File dialog - a double click on a folder entered it with the first click and the second click then opened the file or folder that appeared under the cursor in the new listing (also in version 2.0.8). A double click now only enters the folder.
+	
+	- BUGFIX: File dialog - on Windows the path of a file had two separators in a row after going one folder up or after a click in the path (also in version 2.0.8).
+	
+	- BUGFIX: Unsaved media dialog - Save as... allowed overwriting the image file of the connected ROM Disk (also in version 2.0.8). Such a file is now refused.
+	
+	- Tool windows - toolbar toggles that are off now have the text and icon as bright as the other buttons, so far they looked disabled. The on state is still shown by the background and the line at the bottom edge.
+	
 	- Input recording - after the end of a playback the inserted media (floppy disks, Quick Disk, IDE8 and GIDE disks) are write-protected until you reset the machine (menu, key, MCP, running a program with a reset). The emulator reports it and the menus, the overlay menu and the device windows show the reason; a single medium is released when you insert it again or in its menu (for the IDE8 the new item Allow Writing to HDD0 / HDD1). The GIDE disks now stay inserted after the playback, so far they were detached. MCP: ro_until_reset in emu_media_state, emu_get_periph_fdc and emu_get_periph_qd. The settings in the INI file do not change. See replay.md, section Media.
 	
 	- BUGFIX: Input recording - after the end of a playback (finished, stopped, deviated or failed to load) the emulator returned your floppy disks, Quick Disk and IDE8 disks writable while the machine stayed in the state of the replayed program (also in version 2.0.8): the program running on could write to your image according to the directory from the recording and damage it. The protection described above now prevents it. A recording from an older version without a list of the inserted media is not played, the program would write straight to your images.

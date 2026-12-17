@@ -202,13 +202,17 @@ void SubmenuFDDriveImage(st_FDC *fdc, int drive_id)
 
     ImGui::MenuItem(image_basename->str, NULL, false, false);
 
-    /* Tentýž soubor obrazu ve více mechanikách (fdc.h): do souboru smí
-     * zapisovat jen jedna, tahle má ochranu kvůli sdílení. Mechaniky se
-     * číslují přes oba řadiče (0-3 = FDC0, 4-7 = FDC1). */
+    /* Tentýž soubor obrazu ve více mechanikách nebo v jiném médiu (fdc.h):
+     * do souboru smí zapisovat jen jedno, tahle mechanika má ochranu kvůli
+     * sdílení. Mechaniky se číslují přes oba řadiče (0-3 = FDC0, 4-7 = FDC1). */
     const bool shared_ro = fdc_drive_shared_readonly(fdc, drive_id) != 0;
     const int shared_with = fdc_drive_shared_with(fdc, drive_id);
     const int wp_blocker = fdc_drive_write_blocker(fdc, drive_id);
-    if (shared_ro && shared_with >= 0)
+    if (shared_ro && shared_with == FDC_SHARE_OTHER_MEDIUM)
+    {
+        ImGui::MenuItem(_("Write-protected, file in use"), NULL, false, false);
+    }
+    else if (shared_ro && shared_with >= 0)
     {
         char note[128];
         g_snprintf(note, sizeof(note), _("Shared with FDD %d, write-protected"), shared_with);

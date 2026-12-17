@@ -382,9 +382,9 @@ extern "C"
      * @brief Drží emulátor soubor, takže se nesmí přepsat?
      *
      * Táž kontrola cíle jako u media_exit_save_as(), jen bez ukládaného média: vložená
-     * média (i jen pro čtení), zálohy RAM disků, páska, obrazy pevných disků, výstupy
-     * emulátoru, obnovovací kopie, kořen SD karty Unicardu a cíle dřívějších "Save as".
-     * Soubor ROM Disku nezná (zařízení ho jen čte do paměti).
+     * média (i jen pro čtení), zálohy RAM disků, obraz připojeného ROM Disku, páska,
+     * obrazy pevných disků, výstupy emulátoru, obnovovací kopie, kořen SD karty Unicardu
+     * a cíle dřívějších "Save as".
      *
      * @param path Soubor (UTF-8), nemusí existovat.
      * @return Anglický důvod (statický řetězec), NULL = soubor je volný.

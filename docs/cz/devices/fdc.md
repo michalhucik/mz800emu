@@ -203,6 +203,11 @@ jako v příkazové řádce: FDD 0-3 patří FDC0, FDD 4-7 patří FDC1.
   write-protected" a položka **Read-only** je zaškrtnutá; overlay menu
   ukazuje stejnou poznámku v řádku mechaniky a **Write protect** je
   zapnutý.
+- Když do souboru zapisuje jiné médium než disketa (disk IDE8 nebo GIDE,
+  Quick Disk, záloha RAM disku), vloží se obraz chráněný stejně. Zpráva je
+  "Another medium already writes to this image file. It was inserted
+  write-protected here to keep the image file safe." a poznámka
+  "Write-protected, file in use".
 - Dokud smí do souboru zapisovat jiná mechanika, ochranu nejde vypnout:
   **Read-only** i **Write protect** jsou zakázané a uvádějí důvod "The
   image is also inserted in FDD n, which may write to it."
@@ -397,6 +402,11 @@ obrazy by měly mít korektní hlavičku.
   řadič umí. Verze 2.0.8 a starší sektory 1024 B jen naformátovaly, číst
   a zapisovat je neuměly. Snapshot uložený uprostřed přenosu takového
   sektoru starší verze nedočte správně.
+- **Sektory různých velikostí na jedné stopě** - obraz Extended CPC DSK je
+  smí mít a čtení, zápis i READ TRACK přenesou každý v jeho velikosti.
+  Verze 2.0.8 a starší braly pro všechny velikost z hlavičky stopy; zápis
+  do kratšího sektoru přepsal následující data. Formátování z emulovaného
+  počítače ukládá stopu vždy s jednou velikostí.
 - **READ ADDRESS bez otáčení v čase** - příkaz vrací ID pole v pořadí,
   v jakém jsou na stopě (stopa, strana, sektor, kód délky N, CRC), každý
   další příkaz vrátí následující. Kolik sektorů mezi dvěma příkazy

@@ -694,8 +694,9 @@ int ui_choice_modal(const char *id, bool *open, const char *title, const char *t
 /**
  * @brief Přepínací tlačítko nástrojové lišty: ikona a popisek, zapnutý stav má plochu výběru a akcentní linku dole.
  *
- * Vypnuté vypadá jako ui_toolbar_button(). Zapnutý stav je poznat i bez
- * barvy (linka u spodní hrany). V pravé skupině lišty, která se nevejde, se
+ * Vypnuté vypadá jako ui_toolbar_button(): popisek a ikona mají v obou
+ * stavech hlavní barvu textu, tlumená by vypadala jako zakázaný prvek.
+ * Zapnutý stav je poznat i bez barvy (linka u spodní hrany). V pravé skupině lišty, která se nevejde, se
  * kreslí jen ikona a popisek je první větou bubliny (jako u
  * ui_toolbar_button()).
  *

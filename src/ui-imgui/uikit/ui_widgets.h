@@ -450,6 +450,27 @@ bool ui_slider_int(const char *id, int *value, int min, int max);
 bool ui_slider_float(const char *id, float *value, float min, float max, const char *fmt, float reset_value);
 
 /**
+ * @brief Posuvník jako ui_slider_float(), jehož hodnota jde jen po násobcích kroku.
+ *
+ * Pro aplikaci, která bere jen násobky: tažení, šipky i zápis číslem dají
+ * vždy `min + n * step`, takže pole nikdy neukáže hodnotu, která neplatí.
+ * Krajní hodnoty @p min a @p max jsou dosažitelné vždy, i když @p max na
+ * krok nevychází. Hodnotu od volajícího posuvník nezaokrouhlí, dokud ji
+ * uživatel nezmění; šipka z ní jde na nejbližší násobek ve svém směru.
+ *
+ * @param id          Řetězec pro ID prvku.
+ * @param value       Hodnota, viz ui_slider_float().
+ * @param min         Nejmenší hodnota; od ní se krok počítá.
+ * @param max         Největší hodnota (větší než min).
+ * @param step        Krok hodnoty; <= 0 = bez kroku, jako ui_slider_float().
+ * @param fmt         Formát hodnoty, viz ui_slider_float(); má mít dost míst, aby šel krok zobrazit přesně.
+ * @param reset_value Hodnota po dvojkliku, viz ui_slider_float(); nastaví se přesně, na krok se nezaokrouhlí.
+ * @return true = hodnota se změnila.
+ * @pre Uvnitř okna; ukazatele nejsou NULL.
+ */
+bool ui_slider_float_step(const char *id, float *value, float min, float max, float step, const char *fmt, float reset_value);
+
+/**
  * @brief Posuvník jako ui_slider_float() se značkou na drážce a s přichycením tažení ke značce.
  *
  * Pod drážkou je na hodnotě @p mark_value krátká svislá značka. Tažení

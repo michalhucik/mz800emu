@@ -2046,7 +2046,8 @@ static bool ut_toggle(const char *label, const char *icon, bool *state, const ch
             dl->AddRectFilled(ImVec2(bb.Min.x + rounding, bb.Max.y - lw - ui_border_px()), ImVec2(bb.Max.x - rounding, bb.Max.y - ui_border_px()),
                               ui_col(UI_COL_ACCENT));
         }
-        const ImU32 text = ui_col(on ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY);
+        /* vypnutý přepínač je dál prvek, na který jde kliknout: tlumený text by vypadal jako zakázané tlačítko */
+        const ImU32 text = ui_col(UI_COL_TEXT);
         if (compact) {
             ui_draw_icon(dl, ImVec2(floorf(pos.x + (w - is) * 0.5f), floorf(pos.y + (h - is) * 0.5f)), is, icon, text);
         } else {

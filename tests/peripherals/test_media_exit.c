@@ -63,6 +63,7 @@
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/fdc/fdc_request.h"
 #include "hw-generic/ide8/ide8.h"
+#include "hw-generic/romdisk/romdisk.h"
 #include "hw-generic/printer/printer.h"
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/psg/psg.h"
@@ -986,6 +987,35 @@ void test_save_as_other_host_files_refused(void)
     g_free(sd);
 }
 
+/** @brief Obraz připojeného ROM Disku nejde přepsat obrazem diskety; po odpojení je soubor volný. */
+void test_save_as_romdisk_image_refused(void)
+{
+    insert_both_dirty();
+    const uint32_t fgen = media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 0);
+    st_MEDIA_EXIT_SAVE_AS sa;
+    gchar *rom = g_build_filename(s_dir, "disk.rom", NULL);
+    char content[1024];
+    memset(content, 0x6B, sizeof(content));
+    TEST_ASSERT_TRUE(g_file_set_contents(rom, content, sizeof(content), NULL));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(rom));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+
+    TEST_ASSERT_FALSE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, rom, &sa));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "ROM Disk"), sa.reason);
+    gchar *data = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(rom, &data, &len, NULL));
+    TEST_ASSERT_EQUAL_size_t(sizeof(content), len);
+    TEST_ASSERT_EQUAL_MEMORY(content, data, sizeof(content));
+    g_free(data);
+
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, rom, &sa), sa.reason);
+    romdisk_set_file(NULL);
+    g_remove(rom);
+    g_free(rom);
+}
+
 /**
  * @brief Výstupy zachycení zvuku a záznam zápisů PSG nejde přepsat obrazem (rc-save2 F4).
  *
@@ -1311,6 +1341,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_final_write_after_decision_failure_reported);
     RUN_TEST(test_save_as_other_host_files_refused);
     RUN_TEST(test_save_as_fault_keeps_target);
+    RUN_TEST(test_save_as_romdisk_image_refused);
     RUN_TEST(test_save_as_capture_and_psg_log_refused);
     RUN_TEST(test_save_as_sd_root_by_identity);
     int result = UNITY_END();

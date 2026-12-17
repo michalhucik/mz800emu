@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 14:37+0100\n"
+"POT-Creation-Date: 2026-12-17 19:01+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -103,7 +103,7 @@ msgstr ""
 "pour continuer."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3803
+#: src/emulator/hw-generic/qdisk/qdisk.c:3807
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -121,12 +121,12 @@ msgstr ""
 "FDD %d, qui peut y écrire."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3813
+#: src/emulator/hw-generic/qdisk/qdisk.c:3817
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "L'image n'a pas été enregistrée : un autre support écrit dans son fichier."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2101
+#: src/emulator/hw-generic/fdc/fdc.c:2106
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Sélectionnez le fichier image DSK pour FDC%u lecteur FD%d"
@@ -139,6 +139,12 @@ msgstr ""
 "Le fichier image %s ne peut pas être ouvert. Le lecteur conserve son disque."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:122
+msgid ""
+"Another medium already writes to this image file. It was inserted write-"
+"protected here to keep the image file safe."
+msgstr "Un autre support écrit déjà dans ce fichier image. Il a été inséré ici protégé en écriture pour préserver le fichier image."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:124
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -147,21 +153,21 @@ msgstr ""
 "L'image est déjà insérée dans FDD %d. Elle a été insérée ici protégée en "
 "écriture pour préserver le fichier image."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:188
+#: src/emulator/hw-generic/fdc/fdc_request.c:190
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:295
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "L'image est aussi insérée dans FDD %d, qui peut y écrire."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:190
+#: src/emulator/hw-generic/fdc/fdc_request.c:192
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:335
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Un autre support écrit dans ce fichier image, il reste donc protégé en "
 "écriture."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:192
+#: src/emulator/hw-generic/fdc/fdc_request.c:194
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:323
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
@@ -170,18 +176,18 @@ msgstr ""
 "Le lecteur désigne maintenant un autre fichier image que celui d'où elle a "
 "été chargée. Réinsérez l'image pour continuer."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:194
+#: src/emulator/hw-generic/fdc/fdc_request.c:196
 msgid "The image file cannot be opened again."
 msgstr "Le fichier image ne peut pas être rouvert."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:196
+#: src/emulator/hw-generic/fdc/fdc_request.c:198
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:327
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr ""
 "L'image n'a pas pu être enregistrée, la protection en écriture n'a donc pas "
 "été modifiée."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:198
+#: src/emulator/hw-generic/fdc/fdc_request.c:200
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:331
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
@@ -190,28 +196,28 @@ msgstr ""
 "Le fichier image ne peut pas être ouvert en écriture, le lecteur reste donc "
 "protégé en écriture."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:239
+#: src/emulator/hw-generic/fdc/fdc_request.c:241
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:385
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 "L'image n'a pas pu être enregistrée, le mode de stockage n'a donc pas été "
 "modifié."
 
-#: src/emulator/hw-generic/gide/gide_image.c:301
+#: src/emulator/hw-generic/gide/gide_image.c:270
 msgid "the file cannot be opened"
 msgstr "le fichier ne peut pas être ouvert"
 
-#: src/emulator/hw-generic/gide/gide_image.c:303
+#: src/emulator/hw-generic/gide/gide_image.c:272
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "taille d'image non prise en charge (un multiple de 512 octets, de 504 KiB à "
 "128 GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:305
+#: src/emulator/hw-generic/gide/gide_image.c:274
 msgid "the file already exists"
 msgstr "le fichier existe déjà"
 
-#: src/emulator/hw-generic/gide/gide_image.c:307
+#: src/emulator/hw-generic/gide/gide_image.c:276
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -219,11 +225,11 @@ msgstr ""
 "le fichier est utilisé par l'émulateur (support inséré, fichier de sortie ou "
 "dossier de la carte SD de l'Unicard)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:309
+#: src/emulator/hw-generic/gide/gide_image.c:278
 msgid "the file cannot be written"
 msgstr "impossible d'écrire dans le fichier"
 
-#: src/emulator/hw-generic/gide/gide_image.c:311
+#: src/emulator/hw-generic/gide/gide_image.c:280
 msgid "unknown error"
 msgstr "erreur inconnue"
 
@@ -261,7 +267,7 @@ msgstr ""
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Sélectionner le répertoire à monter comme Quick Disk virtuel"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3635
+#: src/emulator/hw-generic/qdisk/qdisk.c:3639
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -334,7 +340,7 @@ msgstr ""
 "Le disque RAM n'a pas été modifié : le fichier de sauvegarde ne peut pas "
 "être lu."
 
-#: src/emulator/hw-generic/unicard/unicard.c:1091
+#: src/emulator/hw-generic/unicard/unicard.c:1113
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -347,7 +353,7 @@ msgstr ""
 "en écriture (ou éjectez-le sans enregistrer) et réinitialisez le MZ ; la "
 "carte insère alors son image Quick Disk."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2794
+#: src/emulator/hw-generic/unicard/unicard.c:2823
 msgid "Select SD root directory for Unicard"
 msgstr "Sélectionner le répertoire racine SD pour Unicard"
 
@@ -1804,7 +1810,7 @@ msgstr "Abandonner l'enregistrement"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
 #: src/ui-imgui/cmt/cmt_window.cpp:2400
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:757
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "Arrêter l'enregistrement"
 
@@ -2254,7 +2260,7 @@ msgstr "Enregistrement brut"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
 #: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:695
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "Pas de cassette"
 
@@ -2338,7 +2344,7 @@ msgstr "Durée du bloc"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
 #: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "Bloc %d / %d"
@@ -2397,7 +2403,7 @@ msgstr "Ouvrir une cassette..."
 #: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
 #: src/ui-imgui/cmt/cmt_window.cpp:4745
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:696
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "Nouvelle cassette"
 
@@ -9327,8 +9333,8 @@ msgstr "en cache"
 #: src/ui-imgui/debugger/gide_window.cpp:505
 #: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:289
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:626
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:293
 msgid "Read-only"
 msgstr "Lecture seule"
 
@@ -9337,7 +9343,10 @@ msgstr "Lecture seule"
 msgid ""
 "Effective write protection; in brackets the reasons kept separately (user "
 "setting, file system, input replay until reset)"
-msgstr "Protection en écriture effective ; entre parenthèses les raisons suivies séparément (réglage utilisateur, système de fichiers, replay jusqu'à la réinitialisation)"
+msgstr ""
+"Protection en écriture effective ; entre parenthèses les raisons suivies "
+"séparément (réglage utilisateur, système de fichiers, replay jusqu'à la "
+"réinitialisation)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:452
 #: src/ui-imgui/debugger/gide_window.cpp:391
@@ -9391,14 +9400,14 @@ msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:482
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:486
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standard)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:488
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (secondaire)"
@@ -14190,7 +14199,7 @@ msgstr "Monter"
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:717
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:743
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:758
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:260
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:264
 msgid "Umount"
 msgstr "Démonter"
 
@@ -17265,7 +17274,7 @@ msgid "Head position (bytes)"
 msgstr "Position de la tête (octets)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:363
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:308
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:602
 msgid "Storage mode"
 msgstr "Mode de stockage"
@@ -17315,8 +17324,8 @@ msgstr "1 = une écriture dans le tampon a eu lieu"
 #: src/ui-imgui/debugger/qdisk_window.cpp:414
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:704
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:875
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:705
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:876
 msgid "Unsaved changes"
 msgstr "Modifications non enregistrées"
 
@@ -21645,7 +21654,7 @@ msgstr ""
 
 #: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:822
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
@@ -23142,7 +23151,7 @@ msgid "Browse files..."
 msgstr "Parcourir les fichiers..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1266
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1040
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1041
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "Effacer les médias récents"
@@ -23378,7 +23387,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:250
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:254
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:143
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
@@ -23492,7 +23501,7 @@ msgid "Now: %s"
 msgstr "Maintenant : %s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:902
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:960
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:961
 msgid "File not found"
 msgstr "Fichier introuvable"
 
@@ -23513,7 +23522,7 @@ msgstr "FDD %d"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1066
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:606
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:879
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:880
 msgctxt "overlay drive"
 msgid "Empty"
 msgstr "Vide"
@@ -23731,54 +23740,59 @@ msgid "%u KB"
 msgstr "%u Ko"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:623
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:214
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:213
+msgid "Write-protected, file in use"
+msgstr "Protégé en écriture, fichier utilisé"
+
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:218
 #, c-format
 msgid "Shared with FDD %d, write-protected"
 msgstr "Partagé avec FDD %d, protégé en écriture"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:624
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:625
 msgid "Read-only until reset"
 msgstr "Lecture seule jusqu'à la réinitialisation"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:639
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:640
 msgid "Floppy drives"
 msgstr "Lecteurs de disquettes"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:675
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:676
 msgid "Cassette"
 msgstr "Cassette"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:730
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
 msgid "Empty tape"
 msgstr "Cassette vide"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:731
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
 #, c-format
 msgid "Recording block %d"
 msgstr "Enregistrement du bloc %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:732
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:733
 #, c-format
 msgid "Block - / %d"
 msgstr "Bloc - / %d"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1003
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1004
 msgid "Recent media"
 msgstr "Médias récents"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1013
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1014
 msgid "No recent media yet. Use Browse files..."
 msgstr "Pas encore de médias récents. Utilisez Parcourir les fichiers..."
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1018
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1019
 msgid "Clear history"
 msgstr "Effacer l'historique"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1108
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
 msgid "Speed Max"
 msgstr "Vitesse max"
 
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:1109
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:1110
 #, c-format
 msgid "Speed %u %%"
 msgstr "Vitesse %u %%"
@@ -24683,72 +24697,72 @@ msgstr "Basculer et abandonner"
 msgid "No image"
 msgstr "Aucune image"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:220
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:224
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:182
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:540
 msgid "Write-protected after input replay, until reset"
 msgstr "Protégé en écriture après le replay, jusqu'à la réinitialisation"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Mount..."
 msgstr "Monter..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:241
 msgid "Re-Mount..."
 msgstr "Remonter..."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:278
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:282
 msgid "Read-only (FS write-protected)"
 msgstr "Lecture seule (FS protégé en écriture)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:326
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:624
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync au reset/démontage/sortie)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:331
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:629
 msgid "Direct (write-through to file)"
 msgstr "Direct (écriture directe vers fichier)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:336
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:634
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (en RAM seulement, sans sync)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:340
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:344
 msgid "Sync now"
 msgstr "Synchroniser maintenant"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:354
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:358
 msgid "FDD "
 msgstr "FDD "
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:366
 msgid "(Empty)"
 msgstr "(Vide)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:395
 msgid "Hardware options"
 msgstr "Options matérielles"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:394
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:398
 msgid "HD Patch enabled"
 msgstr "HD Patch activé"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:400
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:404
 msgid "Bus translation: invert (Sharp)"
 msgstr "Translation bus : inverser (Sharp)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:405
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:409
 msgid "Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."
 msgstr "Défaut Sharp MZ - XOR 0xFF entre bus CPU et chip WD279x."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:407
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:411
 msgid "Bus translation: passthrough"
 msgstr "Translation bus : passthrough"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:417
 msgid ""
 "NOT compatible with Sharp MZ - no inversion between CPU bus and WD279x chip. "
 "Reserved for future 'true bus' ROMs / experiments."
@@ -24756,43 +24770,43 @@ msgstr ""
 "PAS compatible avec Sharp MZ - sans inversion entre bus CPU et chip WD279x. "
 "Réservé pour de futures ROMs 'true bus' / expérimentations."
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:430
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:434
 msgid "Floppy Drives"
 msgstr "Lecteurs de disquettes"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:444
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:448
 msgid "FD Controller"
 msgstr "Contrôleur FD"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:458
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:408
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "Non connecté"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:464
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:468
 msgid "WD279x (standard)"
 msgstr "WD279x (standard)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:469
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:473
 msgid "Default FDC on ports 0xD8 - 0xDF"
 msgstr "FDC par défaut sur les ports 0xD8 - 0xDF"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:471
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:475
 msgid "WD279x (secondary)"
 msgstr "WD279x (secondaire)"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:476
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:480
 msgid "Unicard alternate FDC ports 0x58 - 0x5F"
 msgstr "Ports FDC alternatifs Unicard 0x58 - 0x5F"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:495
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:499
 #: src/ui-imgui/topmenu/menu_tools.cpp:32
 msgid "Tools"
 msgstr "Outils"
 
-#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:497
+#: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:501
 msgid "FDC State (debugger)..."
 msgstr "État FDC (debugger)..."
 
@@ -24930,7 +24944,9 @@ msgstr "Sélectionner le fichier image IDE8 HDD1"
 msgid ""
 "The disk is write-protected after input replay until you reset the machine. "
 "This ends the protection now."
-msgstr "Après le replay, le disque est protégé en écriture jusqu'à ce que vous réinitialisiez la machine. Cette commande lève la protection maintenant."
+msgstr ""
+"Après le replay, le disque est protégé en écriture jusqu'à ce que vous "
+"réinitialisiez la machine. Cette commande lève la protection maintenant."
 
 #: src/ui-imgui/topmenu/devices/menu_ide8.cpp:134
 msgid "IDE8"
@@ -26615,7 +26631,9 @@ msgstr "Erreur de replay"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:350
 msgid "The disks are write-protected until you reset the machine."
-msgstr "Les disques sont protégés en écriture jusqu'à ce que vous réinitialisiez la machine."
+msgstr ""
+"Les disques sont protégés en écriture jusqu'à ce que vous réinitialisiez la "
+"machine."
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:354
 msgid ""
@@ -26895,11 +26913,11 @@ msgstr "OK##ui_modal_ok"
 msgid "Cancel##ui_modal_cancel"
 msgstr "Annuler##ui_modal_cancel"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2207
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
 msgid "Follow##ui_follow"
 msgstr "Suivre##ui_follow"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2209
 msgid "Keep the table at the newest row. Scrolling up switches it off."
 msgstr ""
 "Garde le tableau sur la ligne la plus récente. Faire défiler vers le haut le "

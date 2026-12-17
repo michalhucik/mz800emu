@@ -2744,7 +2744,8 @@ std::string IGFD::FileManager::GetResultingPath() {
         std::string selectedDirectory = fileNameBuffer;
         std::string path              = m_CurrentPath;
         if (!selectedDirectory.empty() && selectedDirectory != ".") {
-            path += IGFD::Utils::GetPathSeparator() + selectedDirectory;
+            if (path.empty() || path.back() != PATH_SEP) path += IGFD::Utils::GetPathSeparator();  // mz800emu: no doubled separator
+            path += selectedDirectory;
         }
         return path;
     }
@@ -2772,7 +2773,9 @@ std::string IGFD::FileManager::GetResultingFilePathName(FileDialogInternal& vFil
                 if (fsRoot != result)
 #endif  // _IGFD_UNIX_
                 {
-                    result += IGFD::Utils::GetPathSeparator();
+                    /* mz800emu: ve Windows končí m_CurrentPath po ".." nebo po kliku v cestě oddělovačem
+                     * (ComposeNewPath()), cesta souboru by jinak měla dva za sebou. */
+                    if (result.empty() || result.back() != PATH_SEP) result += IGFD::Utils::GetPathSeparator();
                 }
                 result += file_path_name;
             }
@@ -2791,7 +2794,7 @@ std::map<std::string, std::string> IGFD::FileManager::GetResultingSelection(File
         if (fsRoot != result)
 #endif  // _IGFD_UNIX_
         {
-            result += IGFD::Utils::GetPathSeparator();
+            if (result.empty() || result.back() != PATH_SEP) result += IGFD::Utils::GetPathSeparator();  // mz800emu: no doubled separator
         }
         result += vFileDialogInternal.filterManager.ReplaceExtentionWithCurrentFilterIfNeeded(selectedFileName, vFlag);
         res[selectedFileName] = result;
@@ -2810,7 +2813,7 @@ std::vector<std::string> IGFD::FileManager::GetResultingSelectionOrdered(FileDia
         if (fsRoot != result)
 #endif  // _IGFD_UNIX_
         {
-            result += IGFD::Utils::GetPathSeparator();
+            if (result.empty() || result.back() != PATH_SEP) result += IGFD::Utils::GetPathSeparator();  // mz800emu: no doubled separator
         }
         result += vFileDialogInternal.filterManager.ReplaceExtentionWithCurrentFilterIfNeeded(selectedFileName, vFlag);
         res.push_back(result);
@@ -4292,6 +4295,11 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
     }
 #endif  // USE_THUMBNAILS
     if (m_Selectable(vRowIdx, fdi.variadicBuffer, vSelected, selectableFlags, ImVec2(-1.0f, h))) {
+        /* mz800emu: složku otevře už první klik dvojkliku. Druhý by trefil řádek nového výpisu, který je náhodou
+         * pod kurzorem: otevřel by soubor a zavřel dialog, nebo vstoupil o složku níž. */
+        const bool second_click = ImGui::IsMouseDoubleClicked(0) && m_DirOpenedByLastClick;
+        m_DirOpenedByLastClick = false;
+        if (second_click) return;
         if (vInfos->fileType.isDir()) {
             // nav system, selectable cause open directory or select directory
             if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) {
@@ -4302,6 +4310,7 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
                     fdi.SelectOrDeselectFileName(m_FileDialogInternal, vInfos);
                 } else {
                     fdi.pathClicked = fdi.SelectDirectory(vInfos);
+                    m_DirOpenedByLastClick = true;  // mz800emu: see above
                 }
             } else {                                   // no nav system => classic behavior
                 if (ImGui::IsMouseDoubleClicked(0)) {  // 0 -> left mouse button double click

@@ -114,7 +114,7 @@ int gide_image_write(st_GIDE_IMAGE *img, uint32_t lba, const uint8_t *buf);
 /**
  * @brief Založí prázdný obraz vyplněný nulami.
  *
- * Soubor, který drží emulátor (media_exit_file_in_use(), připojený ROM Disk), odmítne
+ * Soubor, který drží emulátor (media_exit_file_in_use()), odmítne
  * vždy, i s @p overwrite; důvod vypíše na stderr. U RAM disků se pozná jen záloha, do
  * které se právě zapisuje.
  *

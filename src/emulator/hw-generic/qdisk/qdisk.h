@@ -88,6 +88,14 @@ typedef enum en_QDISK_STORAGE_MODE
 #define QDISK_IMAGE_MAX_SIZE (QDISK_FORMAT_SIZE + 84 + 0x1a80)
 
 /**
+ * @brief Hodnota st_QDISK::out_crc16, když od resetu CRC odešla data a jejich součet vyšel 0.
+ *
+ * Součet je osmibitový, bit 8 proto s žádným součtem nekoliduje. Odlišuje
+ * odeslaný blok od stavu hned po resetu CRC (0).
+ */
+#define QDISK_OUT_SUM_ZERO 0x0100
+
+/**
  * @brief Druh nového obrazu Quick Disku (qdisk_create_image_kind()).
  *
  * Obsah skládá knihovna qd (src/libs/qd/). Obraz MZQ má vždy
@@ -233,6 +241,9 @@ typedef struct st_QDISK
      * handler níže), tohle pole tedy v emulátoru build neexistuje. */
     FILE *image_fp;
 #endif
+    /** Součet (XOR) bajtů odeslaných od resetu CRC; podle nenulové hodnoty se
+     *  za blok MZQ zapíše konec "CRC". 0 = od resetu se nic neodeslalo,
+     *  QDISK_OUT_SUM_ZERO = odeslalo se a součet vyšel 0. */
     uint16_t out_crc16;
     unsigned image_position;
 
@@ -823,7 +834,7 @@ extern "C"
         uint8_t rreg[2][3];     /**< Čtené registry RR0 až RR2 kanálu A a B. */
         uint8_t status;         /**< Bity QDSTS_*. */
         uint32_t image_position; /**< Pozice hlavy v obrazu (nejvýš QDISK_IMAGE_MAX_SIZE + 1). */
-        uint16_t out_crc16;     /**< Stav součtu odchozích dat. */
+        uint16_t out_crc16;     /**< Stav součtu odchozích dat (viz st_QDISK::out_crc16). */
     } st_QDISK_SIO_STATE;
 
     /**

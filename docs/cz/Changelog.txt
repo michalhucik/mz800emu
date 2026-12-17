@@ -1,3 +1,23 @@
+	- BUGFIX: Quick Disk - blok, jehož bajty dají při součtu XOR nulu, zapsal emulátor do obrazu MZQ bez koncového textu CRC, (i ve verzi 2.0.8). U hlavičky souboru skončilo uložení v monitoru ROM chybou QD:Unformat err, u dat souboru monitor ohlásil OK a vadný konec zůstal v obrazu. Nově se konec bloku zapíše vždy. Starší obraz opravíte tak, že soubor v emulátoru načtete a uložíte na nový disk; takové bloky vypíše emu_qd_dir. Viz devices/qdisk.md.
+	
+	- BUGFIX: Memory Heatmap - automatický export při ukončení (CDL Export on Exit, ve výchozím stavu zapnutý) zapisoval i tehdy, když se nic nenahrálo, a export z dřívějšího běhu přepsal nulami (i ve verzi 2.0.8). Nově se takový export vynechá a emulátor to napíše na výstup. Ruční Export... zapíše čítače vždy. Viz debugger/memory-heatmap.md.
+	
+	- BUGFIX: Nastavení - volba zařízení změněná snapshotem, kterou jste pak v menu nebo přes MCP vypnuli a znovu zapnuli, se do INI neuložila a zůstala tam hodnota z doby před načtením snapshotu (i ve verzi 2.0.8). Nově se uloží poslední volba uživatele. Hodnoty, kterých se po načtení snapshotu nedotknete, se do INI dál neukládají.
+	
+	- BUGFIX: MCP - emu_media_insert s parametrem ro jiného typu než true nebo false (text "true", číslo, null) vložil médium bez ochrany proti zápisu a ohlásil úspěch (i ve verzi 2.0.8). Nově skončí chybou a vložené médium se nezmění. Viz mcp-server/tools-overview.md.
+	
+	- BUGFIX: Disketa - když do souboru obrazu už zapisovalo jiné médium než disketa (například RAM disk nebo Quick Disk), vložil ho emulátor do mechaniky správně chráněný proti zápisu, ale neřekl to (i ve verzi 2.0.8). Nově to ohlásí zpráva, menu, rychlé menu i MCP (warning v emu_media_insert). Viz devices/fdc.md.
+	
+	- BUGFIX: Disketa - na stopě se sektory různých velikostí (Extended CPC DSK) četl a zapisoval řadič všechny sektory ve velikosti z hlavičky stopy (i ve verzi 2.0.8). Zápis do kratšího sektoru přepsal začátek dalšího, u posledního sektoru hlavičku další stopy. Nově se každý sektor přenese ve své velikosti. Běžných disket Sharp se to netýká. Viz devices/fdc.md.
+	
+	- BUGFIX: Souborový dialog - dvojklik na složku do ní vstoupil už prvním klikem a druhý klik pak otevřel soubor nebo složku, které se v novém výpisu objevily pod kurzorem (i ve verzi 2.0.8). Nově dvojklik do složky jen vstoupí.
+	
+	- BUGFIX: Souborový dialog - ve Windows měla cesta souboru po přechodu o složku výš nebo po kliku v cestě dva oddělovače za sebou (i ve verzi 2.0.8).
+	
+	- BUGFIX: Dialog neuložených médií - Save as... dovolilo přepsat soubor obrazu připojeného ROM Disku (i ve verzi 2.0.8). Nově takový soubor odmítne.
+	
+	- Okna nástrojů - vypnuté přepínače na lištách mají text a ikonu stejně světlé jako ostatní tlačítka, dosud vypadaly jako zakázané. Zapnutý stav ukazuje dál plocha a linka u spodní hrany.
+	
 	- Záznam vstupů - po konci přehrávání jsou vložená média chráněná proti zápisu (diskety, Quick Disk, disky IDE8 a GIDE), dokud stroj neresetujete (menu, klávesa, MCP, spuštění programu s resetem). Emulátor to ohlásí a menu, rychlé menu i okna zařízení ukážou důvod; jedno médium uvolníte novým vložením nebo v jeho menu (u IDE8 nová volba Allow Writing to HDD0 / HDD1). Disky GIDE po přehrávání nově zůstanou vložené, dosud byly odpojené. MCP: ro_until_reset v emu_media_state, emu_get_periph_fdc a emu_get_periph_qd. Nastavení v INI se nemění. Viz replay.md, oddíl Média.
 	
 	- BUGFIX: Záznam vstupů - po konci přehrávání (doběhnutí, zastavení, rozjetí i selhání načtení) emulátor vrátil vaše diskety, Quick Disk a disky IDE8 se zápisem, zatímco stroj zůstal ve stavu přehraného programu (i ve verzi 2.0.8): pokračující program mohl zapsat do vašeho obrazu podle adresáře ze záznamu a poškodit ho. Nově je chrání popsaná ochrana. Záznam ze starší verze bez seznamu vložených médií se nepřehraje, program by zapisoval přímo do vašich obrazů.

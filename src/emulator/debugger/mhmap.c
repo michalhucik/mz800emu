@@ -906,6 +906,22 @@ static int mhmap_write_meta_json ( const char *meta_path,
 }
 
 
+bool mhmap_has_data ( void )
+{
+    size_t count = 0;
+    const st_MHMAP_EXPORT_REGION *regions = mhmap_get_export_regions ( &count );
+    for ( size_t i = 0; i < count; i++ )
+    {
+        const st_MHMAP_CELL *cells = (const st_MHMAP_CELL*) regions[ i ].buffer;
+        for ( unsigned c = 0; c < regions[ i ].size_cells; c++ )
+        {
+            if ( cells[ c ].r | cells[ c ].w | cells[ c ].x | cells[ c ].s ) return true;
+        }
+    }
+    return false;
+}
+
+
 int mhmap_export ( const char *meta_path )
 {
     if ( !meta_path || !*meta_path )

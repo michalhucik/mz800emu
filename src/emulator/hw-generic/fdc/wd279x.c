@@ -831,6 +831,7 @@ void wd279x_reset(st_WD279X *chip)
     chip->rt_ssize_code = 0;
     chip->rt_cached_sec_idx = -1;
     memset(chip->rt_sinfo, 0, sizeof(chip->rt_sinfo));
+    memset(chip->rt_sec_ssize, 0, sizeof(chip->rt_sec_ssize));
 
     /* buffer obsah zachováváme - reset neresetuje datovou paměť. */
     /* drives pointer zachováme - attach je nezávislý na resetu. */

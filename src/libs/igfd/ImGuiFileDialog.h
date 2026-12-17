@@ -996,6 +996,7 @@ protected:
     virtual bool m_DrawOkButton();                  // draw ok button
     virtual bool m_DrawCancelButton();              // draw cancel button
     virtual void m_DrawSidePane(float vHeight);     // draw side pane
+    bool m_DirOpenedByLastClick = false;            // mz800emu: the last accepted click of a row opened a directory (see m_SelectableItem)
     virtual bool m_Selectable(int vRowIdx, const char* vLabel, bool vSelected, ImGuiSelectableFlags vFlags, const ImVec2& vSizeArg);
     virtual void m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> vInfos, bool vSelected, const char* vFmt, ...);  // draw a custom selectable behavior item
     virtual void m_drawColumnText(int vColIdx, const char* vLabel, bool vSelected, bool vHovered);

@@ -14,6 +14,8 @@ Běh přes MCP pipe (vlastní INI, ``--no-save-ini``, dočasný kořen SD):
      = první bajt obrazu, zápis (WR5 kanálu A s výstupem) A5h na pozici 1,
      vypnutí motoru: ``CARD.MZQ`` má na pozici 1 A5h; data B = 0FFh;
      vestavěná mechanika (``get_periph_qd``) beze změny;
+  1b blok dat s XOR 0 (A5h, A5h) po resetu CRC dostane konec ``CRC`` a bez
+     odeslaných dat se po resetu CRC nezapíše nic;
   2  snapshot uprostřed čtení: po ``snapshot_load`` čte 74h znovu týž bajt;
   3  bez karty (druhý běh, ``connected = 0``): 74h až 77h nikdo nedekóduje,
      IN A,(75h) vrátí ducha sběrnice jako nikým nedekódovaný port 71h;
@@ -112,6 +114,16 @@ def run(exe, tmp):
         check(img[1] == 0xA5, f"1 the write through 74h is in CARD.MZQ at position 1 ({img[1]:02X}h)")
         check(img[0] == _IMG[0] and img[2:] == _IMG[2:], "1 the rest of CARD.MZQ is unchanged")
         check(_qd_main(emu) == before, f"1 the built-in drive at 0F4h is unchanged ({_qd_main(emu)} vs {before})")
+
+        # 1b: motor; WR5 A = 0Ah (zapíše WR6 a WR7 = 00h 00h); WR0 A = reset CRC vysílače (80h);
+        #     2x A5h; IN A,(77h) = "CRC"; reset CRC a znovu IN A,(77h) = nic; motor vypnout
+        _run_prog(emu, "F3" + _MOTOR_ON + "3E05" "D376" "3E0A" "D376" "3E80" "D376" "3EA5" "D374" "D374"
+                  "DB77" "3E80" "D376" "DB77"
+                  "3E05" "D377" "AF" "D377" "18FE")
+        img = (sd / "CARD.MZQ").read_bytes()
+        check(img[:7] == b"\x00\x00\xA5\xA5CRC", f"1b a block with XOR 0 ends with CRC ({img[:7].hex()})")
+        check(img[7:] == _IMG[7:], "1b nothing is written after the CRC reset without data")
+        (sd / "CARD.MZQ").write_bytes(_IMG[:1] + b"\xA5" + _IMG[2:])
 
         # 2: motor, jeden bajt (pozice 0), snapshot, další bajt; po načtení snapshotu znovu týž
         _run_prog(emu, "F3" + _MOTOR_ON + "DB74" "320040" "18FE")

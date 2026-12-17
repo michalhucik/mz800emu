@@ -460,8 +460,9 @@ Disk has format version 2; an emulator that knows only version 1 (also
 release 2.0.7) refuses to load it instead of playing it with a different
 image. Replays without a ROM Disk keep version 1.
 
-A replay from an older version that has no list of the inserted media is not
-played: the program would write straight to your images.
+A replay without a list of the inserted media is not played: the program would
+write straight to your images. Such replays come only from development versions
+before October 2026, release 2.0.7 and newer always store the list.
 
 The disks of the GIDE card ([devices/gide.md](devices/gide.md)) differ in
 three ways:

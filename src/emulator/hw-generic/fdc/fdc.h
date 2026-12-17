@@ -126,6 +126,15 @@ extern "C"
 #define FDC_GLOBAL_DRIVE_NO(fdc_index, drive_id) ((int)((fdc_index) * FDC_NUM_DRIVES + (drive_id)))
 
     /**
+     * @brief Místo čísla mechaniky: soubor obrazu zapisuje jiné médium než disketa.
+     *
+     * Vrací ji fdc_drive_shared_with() a fdc_drive_take_share_notice(), když
+     * do souboru zapisuje RAM disk, Quick Disk nebo disk IDE8 či GIDE
+     * (mediafile_writer_find()). Hodnota leží hned za čísly mechanik.
+     */
+#define FDC_SHARE_OTHER_MEDIUM FDC_GLOBAL_DRIVE_NO(FDC_INSTANCE_COUNT, 0)
+
+    /**
      * @brief Index instance FDC řadiče.
      *
      * Emulátor drží `FDC_INSTANCE_COUNT` nezávislých FDC řadičů v poli
@@ -246,7 +255,7 @@ extern "C"
         int shared_readonly;         /**< 1 = ochrana kvůli sdílení: soubor byl při vložení už v jiné mechanice nebo do něj zapisuje jiné médium (E25 P2). */
         int replay_protect;          /**< 1 = ochrana po přehrání záznamu vstupů (fdc_drive_set_replay_protect()). */
         int file_backed;             /**< 1 = obraz je vložený ze souboru `filename` (ne z paměti). */
-        int share_notice;            /**< Nevyzvednuté upozornění na sdílení: 0 = žádné, jinak číslo druhé mechaniky (0-7) + 1; viz fdc_drive_take_share_notice(). */
+        int share_notice;            /**< Nevyzvednuté upozornění na sdílení: 0 = žádné, jinak číslo druhé mechaniky (0-7) nebo FDC_SHARE_OTHER_MEDIUM + 1; viz fdc_drive_take_share_notice(). */
         int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje (atribut FDC_MOUNT_KEEP_CFG): obraz karty Unicard nebo dočasný soubor MCP `bytes_b64`; platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště) a pro návrat po přehrání záznamu, zruší ho odpojení. */
         int force_discard;           /**< 1 = režim DISCARD bez ohledu na INI (atribut FDC_MOUNT_DISCARD, fdc_drive_set_discard(): karta Unicard s Read-only SD); platí jako `cfg_keep`. */
         st_FDC_FILEID fileid;        /**< Identita souboru obrazu z okamžiku vložení (prázdná bez file_backed). */
@@ -946,9 +955,10 @@ extern "C"
      *
      * @param fdc instance FDC řadiče (NULL = vrátí -1)
      * @param drive_id index mechaniky (0..3)
-     * @return Číslo mechaniky přes oba řadiče (FDC_GLOBAL_DRIVE_NO(), 0-7),
-     *         nebo -1: mechanika ochranu kvůli sdílení nemá, nebo soubor už
-     *         žádná jiná mechanika nedrží.
+     * @return Číslo mechaniky přes oba řadiče (FDC_GLOBAL_DRIVE_NO(), 0-7);
+     *         FDC_SHARE_OTHER_MEDIUM = do souboru zapisuje jiné médium;
+     *         -1 = mechanika ochranu kvůli sdílení nemá, nebo soubor už nikdo
+     *         jiný nedrží.
      * @pre Volající drží device_state_lock(), pokud není emu vlákno.
      * @note Porovnává uložené identity, na souborový systém nesahá.
      */
@@ -1048,8 +1058,9 @@ extern "C"
      *
      * @param fdc instance FDC řadiče (NULL = vrátí -1)
      * @param drive_id index mechaniky (0..3)
-     * @return Číslo mechaniky (0-7), která soubor už držela; -1 = žádné
-     *         upozornění.
+     * @return Číslo mechaniky (0-7), která soubor už držela;
+     *         FDC_SHARE_OTHER_MEDIUM = do souboru zapisuje jiné médium;
+     *         -1 = žádné upozornění.
      * @post Upozornění mechaniky je smazané.
      * @pre Emu vlákno nebo pozastavená emulace.
      */

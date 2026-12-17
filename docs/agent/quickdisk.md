@@ -45,6 +45,10 @@ recovery copy); nothing is converted on insert. What follows for a client:
   that passed under the head (with the receiver on, the SIO holds the last 3 characters), like on the
   machine. Emulated time stands while the emulator is paused or stopped
   at a breakpoint, so the head stands too.
+- MZQ images written by version 2.0.8 or older may miss the text `CRC`
+  after a file body whose bytes XOR to 0 (`body_tail` in `emu_qd_dir`),
+  although the ROM reported OK; loading the file and saving it to a new
+  disk repairs it.
 - A QDF file larger than 331 848 bytes, or with the header alone, is
   refused. An all-zero track is accepted: an unformatted disk.
 

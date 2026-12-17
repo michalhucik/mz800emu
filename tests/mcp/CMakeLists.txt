@@ -1086,6 +1086,55 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
                    "(Python ${Python3_VERSION})")
 
+    # Konec bloku "CRC" v obrazu MZQ nezávisí na datech: QS s hlavičkou
+    # a tělem, kterým XOR vyjde 0, i do adresářového Quick Disku. Pipe, bez
+    # TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_qd_block_end
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_block_end.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_block_end PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_block_end "
+                   "(Python ${Python3_VERSION})")
+
+    # Export CDL při ukončení: běh bez sběru nepřepíše nulami export
+    # z dřívějšího běhu. Pipe, bez TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_cdl_exit_export
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cdl_exit_export.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cdl_exit_export PROPERTIES
+        LABELS  "e2e;mcp;pipe;cdl"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cdl_exit_export "
+                   "(Python ${Python3_VERSION})")
+
+    # Volba zařízení, kterou uživatel po načtení snapshotu změní a vrátí
+    # zpět, se uloží do INI. Pipe, bez TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_snapshot_ini_user_change
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_snapshot_ini_user_change.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_snapshot_ini_user_change PROPERTIES
+        LABELS  "e2e;mcp;pipe;snapshot"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_snapshot_ini_user_change "
+                   "(Python ${Python3_VERSION})")
+
     # Quick Disk: QDF vložený jako stopa (etapa E4b qd-lib). Monitor ROM nad
     # prázdným QDF (QF, QS, QD, QL), rozbor stopy (mezery, 16h, CRC-16),
     # výpis knihovny a snapshot uprostřed zápisu. Pipe, bez TCP. Bez binárky

@@ -92,8 +92,9 @@ state of the replayed program and its next write could damage the images.
 inserted one; loading a snapshot, a reset made by the program or the Unicard
 and the INI do not. Do not load a snapshot saved during or after the playback
 once you have reset the machine, unless the images are copies: the protection
-is gone then. A `.mzr` from an old build without a media list is refused ("the
-replay has no list of inserted media, it cannot be played safely").
+is gone then. A `.mzr` without a media list is refused ("the replay has no list
+of inserted media, it cannot be played safely"); only development builds before
+October 2026 wrote such files, 2.0.7 and newer always store the list.
 
 Not recorded: Unicard SD directory (warning), Quick Disk in directory
 mode (warning), INI settings. Snapshot load, inserting or ejecting media,

@@ -641,7 +641,7 @@ bool ui_segmented(const char *id_str, const char *const *labels, int count, int 
  * @brief Popis posuvníku pro uw_slider_core().
  *
  * Invarianty: `max > min`; `fmt` je NULL právě u celočíselného posuvníku;
- * `key_step > 0`.
+ * `key_step > 0`; `step >= 0`.
  */
 struct st_UW_SLIDER {
     float min;        /**< nejmenší hodnota */
@@ -653,6 +653,7 @@ struct st_UW_SLIDER {
     bool has_mark;    /**< na drážce je značka na hodnotě `mark` */
     float mark;       /**< hodnota značky */
     float snap;       /**< pásmo přichycení tažení ke značce na každou stranu; 0 = bez přichycení */
+    float step;       /**< krok hodnoty počítaný od `min` (platí i pro šipky místo `key_step`); 0 = bez kroku */
 };
 
 /** @brief ID posuvníku, který po dvojkliku drží hodnotu reset do puštění tlačítka myši; 0 = žádný. */
@@ -684,11 +685,23 @@ static void uw_slider_text(char *buf, size_t n, const st_UW_SLIDER *s, float v)
 }
 
 /**
+ * @brief Hodnota posuvníku s krokem.
+ * @param s Popis posuvníku (`step > 0`).
+ * @param n Pořadí kroku od minima.
+ * @return `min + n * step`; počítá se v double, aby se chyba násobením nehromadila.
+ */
+static float uw_slider_at_step(const st_UW_SLIDER *s, double n)
+{
+    return (float)((double)s->min + n * (double)s->step);
+}
+
+/**
  * @brief Zaokrouhlí hodnotu na to, co posuvník zobrazuje.
  *
  * Celočíselný posuvník na celé číslo, desetinný na přesnost formátu
  * (hodnota se zformátuje a přečte zpět; když text nezačíná číslem, zůstane
- * hodnota nezaokrouhlená). Výsledek je v mezích rozsahu.
+ * hodnota nezaokrouhlená). S krokem na nejbližší `min + n * step`; `max`
+ * platí vždy, i když na krok nevychází. Výsledek je v mezích rozsahu.
  *
  * @param s Popis posuvníku.
  * @param v Hodnota.
@@ -696,7 +709,11 @@ static void uw_slider_text(char *buf, size_t n, const st_UW_SLIDER *s, float v)
  */
 static float uw_slider_round(const st_UW_SLIDER *s, float v)
 {
-    if (!s->fmt) {
+    if (s->step > 0.0f) {
+        const float raw = v;
+        v = uw_slider_at_step(s, floor(((double)raw - s->min) / s->step + 0.5));
+        if (fabsf(s->max - raw) < fabsf(v - raw)) v = s->max;
+    } else if (!s->fmt) {
         v = floorf(v + 0.5f);
     } else {
         char text[48];
@@ -708,6 +725,26 @@ static float uw_slider_round(const st_UW_SLIDER *s, float v)
     if (v < s->min) v = s->min;
     if (v > s->max) v = s->max;
     return v;
+}
+
+/**
+ * @brief Hodnota po stisku šipky.
+ *
+ * S krokem nejbližší násobek ve směru šipky, i když @p v na krok nevychází
+ * (maximum mimo krok, hodnota od aplikace); jinak posun o `key_step`.
+ *
+ * @param s   Popis posuvníku.
+ * @param v   Současná hodnota.
+ * @param dir -1 = vlevo, 1 = vpravo.
+ * @return Nová hodnota v mezích rozsahu.
+ */
+static float uw_slider_key(const st_UW_SLIDER *s, float v, int dir)
+{
+    if (!(s->step > 0.0f)) return uw_slider_round(s, v + (float)dir * s->key_step);
+    /* tolerance: hodnota na kroku se nesmí zaokrouhlením počítat jako těsně vedle něj */
+    const double n = ((double)v - s->min) / s->step;
+    const float nv = uw_slider_at_step(s, dir < 0 ? ceil(n - 1e-3) - 1.0 : floor(n + 1e-3) + 1.0);
+    return nv < s->min ? s->min : (nv > s->max ? s->max : nv);
 }
 
 /**
@@ -941,8 +978,8 @@ static bool uw_slider_core(const char *id_str, float *value, const st_UW_SLIDER 
             ImGui::SetKeyOwner(ImGuiKey_Home, id);
             ImGui::SetKeyOwner(ImGuiKey_End, id);
             float nv = v;
-            if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat, id)) nv = uw_slider_round(s, nv - s->key_step);
-            if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, ImGuiInputFlags_Repeat, id)) nv = uw_slider_round(s, nv + s->key_step);
+            if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat, id)) nv = uw_slider_key(s, nv, -1);
+            if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, ImGuiInputFlags_Repeat, id)) nv = uw_slider_key(s, nv, 1);
             if (ImGui::IsKeyPressed(ImGuiKey_Home, 0, id)) nv = s->min;
             if (ImGui::IsKeyPressed(ImGuiKey_End, 0, id)) nv = s->max;
             if (nv != v) {
@@ -1016,15 +1053,28 @@ bool ui_slider_int(const char *id_str, int *value, int min, int max)
         s_slider_next_value_w = 0.0f;
         return false;
     }
-    const st_UW_SLIDER s = {(float)min, (float)max, 1.0f, NULL, false, 0.0f, false, 0.0f, 0.0f};
+    const st_UW_SLIDER s = {(float)min, (float)max, 1.0f, NULL, false, 0.0f, false, 0.0f, 0.0f, 0.0f};
     float v = (float)*value;
     if (!uw_slider_core(id_str, &v, &s)) return false;
     *value = (int)floorf(v + 0.5f);
     return true;
 }
 
-bool ui_slider_float_mark(const char *id_str, float *value, float min, float max, const char *fmt, float reset_value,
-                          float mark_value, float snap_range)
+/**
+ * @brief Společné tělo desetinných posuvníků.
+ * @param id_str      Řetězec pro ID prvku.
+ * @param value       Hodnota.
+ * @param min         Nejmenší hodnota.
+ * @param max         Největší hodnota.
+ * @param step        Krok hodnoty; <= 0 = bez kroku (přesnost formátu).
+ * @param fmt         Formát hodnoty.
+ * @param reset_value Hodnota po dvojkliku; mimo rozsah = žádná.
+ * @param mark_value  Hodnota značky; mimo rozsah = žádná.
+ * @param snap_range  Pásmo přichycení ke značce.
+ * @return true = hodnota se změnila.
+ */
+static bool uw_slider_float(const char *id_str, float *value, float min, float max, float step, const char *fmt,
+                            float reset_value, float mark_value, float snap_range)
 {
     ImGuiWindow *window = ImGui::GetCurrentWindow();
     if (window->SkipItems || !id_str || !value || !fmt || !(max > min)) {
@@ -1041,7 +1091,19 @@ bool ui_slider_float_mark(const char *id_str, float *value, float min, float max
     s.has_mark = mark_value >= min && mark_value <= max;
     s.mark = s.has_mark ? mark_value : min;
     s.snap = (s.has_mark && snap_range > 0.0f) ? snap_range : 0.0f;
+    s.step = step > 0.0f ? step : 0.0f;
     return uw_slider_core(id_str, value, &s);
+}
+
+bool ui_slider_float_mark(const char *id_str, float *value, float min, float max, const char *fmt, float reset_value,
+                          float mark_value, float snap_range)
+{
+    return uw_slider_float(id_str, value, min, max, 0.0f, fmt, reset_value, mark_value, snap_range);
+}
+
+bool ui_slider_float_step(const char *id_str, float *value, float min, float max, float step, const char *fmt, float reset_value)
+{
+    return uw_slider_float(id_str, value, min, max, step, fmt, reset_value, min - 1.0f, 0.0f);
 }
 
 bool ui_slider_float(const char *id_str, float *value, float min, float max, const char *fmt, float reset_value)

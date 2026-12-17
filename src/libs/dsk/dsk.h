@@ -241,6 +241,8 @@ extern "C" {
         DSK_ERROR_DOUBLE_SIDED,                                 /**< Pokus o operaci na oboustranném disku s lichým počtem stop */
         DSK_ERROR_NO_TRACKS,                                    /**< Pokus o vytvoření disku s nulovým počtem stop */
         DSK_ERROR_INVALID_PARAM,                                /**< Neplatný parametr (NULL, mimo rozsah) */
+        DSK_ERROR_TRUNCATED,                                    /**< Obraz je kratší, než udává jeho hlavička */
+        DSK_ERROR_SECTOR_SIZE,                                  /**< Sektor má jinou velikost, než s jakou volající počítá */
         DSK_ERROR_UNKNOWN                                       /**< Neznámá chyba */
     } en_DSK_ERROR;
 
@@ -355,7 +357,8 @@ extern "C" {
      * @param abstrack Absolutní stopa.
      * @param sector ID sektoru.
      * @param sector_offset Výstup: absolutní pozice sektoru v souboru.
-     * @param ssize_bytes Výstup: velikost sektoru v bajtech.
+     * @param ssize_bytes Výstup: velikost sektoru v bajtech podle jeho Sector Info (nula v Sector Info =
+     *                    velikost z hlavičky stopy), tedy stejné pravidlo jako v dsk_compute_sector_offset().
      * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
      */
     extern int dsk_read_short_sector_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_image_info, st_DSK_SHORT_TRACK_INFO *short_track_info, uint8_t abstrack, uint8_t sector, uint32_t *sector_offset, uint16_t *ssize_bytes );
@@ -371,7 +374,9 @@ extern "C" {
      * @param short_track_info Informace o stopě (NULL = načte se automaticky).
      * @param abstrack Absolutní stopa.
      * @param sector ID sektoru.
-     * @param buffer Datový buffer (musí být dostatečně velký pro velikost sektoru).
+     * @param buffer Datový buffer. Sektory jedné stopy smějí mít různou velikost: buffer musí pojmout sektor
+     *               podle dsk_read_short_sector_info(), nejvýš DSK_MAX_SECTOR_SIZE. Volající s bufferem pevné
+     *               velikosti použije dsk_read_sector_sized() / dsk_write_sector_sized().
      * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
      */
     extern int dsk_rw_sector ( st_HANDLER *h, en_DSK_RWOP rwop, st_DSK_SHORT_IMAGE_INFO *short_image_info, st_DSK_SHORT_TRACK_INFO *short_track_info, uint8_t abstrack, uint8_t sector, void *buffer );
@@ -382,7 +387,8 @@ extern "C" {
      * @param offset Offset v souboru.
      * @param buffer Cílový buffer.
      * @param buffer_size Počet bajtů ke čtení.
-     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
+     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě, i když rozsah přesahuje konec obrazu
+     *         (paměťový obraz se čtením nezvětší).
      */
     extern int dsk_read_on_offset ( st_HANDLER *h, uint32_t offset, void *buffer, uint16_t buffer_size );
 
@@ -416,6 +422,32 @@ extern "C" {
      */
     extern int dsk_write_sector ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer );
 
+    /**
+     * @brief Přečte sektor, který má přesně očekávanou velikost.
+     *
+     * Pro volající s bufferem pevné velikosti (souborové systémy). Sektor jiné velikosti funkce odmítne,
+     * takže nepřepíše paměť za bufferem ani nenechá jeho konec bez dat.
+     *
+     * @param h Handler.
+     * @param abstrack Absolutní stopa.
+     * @param sector ID sektoru.
+     * @param buffer Cílový buffer velikosti aspoň size.
+     * @param size Očekávaná velikost sektoru v bajtech.
+     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě (DSK_ERROR_SECTOR_SIZE = jiná velikost, nic se nečetlo).
+     */
+    extern int dsk_read_sector_sized ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer, uint16_t size );
+
+    /**
+     * @brief Zapíše sektor, který má přesně očekávanou velikost.
+     * @param h Handler.
+     * @param abstrack Absolutní stopa.
+     * @param sector ID sektoru.
+     * @param buffer Zdrojový buffer velikosti aspoň size.
+     * @param size Očekávaná velikost sektoru v bajtech.
+     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě (DSK_ERROR_SECTOR_SIZE = jiná velikost, nic se nezapsalo).
+     */
+    extern int dsk_write_sector_sized ( st_HANDLER *h, uint8_t abstrack, uint8_t sector, void *buffer, uint16_t size );
+
 
     /* ─── Geometrie disku ─── */
 
@@ -440,7 +472,7 @@ extern "C" {
     /* ─── Verze knihovny ─── */
 
     /** @brief Verze knihovny dsk. */
-#define DSK_VERSION "2.1.0"
+#define DSK_VERSION "2.3.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny dsk.

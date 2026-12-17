@@ -276,6 +276,10 @@ static void overlay_view_fill_fdd(st_OVERLAY_VIEW *v)
         /* tentýž soubor ve více mechanikách (fdc.h): porovnání uložených identit, bez přístupu na disk */
         d->shared_readonly = fdc_drive_shared_readonly(fdc, i) != 0;
         d->shared_with = fdc_drive_shared_with(fdc, i);
+        if (d->shared_with == FDC_SHARE_OTHER_MEDIUM) {
+            d->shared_with = -1;
+            d->shared_other_medium = true;
+        }
         d->wp_blocker = fdc_drive_write_blocker(fdc, i);
         /* podmínka položky "Sync now" klasického menu (menu_fdcontroller.cpp) */
         const char *mode = fdc_cfg_get_storage_mode(fdc, i);

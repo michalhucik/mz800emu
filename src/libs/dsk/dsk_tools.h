@@ -9,6 +9,7 @@
  * DSK diskových obrazů.
  *
  * @par Changelog:
+ * - 2026-12-17: Useknutý obraz: chybějící stopa se nepočítá za platnou, flag TRUNCATED a jeho oprava (bug 2026-12-17-005).
  * - 2026-04-15: Diagnostické API (diagnose/repair), inspekce a editace hlaviček.
  * - 2026-03-14: Proběhla kompletní revize a refaktorizace. Vytvořeny unit testy.
  *
@@ -235,6 +236,8 @@ extern "C" {
      * @brief Změní geometrii a obsah jedné stopy v existujícím obrazu.
      *
      * Pokud se změní velikost stopy, přesune data následujících stop.
+     * U useknutého obrazu to odmítne beze změny (h->err = DSK_ERROR_TRUNCATED),
+     * chybějící konec nemá co přesunout. Stopu stejné velikosti změní.
      *
      * @param h Handler.
      * @param short_image_info Informace o obrazu (NULL = načte se automaticky).
@@ -249,6 +252,10 @@ extern "C" {
 
     /**
      * @brief Přidá stopy na konec existujícího DSK obrazu.
+     *
+     * Useknutý obraz odmítne beze změny (h->err = DSK_ERROR_TRUNCATED): nové
+     * stopy by chybějící data skryly a diagnostika by je už nepoznala.
+     *
      * @param h Handler.
      * @param desc Popis geometrie s novými stopami.
      * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
@@ -338,6 +345,7 @@ extern "C" {
         DSK_DIAG_TRACK_BAD_TSIZE        = 0x0040, /**< tsize v DSK hlavičce nesedí se skutečností */
         DSK_DIAG_TRACK_DATA_UNREADABLE  = 0x0080, /**< Sektorová data nelze přečíst */
         DSK_DIAG_TRACK_ZERO_DATALEN     = 0x0100, /**< >= 1 sektor má v Sector Info nulovou délku dat (opravitelné, není fatální) */
+        DSK_DIAG_TRACK_SECTOR_SIZES     = 0x0200, /**< Velikosti sektorů nesouhlasí s místem, které stopa v obrazu zabírá: knihovna dsk by některé sektory četla a psala na špatném místě (neopravitelné). Výplň za posledním sektorem, kterou potvrzují délky dat sektorů, chyba není */
     } en_DSK_DIAG_TRACK_FLAG;
 
 
@@ -377,6 +385,8 @@ extern "C" {
         DSK_DIAG_IMAGE_TRACK_ERRORS          = 0x0020, /**< >= 1 stopa má per-track chybu jinou než BAD_TSIZE a ZERO_DATALEN */
         DSK_DIAG_IMAGE_TRACKCOUNT_EXCEEDED   = 0x0040, /**< Hlavička deklaruje tracks*sides > DSK_MAX_TOTAL_TRACKS (audit H-11) */
         DSK_DIAG_IMAGE_ZERO_DATALEN          = 0x0080, /**< >= 1 stopa má sektor s nulovou délkou dat v Sector Info */
+        DSK_DIAG_IMAGE_TRUNCATED             = 0x0100, /**< Obraz končí uvnitř poslední nalezené stopy (chybějí její data); opravitelné doplněním */
+        DSK_DIAG_IMAGE_TRACKS_FOLLOW         = 0x0200, /**< Za koncem nalezených stop leží v souboru další hlavička stopy (poškozená stopa uprostřed nebo malý počet stop v hlavičce): ukončit obraz tady by zahodilo platná data. Neopravitelné, dsk_tools_repair() obraz odmítne */
     } en_DSK_DIAG_IMAGE_FLAG;
 
 
@@ -393,7 +403,7 @@ extern "C" {
     typedef struct st_DSK_DIAG_RESULT {
         uint16_t image_flags;                              /**< Bitová maska en_DSK_DIAG_IMAGE_FLAG */
         uint8_t  header_tracks;                            /**< tracks*sides z hlavičky (po oříznutí na DSK_MAX_TOTAL_TRACKS) */
-        uint8_t  actual_tracks;                            /**< Skutečný počet platných stop */
+        uint8_t  actual_tracks;                            /**< Skutečný počet stop: bez stopy, jejíž hlavička leží za koncem obrazu (ta má přesto záznam v tracks[]) */
         uint8_t  raw_header_tracks;                        /**< Raw `tracks` z hlavičky před ořezem (audit H-11) */
         uint8_t  sides;                                    /**< Počet stran */
         uint8_t  creator[DSK_CREATOR_FIELD_LENGTH + 1];    /**< Creator (nulou ukončený) */
@@ -433,7 +443,8 @@ extern "C" {
      * @brief Zjistí, zda diagnostický výsledek obsahuje opravitelné chyby.
      *
      * Opravitelné chyby: BAD_TRACKCOUNT, BAD_TSIZE, TRAILING_DATA,
-     * TRACKCOUNT_EXCEEDED, ZERO_DATALEN.
+     * TRACKCOUNT_EXCEEDED, ZERO_DATALEN, TRUNCATED. Obraz, ve kterém není
+     * ani jedna stopa, opravit nejde (je fatální).
      *
      * @param result Diagnostický výsledek (může být NULL - vrátí 0).
      * @return Nenulová pokud existují opravitelné chyby, 0 pokud ne.
@@ -444,7 +455,9 @@ extern "C" {
      * @brief Zjistí, zda diagnostický výsledek obsahuje fatální chyby.
      *
      * Fatální chyby: BAD_FILEINFO, per-track BAD_TRACK_NUM/BAD_SIDE_NUM/
-     * BAD_SECTORS/BAD_SSIZE/DATA_UNREADABLE.
+     * BAD_SECTORS/BAD_SSIZE/DATA_UNREADABLE a obraz bez jediné stopy.
+     * DATA_UNREADABLE není fatální u obrazu s TRUNCATED (data chybějí jen
+     * za koncem a repair je doplní).
      *
      * @param result Diagnostický výsledek (může být NULL - vrátí 0).
      * @return Nenulová pokud existují fatální chyby, 0 pokud ne.
@@ -455,8 +468,11 @@ extern "C" {
      * @brief Opraví opravitelné chyby na základě diagnostiky.
      *
      * Opravuje: počet stop v hlavičce, tsize pole, trailing data za
-     * poslední stopou (zkrácením obrazu) a nulové délky dat sektorů
-     * v Sector Info (ZERO_DATALEN).
+     * poslední stopou (zkrácením obrazu), nulové délky dat sektorů
+     * v Sector Info (ZERO_DATALEN) a useknutý obraz (TRUNCATED: chybějící
+     * data poslední stopy se doplní jejím filler bytem). Když u dvoustranného
+     * obrazu chybí druhá strana poslední stopy, přidá se prázdná, aby se
+     * nezahodila data první strany.
      * Vyžaduje handler otevřený pro zápis.
      *
      * Při ZERO_DATALEN se nulová délka nahradí velikostí, se kterou
@@ -466,7 +482,7 @@ extern "C" {
      *
      * @param h Handler (musí být otevřený pro zápis).
      * @param diag Diagnostický výsledek z dsk_tools_diagnose().
-     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě.
+     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při chybě nebo s DSK_DIAG_IMAGE_TRACKS_FOLLOW (obraz se nezmění).
      *
      * @pre diag != NULL, h otevřený pro zápis.
      */
@@ -631,7 +647,7 @@ extern "C" {
     /* ─── Verze knihovny ─── */
 
     /** @brief Verze knihovny dsk_tools. */
-#define DSK_TOOLS_VERSION "3.4.0"
+#define DSK_TOOLS_VERSION "3.7.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny dsk_tools.

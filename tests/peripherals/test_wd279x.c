@@ -9,7 +9,8 @@
  * a mechaniky s paměťovým DSK obrazem: velikost sektoru podle kódu N
  * z ID pole (128 << N) a délku dat sektoru v Sector Info. Multi-blokový
  * WRITE SECTOR přes konec stopy (přechodný RNF s BUSY jako u čtení), počet
- * stran obrazu po formátu, ochrana proti zápisu ve statusu a READ ADDRESS.
+ * stran obrazu po formátu, ochrana proti zápisu ve statusu, READ ADDRESS
+ * a čtení, zápis a READ TRACK stopy se sektory různých velikostí.
  *
  * Licence: GPLv3
  */
@@ -728,6 +729,162 @@ void test_wd279x_sector_1024_transfer ( void ) {
 }
 
 
+/* ================================================================
+ * Stopa se sektory různých velikostí (Extended CPC DSK).
+ * ================================================================ */
+
+/** @brief Počet sektorů stopy z mix_prepare(). */
+#define MIX_SECTORS 5
+/** @brief Kódy N sektorů 1..5 stopy z mix_prepare(); dohromady 2048 B. */
+static const uint8_t s_mix_n[MIX_SECTORS] = { 2, 1, 2, 2, 1 };
+/** @brief Offset dat stopy 0 strany 0 v obrazu (hlavička obrazu a hlavička stopy po 256 B). */
+#define MIX_DATA 0x200u
+
+/** @brief Polohová značka bajtu dat stopy (liší se mezi sousedními bloky 256 B). */
+static uint8_t mix_pattern ( uint32_t i ) {
+    return (uint8_t) ( i * 3u + ( i >> 8 ) * 29u + 5u );
+}
+
+/**
+ * @brief Připraví stopu 0 strany 0 se sektory 512, 256, 512, 512 a 256 B, stranu 1 se 4 sektory 512 B.
+ *
+ * Data první stopy nesou mix_pattern() podle polohy, kódy N jsou jen v Sector Info.
+ *
+ * @param header_n Kód velikosti v hlavičce stopy (u žádného sektoru nemá rozhodovat).
+ */
+static void mix_prepare ( uint8_t header_n ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wt_format_track0 ( 0, 4, 2, 0xE5 );
+    wt_format_track0 ( 1, 4, 2, 0xE5 );
+    s_chip.SIDE = 0;
+    st_HANDLER *h = &s_drives[0].handler;
+    const uint8_t count = MIX_SECTORS;
+    dsk_write_on_offset ( h, 0x100u + 0x14, &header_n, 1 );
+    dsk_write_on_offset ( h, 0x100u + 0x15, &count, 1 );
+    uint8_t i;
+    for ( i = 0; i < MIX_SECTORS; i++ ) {
+        const uint16_t len = (uint16_t) ( 128u << s_mix_n[i] );
+        const uint8_t info[8] = { 0, 0, (uint8_t) ( i + 1 ), s_mix_n[i], 0, 0, (uint8_t) len, (uint8_t) ( len >> 8 ) };
+        dsk_write_on_offset ( h, 0x100u + 0x18 + 8u * i, info, 8 );
+    }
+    uint32_t k;
+    for ( k = 0; k < 2048; k++ ) {
+        const uint8_t v = mix_pattern ( k );
+        dsk_write_on_offset ( h, MIX_DATA + k, &v, 1 );
+    }
+}
+
+/** @brief Poloha dat sektoru @p sec (1..5) od začátku dat stopy. */
+static uint32_t mix_offset ( uint8_t sec ) {
+    uint32_t offset = 0;
+    uint8_t i;
+    for ( i = 0; i + 1 < sec; i++ ) offset += 128u << s_mix_n[i];
+    return offset;
+}
+
+/**
+ * @brief READ SECTOR (i multi-blok) a WRITE SECTOR přenesou každý sektor v jeho velikosti.
+ *
+ * Emulátor bral velikost z hlavičky stopy: zápis kratšího sektoru přepsal začátek dalšího, u posledního
+ * sektoru hlavičku následující stopy.
+ */
+void test_wd279x_mixed_sizes_transfer ( void ) {
+    uint8_t header_n;
+    for ( header_n = 1; header_n <= 3; header_n++ ) {
+        mix_prepare ( header_n );
+        st_HANDLER *h = &s_drives[0].handler;
+        uint8_t v;
+        uint8_t sec;
+        uint32_t i;
+
+        /* READ SECTOR jednotlivě */
+        for ( sec = 1; sec <= MIX_SECTORS; sec++ ) {
+            const uint16_t len = (uint16_t) ( 128u << s_mix_n[sec - 1] );
+            s_chip.regSECTOR = sec;
+            wm_command ( 0x80 );
+            TEST_ASSERT_EQUAL_UINT16 ( len, s_chip.data_counter );
+            for ( i = 0; i < len; i++ ) {
+                wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+                TEST_ASSERT_EQUAL_HEX8 ( mix_pattern ( mix_offset ( sec ) + i ), v );
+            }
+            TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+        }
+
+        /* READ SECTOR multi-blokem: celá stopa za sebou */
+        s_chip.regSECTOR = 1;
+        wm_command ( 0x90 );
+        for ( i = 0; i < 2048; i++ ) {
+            wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+            TEST_ASSERT_EQUAL_HEX8 ( mix_pattern ( i ), v );
+        }
+        wm_command ( 0xD0 );
+
+        /* WRITE SECTOR: změní se jen data sektoru */
+        const uint32_t size = h->spec.memspec.size;
+        uint8_t *want = (uint8_t *) malloc ( size );
+        TEST_ASSERT_NOT_NULL ( want );
+        memcpy ( want, h->spec.memspec.ptr, size );
+        for ( sec = 1; sec <= MIX_SECTORS; sec++ ) {
+            const uint16_t len = (uint16_t) ( 128u << s_mix_n[sec - 1] );
+            s_chip.regSECTOR = sec;
+            wm_command ( 0xA0 );
+            TEST_ASSERT_EQUAL_UINT16 ( len, s_chip.data_counter );
+            for ( i = 0; i < len; i++ ) {
+                v = (uint8_t) ( 0xC0 + sec );
+                wd279x_write_byte ( &s_chip, FDCPORT_DATA, &v );
+            }
+            TEST_ASSERT_EQUAL_UINT16 ( 0, s_chip.data_counter );
+            memset ( want + MIX_DATA + mix_offset ( sec ), 0xC0 + sec, len );
+            TEST_ASSERT_EQUAL_UINT32 ( size, (uint32_t) h->spec.memspec.size );
+            TEST_ASSERT_EQUAL_MEMORY ( want, h->spec.memspec.ptr, size );
+        }
+
+        /* WRITE SECTOR multi-blokem přes celou stopu: hlavička další stopy zůstane */
+        s_chip.regSECTOR = 1;
+        wm_command ( 0xB0 );
+        for ( i = 0; i < 2048; i++ ) {
+            v = mix_pattern ( i + 1 );
+            want[MIX_DATA + i] = v;
+            wd279x_write_byte ( &s_chip, FDCPORT_DATA, &v );
+        }
+        TEST_ASSERT_EQUAL_MEMORY ( want, h->spec.memspec.ptr, size );
+        free ( want );
+        wm_command ( 0xD0 );
+        tearDown ( );
+        setUp ( );
+    }
+}
+
+/** @brief READ TRACK: každý blok má kód N i počet bajtů dat podle svého sektoru. */
+void test_wd279x_mixed_sizes_read_track ( void ) {
+    uint8_t header_n;
+    for ( header_n = 1; header_n <= 3; header_n++ ) {
+        mix_prepare ( header_n );
+        wm_command ( 0xE0 );
+        TEST_ASSERT_EQUAL_UINT16 ( 1 + MIX_SECTORS * 6 + 2048, s_chip.data_counter );
+        uint8_t v;
+        wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+        TEST_ASSERT_EQUAL_HEX8 ( 0xFC, v );
+        uint8_t sec;
+        for ( sec = 1; sec <= MIX_SECTORS; sec++ ) {
+            const uint8_t head[6] = { 0xFE, 0, 0, sec, s_mix_n[sec - 1], 0xFB };
+            uint32_t i;
+            for ( i = 0; i < 6; i++ ) {
+                wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+                TEST_ASSERT_EQUAL_HEX8 ( head[i], v );
+            }
+            for ( i = 0; i < ( 128u << s_mix_n[sec - 1] ); i++ ) {
+                wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+                TEST_ASSERT_EQUAL_HEX8 ( mix_pattern ( mix_offset ( sec ) + i ), v );
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT16 ( 0, s_chip.data_counter );
+        tearDown ( );
+        setUp ( );
+    }
+}
+
+
 /* === MAIN === */
 
 int main ( int argc, char *argv[] )
@@ -756,6 +913,8 @@ int main ( int argc, char *argv[] )
     RUN_TEST ( test_wd279x_read_address_id_field );
     RUN_TEST ( test_wd279x_read_address_errors );
     RUN_TEST ( test_wd279x_sector_1024_transfer );
+    RUN_TEST ( test_wd279x_mixed_sizes_transfer );
+    RUN_TEST ( test_wd279x_mixed_sizes_read_track );
 
     int result = UNITY_END ( );
     mztest_teardown ( );

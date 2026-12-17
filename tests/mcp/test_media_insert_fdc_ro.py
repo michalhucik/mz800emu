@@ -24,7 +24,11 @@ Emulátor běží v režimu MCP pipe **bez** ``--no-save-ini`` (vlastní
   5  ``bytes_b64``, ``ro: false`` nad INI s ochranou: vložený obraz bez
      ochrany, INI s ochranou zůstane;
   6  ``path``, ``ro: true``, prázdný soubor: vložení selže a volba
-     ochrany v INI zůstane, jaká byla.
+     ochrany v INI zůstane, jaká byla;
+  7  ``ro`` jiného typu než true a false (text, číslo, null) u slotů
+     ``fdc0_fd0``, ``qd`` a ``gide0``: příkaz se odmítne a vložený obraz
+     zůstane chráněný, i v INI. Do verze 2.0.8 včetně taková hodnota
+     platila jako false a ochranu sundala.
 
 Zabíjí se jen vlastní PID. Výstup anglicky.
 
@@ -37,6 +41,7 @@ import tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
+from gide_programs import make_image  # noqa: E402
 from test_cli_cmt import PipeEmu  # noqa: E402
 from test_media_discard_unsaved import make_dirty_dsk, slot  # noqa: E402
 from test_media_insert_ini import _find_exe, _ini_value, _INI_HEAD  # noqa: E402
@@ -136,6 +141,46 @@ def _not_dsk(cfg):
     return p, p.read_bytes()
 
 
+#: Hodnoty, které nejsou true ani false.
+_BAD_RO = ("true", "yes", 1, 0, None, [True])
+
+
+def _run_bad_ro(exe, tmp, fails):
+    """Případ 7: neplatné ``ro`` se odmítne dřív, než se médium nebo nastavení změní."""
+    print("case 7-bad-ro")
+    cfg = tmp / "7-bad-ro"
+    cfg.mkdir()
+    ini = _ini(cfg, None)
+    images = {}
+    for name in ("fdc0_fd0", "qd", "gide0"):
+        images[name] = [cfg / f"{name}_{i}.img" for i in (0, 1)]
+    for i in (0, 1):
+        make_dsk(images["fdc0_fd0"][i])
+        images["qd"][i].write_bytes(bytes(82958))
+        make_image(images["gide0"][i], 0x21 + i)
+    emu = PipeEmu(exe, cfg, ini, save_ini=True)
+    try:
+        emu.call("pause")
+        emu.call("periph_attach", {"kind": "gide"})
+        for name, (first, second) in images.items():
+            emu.call("media_insert", {"slot": name, "path": str(first), "ro": True})
+            before = slot(emu, name)
+            _check(bool(before and before["inserted"] and before["ro"]), f"7 {name}: inserted write-protected", fails)
+            for bad in _BAD_RO:
+                try:
+                    emu.call("media_insert", {"slot": name, "path": str(second), "ro": bad})
+                    err = "accepted"
+                except TestFailure as e:
+                    err = str(e)
+                _check("Invalid ro" in err and slot(emu, name) == before,
+                       f"7 {name}: ro {bad!r} is refused and the medium stays ({err})", fails)
+    finally:
+        emu.close()
+    for sec, key in (_KEY, ("QDISK", "mz1f11_write_protected"), ("GIDE", "hdd0_readonly")):
+        got = _ini_value(ini, sec, key)
+        _check(got == "1", f"7 INI [{sec}] {key} = {got!r}, expected '1'", fails)
+
+
 def _b64(path):
     """Obsah souboru jako base64 pro ``bytes_b64``."""
     return base64.b64encode(path.read_bytes()).decode("ascii")
@@ -161,6 +206,7 @@ def main():
              False, None, "1", fails)
         _run(exe, tmp, "6-path-ro-fail", None, lambda p: {"path": str(p), "ro": True}, _not_dsk,
              None, None, None, fails, expect_ok=False)
+        _run_bad_ro(exe, tmp, fails)
     if fails:
         print(f"FAIL: {len(fails)} check(s) failed")
         return 1

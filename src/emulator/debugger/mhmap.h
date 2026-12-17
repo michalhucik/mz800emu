@@ -651,6 +651,19 @@ extern "C"
     extern const st_MHMAP_EXPORT_REGION *mhmap_get_export_regions ( size_t *out_count );
 
 
+    /**
+     * @brief Zjistit, jestli je v některém exportovaném regionu nasbíraný přístup.
+     *
+     * Prochází regiony z mhmap_get_export_regions() do prvního nenulového
+     * čítače; nic nemění. Platí pro něj stejné omezení vláken jako pro
+     * mhmap_get_export_regions().
+     *
+     * @return true = aspoň jeden čítač je nenulový, false = export by
+     *         zapsal samé nuly.
+     */
+    extern bool mhmap_has_data ( void );
+
+
     /*
      * F8 - mhmap_view_t API pro disassembler-window CDL integraci.
      *

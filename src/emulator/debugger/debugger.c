@@ -211,10 +211,15 @@ void debugger_exit ( void ) {
 
     /* CDL export při ukončení - dle nastaveného flag. Cesta a heuristika se
      * sestavují v cdl_reclife_save (NULL path = default z configu). Export
-     * přes sdílenou reclife vrstvu, chování beze změny oproti původnímu
-     * inline gate. */
+     * přes sdílenou reclife vrstvu. Volba je ve výchozím stavu zapnutá, proto
+     * se prázdný záznam nezapisuje: přepsal by nulami export z dřívějšího
+     * běhu se sběrem. */
     if ( g_debugger.cdl_export_on_exit ) {
-        reclife_save ( &s_cdl_reclife, NULL );
+        if ( mhmap_has_data ( ) ) {
+            reclife_save ( &s_cdl_reclife, NULL );
+        } else {
+            printf ( "Memory Heatmap export on exit skipped: nothing was recorded\n" );
+        };
     };
 
     /* trace-suite - flush + close pokud běží recording. */

@@ -4712,6 +4712,13 @@ void test_media_shared_image(void)
     overlay_media_fdd_info_text(&v.fdd[0], text, sizeof(text));
     TEST_ASSERT_NULL_MESSAGE(strstr(text, "Shared"), text);
     TEST_ASSERT_NULL_MESSAGE(strstr(text, "Read-only"), text);
+    /* do souboru zapisuje jiné médium (disk IDE8, Quick Disk): bez čísla mechaniky */
+    st_OVERLAY_VIEW_FDD other = v.fdd[1];
+    other.shared_with = -1;
+    other.shared_other_medium = true;
+    overlay_media_fdd_info_text(&other, text, sizeof(text));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(text, "Write-protected, file in use"), text);
+    TEST_ASSERT_NULL_MESSAGE(strstr(text, "FDD"), text);
 
     /* přepínač: zapnutý, zakázaný s důvodem; první mechaniku nic neomezuje */
     TEST_ASSERT_TRUE(overlay_fdd_wp_on(&v.fdd[1]));

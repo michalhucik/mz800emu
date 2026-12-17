@@ -1705,6 +1705,93 @@ static void test_slider_float_format_and_reset(void)
 }
 
 /**
+ * @brief Posuvník s krokem: 0,5 až 5 po 2 dá jen 0,5, 2,5, 4,5 a 5 (kraj mimo krok) tažením, šipkami i zápisem.
+ */
+static void test_slider_float_step(void)
+{
+    ImGuiContext *ctx = uf_context_create();
+    for (int s = 0; s < UF_SCALE_COUNT; s++) {
+        uf_set_scale(s);
+        float value = 3.0f;
+        ImRect track, box;
+        auto draw = [&]() {
+            ImVec4 t, b;
+            ImGui::SetNextItemWidth(ui_px(300.0f));
+            ui_slider_float_step("step", &value, 0.5f, 5.0f, 2.0f, "%.1f", UI_SLIDER_NO_RESET);
+            ui_widgets_test_slider_rects(&t, &b);
+            track = uf_rect4(t);
+            box = uf_rect4(b);
+        };
+        uf_frame(draw);
+        uf_frame(draw);
+        char msg[64];
+        snprintf(msg, sizeof(msg), "scale %.3f", (double)ui_scale_get());
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(3.0f, value, "the value is not touched without the user");
+
+        /* tažení přes celou drážku: jen platné hodnoty, neklesají a projdou všechny */
+        ImGuiIO &io = ImGui::GetIO();
+        const float knob = ui_px(UI_SLIDER_KNOB_R);
+        const float x0 = track.Min.x + knob, x1 = track.Max.x - knob;
+        const float valid[4] = {0.5f, 2.5f, 4.5f, 5.0f};
+        bool seen[4] = {false, false, false, false};
+        io.AddMousePosEvent(x0, uf_center(track).y);
+        uf_frame(draw);
+        io.AddMouseButtonEvent(0, true);
+        uf_frame(draw);
+        float last = 0.0f;
+        for (int i = 0; i <= 60; i++) {
+            io.AddMousePosEvent(x0 + (x1 - x0) * (float)i / 60.0f, uf_center(track).y);
+            uf_frame(draw);
+            uf_frame(draw);
+            bool ok = false;
+            for (int k = 0; k < 4; k++) {
+                if (value == valid[k]) ok = seen[k] = true;
+            }
+            snprintf(msg, sizeof(msg), "scale %.3f, point %d, value %g", (double)ui_scale_get(), i, (double)value);
+            TEST_ASSERT_TRUE_MESSAGE(ok && value >= last, msg);
+            last = value;
+        }
+        io.AddMouseButtonEvent(0, false);
+        uf_frame(draw);
+        uf_frame(draw);
+        for (int k = 0; k < 4; k++) TEST_ASSERT_TRUE_MESSAGE(seen[k], msg);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(5.0f, value, msg);
+
+        /* šipky: z kraje mimo krok na sousední násobek a zpět */
+        const float left[4] = {4.5f, 2.5f, 0.5f, 0.5f}, right[4] = {2.5f, 4.5f, 5.0f, 5.0f};
+        for (int k = 0; k < 4; k++) {
+            uf_key(ImGuiKey_LeftArrow, draw);
+            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(left[k], value, msg);
+        }
+        for (int k = 0; k < 4; k++) {
+            uf_key(ImGuiKey_RightArrow, draw);
+            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(right[k], value, msg);
+        }
+        /* hodnota od aplikace mimo krok: nejbližší násobek ve směru šipky */
+        value = 3.0f;
+        uf_key(ImGuiKey_LeftArrow, draw);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(2.5f, value, msg);
+        value = 3.0f;
+        uf_key(ImGuiKey_RightArrow, draw);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(4.5f, value, msg);
+
+        /* zápis číslem */
+        const struct { const char *text; float want; } typed[3] = {{"3.1", 2.5f}, {"99", 5.0f}, {"0", 0.5f}};
+        for (int k = 0; k < 3; k++) {
+            uf_click(uf_center(box), draw);
+            for (const char *p = typed[k].text; *p; p++) {
+                io.AddInputCharacter((unsigned int)*p);
+                uf_frame(draw);
+            }
+            uf_key(ImGuiKey_Enter, draw);
+            uf_frame(draw);
+            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(typed[k].want, value, typed[k].text);
+        }
+    }
+    uf_context_destroy(ctx);
+}
+
+/**
  * @brief Posuvník: zápis hodnoty číslem do pole hodnoty.
  *
  * Klik na pole hodnoty i Ctrl+klik na drážku začnou zápis; Enter hodnotu
@@ -3227,6 +3314,7 @@ int main(void)
     RUN_TEST(test_tabs_body_keeps_size);
     RUN_TEST(test_stepper_clamp_on_commit);
     RUN_TEST(test_slider_float_format_and_reset);
+    RUN_TEST(test_slider_float_step);
     RUN_TEST(test_slider_value_entry);
     RUN_TEST(test_slider_hover_no_id_conflict);
     RUN_TEST(test_level_meter_segments);

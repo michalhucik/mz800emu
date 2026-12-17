@@ -516,8 +516,10 @@ I18N_LANGS      := cs sk ja de it es nl fr pl uk
 # PAL a NTSC sdílí doménu mz700emu. Seznam používá dist (katalogy do
 # distribuce) a test-i18n-completeness.
 I18N_DOMAINS    := mz700emu mz800emu mz1500emu
-I18N_DOMAIN     := mz$(MZARCH)emu
+# MZARCH musí být nastavené dřív než I18N_DOMAIN (:= se vyhodnotí hned, bez
+# něj by doména byla "mzemu" a cíle bez MZARCH by žádný katalog nenašly).
 MZARCH          ?= 800
+I18N_DOMAIN     := mz$(MZARCH)emu
 
 # Všechny existující .po → odpovídající .mo (auto-build při make all)
 I18N_ALL_PO := $(wildcard $(I18N_LOCALE_DIR)/*/LC_MESSAGES/*.po)
@@ -558,14 +560,29 @@ i18n-update-pot-all:
 # msgstr novým podobným msgid. Bez něj fuzzy match propagoval "FDC State"
 # jako překlad pro "CTC State"/"PPI State"/"PSG State" napříč všemi jazyky
 # (regrese z per-chip-panels mutantu, viz Task 3 gdg-panel).
+# Když se nenajde žádný katalog (překlep v MZARCH) nebo msgmerge selže, cíl
+# skončí chybou.
 .PHONY: i18n-update-po
 i18n-update-po:
-	@for lang in $(I18N_LANGS); do \
+	@found=0; \
+	for lang in $(I18N_LANGS); do \
 	    po="$(I18N_LOCALE_DIR)/$$lang/LC_MESSAGES/$(I18N_DOMAIN).po"; \
 	    if [ -f "$$po" ]; then \
-	        echo "  msgmerge: $$lang"; \
-	        msgmerge --update --quiet --no-fuzzy-matching "$$po" $(I18N_LOCALE_DIR)/$(I18N_DOMAIN).pot; \
+	        found=1; \
+	        echo "  msgmerge: $$lang ($(I18N_DOMAIN))"; \
+	        msgmerge --update --quiet --no-fuzzy-matching "$$po" $(I18N_LOCALE_DIR)/$(I18N_DOMAIN).pot || exit 1; \
 	    fi; \
+	done; \
+	if [ $$found -eq 0 ]; then \
+	    echo "ERROR: no catalog $(I18N_DOMAIN).po found in $(I18N_LOCALE_DIR)/ (MZARCH=$(MZARCH))"; \
+	    exit 1; \
+	fi
+
+# i18n-update-po-all: msgmerge pro všechny architektury
+.PHONY: i18n-update-po-all
+i18n-update-po-all:
+	@for arch in 700 800 1500; do \
+	    $(MAKE) --no-print-directory i18n-update-po MZARCH=$$arch || exit 1; \
 	done
 
 # i18n-compile: vynucená kompilace .po → .mo (per arch, na rozdíl od auto)
@@ -811,7 +828,8 @@ help:
 	@echo "  make i18n-mo-auto                  Compile .po -> .mo (auto-called from 'make all')"
 	@echo "  make i18n-update-pot MZARCH=800    Extract translatable strings into .pot"
 	@echo "  make i18n-update-pot-all           Extract .pot for all architectures"
-	@echo "  make i18n-update-po                msgmerge .pot -> .po"
+	@echo "  make i18n-update-po MZARCH=800     msgmerge .pot -> .po"
+	@echo "  make i18n-update-po-all            msgmerge .pot -> .po for all architectures"
 	@echo "  make i18n-compile MZARCH=800       Force compile .po -> .mo"
 	@echo "  make i18n-compile-all              Force compile for all architectures"
 	@echo "  make i18n-translate LANG=cs        Auto-translate one language (Claude API)"

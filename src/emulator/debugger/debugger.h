@@ -87,7 +87,7 @@ extern "C"
         unsigned active;                          /**< Debug window otevřené */
         en_DEBUGGER_CPUHIST_MODE cpuhist_mode;    /**< Režim aktivace CPU Instruction History (default WITH_WINDOW_OR_BP) */
         en_DEBUGGER_MHMAP_MODE mhmap_mode;        /**< Režim aktivace Memory Heatmap / CDL (default OFF) */
-        unsigned cdl_export_on_exit;              /**< Exportovat CDL data při ukončení emulátoru (default 0) */
+        unsigned cdl_export_on_exit;              /**< Exportovat CDL data při ukončení emulátoru, když je něco nasbírané (výchozí v INI 1) */
         char *cdl_export_dir;                     /**< Cesta k cílovému adresáři CDL exportu (default "./cdl-export/") */
         char *cdl_export_name;                    /**< Basename pro meta.json bez extenze (default "cdl-export") */
         unsigned step_call;

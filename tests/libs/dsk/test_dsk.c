@@ -917,6 +917,54 @@ static st_HANDLER* create_uniform_image ( uint8_t tracks, uint8_t sides, uint8_t
 
 
 /**
+ * @brief Sektor menší než velikost z hlavičky stopy se čte a zapisuje jen ve své velikosti.
+ *
+ * Převzato z projektu mzdisk (test_sector_own_size). Volající s bufferem pevné délky dostane u sektoru
+ * jiné velikosti chybu a nic se nepřenese.
+ */
+void test_sector_own_size ( void ) {
+    st_HANDLER *h = create_uniform_image ( 3, 1, 4, DSK_SECTOR_SIZE_512, 0xE5 );
+    TEST_ASSERT_NOT_NULL ( h );
+    const uint32_t track = 0x100 + 0x900; /* stopa 1: hlavička 256 B a 4 x 512 B */
+    const uint8_t code = DSK_SECTOR_SIZE_256;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_write_on_offset ( h, track + 0x18 + 1 * 8 + 3, &code, 1 ) );
+
+    uint32_t offset = 0;
+    uint16_t ssize = 0;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_short_sector_info ( h, NULL, NULL, 1, 2, &offset, &ssize ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 256, ssize );
+    TEST_ASSERT_EQUAL_UINT32 ( track + 0x100 + 512, offset );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_short_sector_info ( h, NULL, NULL, 1, 3, &offset, &ssize ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 512, ssize );
+    TEST_ASSERT_EQUAL_UINT32 ( track + 0x100 + 768, offset );
+
+    const uint32_t size = h->spec.memspec.size;
+    uint8_t *want = (uint8_t *) malloc ( size );
+    TEST_ASSERT_NOT_NULL ( want );
+    memcpy ( want, h->spec.memspec.ptr, size );
+    uint8_t buf[512];
+    memset ( buf, 0xAA, sizeof ( buf ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_write_sector ( h, 1, 2, buf ) );
+    memset ( want + track + 0x100 + 512, 0xAA, 256 );
+    TEST_ASSERT_EQUAL_MEMORY ( want, h->spec.memspec.ptr, size );
+    memset ( buf, 0x55, sizeof ( buf ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_sector ( h, 1, 2, buf ) );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xAA, buf[255] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x55, buf[256] );
+
+    memset ( buf, 0x55, sizeof ( buf ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, dsk_read_sector_sized ( h, 1, 2, buf, 512 ) );
+    TEST_ASSERT_EQUAL_INT ( DSK_ERROR_SECTOR_SIZE, (int) h->err );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x55, buf[0] );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, dsk_write_sector_sized ( h, 1, 2, buf, 512 ) );
+    TEST_ASSERT_EQUAL_MEMORY ( want, h->spec.memspec.ptr, size );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_sector_sized ( h, 1, 2, buf, 256 ) );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xAA, buf[0] );
+    free ( want );
+}
+
+
+/**
  * @brief Vynuluje pole délky dat u všech sektorů jedné stopy.
  *
  * Napodobuje obraz vytvořený knihovnou dsk_tools < 3.4.0.
@@ -1230,6 +1278,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_diag_detects_zero_data_length );
     RUN_TEST ( test_repair_fills_zero_data_length );
     RUN_TEST ( test_repair_keeps_nonzero_data_length );
+    RUN_TEST ( test_sector_own_size );
 
     int result = UNITY_END ();
     mztest_teardown ();

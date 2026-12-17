@@ -16,6 +16,7 @@
 
 #include "device_request.h"
 #include "state_rev.h"
+#include "snapshot/snapshot_config.h"
 #include "mzarch/mzarch_config.h"
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/dbgapi_cmdrq.h"
@@ -220,6 +221,9 @@ void device_request_poll(void)
             const bool discarding = media_unsaved_allow_any(&r->args.discard);
             if (discarding) media_unsaved_discard_begin(&r->args.discard);
             res->rc = r->fn(&r->args);
+            /* volba změněná zásahem je volba uživatele, i když ji příští
+             * zásah vrátí na hodnotu ze snapshotu */
+            snapshot_config_note_user_change();
             /* řádky o zahození jen u provedeného zásahu (odmítnutý nic nezměnil) */
             if (discarding) (void) media_unsaved_discard_end(res->rc == 0);
             s_current_seq = 0;

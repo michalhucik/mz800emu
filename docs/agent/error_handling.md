@@ -180,7 +180,8 @@ compatibility and does **not** mean the ID is unknown.
   backups, the RAM disk image of the Unicard, the Quick Disk image,
   floppy images and the images of IDE8 and GIDE disks (same path, another
   path or a hard link). An image whose file another medium writes to is
-  inserted write-protected, an IDE8 or GIDE disk until it is inserted
+  inserted write-protected (a floppy with `warning` "Another medium already
+  writes to this image file. ..."), an IDE8 or GIDE disk until it is inserted
   again; unprotecting a Quick Disk or floppy while that medium still writes is
   refused (stderr "... stays write-protected", the INI keeps the
   protection). A RAM disk never takes such a file: the card's MOUNT 4
@@ -303,18 +304,14 @@ compatibility and does **not** mean the ID is unknown.
   memory only.
 - `emu_media_insert(slot="qd")` accepts a Quick Disk image in the MZQ
   format and in the QDF format (16-byte header `-QD format-`, the raw
-  stream of the disk). The format is recognized by the header, not by
-  the extension. A QDF image is converted to the MZQ stream in memory
-  and is always inserted **write-protected**, whatever `ro` says: the
-  emulator never writes to a `.qdf` file. The resource
-  `emulator://periph/qd` shows it as `readonly: true` and
-  `fs_readonly: true`, the Quick Disk menu as `[FS R/O]`; a write by the emulated program
-  ends with the write-protect state of the drive (SIO RR0 CTS = 0).
-  Blocks with a bad CRC-16 are converted too, with a warning on the
-  emulator's stderr. To write to the disk, use an MZQ image. A QDF file
-  larger than 331 848 bytes, or one without a single block, is refused
-  (the call fails, the drive stays empty and `emulator://periph/qd`
-  shows `readonly: false`, `fs_readonly: false`).
+  track of the disk). The format is recognized by the header, not by
+  the extension. A QDF is used as a track, without a conversion, and the
+  emulated program can write to it like to an MZQ (see
+  `emulator://docs/quickdisk`); `ro: true` write-protects it. A write to
+  a protected disk ends with the write-protect state of the drive (SIO
+  RR0 CTS = 0). A QDF file larger than 331 848 bytes, or with the header
+  alone, is refused (the call fails, the drive stays empty and
+  `emulator://periph/qd` shows `readonly: false`, `fs_readonly: false`).
 - Bundled Python wrapper: any tool result may carry `restarted: true`
   and `restart_reason` (a failed call: error text ending with
   `[restarted: true; ...]`). It means the previous backend ended

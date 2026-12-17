@@ -219,6 +219,11 @@ FDC1.
 - The drive menu shows "Shared with FDD n, write-protected" under the
   file name and the item **Read-only** is checked; the overlay menu shows
   the same note in the drive row and **Write protect** is on.
+- When a medium other than a floppy writes to the file (an IDE8 or GIDE
+  disk, a Quick Disk, the backup of a RAM disk), the image is inserted
+  protected in the same way. The message is "Another medium already writes
+  to this image file. It was inserted write-protected here to keep the image
+  file safe." and the note is "Write-protected, file in use".
 - While another drive may write to the file, the protection cannot be
   turned off: **Read-only** and **Write protect** are disabled and give
   the reason "The image is also inserted in FDD n, which may write to
@@ -428,6 +433,11 @@ DIRECT mode, DSK images should have a correct header.
   controller supports. Version 2.0.8 and older only formatted 1024 B
   sectors and could not read or write them. Older versions cannot finish
   such a transfer correctly from a snapshot saved in the middle of it.
+- **Sectors of different sizes on one track** - an Extended CPC DSK image
+  may have them, and reading, writing and READ TRACK transfer each one in
+  its own size. Version 2.0.8 and older used the size from the track header
+  for all of them; a write to a shorter sector overwrote the data behind it.
+  Formatting from the emulated computer always stores a track with one size.
 - **READ ADDRESS without rotation in time** - the command returns the ID
   fields in the order they have on the track (track, side, sector, length
   code N, CRC), each further command returns the next one. How many sectors

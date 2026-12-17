@@ -617,10 +617,11 @@ void overlay_media_fdd_info_text(const st_OVERLAY_VIEW_FDD *d, char *buf, size_t
     if (!d || !d->mounted) return;
     /* velikost dat obrazu; typ souborového systému jádro levně nezná */
     if (d->size_kb > 0) snprintf(buf, size, _("%u KB"), d->size_kb);
-    /* obraz sdílený s jinou mechanikou: poznámka místo obecného "Read-only" (do souboru smí zapisovat jen jedna mechanika) */
+    /* obraz sdílený s jinou mechanikou nebo médiem: poznámka místo obecného "Read-only" (do souboru smí zapisovat jen jedno) */
     char ro[128];
     ro[0] = '\0';
-    if (d->shared_readonly && d->shared_with >= 0) snprintf(ro, sizeof(ro), _("Shared with FDD %d, write-protected"), d->shared_with);
+    if (d->shared_readonly && d->shared_other_medium) snprintf(ro, sizeof(ro), "%s", _("Write-protected, file in use"));
+    else if (d->shared_readonly && d->shared_with >= 0) snprintf(ro, sizeof(ro), _("Shared with FDD %d, write-protected"), d->shared_with);
     else if (d->replay_protect) snprintf(ro, sizeof(ro), "%s", _("Read-only until reset"));
     else if (d->readonly) snprintf(ro, sizeof(ro), "%s", _("Read-only"));
     const size_t used = strlen(buf);
