@@ -8,12 +8,12 @@
  *     sektor, cylindr, jednotka / hlava, features);
  *   - dva pásy stavového registru vedle sebe (Master, Slave) s osmi
  *     pojmenovanými bity IDE8_STS_*; pás nepřipojené jednotky je zašedlý;
- *   - porovnávací tabulka Master / Slave: připojení, soubor obrazu,
+ *   - porovnávací tabulka Master / Slave: připojení, soubor obrazu, ochrana,
  *     geometrie, kapacita, poslední příkaz, adresování, šířka datové
  *     sběrnice, současný blok, poloha v sektoru a zbývající sektory.
  *
- * Bez vedlejších účinků: jen čte `g_ide8`, bez zámku (skaláry a ukazatel na
- * cestu k souboru, stejně jako dřív). Hodnota, která se změnila po klidu, je
+ * Bez vedlejších účinků: jen čte `g_ide8` pod device_state_lock(), protože cesty
+ * obrazů emu vlákno při výměně uvolňuje. Hodnota, která se změnila po klidu, je
  * UI_CHANGE_HOLD_S jantarová. Řádky nesou lidské popisky; název pole
  * struktury je v bublině.
  *
@@ -42,6 +42,7 @@
 
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
+#include "device_request.h"
 #endif
 
 extern "C"
@@ -61,6 +62,7 @@ enum en_IDE8_ROW
 {
     IDE8_ROW_CONNECTED = 0, /**< Connected */
     IDE8_ROW_FILE,          /**< File */
+    IDE8_ROW_PROTECTION,    /**< Read-only */
     IDE8_ROW_GEOMETRY,      /**< Geometry C/H/S */
     IDE8_ROW_TOTAL,         /**< Total sectors */
     IDE8_ROW_CMD,           /**< Last command */
@@ -181,10 +183,11 @@ static void render_ide8_drives(void)
     for (int i = 0; i < IDE8_DRIVES_COUNT; i++) ui_cmp_cell_flag(!off[i], &s_chg.cell[IDE8_ROW_CONNECTED][i]);
 
     ui_cmp_row(_("Image file"));
-    chip_tooltip(NULL, "filepath");
+    chip_tooltip(NULL, "image_path, filepath");
     for (int i = 0; i < IDE8_DRIVES_COUNT; i++)
     {
-        if (d[i].filepath && d[i].filepath[0]) ui_cmp_cell_path(d[i].filepath, off[i]);
+        const char *path = d[i].image_path ? d[i].image_path : d[i].filepath;
+        if (path && path[0]) ui_cmp_cell_path(path, off[i]);
         else ui_cmp_cell_text("-", true, NULL, 0);
     }
 
@@ -194,6 +197,20 @@ static void render_ide8_drives(void)
     {
         const bool open = d[i].fp != NULL;
         ui_cmp_cell_text(open ? _("open") : _("closed"), off[i] || !open, &s_chg.cell[IDE8_ROW_FILE][i], open ? 1u : 0u);
+    }
+
+    ui_cmp_row(_("Read-only"));
+    chip_tooltip(_("Effective write protection and its reason; a write command then ends with an error"), "readonly, in_use");
+    for (int i = 0; i < IDE8_DRIVES_COUNT; i++)
+    {
+        st_UI_CHANGE *chg = &s_chg.cell[IDE8_ROW_PROTECTION][i];
+        if (!d[i].fp) ui_cmp_cell_text("-", true, chg, 0);
+        else if (!d[i].readonly) ui_cmp_cell_text(_("no"), false, chg, 1);
+        else
+        {
+            snprintf(buf, sizeof(buf), "%s (%s)", _("yes"), d[i].in_use ? _("file in use") : _("file system"));
+            ui_cmp_cell_text(buf, false, chg, 2u + d[i].in_use);
+        }
     }
 
     ui_cmp_row(_("Geometry C/H/S"));
@@ -287,6 +304,8 @@ void imgui_ide8_state_window(bool *p_open)
         const bool do_close = ui_window_escape_pressed();
         if (ui_change_frame_gap(&s_last_frame)) memset(&s_chg, 0, sizeof(s_chg));
 
+        const bool lock = !device_state_lock_held();
+        if (lock) device_state_lock();
         render_ide8_controller();
 
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(floorf(ui_px(UI_ROW_GAP)), 0.0f));
@@ -302,6 +321,7 @@ void imgui_ide8_state_window(bool *p_open)
         ImGui::PopStyleVar();
 
         render_ide8_drives();
+        if (lock) device_state_unlock();
 
         if (do_close) *p_open = false;
     }

@@ -30,6 +30,8 @@
 #include "replay.h"
 #include "replay_format.h"
 #include "replay_media.h"
+#include "baseui/baseui.h"
+#include "i18n.h"
 #include "replay_ckpt.h"
 #include "media_writes.h"
 #include "device_request.h"
@@ -1906,7 +1908,19 @@ static void replay_rec_paused(void)
 }
 
 
-/** @brief Start záznamu (paused smyčka). @return NULL = v pořádku, jinak chyba anglicky. */
+/** @brief Text k disku, jehož obraz v záznamu není (replay_media_needs_image_copy()). */
+static const char s_image_copy_note[] = N_("The image of %s is too large to be stored in the input recording. Playback needs it "
+                                           "exactly as it is now: copy the file before the program writes to it.");
+
+
+/**
+ * @brief Start záznamu (paused smyčka).
+ * @param r       Požadavek.
+ * @param errbuf  Buffer pro text chyby nebo poznámky. @param errsize Velikost bufferu.
+ * @return NULL = v pořádku, jinak chyba anglicky.
+ * @post Při úspěchu je v @p errbuf poznámka pro volajícího ("" = žádná), kterou uživatel
+ *       dostal i jako zprávu.
+ */
 static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t errsize)
 {
     if (!r->path || !r->path[0]) return "no file name";
@@ -2045,6 +2059,13 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
     replay_ckpt_take();
     replay_publish();
     fprintf(stderr, "[REPLAY] recording to '%s' (hash interval %u frames)\n", r->path, s_rec->hash_interval);
+    char disks[32];
+    errbuf[0] = '\0';
+    if (replay_media_needs_image_copy(s_rec, disks, sizeof(disks)))
+    {
+        g_snprintf(errbuf, errsize, s_image_copy_note, disks);
+        baseui_show_message_tr(false, s_image_copy_note, disks);
+    };
     return NULL;
 }
 
@@ -4511,6 +4532,7 @@ void replay_on_paused(void)
     {
         char errbuf[REPLAY_STATUS_TEXT_MAX];
         const char *e = NULL;
+        const char *note = NULL; /* poznámka k úspěšnému požadavku */
         /* Revize stavu (state_rev.h, Z8): každý vyřízený požadavek (start,
          * stop, rewind, seek, goto) může stav změnit; i odmítnutý (bezpečný
          * směr). */
@@ -4528,7 +4550,8 @@ void replay_on_paused(void)
                     g_strlcpy(s_status.path, r->path ? r->path : "", sizeof(s_status.path));
                     g_mutex_unlock(&s_lock);
                     replay_publish_outcome(REPLAY_OUTCOME_ERROR, 0, e, NULL, REPLAY_GIDE_KEPT);
-                };
+                }
+                else note = errbuf;
                 break;
             case REPLAY_REQ_PLAY:
                 replay_hist_stop("mzr");
@@ -4587,7 +4610,7 @@ void replay_on_paused(void)
                 break;
             };
         };
-        replay_request_done(r->seq, e == NULL, e);
+        replay_request_done(r->seq, e == NULL, e ? e : note);
         replay_req_free(r);
     };
 

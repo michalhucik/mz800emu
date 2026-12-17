@@ -30,9 +30,6 @@
 #define O_BINARY 0
 #endif
 
-#if CFG_HWEXT_HAVE_IDE8
-#include "../ide8/ide8.h"
-#endif
 #if CFG_HWEXT_HAVE_ROMDISK
 #include "../romdisk/romdisk.h"
 #endif
@@ -137,27 +134,6 @@ int gide_image_write(st_GIDE_IMAGE *img, uint32_t lba, const uint8_t *buf)
     if (fflush(img->fp) != 0 || n != GIDE_SECTOR_SIZE)
         return -1;
     return 0;
-}
-
-bool gide_image_open_in_ide8(const st_FDC_FILEID *id)
-{
-#if CFG_HWEXT_HAVE_IDE8
-    for (int d = 0; d < IDE8_DRIVES_COUNT; d++) {
-        const st_IDE8_DRIVE *drv = &g_ide8.drive[d];
-        if (drv->connected != IDE8_STATE_CONNECTED || !drv->image_path)
-            continue;
-        char *resolved = sdlapp_paths_resolve_cfg(g_sdlapp->paths, drv->image_path);
-        st_FDC_FILEID other;
-        fdc_fileid_init(&other, resolved);
-        bool same = fdc_fileid_same(&other, id);
-        fdc_fileid_clear(&other);
-        g_free(resolved);
-        if (same)
-            return true;
-    }
-#endif
-    (void)id;
-    return false;
 }
 
 /**

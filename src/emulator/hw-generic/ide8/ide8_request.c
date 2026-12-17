@@ -13,13 +13,25 @@
 #include "ide8.h"
 #include "ide8_request.h"
 #include "device_request.h"
+#include "baseui/baseui.h"
+#include "i18n.h"
 
 
-/** @brief Zásah: připojení (i[0] mechanika, i[1] 0/1). */
+/** @brief Ohlásí uživateli obraz, který nejde otevřít; vrací -1 (výsledek zásahu). */
+static int ide8_request_open_failed(int drive_id, const char *path)
+{
+    baseui_show_message_tr(1, N_("IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays disconnected."), drive_id, path);
+    return -1;
+}
+
+
+/** @brief Zásah: připojení (i[0] mechanika, i[1] 0/1). Vrací -1, když obraz nejde otevřít. */
 static int ide8_request_exec_set_connected(const st_DEVICE_REQ_ARGS *a)
 {
-    ide8_drive_set_connected((en_IDE8_DRIVE)a->i[0], a->i[1] ? IDE8_STATE_CONNECTED : IDE8_STATE_DISCONNECTED);
-    return 0;
+    const en_IDE8_STATE want = a->i[1] ? IDE8_STATE_CONNECTED : IDE8_STATE_DISCONNECTED;
+    ide8_drive_set_connected((en_IDE8_DRIVE)a->i[0], want);
+    const st_IDE8_DRIVE *drive = &g_ide8.drive[a->i[0]];
+    return (drive->connected == want) ? 0 : ide8_request_open_failed(a->i[0], drive->filepath);
 }
 
 
@@ -37,21 +49,8 @@ uint32_t ide8_request_set_connected(int drive_id, int connected)
 /** @brief Zásah: nový obraz (i[0] mechanika, str cesta). */
 static int ide8_request_exec_set_image(const st_DEVICE_REQ_ARGS *a)
 {
-    st_IDE8_DRIVE *drive = &g_ide8.drive[a->i[0]];
-    if (drive->connected) {
-        ide8_drive_close_image(drive);
-    }
-    char *path = g_strdup(a->str);
-    if (EXIT_SUCCESS != ide8_drive_open_image(drive, path)) {
-        g_free(path);
-        return -1;
-    }
-    /* Dřívější callback cestu jen přepsal a původní řetězec ztratil.
-     * `filepath` alokuje cfgfile (malloc) nebo tento zásah (g_malloc);
-     * g_free() uvolní obojí (GLib >= 2.46 používá systémový alokátor). */
-    g_free(drive->filepath);
-    drive->filepath = path;
-    return 0;
+    if (EXIT_SUCCESS == ide8_drive_insert_image(&g_ide8.drive[a->i[0]], a->str)) return 0;
+    return ide8_request_open_failed(a->i[0], a->str);
 }
 
 

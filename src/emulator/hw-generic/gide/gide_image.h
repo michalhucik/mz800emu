@@ -112,16 +112,6 @@ int gide_image_read_sectors(st_GIDE_IMAGE *img, uint32_t lba, uint32_t count, ui
 int gide_image_write(st_GIDE_IMAGE *img, uint32_t lba, const uint8_t *buf);
 
 /**
- * @brief Má soubor otevřený některý disk IDE8?
- *
- * IDE8 si identitu souboru nepamatuje a mediafile_writer_find() ho nezná, porovnává se
- * proto cesta jeho otevřeného obrazu. IDE8 otvírá obraz vždy k zápisu.
- * @param id Identita souboru.
- * @return true = ano.
- */
-bool gide_image_open_in_ide8(const st_FDC_FILEID *id);
-
-/**
  * @brief Založí prázdný obraz vyplněný nulami.
  *
  * Soubor, který drží emulátor (media_exit_file_in_use(), připojený ROM Disk), odmítne

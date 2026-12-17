@@ -4,15 +4,15 @@
  *
  * Záložní soubory a obrazy médií, do kterých emulátor zapisuje: MZ-1R18
  * uživatele (SRAM), RAM disk karty Unicard (overlay), Pezik 0E8h a 068h se
- * zálohou, Quick Disk (hlavní a druhá mechanika karty), mechaniky FDD a disky
- * karty GIDE.
+ * zálohou, Quick Disk (hlavní a druhá mechanika karty), mechaniky FDD, disky
+ * karty GIDE a disky IDE8.
  * Tentýž fyzický soubor (i přes jinou cestu nebo pevný odkaz, identita
  * podle fdc_fileid.h) smí mít nejvýš jednoho zapisovatele.
  *
  * Pravidlo je pro všechna média stejné jako u mechanik FDD (fdc.h, oddíl
  * o sdíleném obrazu): médium, které soubor drží se zápisem, zůstává
  * zapisovatelem; médium, které tentýž soubor dostane později, do něj
- * nezapisuje. Mechanika FDD, Quick Disk a disk GIDE ho mají chráněné proti zápisu
+ * nezapisuje. Mechanika FDD, Quick Disk a disky GIDE a IDE8 ho mají chráněné proti zápisu
  * (stroj vidí ochranu), RAM disky (MZ-1R18, overlay, Pezik) mění obsah jen
  * v paměti emulátoru a do souboru ho nezapíšou. Ochrana platí do příštího
  * vložení nebo výslovné volby média; odchod prvního zapisovatele ji
@@ -32,8 +32,8 @@
  * Tento modul jen spojuje dotazy mezi subsystémy: každý subsystém hlídá
  * své vlastní mechaniky sám (fdc.c mezi mechanikami FDD, qdisk.c mezi
  * hlavní a druhou mechanikou, ramdisk.c mezi RAM disky, gide.c mezi disky
- * karty a proti IDE8, který se tohoto pravidla neúčastní) a pro ostatní
- * subsystémy se ptá přes mediafile_writer_find().
+ * karty, ide8.c mezi svými disky) a pro ostatní subsystémy se ptá přes
+ * mediafile_writer_find().
  *
  * License: GPLv3.
  */
@@ -58,7 +58,8 @@ extern "C"
         MEDIAFILE_SUBSYS_RAMDISK = 0, /**< RAM disky (ramdisk.c): MZ-1R18 uživatele, overlay karty, Pezik 0E8h a 068h. */
         MEDIAFILE_SUBSYS_QDISK,       /**< Quick Disk (qdisk.c): hlavní mechanika a druhá mechanika karty. */
         MEDIAFILE_SUBSYS_FDC,         /**< Mechaniky FDD všech řadičů (fdc.c). */
-        MEDIAFILE_SUBSYS_GIDE         /**< Disky karty GIDE (gide.c). */
+        MEDIAFILE_SUBSYS_GIDE,        /**< Disky karty GIDE (gide.c). */
+        MEDIAFILE_SUBSYS_IDE8         /**< Disky IDE8 (ide8.c). */
     } en_MEDIAFILE_SUBSYS;
 
     /**

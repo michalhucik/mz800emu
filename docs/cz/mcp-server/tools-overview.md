@@ -1614,7 +1614,10 @@ odmítne při běžícím autotype, aktivních Freeze Bytes nebo nahrávající
 kazetě. Zapisující akce breakpointů (`poke`, `set`) se nezaznamenají:
 manifest dostane varování.
 
-Vrací stav (viz `emu_replay_status`).
+Vrací stav (viz `emu_replay_status`). Člen `warning` navíc znamená, že
+záznam nese zapisovatelný disk IDE8 jen jako hash: k přehrání je potřeba
+obraz přesně ve stavu ze startu, soubor je proto nutné zkopírovat dřív, než
+do něj program zapíše.
 
 ### `emu_replay_record_stop`
 
@@ -2662,6 +2665,11 @@ když se znovu otevře (změna režimu úložiště nebo ochrany v menu). Do ver
 2.0.8 včetně sloty disket `ro` nebraly v úvahu: disketa se vložila podle
 konfigurace a změny se ukládaly do souboru obrazu.
 
+Slot `ide8`: když do souboru už zapisuje jiné médium, nebo když do něj
+nejde zapisovat, vloží se obraz jen pro čtení, odpověď má `warning`
+a `emu_media_state` ukazuje `ro: true`. `ro` u tohoto slotu nemá účinek.
+Viz [devices/ide8.md](../devices/ide8.md).
+
 Sloty `gide0` a `gide1` jsou disky karty GIDE (viz
 [devices/gide.md](../devices/gide.md)). `path` jde vložit i s odpojenou
 kartou: obraz se ověří, cesta uloží a disk se otevře s připojením karty.
@@ -2818,7 +2826,8 @@ Vrací:
 | `gide0`, `gide1` | Cesta obrazu. S odpojenou kartou, u odpojeného disku a u obrazu, který nejde otevřít, je `inserted: false` a cesta z nastavení. `""` bez zvoleného obrazu. |
 
 `ro` je skutečná ochrana vloženého média proti zápisu (volba uživatele,
-soubor bez práva zápisu, zavaděč Unicard v Quick Disku); bez média
+soubor bez práva zápisu nebo zapisovaný jiným médiem, zavaděč Unicard
+v Quick Disku); bez média
 `false`. Sloty `gide0` a `gide1` mají navíc `ro_requested`, volbu
 uživatele: `ro` true s `ro_requested` false znamená, že do souboru zapisuje
 jiné médium nebo že do něj nejde zapisovat.

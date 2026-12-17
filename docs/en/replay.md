@@ -390,7 +390,7 @@ in the replay file:
 |--------|--------|
 | floppy disks (all drives of FDC and of the second controller FDC1) | the image as the emulator holds it, including changes not yet saved to the file |
 | Quick Disk | the image (also the Unicard loader image) |
-| IDE8 disks | the image file |
+| IDE8 disks | the image file and the write protection (also an empty image) |
 | disks of the GIDE card | the image file; a writable image always whole |
 | tape | the tape file, the current block, the tape speed, custom pulses, polarity and block speeds |
 | files chosen in the CMT hack dialog | each chosen file |
@@ -418,6 +418,14 @@ larger image (typically an IDE8 disk) is stored only as a SHA-256 hash
 and the recording gets a warning; the playback then needs the same image
 mounted (it checks the hash and refuses to start otherwise) and works on
 a copy of it.
+
+An IDE8 disk over the limit that the program can write to is reported right
+when the recording starts. The playback needs the image as it was at that
+moment, so copy the file before the program writes to it. The program goes on
+running after the start: pause the emulation first, copy the file after the
+start and only then continue. The recording does
+not start when the image of an IDE8 disk cannot be read, or when two disks
+(IDE8 or GIDE) hold the same file and one of them can write to it.
 
 The ROM Disk counts first against the limit and is never stored as a
 hash only: when its image does not fit, the recording does not start.

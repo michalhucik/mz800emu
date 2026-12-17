@@ -23,6 +23,10 @@ extern "C" {
 
 /**
  * @brief Zařadí připojení nebo odpojení disku (ide8_drive_set_connected()).
+ *
+ * Když obraz nejde otevřít, disk zůstane odpojený, uživatel dostane zprávu
+ * a výsledek zásahu je -1.
+ *
  * @param drive_id  IDE8_DRIVE_MASTER nebo IDE8_DRIVE_SLAVE.
  * @param connected 0 = odpojit, jinak připojit obraz podle `filepath`.
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
@@ -34,7 +38,8 @@ uint32_t ide8_request_set_connected(int drive_id, int connected);
  *
  * Při provedení: připojený obraz se zavře, nový se otevře; po úspěchu se
  * cesta zapíše do `g_ide8.drive[].filepath` (původní řetězec se uvolní),
- * po chybě zůstane mechanika odpojená a cesta beze změny (návrat -1).
+ * po chybě zůstane mechanika odpojená, cesta beze změny a uživatel dostane
+ * zprávu (výsledek zásahu -1).
  *
  * @param drive_id IDE8_DRIVE_MASTER nebo IDE8_DRIVE_SLAVE.
  * @param path     Soubor obrazu (zkopíruje se; NULL nebo "" = nezařadí se).

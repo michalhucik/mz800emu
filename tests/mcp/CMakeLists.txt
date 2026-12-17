@@ -3326,7 +3326,18 @@ if(Python3_FOUND)
         LABELS  "e2e;mcp;pipe;gide"
         TIMEOUT 300
     )
-    message(STATUS "  tests/mcp: registered mcp_gide, mcp_gide_state "
+    # Disk IDE8: adresace, jeden zapisovatel, chybějící obraz, snapshot, záznam.
+    add_test(
+        NAME    mcp_ide8
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_ide8.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_ide8 PROPERTIES
+        LABELS  "e2e;mcp;pipe;ide8"
+        TIMEOUT 180
+    )
+    message(STATUS "  tests/mcp: registered mcp_gide, mcp_gide_state, mcp_ide8 "
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------

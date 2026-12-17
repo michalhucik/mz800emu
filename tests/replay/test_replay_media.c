@@ -38,6 +38,7 @@
 #include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <stdarg.h>
 #include <string.h>
 
 #include "emulator/replay.h"
@@ -451,12 +452,175 @@ void test_media_writes_counted_ide8(void)
         ide8_write_byte(IDE8_ADDR_DATA, 0x5A);
     };
     TEST_ASSERT_EQUAL_UINT32(before + 1, g_media_writes);
-    /* Sektor 1 v LBA = blok 0 (ide8_drive_assign_registers odečte 1). */
-    TEST_ASSERT_EQUAL_HEX8(0x5A, ide8_peek(0, 0));
+    /* LBA 1 = druhý sektor obrazu. */
+    TEST_ASSERT_EQUAL_HEX8(0x5A, ide8_peek(0, IDE8_SECTOR_SIZE));
+    TEST_ASSERT_EQUAL_HEX8(0x00, ide8_peek(0, 0));
 
     ide8_drive_close_image(hd);
     g_remove(hdd);
     g_free(hdd);
+}
+
+
+/** @brief Text zprávy uživateli z baseui_show_message_tr(), NULL = žádná. */
+static char *s_shown = NULL;
+
+/** @brief Náhrada zprávy uživateli: zapamatuje si její text. */
+void baseui_show_message_tr(bool is_error, const char *format, ...)
+{
+    (void)is_error;
+    va_list ap;
+    va_start(ap, format);
+    g_free(s_shown);
+    s_shown = g_strdup_vprintf(format, ap);
+    va_end(ap);
+}
+
+/** @brief Připojí obraz délky @p len jako disk IDE8 uživatele; vrátí cestu (g_free()). */
+static char *ide8_user_image(int unit, const char *name, size_t len)
+{
+    char *path = tmp_path(name);
+    char *zeros = g_malloc0(len + 1);
+    TEST_ASSERT_TRUE(g_file_set_contents(path, zeros, (gssize)len, NULL));
+    g_free(zeros);
+    st_IDE8_DRIVE *hd = &g_ide8.drive[unit];
+    g_free(hd->filepath);
+    hd->filepath = g_strdup(path);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, ide8_drive_open_image(hd, path));
+    return path;
+}
+
+/** @brief Spustí záznam a vrátí stav po vyřízení požadavku. */
+static void ide8_record(const char *mzr, st_REPLAY_STATUS *st)
+{
+    g_free(s_shown);
+    s_shown = NULL;
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    replay_get_status(st);
+}
+
+/** @brief Ukončí záznam po jednom snímku, ověří uložení a vrátí jeho médium (@p d uvolní volající). */
+static const st_REPLAY_MEDIA *ide8_stop(const char *mzr, const char *slot, st_REPLAY_DATA **d)
+{
+    next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+    *d = replay_data_read(mzr, NULL);
+    TEST_ASSERT_NOT_NULL(*d);
+    const st_REPLAY_MEDIA *m = replay_data_find_media(*d, slot);
+    TEST_ASSERT_NOT_NULL(m);
+    return m;
+}
+
+/** @brief Odpojí disk, vrátí výchozí cestu a smaže soubory. */
+static void ide8_cleanup(int unit, char *img, char *mzr)
+{
+    ide8_drive_eject_image(&g_ide8.drive[unit]);
+    g_free(g_ide8.drive[unit].filepath);
+    g_ide8.drive[unit].filepath = g_strdup("");
+    g_remove(img);
+    g_free(img);
+    if (mzr) g_remove(mzr);
+    g_free(mzr);
+}
+
+
+/* Připojený prázdný obraz je médium délky 0: při přehrání je disk také připojený. */
+void test_ide8_empty_image(void)
+{
+    char *img = ide8_user_image(0, "empty.img", 0), *mzr = tmp_path("empty.mzr");
+    st_REPLAY_STATUS st;
+    ide8_record(mzr, &st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_STRING("", st.request_message);
+    st_REPLAY_DATA *d;
+    const st_REPLAY_MEDIA *m = ide8_stop(mzr, "ide8.0", &d);
+    TEST_ASSERT_EQUAL_UINT64(0, m->size);
+    TEST_ASSERT_NOT_NULL(m->data);
+    replay_data_free(d);
+
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_INT(IDE8_STATE_CONNECTED, g_ide8.drive[0].connected);
+    TEST_ASSERT_TRUE(strcmp(img, g_ide8.drive[0].image_path) != 0);
+    next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+    TEST_ASSERT_EQUAL_INT(IDE8_STATE_CONNECTED, g_ide8.drive[0].connected);
+    TEST_ASSERT_EQUAL_STRING(img, g_ide8.drive[0].image_path);
+    ide8_cleanup(0, img, mzr);
+}
+
+
+/* Obraz nad limitem: záznam se povolí, uživatel se hned dozví, že potřebuje kopii. */
+void test_ide8_over_limit_is_announced(void)
+{
+    char *img = ide8_user_image(1, "big.img", 1024 * 1024), *mzr = tmp_path("big.mzr");
+    replay_media_test_set_embed_limit(1024 * 1024 - 1);
+    const char *note = "The image of IDE8 HDD1 is too large to be stored in the input recording. Playback needs it "
+                       "exactly as it is now: copy the file before the program writes to it.";
+    st_REPLAY_STATUS st;
+    ide8_record(mzr, &st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_STRING(note, st.request_message);
+    TEST_ASSERT_EQUAL_STRING(note, s_shown);
+    st_REPLAY_DATA *d;
+    const st_REPLAY_MEDIA *m = ide8_stop(mzr, "ide8.1", &d);
+    TEST_ASSERT_NULL(m->data);
+    TEST_ASSERT_EQUAL_UINT64(1024 * 1024, m->size);
+    replay_data_free(d);
+
+    /* disk jen pro čtení program nezmění, kopie není potřeba */
+    ide8_drive_reopen_image(&g_ide8.drive[1], IDE8_OPEN_READONLY);
+    ide8_record(mzr, &st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_STRING("", st.request_message);
+    TEST_ASSERT_NULL(s_shown);
+    m = ide8_stop(mzr, "ide8.1", &d);
+    TEST_ASSERT_TRUE(m->readonly);
+    replay_data_free(d);
+    replay_media_test_set_embed_limit(0);
+
+    /* přehrání ochranu zachová i na své kopii */
+    ide8_record(mzr, &st);
+    ide8_stop(mzr, "ide8.1", &d);
+    replay_data_free(d);
+    ide8_drive_reopen_image(&g_ide8.drive[1], 0);
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    TEST_ASSERT_EQUAL_UINT8(1, g_ide8.drive[1].readonly);
+    next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+    TEST_ASSERT_EQUAL_UINT8(0, g_ide8.drive[1].readonly);
+    ide8_cleanup(1, img, mzr);
+}
+
+
+/* Jeden soubor v obou discích: přehrání má dvě kopie, záznam se odmítne a stav zůstane. */
+void test_ide8_shared_image_refused(void)
+{
+    char *img = ide8_user_image(0, "shared.img", 4096), *mzr = tmp_path("shared.mzr");
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, ide8_drive_open_image(&g_ide8.drive[1], img));
+    st_REPLAY_STATUS st;
+    ide8_record(mzr, &st);
+    TEST_ASSERT_FALSE(st.request_ok);
+    TEST_ASSERT_EQUAL_STRING("IDE8 disk 0 and IDE8 disk 1 use the same image file and one of them can write to it; "
+                             "for an input recording disconnect one or use a copy of the file", st.request_message);
+    TEST_ASSERT_EQUAL_INT(IDE8_STATE_CONNECTED, g_ide8.drive[1].connected);
+    ide8_drive_eject_image(&g_ide8.drive[1]);
+    ide8_record(mzr, &st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    st_REPLAY_DATA *d;
+    ide8_stop(mzr, "ide8.0", &d);
+    replay_data_free(d);
+    ide8_cleanup(0, img, mzr);
 }
 
 
@@ -3005,6 +3169,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_media_restore_keeps_drive_attributes);
     RUN_TEST(test_qdisk_buffer_mount);
     RUN_TEST(test_media_writes_counted_ide8);
+    RUN_TEST(test_ide8_empty_image);
+    RUN_TEST(test_ide8_over_limit_is_announced);
+    RUN_TEST(test_ide8_shared_image_refused);
     RUN_TEST(test_cmt_window_ops_recorded);
     RUN_TEST(test_cmt_guarded_op_dropped_not_recorded);
     RUN_TEST(test_cmt_guarded_drop_counted_not_in_playback);

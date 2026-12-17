@@ -22442,6 +22442,7 @@ static JsonObject *_replay_status_to_json(const st_REPLAY_STATUS *st) {
  *
  * Chyba požadavku (`request_ok` false) = EMU_ERROR s textem z emu vlákna;
  * nevyřízení do MCP_REPLAY_REQUEST_TIMEOUT_MS = EMU_ERROR "not processed".
+ * Poznámku k úspěšnému požadavku nese člen `warning` (bez ní chybí).
  */
 static en_MCP_DISPATCH_RESULT _replay_finish_request(int64_t req_id, uint32_t seq,
                                                      char **out_response) {
@@ -22455,7 +22456,9 @@ static en_MCP_DISPATCH_RESULT _replay_finish_request(int64_t req_id, uint32_t se
         return _err_response(req_id, st.request_message[0] ? st.request_message : "replay request failed",
                              MCP_DISPATCH_EMU_ERROR, out_response);
     }
-    return _ok_response(req_id, _replay_status_to_json(&st), out_response);
+    JsonObject *o = _replay_status_to_json(&st);
+    if (st.request_message[0]) json_object_set_string_member(o, "warning", st.request_message);
+    return _ok_response(req_id, o, out_response);
 }
 
 

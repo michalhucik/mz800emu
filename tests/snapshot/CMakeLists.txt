@@ -111,3 +111,11 @@ mz_add_test(snapshot-gide
     SOURCES  test_snapshot_gide.c
     LABELS   "emu;snapshot"
 )
+
+# Řadič IDE8: rozdělané přenosy, jiný vložený obraz, stavy z verze 2.0.8,
+# odmítnutí neplatných hodnot.
+mz_add_test(snapshot-ide8
+    TYPE     EMU
+    SOURCES  test_snapshot_ide8.c
+    LABELS   "emu;snapshot"
+)

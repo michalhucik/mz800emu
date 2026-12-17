@@ -75,12 +75,19 @@ extern "C"
      * image file or eject the disk"; obraz jen pro čtení v tom případě
      * v záznamu chybí a záznam dostane varování.
      *
-     * Drží-li oba disky tentýž soubor a aspoň jeden do něj může zapisovat,
-     * je to chyba "GIDE disks 0 and 1 use the same image file and one of
-     * them can write to it; ..." (předem ji vrátí už
+     * Drží-li dva disky (GIDE, IDE8) tentýž soubor a aspoň jeden do něj
+     * může zapisovat, je to chyba "GIDE disks 0 and 1 use the same image
+     * file and one of them can write to it; ..." nebo "IDE8 disk N and ...
+     * use the same image file ..." (předem ji vrátí už
      * replay_media_check_fits()): přehrání má dvě kopie a zápis jednoho
      * disku by druhý neviděl. Oba jen pro čtení a dva různé soubory se
      * stejným obsahem projdou.
+     *
+     * Disky IDE8 nesou skutečnou ochranu proti zápisu. Prázdný obraz je
+     * médium délky 0. Obraz nad limitem se uloží jen jako hash i se
+     * zápisem (viz replay_media_needs_image_copy()); obraz, který nejde
+     * přečíst, je chyba "IDE8 disk N image cannot be read for an input
+     * recording; check the image file or disconnect the disk".
      *
      * Připojený ROM disk (CONNECTED) jde jako první a vždy celý: položka
      * `romdisk` (cesta, délka, SHA-256, jen pro čtení); nevejde-li se do
@@ -103,11 +110,26 @@ extern "C"
     const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize);
 
     /**
+     * @brief Které zapisovatelné disky nese záznam jen jako hash?
+     *
+     * Program takový obraz může během záznamu změnit a přehrání pak
+     * potřebuje jeho kopii z doby startu; uživatel se to musí dozvědět,
+     * dokud ji jde pořídit. Týká se disků IDE8 (karta GIDE záznam se
+     * zapisovatelným obrazem nad limitem odmítne).
+     *
+     * @param d    Záznam po replay_media_capture().
+     * @param out  Seznam disků ("IDE8 HDD0, IDE8 HDD1"), "" = žádný.
+     * @param size Velikost @p out (stačí 32 bajtů).
+     * @return true = aspoň jeden disk.
+     */
+    bool replay_media_needs_image_copy(const st_REPLAY_DATA *d, char *out, size_t size);
+
+    /**
      * @brief Předběžná kontrola před startem záznamu: dají se média zaznamenat?
      *
      * Stejná pravidla i pořadí médií jako replay_media_capture() (připojený
      * ROM disk, páska s neuloženými změnami, zapisovatelné disky připojené
-     * karty GIDE, společný soubor obou disků), ale bez změny čehokoli: záznam
+     * karty GIDE, společný soubor dvou disků), ale bez změny čehokoli: záznam
      * vstupů ji volá dřív, než uloží a znovu načte startovní snapshot, takže
      * odmítnutý start stav stroje nemění. Nečitelný obraz pozná až
      * replay_media_capture(), obsah se tu nečte.

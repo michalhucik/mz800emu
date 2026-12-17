@@ -99,7 +99,7 @@ static bool unit_ok(int unit)
 }
 
 /**
- * @brief Kdo jiný do souboru zapisuje: jiné médium, jiný disk karty, disk IDE8.
+ * @brief Kdo jiný do souboru zapisuje: jiné médium nebo druhý disk karty.
  * @param unit Disk, pro který se obraz otvírá (sám se nepočítá).
  * @param id   Identita souboru.
  * @return Anglický popis, NULL = nikdo.
@@ -114,7 +114,7 @@ static const char *other_writer(int unit, const st_FDC_FILEID *id)
         if (u != unit && img->fp && !img->readonly && fdc_fileid_same(&img->id, id))
             return "the other GIDE disk";
     }
-    return gide_image_open_in_ide8(id) ? "IDE8 hard disk" : NULL;
+    return NULL;
 }
 
 /**

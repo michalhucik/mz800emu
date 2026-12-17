@@ -841,8 +841,8 @@ static void test_load_empty_slot_closes_disk(void)
     assert_notice("GIDE HDD1: empty (b.img was disconnected)");
     TEST_ASSERT_EQUAL_STRING("The snapshot was saved with different disks:\n"
                              "GIDE HDD1: empty (b.img was disconnected)\n"
-                             "You can connect the disconnected card or disks again in HW & Devices > GIDE "
-                             "(experimental). Other inserted disks were kept.", s_shown);
+                             "You can connect the disconnected devices or disks again in HW & Devices. "
+                             "Other inserted disks were kept.", s_shown);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_log, "were disconnected as listed, other inserted disks were kept:"), s_log);
     TEST_ASSERT_NULL_MESSAGE(strstr(s_log, "the inserted disks were kept"), s_log);
     snapshot_media_get_notice(&shown1);
@@ -1001,7 +1001,7 @@ static void test_old_snapshot_disconnects(void)
     gide_set_connected(true);
     TEST_ASSERT_NOT_NULL(gide_drive_open_path(1));
     load(snap);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected card"), s_shown);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected devices"), s_shown);
     assert_notice("GIDE card: not connected in the snapshot, it was disconnected\n"
                   "GIDE HDD0: empty (a.img was disconnected)\n"
                   "GIDE HDD1: empty (b.img was disconnected)");
@@ -1020,7 +1020,7 @@ static void test_old_snapshot_disconnects(void)
     gide_set_connected(true);
     load(snap);
     assert_notice("GIDE card: not connected in the snapshot, it was disconnected");
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected card"), s_shown);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected devices"), s_shown);
     g_bytes_unref(snap);
 }
 
@@ -1494,7 +1494,7 @@ static void test_rejected_load_closes_disks(void)
                                  s_b, s_b);
     assert_notice(want);
     g_free(want);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected card"), s_shown);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_shown, "You can connect the disconnected devices"), s_shown);
     expect_disks_closed("optional component 'gide': ");
     load_logged(bad);
     assert_notice(NULL); /* už není co odpojit */

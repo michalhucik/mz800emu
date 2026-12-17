@@ -118,10 +118,10 @@ void snapshot_media_notice_show(void)
     }
     if (!s_notice_last || strcmp(s_notice_last, s_notice_en->str) != 0) {
         if (s_notice_disconnected) {
-            fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, the GIDE card or its disks "
+            fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, some devices or disks "
                             "were disconnected as listed, other inserted disks were kept:\n%s\n", s_notice_en->str);
             baseui_show_message_tr(0, N_("The snapshot was saved with different disks:\n%s\nYou can connect the "
-                                         "disconnected card or disks again in HW & Devices > GIDE (experimental). "
+                                         "disconnected devices or disks again in HW & Devices. "
                                          "Other inserted disks were kept."), s_notice_tr->str);
         } else {
             fprintf(stderr, "Snapshot [media]: the snapshot was saved with different disks, the inserted disks were kept:\n%s\n",

@@ -63,6 +63,8 @@ static st_REPLAY_MEDIA_FDC_ORIG s_orig_fdc[FDC_INSTANCE_COUNT][FDC_NUM_DRIVES];
 static bool s_qd_changed = false;                   /**< Přehrání změnilo Quick Disk. */
 static bool s_ide8_changed[IDE8_DRIVES_COUNT];      /**< Přehrání změnilo disk IDE8. */
 static bool s_ide8_connected[IDE8_DRIVES_COUNT];    /**< Disk byl před přehráním připojený. */
+/** @brief Obraz disku IDE8 před přehráním zapisovalo jiné médium (st_IDE8_DRIVE::in_use). */
+static uint8_t s_ide8_in_use[IDE8_DRIVES_COUNT];
 #if CFG_HWEXT_HAVE_GIDE
 static bool s_gide_changed[GIDE_UNITS];             /**< Přehrání změnilo disk karty GIDE. */
 static bool s_gide_open[GIDE_UNITS];                /**< Disk měl před přehráním otevřený obraz uživatele. */
@@ -434,8 +436,20 @@ static const char *replay_media_gide_too_large(int unit, uint64_t size, char *er
 #endif
 
 
+#if CFG_HWEXT_HAVE_GIDE || CFG_HWEXT_HAVE_IDE8
+/** @brief Otevřený obraz jednoho disku pro replay_media_shared(). */
+typedef struct st_REPLAY_OPEN_DISK
+{
+    const char *device;      /**< "GIDE" nebo "IDE8". */
+    int unit;                /**< Číslo disku. */
+    const st_FDC_FILEID *id; /**< Totožnost souboru (vlastní disk). */
+    bool readonly;           /**< Disk do souboru nezapisuje. */
+} st_REPLAY_OPEN_DISK;
+#endif
+
+
 /**
- * @brief Drží oba disky karty GIDE tentýž soubor, do kterého některý z nich zapisuje?
+ * @brief Drží dva disky (IDE8, GIDE) tentýž soubor, do kterého některý z nich zapisuje?
  *
  * Živý disk vidí zápisy druhého hned, přehrání má ale pro každý slot vlastní kopii, takže by
  * se rozjelo při prvním čtení změněného sektoru. Rozhoduje totožnost otevřených souborů
@@ -445,26 +459,51 @@ static const char *replay_media_gide_too_large(int unit, uint64_t size, char *er
  * @return NULL = ne (i bez karty nebo s jedním diskem); jinak text chyby v @p errbuf.
  * @pre Emu vlákno.
  */
-static const char *replay_media_gide_shared(char *errbuf, size_t errsize)
+static const char *replay_media_shared(char *errbuf, size_t errsize)
 {
+#if CFG_HWEXT_HAVE_GIDE || CFG_HWEXT_HAVE_IDE8
+    st_REPLAY_OPEN_DISK disk[4];
+    int count = 0;
+#if CFG_HWEXT_HAVE_IDE8
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
+    {
+        const st_IDE8_DRIVE *drive = &g_ide8.drive[n];
+        if (drive->fp) disk[count++] = (st_REPLAY_OPEN_DISK){ "IDE8", n, &drive->id, drive->readonly != 0 };
+    };
+#endif
 #if CFG_HWEXT_HAVE_GIDE
-    if (replay_media_gide_size(0) == 0 || replay_media_gide_size(1) == 0) return NULL;
-    if (gide_drive_is_readonly(0) && gide_drive_is_readonly(1)) return NULL;
-    if (!fdc_fileid_same(&g_gide.drive[0].img.id, &g_gide.drive[1].img.id)) return NULL;
-    g_snprintf(errbuf, errsize, "GIDE disks 0 and 1 use the same image file and one of them can write to it; "
-                                "for an input recording set both to Read-only, eject one or use a copy of the file");
-    return errbuf;
+    for (int n = 0; n < GIDE_UNITS; n++)
+    {
+        if (replay_media_gide_size(n) != 0)
+            disk[count++] = (st_REPLAY_OPEN_DISK){ "GIDE", n, &g_gide.drive[n].img.id, gide_drive_is_readonly(n) };
+    };
+#endif
+    for (int a = 0; a < count; a++)
+    {
+        for (int b = a + 1; b < count; b++)
+        {
+            if ((disk[a].readonly && disk[b].readonly) || !fdc_fileid_same(disk[a].id, disk[b].id)) continue;
+            if (disk[a].device[0] == 'G')
+                g_snprintf(errbuf, errsize, "GIDE disks 0 and 1 use the same image file and one of them can write to it; "
+                                            "for an input recording set both to Read-only, eject one or use a copy of the file");
+            else
+                g_snprintf(errbuf, errsize, "%s disk %d and %s disk %d use the same image file and one of them can write "
+                                            "to it; for an input recording disconnect one or use a copy of the file",
+                           disk[a].device, disk[a].unit, disk[b].device, disk[b].unit);
+            return errbuf;
+        };
+    };
 #else
     (void)errbuf;
     (void)errsize;
-    return NULL;
 #endif
+    return NULL;
 }
 
 
 const char *replay_media_check_fits(char *errbuf, size_t errsize)
 {
-    if (replay_media_gide_shared(errbuf, errsize)) return errbuf;
+    if (replay_media_shared(errbuf, errsize)) return errbuf;
 
     /* ROM disk jde do záznamu vždy celý: nad limitem záznam nezačne */
     uint64_t budget = s_embed_limit;
@@ -531,7 +570,7 @@ const char *replay_media_check_fits(char *errbuf, size_t errsize)
     if (!gide_writable) return NULL;
 
 #if CFG_HWEXT_HAVE_IDE8
-    for (int n = 0; n < IDE8_DRIVES_COUNT; n++) replay_media_budget_take(ide8_drive_image_size((en_IDE8_DRIVE)n), &budget);
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++) replay_media_budget_take((uint64_t)MAX(ide8_drive_image_size((en_IDE8_DRIVE)n), 0), &budget);
 #endif
 #if CFG_HWEXT_HAVE_GIDE
     for (int n = 0; n < GIDE_UNITS; n++)
@@ -551,7 +590,7 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
     char slot[REPLAY_SLOT_MAX];
     d->media_known = true;
 
-    if (replay_media_gide_shared(errbuf, errsize)) return errbuf;
+    if (replay_media_shared(errbuf, errsize)) return errbuf;
 
     /* ROM disk první: vkládá se vždy celý (replay_media_romdisk_reserve()) */
     if (replay_media_romdisk_reserve(&budget, errbuf, errsize)) return errbuf;
@@ -647,10 +686,23 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
 #if CFG_HWEXT_HAVE_IDE8
     for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
     {
-        uint64_t size = ide8_drive_image_size((en_IDE8_DRIVE)n);
-        if (size == 0) continue;
+        const st_IDE8_DRIVE *drive = &g_ide8.drive[n];
+        if (!drive->fp) continue;
+        const int64_t size = ide8_drive_image_size((en_IDE8_DRIVE)n);
+        const bool readonly = drive->readonly != 0;
         replay_media_ide8_slot(slot, n);
-        replay_media_add_disk(d, slot, "an IDE8", g_ide8.drive[n].filepath, size, false, replay_media_read_ide8, n, &budget);
+        if (size == 0)
+        {
+            /* prázdný obraz je také připojený disk: program v něm čte nuly a zápisem ho založí */
+            replay_data_add_media(d, slot, drive->image_path, (const uint8_t *)"", 0, NULL, readonly);
+        }
+        else if (size < 0 || !replay_media_add_disk(d, slot, "an IDE8", drive->image_path, (uint64_t)size, readonly,
+                                                    replay_media_read_ide8, n, &budget))
+        {
+            g_snprintf(errbuf, errsize, "IDE8 disk %d image cannot be read for an input recording; "
+                                        "check the image file or disconnect the disk", n);
+            return errbuf;
+        };
     };
 #endif
 
@@ -677,6 +729,29 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
     };
 #endif
     return NULL;
+}
+
+
+/* Doxygen viz replay_media.h. */
+bool replay_media_needs_image_copy(const st_REPLAY_DATA *d, char *out, size_t size)
+{
+    if (size) out[0] = '\0';
+    bool any = false;
+#if CFG_HWEXT_HAVE_IDE8
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
+    {
+        char slot[REPLAY_SLOT_MAX], name[32];
+        replay_media_ide8_slot(slot, n);
+        const st_REPLAY_MEDIA *m = replay_data_find_media(d, slot);
+        if (!m || m->data || m->readonly) continue;
+        g_snprintf(name, sizeof(name), "%sIDE8 HDD%d", any ? ", " : "", n);
+        g_strlcat(out, name, size);
+        any = true;
+    };
+#else
+    (void)d;
+#endif
+    return any;
 }
 
 
@@ -1394,6 +1469,55 @@ static char *replay_media_disk_copy(const st_REPLAY_MEDIA *m, replay_media_read_
 }
 
 
+#if CFG_HWEXT_HAVE_IDE8
+/**
+ * @brief Nasadí disky IDE8 ze záznamu jako dočasné kopie, ostatní disky odpojí.
+ *
+ * Kopie obou disků vzniknou před zavřením prvního z nich a bez zámku stavu zařízení:
+ * obraz může mít stovky MB a vlákno UI bere zámek v každém snímku. Pod zámkem se disky
+ * jen přepnou (cestu otevřeného obrazu čte menu a okno IDE8 State).
+ * @param d       Záznam.
+ * @param errbuf  Buffer pro text chyby. @param errsize Velikost bufferu.
+ * @return NULL = v pořádku; jinak text chyby, změněné disky vrátí replay_media_restore().
+ * @pre Emu vlákno, emulace stojí.
+ */
+static const char *replay_media_prepare_ide8(const st_REPLAY_DATA *d, char *errbuf, size_t errsize)
+{
+    const char *err = NULL;
+    const st_REPLAY_MEDIA *media[IDE8_DRIVES_COUNT] = { NULL };
+    char *copy[IDE8_DRIVES_COUNT] = { NULL };
+    for (int n = 0; n < IDE8_DRIVES_COUNT && !err; n++)
+    {
+        char slot[REPLAY_SLOT_MAX];
+        replay_media_ide8_slot(slot, n);
+        media[n] = replay_data_find_media(d, slot);
+        if (!media[n]) continue;
+        const bool connected = (g_ide8.drive[n].connected == IDE8_STATE_CONNECTED);
+        copy[n] = replay_media_disk_copy(media[n], connected ? replay_media_read_ide8 : NULL, n, &err, errbuf, errsize);
+    };
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    for (int n = 0; n < IDE8_DRIVES_COUNT && !err; n++)
+    {
+        st_IDE8_DRIVE *drive = &g_ide8.drive[n];
+        const bool connected = (drive->connected == IDE8_STATE_CONNECTED);
+        if (!copy[n] && !connected) continue;
+        s_ide8_changed[n] = true;
+        s_ide8_connected[n] = connected;
+        s_ide8_in_use[n] = drive->in_use;
+        ide8_drive_close_image(drive);
+        if (copy[n] && ide8_drive_open_image_ex(drive, copy[n], media[n]->readonly ? IDE8_OPEN_READONLY : 0) != EXIT_SUCCESS)
+        {
+            err = replay_media_fail(errbuf, errsize, "slot %s: cannot mount the disk image of the recording", media[n]->slot);
+        };
+    };
+    if (took_lock) device_state_unlock();
+    for (int n = 0; n < IDE8_DRIVES_COUNT; n++) g_free(copy[n]);
+    return err;
+}
+#endif
+
+
 #if CFG_HWEXT_HAVE_GIDE
 /**
  * @brief Nasadí disky karty GIDE ze záznamu jako dočasné kopie, ostatní disky zavře.
@@ -1628,30 +1752,7 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
     if (!err) err = replay_media_prepare_cmt(d, errbuf, errsize);
 
 #if CFG_HWEXT_HAVE_IDE8
-    for (int n = 0; n < IDE8_DRIVES_COUNT && !err; n++)
-    {
-        st_IDE8_DRIVE *drive = &g_ide8.drive[n];
-        replay_media_ide8_slot(slot, n);
-        const st_REPLAY_MEDIA *m = replay_data_find_media(d, slot);
-        bool connected = (drive->connected == IDE8_STATE_CONNECTED);
-        if (!m && !connected) continue;
-        s_ide8_changed[n] = true;
-        s_ide8_connected[n] = connected;
-        if (!m)
-        {
-            ide8_drive_close_image(drive);
-            continue;
-        };
-
-        char *tmp = replay_media_disk_copy(m, connected ? replay_media_read_ide8 : NULL, n, &err, errbuf, errsize);
-        if (!tmp) break;
-        ide8_drive_close_image(drive);
-        if (ide8_drive_open_image(drive, tmp) != EXIT_SUCCESS)
-        {
-            err = replay_media_fail(errbuf, errsize, "slot %s: cannot mount the disk image of the recording", slot);
-        };
-        g_free(tmp);
-    };
+    if (!err) err = replay_media_prepare_ide8(d, errbuf, errsize);
 #endif
 
 #if CFG_HWEXT_HAVE_GIDE
@@ -1716,14 +1817,23 @@ void replay_media_restore(void)
 #endif
 
 #if CFG_HWEXT_HAVE_IDE8
+    const bool ide8_took_lock = !device_state_lock_held();
+    if (ide8_took_lock) device_state_lock();
     for (int n = 0; n < IDE8_DRIVES_COUNT; n++)
     {
         if (!s_ide8_changed[n]) continue;
         s_ide8_changed[n] = false;
         st_IDE8_DRIVE *drive = &g_ide8.drive[n];
         ide8_drive_close_image(drive);
-        if (s_ide8_connected[n]) ide8_drive_open_image(drive, drive->filepath);
+        if (!s_ide8_connected[n]) continue;
+        /* Obraz, který před přehráním zapisovalo jiné médium, zůstane jen
+         * pro čtení: to se vrací až po IDE8 (karta GIDE). */
+        if (ide8_drive_reopen_image(drive, s_ide8_in_use[n] ? IDE8_OPEN_READONLY : 0) == EXIT_SUCCESS)
+        {
+            drive->in_use |= s_ide8_in_use[n];
+        };
     };
+    if (ide8_took_lock) device_state_unlock();
 #endif
 
 #if CFG_HWEXT_HAVE_GIDE

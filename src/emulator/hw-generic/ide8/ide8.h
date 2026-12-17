@@ -30,6 +30,7 @@
 #include <stdint.h>
 
 #include "mzarch/mzarch.h"
+#include "../fdc/fdc_fileid.h"
 
 typedef enum en_IDE8_ADDR
 {
@@ -99,7 +100,11 @@ typedef enum en_IDE8_BUSMODE
 
 #define IDE8_SECTOR_SIZE 512
 
-/* max velikost img je 500 MB */
+/** @brief Počet sektorů jednoho příkazu při hodnotě 0 v registru počtu. */
+#define IDE8_MAX_SECTOR_COUNT 256
+
+/* Výchozí geometrie. IDE8_MAX_IMG_BLOCKS (500 MB) je mez, do které obraz
+ * roste zápisem; sektory uvnitř většího obrazu od uživatele jsou dostupné. */
 #define IDE8_DEFAULT_NIPOS_GEO_C 1000
 #define IDE8_DEFAULT_NIPOS_GEO_H 16
 #define IDE8_DEFAULT_NIPOS_GEO_S 64
@@ -123,7 +128,8 @@ typedef enum en_IDE8_BUSMODE
  * @brief Jeden disk IDE8 (master nebo slave).
  *
  * Invariant: connected == IDE8_STATE_CONNECTED právě tehdy, když je obraz
- * otevřený (fp platný) a image_path ukazuje na jeho cestu.
+ * otevřený (fp platný) a image_path ukazuje na jeho cestu; bez obrazu je
+ * fp NULL a cmd není čtení ani zápis sektorů.
  */
 typedef struct st_IDE8_DRIVE
 {
@@ -145,20 +151,28 @@ typedef struct st_IDE8_DRIVE
      * nemaže. Invariant: 1 jen při otevřeném obrazu (image_path != NULL).
      */
     uint8_t image_is_temp;
+    /**
+     * 1 = do otevřeného obrazu se nezapisuje a příkaz SECTOR WRITE skončí
+     * chybou: soubor má jiného zapisovatele (in_use), nejde otevřít
+     * k zápisu, nebo si to vyžádal volající (IDE8_OPEN_READONLY).
+     */
+    uint8_t readonly;
+    uint8_t in_use;           /**< 1 = readonly proto, že soubor při otevření zapisovalo jiné médium (mediafile_writer.h) */
+    st_FDC_FILEID id;         /**< identita otevřeného souboru, bez obrazu prázdná; vlastní ji modul */
     en_IDE8_DRIVE drive_id;
     int geo_c;
     int geo_h;
     int geo_s;
-    FILE *fp;
-    uint32_t total_blocks;
-    uint8_t cache[IDE8_SECTOR_SIZE];
-    int data_pos;
-    int sector_count;
+    FILE *fp;                        /**< otevřený obraz bez bufferu v procesu, NULL = žádný */
+    uint32_t total_blocks;           /**< počet celých sektorů v souboru obrazu; roste jen zápisem */
+    uint8_t cache[IDE8_SECTOR_SIZE]; /**< data přenášeného sektoru */
+    int data_pos;                    /**< poloha v cache; po skončeném přenosu 512 nebo 513 */
+    int sector_count;                /**< kolik sektorů zbývá: při čtení za tím, který je v cache, při zápisu včetně přijímaného */
     en_IDE8_CMD cmd;
     en_IDE8_ADDRESSING addressing;
     en_IDE8_BUSMODE busmode;
     uint8_t status;
-    uint32_t block;
+    uint32_t block;                  /**< číslo přenášeného sektoru od 0 (LBA) */
 } st_IDE8_DRIVE;
 
 typedef struct st_IDE8
@@ -197,12 +211,28 @@ extern "C"
 #endif
 
     void ide8_init(void);
+    /**
+     * @brief Zavře obrazy obou disků a uvolní cesty z INI.
+     * @pre Konfigurace jádra už je sebraná (cfgmain_exit_core()).
+     * @post filepath obou disků je NULL; zámek stavu zařízení vezme, když ho volající nedrží.
+     */
     void ide8_exit(void);
     void ide8_reset(void);
 
     uint8_t ide8_read_byte(en_IDE8_ADDR addr);
     void ide8_write_byte(en_IDE8_ADDR addr, uint8_t value);
 
+    /**
+     * @brief Připojí nebo odpojí disk na pokyn uživatele (menu, MCP).
+     *
+     * Připojení otevře obraz z INI a chybějící založí; když ho otevřít nejde,
+     * disk zůstane odpojený. Volba se uloží do INI, i když ji dřív připnul
+     * neúspěšný start nebo snapshot.
+     *
+     * @param drive_id  Disk.
+     * @param connected Cílový stav; shodný se současným nic neotevírá ani nezavírá.
+     * @pre Emu vlákno pod device_state_lock().
+     */
     void ide8_drive_set_connected(en_IDE8_DRIVE drive_id, en_IDE8_STATE connected);
     /**
      * @brief Zavře otevřený obraz disku (nic, když žádný není).
@@ -215,25 +245,76 @@ extern "C"
      * a při ukončení (ide8_exit()).
      *
      * @param drive Disk.
-     * @post connected == IDE8_STATE_DISCONNECTED, image_path == NULL,
-     *       image_is_temp == 0.
+     * @post connected == IDE8_STATE_DISCONNECTED, fp == NULL,
+     *       image_path == NULL, image_is_temp == 0, readonly == 0, in_use == 0,
+     *       id prázdná; rozdělaný přenos je
+     *       zrušený (cmd IDE8_CMD_NONE, stav bez DRQ).
      */
     void ide8_drive_close_image(st_IDE8_DRIVE *drive);
+
+    /** @brief Volby ide8_drive_open_image_ex() (bitové příznaky). */
+    typedef enum en_IDE8_OPEN
+    {
+        IDE8_OPEN_CREATE = 0x01,  /**< neexistující soubor založit jako prázdný obraz (jen na pokyn uživatele) */
+        IDE8_OPEN_READONLY = 0x02 /**< do obrazu nezapisovat */
+    } en_IDE8_OPEN;
 
     /**
      * @brief Otevře obraz disku (předtím zavře otevřený).
      *
-     * Relativní @p filepath se rozřeší proti cfg_dir; neexistující soubor
-     * vznikne. st_IDE8_DRIVE::filepath (INI) se nemění.
+     * Relativní @p filepath se rozřeší proti cfg_dir. Soubor smí mít jen
+     * jednoho zapisovatele (mediafile_writer.h): když ho zapisuje jiné médium
+     * nebo druhý disk IDE8, otevře se jen pro čtení (readonly, in_use);
+     * stejně soubor, který nejde otevřít k zápisu (readonly).
+     * st_IDE8_DRIVE::filepath (INI) se nemění.
      *
      * @param drive    Disk.
      * @param filepath Cesta obrazu v UTF-8 (smí být drive->filepath, nesmí
      *                 být drive->image_path - ten zavření obrazu uvolní).
+     * @param flags    Příznaky en_IDE8_OPEN.
      * @return EXIT_SUCCESS = otevřeno: connected, image_path = kopie
-     *         @p filepath; EXIT_FAILURE = obraz nejde otevřít nebo přečíst
-     *         (chyba na stderr), disk zůstane bez obrazu (image_path NULL).
+     *         @p filepath; EXIT_FAILURE = obraz neexistuje (bez
+     *         IDE8_OPEN_CREATE), nejde otevřít nebo přečíst (chyba na
+     *         stderr), disk zůstane bez obrazu (image_path NULL).
+     * @pre Emu vlákno pod device_state_lock(), nebo inicializace.
      */
-    int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath);
+    int ide8_drive_open_image_ex(st_IDE8_DRIVE *drive, const char *filepath, unsigned flags);
+
+    /**
+     * @brief Otevře obraz disku na pokyn uživatele: neexistující soubor založí.
+     *
+     * Totéž co ide8_drive_open_image_ex() s IDE8_OPEN_CREATE.
+     */
+    int ide8_drive_open_image(st_IDE8_DRIVE *drive, const char *filepath);
+
+    /**
+     * @brief Otevře obraz z INI bez pokynu uživatele (start, návrat po přehrávání).
+     *
+     * Chybějící soubor se nezaloží. Když obraz otevřít nejde, disk zůstane
+     * odpojený, uživatel dostane zprávu a v INI zůstane připojený
+     * (snapshot_config_pin_ini_value()), dokud připojení sám nezmění.
+     *
+     * @param drive Disk; otevírá se jeho filepath.
+     * @param flags IDE8_OPEN_READONLY nebo 0.
+     * @return Jako ide8_drive_open_image_ex().
+     * @pre Emu vlákno pod device_state_lock(), nebo inicializace.
+     */
+    int ide8_drive_reopen_image(st_IDE8_DRIVE *drive, unsigned flags);
+
+    /**
+     * @brief Vysune obraz na pokyn uživatele: zavře ho a v INI zůstane disk odpojený.
+     * @param drive Disk.
+     * @pre Emu vlákno pod device_state_lock().
+     */
+    void ide8_drive_eject_image(st_IDE8_DRIVE *drive);
+
+    /**
+     * @brief Zapisuje některý disk IDE8 do souboru @p id? (mediafile_writer_find())
+     * @param id Identita hledaného souboru.
+     * @return Anglický popis zapisovatele, NULL = ne.
+     * @pre Emu vlákno nebo inicializace.
+     */
+    const char *ide8_file_writer(const st_FDC_FILEID *id);
 
     /**
      * @brief Vloží obraz disku jako uživatel: otevře ho a cestu uloží do INI.
@@ -280,13 +361,26 @@ extern "C"
     int ide8_drive_open_temp_image(st_IDE8_DRIVE *drive, const char *filepath);
 
     /**
+     * @brief Zruší rozdělané čtení nebo zápis sektorů, které disk nemůže dokončit.
+     *
+     * Volá načtení snapshotu po obnově registrů: disk je bez obrazu,
+     * přenášený sektor v otevřeném obrazu není povolený, nebo jde o zápis
+     * na disk jen pro čtení.
+     *
+     * @param drive Disk.
+     * @post Platí invariant st_IDE8_DRIVE; zrušený přenos má cmd
+     *       IDE8_CMD_NONE a stav bez DRQ.
+     */
+    void ide8_drive_check_transfer(st_IDE8_DRIVE *drive);
+
+    /**
      * @brief Velikost obrazu připojeného disku v bajtech (záznam vstupů).
      *
      * @param drive_id disk
-     * @return velikost souboru po fflush, 0 = disk nepřipojený nebo prázdný
+     * @return velikost souboru, 0 = disk nepřipojený nebo prázdný, -1 = chyba souboru
      * @pre Emu vlákno nebo pozastavená emulace.
      */
-    uint64_t ide8_drive_image_size(en_IDE8_DRIVE drive_id);
+    int64_t ide8_drive_image_size(en_IDE8_DRIVE drive_id);
 
     /**
      * @brief Callback pro ide8_drive_read_image(): další úsek obsahu obrazu.
@@ -299,14 +393,14 @@ extern "C"
     /**
      * @brief Projde obsah obrazu připojeného disku po úsecích (záznam vstupů).
      *
-     * Čte otevřený soubor (po fflush) od začátku do konce po úsecích
+     * Čte otevřený soubor od začátku do konce po úsecích
      * (obraz může mít stovky MB, do paměti se celý nenačítá). Pozice souboru
      * se změní; každý příkaz IDE8 si ji nastavuje sám.
      *
      * @param drive_id disk
      * @param cb       volá se pro každý úsek v pořadí
      * @param user     předá se do @p cb
-     * @return EXIT_SUCCESS; EXIT_FAILURE (disk nepřipojený, chyba čtení)
+     * @return EXIT_SUCCESS; EXIT_FAILURE (disk nepřipojený nebo prázdný, chyba čtení)
      * @pre Emu vlákno nebo pozastavená emulace.
      */
     int ide8_drive_read_image(en_IDE8_DRIVE drive_id, ide8_image_chunk_cb cb, void *user);

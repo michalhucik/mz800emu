@@ -1664,7 +1664,10 @@ platform, peripherals, memory map, `emu_io_read` (side effects),
 are active or the tape records. Breakpoint actions that write (`poke`,
 `set`) are not recorded: the manifest gets a warning.
 
-Returns the status (see `emu_replay_status`).
+Returns the status (see `emu_replay_status`). The member `warning`
+in addition means that the recording holds a writable IDE8 disk only as a
+hash: the playback needs the image exactly as it was at the start, so copy
+the file before the program writes to it.
 
 ### `emu_replay_record_stop`
 
@@ -2761,6 +2764,11 @@ menu). Up to and including version 2.0.8 the floppy slots ignored `ro`:
 the floppy was inserted as configured and changes were saved to the
 image file.
 
+Slot `ide8`: when another medium already writes to the file, or when the
+file cannot be written, the image is inserted read-only, the response has
+`warning` and `emu_media_state` shows `ro: true`. `ro` has no effect for this
+slot. See [devices/ide8.md](../devices/ide8.md).
+
 Slots `gide0` and `gide1` are the disks of the GIDE card (see
 [devices/gide.md](../devices/gide.md)). A `path` can be inserted also with
 the card disconnected: the image is checked, the path saved and the disk
@@ -2923,8 +2931,8 @@ Returns:
 | `gide0`, `gide1` | The path of the image. With the card disconnected, for a detached disk and for an image that cannot be opened `inserted: false` and the configured path. `""` with no image selected. |
 
 `ro` is the effective write protection of the inserted medium (user
-choice, a file without write permission, the Unicard boot loader in the
-Quick Disk); `false` with no medium. Slots `gide0` and `gide1` also have
+choice, a file without write permission or written by another medium, the
+Unicard boot loader in the Quick Disk); `false` with no medium. Slots `gide0` and `gide1` also have
 `ro_requested`, the user's choice: `ro` true with `ro_requested` false means
 that another medium writes to the file or that the file cannot be written.
 

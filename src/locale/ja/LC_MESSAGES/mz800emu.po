@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 08:08+0100\n"
+"POT-Creation-Date: 2026-12-17 10:44+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -192,20 +192,20 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "イメージを保存できなかったため、保存モードは変更されませんでした。"
 
-#: src/emulator/hw-generic/gide/gide_image.c:325
+#: src/emulator/hw-generic/gide/gide_image.c:301
 msgid "the file cannot be opened"
 msgstr "ファイルを開けません"
 
-#: src/emulator/hw-generic/gide/gide_image.c:327
+#: src/emulator/hw-generic/gide/gide_image.c:303
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "サポートされていないイメージサイズです (512バイトの倍数、504 KiB～128 GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:329
+#: src/emulator/hw-generic/gide/gide_image.c:305
 msgid "the file already exists"
 msgstr "ファイルは既に存在します"
 
-#: src/emulator/hw-generic/gide/gide_image.c:331
+#: src/emulator/hw-generic/gide/gide_image.c:307
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -213,11 +213,11 @@ msgstr ""
 "ファイルはエミュレータが使用中です (挿入中のメディア、出力ファイル、または"
 "UnicardのSDカードフォルダ)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:333
+#: src/emulator/hw-generic/gide/gide_image.c:309
 msgid "the file cannot be written"
 msgstr "ファイルに書き込めません"
 
-#: src/emulator/hw-generic/gide/gide_image.c:335
+#: src/emulator/hw-generic/gide/gide_image.c:311
 msgid "unknown error"
 msgstr "不明なエラー"
 
@@ -225,6 +225,25 @@ msgstr "不明なエラー"
 #, c-format
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: ディスクイメージ '%s' は使用できません: %s"
+
+#: src/emulator/hw-generic/ide8/ide8.c:399
+#: src/emulator/hw-generic/ide8/ide8_request.c:23
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays "
+"disconnected."
+msgstr ""
+"IDE8 HDD%d: ディスクイメージ '%s' を開けません。ディスクは切断されたままで"
+"す。"
+
+#: src/emulator/hw-generic/ide8/ide8.c:400
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
+"connect it in HW & Devices > IDE8 to create a new empty image."
+msgstr ""
+"IDE8 HDD%d: ディスクイメージ '%s' は存在しません。ディスクは切断されたままで"
+"す。HWとデバイス > IDE8 で接続すると、新しい空のイメージが作成されます。"
 
 #: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
@@ -376,8 +395,19 @@ msgstr "ユーザー"
 msgid "User Defined ROM"
 msgstr "ユーザー定義ROM"
 
+#: src/emulator/replay.c:1912
+#, c-format
+msgid ""
+"The image of %s is too large to be stored in the input recording. Playback "
+"needs it exactly as it is now: copy the file before the program writes to it."
+msgstr ""
+"%s のイメージは大きすぎるため、入力の記録に保存できません。再生には現在の状態"
+"のままのイメージが必要です。プログラムが書き込む前にファイルをコピーしてくだ"
+"さい。"
+
 #: src/emulator/snapshot/handlers/snap_fdc.c:110
 #: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
@@ -404,6 +434,16 @@ msgstr "GIDE HDD%d: %s (現在: %s)"
 msgid "GIDE card: not connected in the snapshot, it was disconnected"
 msgstr "GIDEカード: スナップショットでは接続されていないため、切断されました"
 
+#: src/emulator/snapshot/handlers/snap_ide8.c:278
+#, c-format
+msgid "IDE8 HDD%d: %s (%s was disconnected)"
+msgstr "IDE8 HDD%d: %s (%s は切断されました)"
+
+#: src/emulator/snapshot/handlers/snap_ide8.c:283
+#, c-format
+msgid "IDE8 HDD%d: %s (now: %s)"
+msgstr "IDE8 HDD%d: %s (現在: %s)"
+
 #: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
@@ -419,13 +459,13 @@ msgstr "ROM Disk: %s (現在: %s)"
 msgid ""
 "The snapshot was saved with different disks:\n"
 "%s\n"
-"You can connect the disconnected card or disks again in HW & Devices > GIDE "
-"(experimental). Other inserted disks were kept."
+"You can connect the disconnected devices or disks again in HW & Devices. "
+"Other inserted disks were kept."
 msgstr ""
 "スナップショットは別のディスクで保存されていました:\n"
 "%s\n"
-"切断されたカードやディスクは、HWとデバイス > GIDE (実験的) で再接続できます。"
-"その他の挿入中のディスクはそのままです。"
+"切断されたデバイスやディスクは、HWとデバイス で再接続できます。その他の挿入中"
+"のディスクはそのままです。"
 
 #: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
@@ -2744,7 +2784,7 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/cmt/cmt_window.cpp:4260
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:449
-#: src/ui-imgui/debugger/ide8_window.cpp:191
+#: src/ui-imgui/debugger/ide8_window.cpp:194
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
@@ -3693,12 +3733,12 @@ msgstr ""
 "参照: docs/cz/debugger/breakpoints/match-modes.md"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "8-bit"
 msgstr "8 ビット"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "16-bit"
 msgstr "16 ビット"
 
@@ -9088,6 +9128,7 @@ msgstr "バッファ内セクタ番号"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:397
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9097,6 +9138,7 @@ msgstr "はい"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:398
+#: src/ui-imgui/debugger/ide8_window.cpp:208
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9114,6 +9156,7 @@ msgstr "ユーザー"
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
 #: src/ui-imgui/debugger/gide_window.cpp:393
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9153,6 +9196,7 @@ msgstr "キャッシュ"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
 #: src/ui-imgui/debugger/gide_window.cpp:504
+#: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9187,7 +9231,7 @@ msgstr "イメージサイズ"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/gide_window.cpp:209
-#: src/ui-imgui/debugger/ide8_window.cpp:179
+#: src/ui-imgui/debugger/ide8_window.cpp:181
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
@@ -9604,7 +9648,7 @@ msgid "First of the 16 ports of the card"
 msgstr "カードの16ポートの先頭"
 
 #: src/ui-imgui/debugger/gide_window.cpp:213
-#: src/ui-imgui/debugger/ide8_window.cpp:122
+#: src/ui-imgui/debugger/ide8_window.cpp:124
 msgid "Selected drive"
 msgstr "選択中のドライブ"
 
@@ -9613,7 +9657,10 @@ msgid ""
 "Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
 "DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
 "cycle of the card select the master."
-msgstr "「ドライブ / ヘッド」レジスタへの最後の書き込みのビット4 (DEV)。EXECUTE DEVICE DIAGNOSTIC (0x90)、ソフトウェアリセットの終了、マシンのリセット、カードの電源の入れ直しではマスターが選択されます。"
+msgstr ""
+"「ドライブ / ヘッド」レジスタへの最後の書き込みのビット4 (DEV)。EXECUTE "
+"DEVICE DIAGNOSTIC (0x90)、ソフトウェアリセットの終了、マシンのリセット、カー"
+"ドの電源の入れ直しではマスターが選択されます。"
 
 #: src/ui-imgui/debugger/gide_window.cpp:217
 msgid "Next byte"
@@ -9652,13 +9699,17 @@ msgstr ""
 msgid ""
 "High byte of the last word read from the drive; the data port returns it as "
 "the second byte. Writing the low byte of a word sets it to 0xFF."
-msgstr "ドライブから最後に読み出したワードの上位バイト。データポートが2番目のバイトとして返します。ワードの下位バイトを書き込むと 0xFF になります。"
+msgstr ""
+"ドライブから最後に読み出したワードの上位バイト。データポートが2番目のバイトと"
+"して返します。ワードの下位バイトを書き込むと 0xFF になります。"
 
 #: src/ui-imgui/debugger/gide_window.cpp:227
 msgid ""
 "Last byte written to port base + 6; a machine reset and a power cycle of the "
 "card clear it"
-msgstr "ポート ベース + 6 に最後に書き込まれたバイト。マシンのリセットとカードの電源の入れ直しでクリアされます"
+msgstr ""
+"ポート ベース + 6 に最後に書き込まれたバイト。マシンのリセットとカードの電源"
+"の入れ直しでクリアされます"
 
 #: src/ui-imgui/debugger/gide_window.cpp:230
 msgid "1 = both drives are held in software reset and report BSY"
@@ -9673,7 +9724,7 @@ msgstr ""
 "割り込みはありません"
 
 #: src/ui-imgui/debugger/gide_window.cpp:265
-#: src/ui-imgui/debugger/ide8_window.cpp:155
+#: src/ui-imgui/debugger/ide8_window.cpp:157
 msgid "status"
 msgstr "状態"
 
@@ -9697,19 +9748,23 @@ msgid ""
 "read or written, IDNF = the sector does not exist, ABRT = the command was "
 "rejected. After a reset the register holds the diagnostic code, 0x01 = "
 "passed. For a missing drive this is the register of the other drive."
-msgstr "各ビットはステータスの ERR がセットされているときだけ有効です: UNC = イメージの読み書きができない、IDNF = セクタが存在しない、ABRT = コマンドが拒否された。リセット後のレジスタは診断コードを保持し、0x01 = 正常です。ドライブがない場合は、もう一方のドライブのレジスタです。"
+msgstr ""
+"各ビットはステータスの ERR がセットされているときだけ有効です: UNC = イメージ"
+"の読み書きができない、IDNF = セクタが存在しない、ABRT = コマンドが拒否され"
+"た。リセット後のレジスタは診断コードを保持し、0x01 = 正常です。ドライブがない"
+"場合は、もう一方のドライブのレジスタです。"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:316
 msgid "Master"
 msgstr "マスター"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:318
 msgid "Slave"
 msgstr "スレーブ"
 
@@ -9718,7 +9773,7 @@ msgid "not inserted"
 msgstr "未挿入"
 
 #: src/ui-imgui/debugger/gide_window.cpp:365
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "open"
 msgstr "開いている"
@@ -9749,6 +9804,7 @@ msgid "The disk image cannot be used: %s"
 msgstr "ディスクイメージは使用できません: %s"
 
 #: src/ui-imgui/debugger/gide_window.cpp:392
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 msgid "file in use"
 msgstr "ファイルは使用中"
 
@@ -9765,7 +9821,7 @@ msgid "write"
 msgstr "書き込み"
 
 #: src/ui-imgui/debugger/gide_window.cpp:498
-#: src/ui-imgui/debugger/ide8_window.cpp:183
+#: src/ui-imgui/debugger/ide8_window.cpp:185
 msgid "Image file"
 msgstr "イメージファイル"
 
@@ -9777,17 +9833,17 @@ msgstr ""
 "実際の書き込み保護とその理由。この場合、書き込みコマンドは ABRT で終了します"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:208
+#: src/ui-imgui/debugger/ide8_window.cpp:225
 msgid "Total sectors"
 msgstr "総セクタ数"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:209
+#: src/ui-imgui/debugger/ide8_window.cpp:226
 msgid "Number of 512-byte sectors and the capacity"
 msgstr "512 バイトセクタの数と容量"
 
 #: src/ui-imgui/debugger/gide_window.cpp:509
-#: src/ui-imgui/debugger/ide8_window.cpp:199
+#: src/ui-imgui/debugger/ide8_window.cpp:216
 msgid "Geometry C/H/S"
 msgstr "ジオメトリ C/H/S"
 
@@ -9800,37 +9856,37 @@ msgstr ""
 "63セクタに戻ります"
 
 #: src/ui-imgui/debugger/gide_window.cpp:514
-#: src/ui-imgui/debugger/ide8_window.cpp:132
+#: src/ui-imgui/debugger/ide8_window.cpp:134
 msgid "Features"
 msgstr "Features"
 
 #: src/ui-imgui/debugger/gide_window.cpp:515
-#: src/ui-imgui/debugger/ide8_window.cpp:124
+#: src/ui-imgui/debugger/ide8_window.cpp:126
 msgid "Sector count"
 msgstr "セクタ数"
 
 #: src/ui-imgui/debugger/gide_window.cpp:516
-#: src/ui-imgui/debugger/ide8_window.cpp:126
+#: src/ui-imgui/debugger/ide8_window.cpp:128
 msgid "Sector number"
 msgstr "セクタ番号"
 
 #: src/ui-imgui/debugger/gide_window.cpp:517
-#: src/ui-imgui/debugger/ide8_window.cpp:128
+#: src/ui-imgui/debugger/ide8_window.cpp:130
 msgid "Cylinder"
 msgstr "シリンダ"
 
 #: src/ui-imgui/debugger/gide_window.cpp:518
-#: src/ui-imgui/debugger/ide8_window.cpp:130
+#: src/ui-imgui/debugger/ide8_window.cpp:132
 msgid "Drive / head"
 msgstr "ドライブ / ヘッド"
 
 #: src/ui-imgui/debugger/gide_window.cpp:519
-#: src/ui-imgui/debugger/ide8_window.cpp:224
+#: src/ui-imgui/debugger/ide8_window.cpp:241
 msgid "Addressing"
 msgstr "アドレッシング"
 
 #: src/ui-imgui/debugger/gide_window.cpp:522
-#: src/ui-imgui/debugger/ide8_window.cpp:219
+#: src/ui-imgui/debugger/ide8_window.cpp:236
 msgid "Last command"
 msgstr "最後のコマンド"
 
@@ -9838,7 +9894,9 @@ msgstr "最後のコマンド"
 msgid ""
 "Last command the drive received, also when the drive rejected it. Not known "
 "after a snapshot load and a power cycle of the card."
-msgstr "ドライブが最後に受け取ったコマンド (ドライブが拒否した場合も含む)。スナップショットの読み込み後とカードの電源の入れ直し後は不明です。"
+msgstr ""
+"ドライブが最後に受け取ったコマンド (ドライブが拒否した場合も含む)。スナップ"
+"ショットの読み込み後とカードの電源の入れ直し後は不明です。"
 
 #: src/ui-imgui/debugger/gide_window.cpp:526
 msgid "Current LBA"
@@ -9849,7 +9907,7 @@ msgid "Sector being transferred; IDENTIFY DEVICE has none"
 msgstr "転送中のセクタ。IDENTIFY DEVICE にはありません"
 
 #: src/ui-imgui/debugger/gide_window.cpp:527
-#: src/ui-imgui/debugger/ide8_window.cpp:248
+#: src/ui-imgui/debugger/ide8_window.cpp:265
 msgid "Position in sector"
 msgstr "セクタ内位置"
 
@@ -9858,7 +9916,7 @@ msgid "Next 16-bit word / words in a sector"
 msgstr "次の16ビットワード / セクタ内のワード数"
 
 #: src/ui-imgui/debugger/gide_window.cpp:528
-#: src/ui-imgui/debugger/ide8_window.cpp:256
+#: src/ui-imgui/debugger/ide8_window.cpp:273
 msgid "Sectors remaining"
 msgstr "残りセクタ数"
 
@@ -10708,7 +10766,7 @@ msgstr "カーソルまで戻る"
 msgid "Go back to the last pass of the cursor address"
 msgstr "カーソルアドレスを最後に通過した位置に戻る"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:159
+#: src/ui-imgui/debugger/ide8_window.cpp:161
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
@@ -10716,31 +10774,38 @@ msgstr ""
 "ステータスレジスタ: ビット 7 BUSY、ビット 6 READY、ビット 5 WRERROR、ビット "
 "4 SEEKOK、ビット 3 DRQ、ビット 2 CORRECTED、ビット 1 INDEX、ビット 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "閉じている"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:232
+#: src/ui-imgui/debugger/ide8_window.cpp:203
+msgid ""
+"Effective write protection and its reason; a write command then ends with an "
+"error"
+msgstr ""
+"実際の書き込み保護とその理由。この場合、書き込みコマンドはエラーで終了します"
+
+#: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Data bus"
 msgstr "データバス"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:240
+#: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid "Current block"
 msgstr "現在のブロック"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:249
+#: src/ui-imgui/debugger/ide8_window.cpp:266
 msgid "Position in the 512-byte sector buffer"
 msgstr "512 バイトのセクタバッファ内の位置"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:257
+#: src/ui-imgui/debugger/ide8_window.cpp:274
 msgid ""
 "Loaded from the Sector count register by a command and decremented with "
 "every transferred sector"
 msgstr ""
 "コマンドが Sector count レジスタから読み込み、転送したセクタごとに減算される"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:282
+#: src/ui-imgui/debugger/ide8_window.cpp:299
 #: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "IDE8 State"
@@ -24178,7 +24243,7 @@ msgid "Switch and discard"
 msgstr "切り替えて破棄"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:200
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:42
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
 msgid "No image"
 msgstr "イメージなし"
 
@@ -24309,11 +24374,13 @@ msgid "%s (temporary)"
 msgstr "%s (一時的)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:48
 #, c-format
 msgid "%s (read-only: file in use)"
 msgstr "%s (読み取り専用: ファイルは使用中)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
 #, c-format
 msgid "%s (read-only: file not writable)"
 msgstr "%s (読み取り専用: ファイルに書き込めません)"
@@ -24402,40 +24469,40 @@ msgstr ""
 msgid "Replace###gide_replace_ok"
 msgstr "置き換え###gide_replace_ok"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD0 image file to open"
 msgstr "開くIDE8 HDD0イメージファイルを選択"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD1 image file to open"
 msgstr "開くIDE8 HDD1イメージファイルを選択"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:111
 msgid "IDE8"
 msgstr "IDE8"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:99
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:113
 msgid "IDE8 Master: "
 msgstr "IDE8 Master: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:106
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:120
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:143
 msgid "Disconnected"
 msgstr "切断済み"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
 msgid "Set HDD0 Image..."
 msgstr "HDD0イメージを設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:122
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
 msgid "IDE8 Slave: "
 msgstr "IDE8 Slave: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
 msgid "Set HDD1 Image..."
 msgstr "HDD1イメージを設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:146
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
 msgid "IDE8 State (debugger)..."
 msgstr "IDE8 State (debugger)..."
 
@@ -26829,6 +26896,18 @@ msgstr "MZ-1500仮想キーボード"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
+
+#, c-format
+#~ msgid ""
+#~ "The snapshot was saved with different disks:\n"
+#~ "%s\n"
+#~ "You can connect the disconnected card or disks again in HW & Devices > "
+#~ "GIDE (experimental). Other inserted disks were kept."
+#~ msgstr ""
+#~ "スナップショットは別のディスクで保存されていました:\n"
+#~ "%s\n"
+#~ "切断されたカードやディスクは、HWとデバイス > GIDE (実験的) で再接続できま"
+#~ "す。その他の挿入中のディスクはそのままです。"
 
 #~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
 #~ msgstr "「ドライブ / ヘッド」レジスタへの最後の書き込みのビット4 (DEV)"

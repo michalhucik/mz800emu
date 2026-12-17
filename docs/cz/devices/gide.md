@@ -119,10 +119,9 @@ Karta se připojí, i když některý obraz nejde použít. Připojení z menu h
 ohlásí zprávou, při startu emulátoru a přes MCP se důvod vypíše jen na
 konzoli.
 
-**Stejný obraz pro IDE8.** Karta GIDE pozná, že obraz už používá IDE8,
-a otevře ho jen pro čtení. Opačně to neplatí: když otevřete v IDE8 obraz,
-který je vložený v kartě GIDE, zapisují do něj obě a obsah se může poškodit.
-Nevkládejte ho do obou.
+**Stejný obraz pro IDE8.** Do obrazu zapisuje ten, kdo ho otevřel dřív,
+druhý ho dostane jen pro čtení. Platí to v obou směrech (viz
+[ide8.md](ide8.md)).
 
 ## Hodiny
 

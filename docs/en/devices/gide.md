@@ -127,10 +127,9 @@ is dropped. The card is connected even when an image cannot be used.
 Connecting it from the menu reports such an image in a message; at the start
 of the emulator and over MCP the reason is only printed to the console.
 
-**The same image in IDE8.** The GIDE card recognises an image already used
-by the IDE8 and opens it read-only. The other way round it does not work:
-when you open in the IDE8 an image inserted in the GIDE card, both write to
-it and its contents can be damaged. Do not insert it in both.
+**The same image in IDE8.** The one that opened the image first writes to it,
+the other gets it read-only. This works in both directions (see
+[ide8.md](ide8.md)).
 
 ## Clock
 

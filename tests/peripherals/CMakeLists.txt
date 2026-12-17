@@ -442,6 +442,22 @@ mz_add_test(ide8-temp-image
     LABELS   "emu;peripherals"
 )
 
+# Řadič IDE8 přes porty: LBA a CHS, meze adres, růst obrazu jen zápisem, počet 0 = 256,
+# odpojený disk, zrušení přenosu vysunutím.
+mz_add_test(ide8-ata
+    TYPE     EMU
+    SOURCES  test_ide8_ata.c
+    LABELS   "emu;peripherals"
+)
+
+# Soubor obrazu IDE8: založení jen na pokyn uživatele, jeden zapisovatel (IDE8 a GIDE),
+# ochrana proti zápisu, volba připojení v INI.
+mz_add_test(ide8-image
+    TYPE     EMU
+    SOURCES  test_ide8_image.c
+    LABELS   "emu;peripherals"
+)
+
 # Vložení média z GUI (fdc_request_mount, qdisk_request_mount,
 # ide8_request_set_image, cmt_request_open) a uložené INI: cesta obrazu
 # v sekci zařízení a v [RECENT_MEDIA] (páska jen v historii).

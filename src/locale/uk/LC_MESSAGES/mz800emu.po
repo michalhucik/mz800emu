@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 08:08+0100\n"
+"POT-Creation-Date: 2026-12-17 10:44+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Українська\n"
@@ -190,20 +190,20 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Не вдалося зберегти образ, тому режим зберігання не змінено."
 
-#: src/emulator/hw-generic/gide/gide_image.c:325
+#: src/emulator/hw-generic/gide/gide_image.c:301
 msgid "the file cannot be opened"
 msgstr "файл не вдається відкрити"
 
-#: src/emulator/hw-generic/gide/gide_image.c:327
+#: src/emulator/hw-generic/gide/gide_image.c:303
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "непідтримуваний розмір образу (кратний 512 байтам, від 504 KiB до 128 GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:329
+#: src/emulator/hw-generic/gide/gide_image.c:305
 msgid "the file already exists"
 msgstr "файл уже існує"
 
-#: src/emulator/hw-generic/gide/gide_image.c:331
+#: src/emulator/hw-generic/gide/gide_image.c:307
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -211,11 +211,11 @@ msgstr ""
 "файл використовується емулятором (вставлений носій, вихідний файл або папка "
 "SD-карти Unicard)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:333
+#: src/emulator/hw-generic/gide/gide_image.c:309
 msgid "the file cannot be written"
 msgstr "не вдається записати файл"
 
-#: src/emulator/hw-generic/gide/gide_image.c:335
+#: src/emulator/hw-generic/gide/gide_image.c:311
 msgid "unknown error"
 msgstr "невідома помилка"
 
@@ -223,6 +223,25 @@ msgstr "невідома помилка"
 #, c-format
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: образ диска '%s' не можна використати: %s"
+
+#: src/emulator/hw-generic/ide8/ide8.c:399
+#: src/emulator/hw-generic/ide8/ide8_request.c:23
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays "
+"disconnected."
+msgstr ""
+"IDE8 HDD%d: образ диска '%s' не можна відкрити. Диск залишається від'єднаним."
+
+#: src/emulator/hw-generic/ide8/ide8.c:400
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
+"connect it in HW & Devices > IDE8 to create a new empty image."
+msgstr ""
+"IDE8 HDD%d: образ диска '%s' не існує. Диск залишається від'єднаним; "
+"підключіть його в меню HW та пристрої > IDE8, щоб створити новий порожній "
+"образ."
 
 #: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
@@ -372,8 +391,19 @@ msgstr "Користувач"
 msgid "User Defined ROM"
 msgstr "ROM визначена користувачем"
 
+#: src/emulator/replay.c:1912
+#, c-format
+msgid ""
+"The image of %s is too large to be stored in the input recording. Playback "
+"needs it exactly as it is now: copy the file before the program writes to it."
+msgstr ""
+"Образ диска %s завеликий, щоб зберегти його в записі введення. Для "
+"відтворення він потрібен точно в нинішньому стані: скопіюйте файл, перш ніж "
+"програма щось у нього запише."
+
 #: src/emulator/snapshot/handlers/snap_fdc.c:110
 #: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
@@ -400,6 +430,16 @@ msgstr "GIDE HDD%d: %s (зараз: %s)"
 msgid "GIDE card: not connected in the snapshot, it was disconnected"
 msgstr "Карта GIDE: у знімку не підключена, її від'єднано"
 
+#: src/emulator/snapshot/handlers/snap_ide8.c:278
+#, c-format
+msgid "IDE8 HDD%d: %s (%s was disconnected)"
+msgstr "IDE8 HDD%d: %s (%s від'єднано)"
+
+#: src/emulator/snapshot/handlers/snap_ide8.c:283
+#, c-format
+msgid "IDE8 HDD%d: %s (now: %s)"
+msgstr "IDE8 HDD%d: %s (зараз: %s)"
+
 #: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
@@ -415,13 +455,13 @@ msgstr "ROM Disk: %s (зараз: %s)"
 msgid ""
 "The snapshot was saved with different disks:\n"
 "%s\n"
-"You can connect the disconnected card or disks again in HW & Devices > GIDE "
-"(experimental). Other inserted disks were kept."
+"You can connect the disconnected devices or disks again in HW & Devices. "
+"Other inserted disks were kept."
 msgstr ""
 "Знімок збережено з іншими дисками:\n"
 "%s\n"
-"Від'єднану карту або диски можна знову підключити в меню HW та пристрої > "
-"GIDE (експериментально). Інші вставлені диски залишено без змін."
+"Від'єднані пристрої або диски можна знову підключити в меню HW та пристрої. "
+"Інші вставлені диски залишено без змін."
 
 #: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
@@ -2740,7 +2780,7 @@ msgstr "Властивості стрічки"
 #: src/ui-imgui/cmt/cmt_window.cpp:4260
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:449
-#: src/ui-imgui/debugger/ide8_window.cpp:191
+#: src/ui-imgui/debugger/ide8_window.cpp:194
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
@@ -3702,12 +3742,12 @@ msgstr ""
 "Reference: docs/cz/debugger/breakpoints/match-modes.md"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "8-bit"
 msgstr "8 біт"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "16-bit"
 msgstr "16 біт"
 
@@ -9128,6 +9168,7 @@ msgstr "Індекс сектора в буфері"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:397
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9137,6 +9178,7 @@ msgstr "так"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:398
+#: src/ui-imgui/debugger/ide8_window.cpp:208
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9154,6 +9196,7 @@ msgstr "користувач"
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
 #: src/ui-imgui/debugger/gide_window.cpp:393
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9193,6 +9236,7 @@ msgstr "у кеші"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
 #: src/ui-imgui/debugger/gide_window.cpp:504
+#: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9227,7 +9271,7 @@ msgstr "Розмір образу"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/gide_window.cpp:209
-#: src/ui-imgui/debugger/ide8_window.cpp:179
+#: src/ui-imgui/debugger/ide8_window.cpp:181
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
@@ -9646,7 +9690,7 @@ msgid "First of the 16 ports of the card"
 msgstr "Перший із 16 портів карти"
 
 #: src/ui-imgui/debugger/gide_window.cpp:213
-#: src/ui-imgui/debugger/ide8_window.cpp:122
+#: src/ui-imgui/debugger/ide8_window.cpp:124
 msgid "Selected drive"
 msgstr "Вибраний пристрій"
 
@@ -9655,7 +9699,10 @@ msgid ""
 "Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
 "DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
 "cycle of the card select the master."
-msgstr "Біт 4 (DEV) останнього запису в регістр Пристрій / головка. EXECUTE DEVICE DIAGNOSTIC (0x90), кінець програмного скидання, скидання машини та вимкнення й увімкнення карти вибирають master."
+msgstr ""
+"Біт 4 (DEV) останнього запису в регістр Пристрій / головка. EXECUTE DEVICE "
+"DIAGNOSTIC (0x90), кінець програмного скидання, скидання машини та вимкнення "
+"й увімкнення карти вибирають master."
 
 #: src/ui-imgui/debugger/gide_window.cpp:217
 msgid "Next byte"
@@ -9694,13 +9741,17 @@ msgstr ""
 msgid ""
 "High byte of the last word read from the drive; the data port returns it as "
 "the second byte. Writing the low byte of a word sets it to 0xFF."
-msgstr "Старший байт останнього слова, прочитаного з пристрою; порт даних повертає його другим байтом. Запис молодшого байта слова встановлює його в 0xFF."
+msgstr ""
+"Старший байт останнього слова, прочитаного з пристрою; порт даних повертає "
+"його другим байтом. Запис молодшого байта слова встановлює його в 0xFF."
 
 #: src/ui-imgui/debugger/gide_window.cpp:227
 msgid ""
 "Last byte written to port base + 6; a machine reset and a power cycle of the "
 "card clear it"
-msgstr "Останній байт, записаний у порт база + 6; скидання машини та вимкнення й увімкнення карти його обнуляють"
+msgstr ""
+"Останній байт, записаний у порт база + 6; скидання машини та вимкнення й "
+"увімкнення карти його обнуляють"
 
 #: src/ui-imgui/debugger/gide_window.cpp:230
 msgid "1 = both drives are held in software reset and report BSY"
@@ -9716,7 +9767,7 @@ msgstr ""
 "переривання"
 
 #: src/ui-imgui/debugger/gide_window.cpp:265
-#: src/ui-imgui/debugger/ide8_window.cpp:155
+#: src/ui-imgui/debugger/ide8_window.cpp:157
 msgid "status"
 msgstr "стан"
 
@@ -9739,19 +9790,23 @@ msgid ""
 "read or written, IDNF = the sector does not exist, ABRT = the command was "
 "rejected. After a reset the register holds the diagnostic code, 0x01 = "
 "passed. For a missing drive this is the register of the other drive."
-msgstr "Біти дійсні лише за встановленого ERR у стані: UNC = образ не вдається прочитати або записати, IDNF = сектор не існує, ABRT = команду відхилено. Після скидання регістр містить код діагностики, 0x01 = успішно. Для відсутнього пристрою це регістр іншого пристрою."
+msgstr ""
+"Біти дійсні лише за встановленого ERR у стані: UNC = образ не вдається "
+"прочитати або записати, IDNF = сектор не існує, ABRT = команду відхилено. "
+"Після скидання регістр містить код діагностики, 0x01 = успішно. Для "
+"відсутнього пристрою це регістр іншого пристрою."
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:316
 msgid "Master"
 msgstr "Master"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:318
 msgid "Slave"
 msgstr "Slave"
 
@@ -9760,7 +9815,7 @@ msgid "not inserted"
 msgstr "не вставлено"
 
 #: src/ui-imgui/debugger/gide_window.cpp:365
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "open"
 msgstr "відкрито"
@@ -9791,6 +9846,7 @@ msgid "The disk image cannot be used: %s"
 msgstr "Образ диска не можна використати: %s"
 
 #: src/ui-imgui/debugger/gide_window.cpp:392
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 msgid "file in use"
 msgstr "файл використовується"
 
@@ -9807,7 +9863,7 @@ msgid "write"
 msgstr "запис"
 
 #: src/ui-imgui/debugger/gide_window.cpp:498
-#: src/ui-imgui/debugger/ide8_window.cpp:183
+#: src/ui-imgui/debugger/ide8_window.cpp:185
 msgid "Image file"
 msgstr "Файл образу"
 
@@ -9820,17 +9876,17 @@ msgstr ""
 "завершується помилкою ABRT"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:208
+#: src/ui-imgui/debugger/ide8_window.cpp:225
 msgid "Total sectors"
 msgstr "Усього секторів"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:209
+#: src/ui-imgui/debugger/ide8_window.cpp:226
 msgid "Number of 512-byte sectors and the capacity"
 msgstr "Кількість секторів по 512 байтів і місткість"
 
 #: src/ui-imgui/debugger/gide_window.cpp:509
-#: src/ui-imgui/debugger/ide8_window.cpp:199
+#: src/ui-imgui/debugger/ide8_window.cpp:216
 msgid "Geometry C/H/S"
 msgstr "Геометрія C/H/S"
 
@@ -9843,37 +9899,37 @@ msgstr ""
 "16 головок і 63 сектори"
 
 #: src/ui-imgui/debugger/gide_window.cpp:514
-#: src/ui-imgui/debugger/ide8_window.cpp:132
+#: src/ui-imgui/debugger/ide8_window.cpp:134
 msgid "Features"
 msgstr "Features"
 
 #: src/ui-imgui/debugger/gide_window.cpp:515
-#: src/ui-imgui/debugger/ide8_window.cpp:124
+#: src/ui-imgui/debugger/ide8_window.cpp:126
 msgid "Sector count"
 msgstr "Кількість секторів"
 
 #: src/ui-imgui/debugger/gide_window.cpp:516
-#: src/ui-imgui/debugger/ide8_window.cpp:126
+#: src/ui-imgui/debugger/ide8_window.cpp:128
 msgid "Sector number"
 msgstr "Номер сектора"
 
 #: src/ui-imgui/debugger/gide_window.cpp:517
-#: src/ui-imgui/debugger/ide8_window.cpp:128
+#: src/ui-imgui/debugger/ide8_window.cpp:130
 msgid "Cylinder"
 msgstr "Циліндр"
 
 #: src/ui-imgui/debugger/gide_window.cpp:518
-#: src/ui-imgui/debugger/ide8_window.cpp:130
+#: src/ui-imgui/debugger/ide8_window.cpp:132
 msgid "Drive / head"
 msgstr "Пристрій / головка"
 
 #: src/ui-imgui/debugger/gide_window.cpp:519
-#: src/ui-imgui/debugger/ide8_window.cpp:224
+#: src/ui-imgui/debugger/ide8_window.cpp:241
 msgid "Addressing"
 msgstr "Адресація"
 
 #: src/ui-imgui/debugger/gide_window.cpp:522
-#: src/ui-imgui/debugger/ide8_window.cpp:219
+#: src/ui-imgui/debugger/ide8_window.cpp:236
 msgid "Last command"
 msgstr "Остання команда"
 
@@ -9881,7 +9937,9 @@ msgstr "Остання команда"
 msgid ""
 "Last command the drive received, also when the drive rejected it. Not known "
 "after a snapshot load and a power cycle of the card."
-msgstr "Остання команда, яку отримав пристрій, навіть якщо він її відхилив. Після завантаження знімка та після вимкнення й увімкнення карти невідома."
+msgstr ""
+"Остання команда, яку отримав пристрій, навіть якщо він її відхилив. Після "
+"завантаження знімка та після вимкнення й увімкнення карти невідома."
 
 #: src/ui-imgui/debugger/gide_window.cpp:526
 msgid "Current LBA"
@@ -9892,7 +9950,7 @@ msgid "Sector being transferred; IDENTIFY DEVICE has none"
 msgstr "Сектор, що передається; IDENTIFY DEVICE його не має"
 
 #: src/ui-imgui/debugger/gide_window.cpp:527
-#: src/ui-imgui/debugger/ide8_window.cpp:248
+#: src/ui-imgui/debugger/ide8_window.cpp:265
 msgid "Position in sector"
 msgstr "Позиція в секторі"
 
@@ -9901,7 +9959,7 @@ msgid "Next 16-bit word / words in a sector"
 msgstr "Наступне 16-бітне слово / слів у секторі"
 
 #: src/ui-imgui/debugger/gide_window.cpp:528
-#: src/ui-imgui/debugger/ide8_window.cpp:256
+#: src/ui-imgui/debugger/ide8_window.cpp:273
 msgid "Sectors remaining"
 msgstr "Залишилось секторів"
 
@@ -10747,7 +10805,7 @@ msgstr "Назад до курсора"
 msgid "Go back to the last pass of the cursor address"
 msgstr "Повернутися до останнього проходу адресою курсора"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:159
+#: src/ui-imgui/debugger/ide8_window.cpp:161
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
@@ -10755,24 +10813,32 @@ msgstr ""
 "Регістр стану: біт 7 BUSY, біт 6 READY, біт 5 WRERROR, біт 4 SEEKOK, біт 3 "
 "DRQ, біт 2 CORRECTED, біт 1 INDEX, біт 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "закрито"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:232
+#: src/ui-imgui/debugger/ide8_window.cpp:203
+msgid ""
+"Effective write protection and its reason; a write command then ends with an "
+"error"
+msgstr ""
+"Фактичний захист від запису та його причина; команда запису тоді "
+"завершується помилкою"
+
+#: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Data bus"
 msgstr "Шина даних"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:240
+#: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid "Current block"
 msgstr "Поточний блок"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:249
+#: src/ui-imgui/debugger/ide8_window.cpp:266
 msgid "Position in the 512-byte sector buffer"
 msgstr "Позиція в 512-байтовому буфері сектора"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:257
+#: src/ui-imgui/debugger/ide8_window.cpp:274
 msgid ""
 "Loaded from the Sector count register by a command and decremented with "
 "every transferred sector"
@@ -10780,7 +10846,7 @@ msgstr ""
 "Команда завантажує з регістра Sector count і зменшує з кожним переданим "
 "сектором"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:282
+#: src/ui-imgui/debugger/ide8_window.cpp:299
 #: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "Стан IDE8"
@@ -24251,7 +24317,7 @@ msgid "Switch and discard"
 msgstr "Перемкнути й відкинути"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:200
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:42
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
 msgid "No image"
 msgstr "Немає образу"
 
@@ -24383,11 +24449,13 @@ msgid "%s (temporary)"
 msgstr "%s (тимчасовий)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:48
 #, c-format
 msgid "%s (read-only: file in use)"
 msgstr "%s (тільки для читання: файл використовується)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
 #, c-format
 msgid "%s (read-only: file not writable)"
 msgstr "%s (тільки для читання: файл недоступний для запису)"
@@ -24476,40 +24544,40 @@ msgstr ""
 msgid "Replace###gide_replace_ok"
 msgstr "Замінити###gide_replace_ok"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD0 image file to open"
 msgstr "Виберіть файл образу IDE8 HDD0 для відкриття"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD1 image file to open"
 msgstr "Виберіть файл образу IDE8 HDD1 для відкриття"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:111
 msgid "IDE8"
 msgstr "IDE8"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:99
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:113
 msgid "IDE8 Master: "
 msgstr "IDE8 Master: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:106
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:120
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:143
 msgid "Disconnected"
 msgstr "Від'єднано"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
 msgid "Set HDD0 Image..."
 msgstr "Встановити образ HDD0..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:122
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
 msgid "IDE8 Slave: "
 msgstr "IDE8 Slave: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
 msgid "Set HDD1 Image..."
 msgstr "Встановити образ HDD1..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:146
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
 msgid "IDE8 State (debugger)..."
 msgstr "Стан IDE8 (debugger)..."
 
@@ -26910,6 +26978,18 @@ msgstr "Віртуальна клавіатура MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Віртуальна клавіатура MZ-800"
+
+#, c-format
+#~ msgid ""
+#~ "The snapshot was saved with different disks:\n"
+#~ "%s\n"
+#~ "You can connect the disconnected card or disks again in HW & Devices > "
+#~ "GIDE (experimental). Other inserted disks were kept."
+#~ msgstr ""
+#~ "Знімок збережено з іншими дисками:\n"
+#~ "%s\n"
+#~ "Від'єднану карту або диски можна знову підключити в меню HW та пристрої > "
+#~ "GIDE (експериментально). Інші вставлені диски залишено без змін."
 
 #~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
 #~ msgstr "Біт 4 (DEV) останнього запису в регістр Пристрій / головка"

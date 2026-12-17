@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 08:08+0100\n"
+"POT-Creation-Date: 2026-12-17 10:44+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Nederlands\n"
@@ -195,21 +195,21 @@ msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 "De image kon niet worden opgeslagen, daarom is de opslagmodus niet gewijzigd."
 
-#: src/emulator/hw-generic/gide/gide_image.c:325
+#: src/emulator/hw-generic/gide/gide_image.c:301
 msgid "the file cannot be opened"
 msgstr "het bestand kan niet worden geopend"
 
-#: src/emulator/hw-generic/gide/gide_image.c:327
+#: src/emulator/hw-generic/gide/gide_image.c:303
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "niet-ondersteunde imagegrootte (een veelvoud van 512 bytes, 504 KiB tot 128 "
 "GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:329
+#: src/emulator/hw-generic/gide/gide_image.c:305
 msgid "the file already exists"
 msgstr "het bestand bestaat al"
 
-#: src/emulator/hw-generic/gide/gide_image.c:331
+#: src/emulator/hw-generic/gide/gide_image.c:307
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -217,11 +217,11 @@ msgstr ""
 "het bestand wordt door de emulator gebruikt (geplaatst medium, "
 "uitvoerbestand of de SD-kaartmap van de Unicard)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:333
+#: src/emulator/hw-generic/gide/gide_image.c:309
 msgid "the file cannot be written"
 msgstr "er kan niet naar het bestand worden geschreven"
 
-#: src/emulator/hw-generic/gide/gide_image.c:335
+#: src/emulator/hw-generic/gide/gide_image.c:311
 msgid "unknown error"
 msgstr "onbekende fout"
 
@@ -229,6 +229,26 @@ msgstr "onbekende fout"
 #, c-format
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: het schijfimage '%s' kan niet worden gebruikt: %s"
+
+#: src/emulator/hw-generic/ide8/ide8.c:399
+#: src/emulator/hw-generic/ide8/ide8_request.c:23
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays "
+"disconnected."
+msgstr ""
+"IDE8 HDD%d: het schijfimage '%s' kan niet worden geopend. De schijf blijft "
+"losgekoppeld."
+
+#: src/emulator/hw-generic/ide8/ide8.c:400
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
+"connect it in HW & Devices > IDE8 to create a new empty image."
+msgstr ""
+"IDE8 HDD%d: het schijfimage '%s' bestaat niet. De schijf blijft "
+"losgekoppeld; verbind hem via HW en apparaten > IDE8 om een nieuw leeg image "
+"te maken."
 
 #: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
@@ -388,8 +408,19 @@ msgstr "Gebruiker"
 msgid "User Defined ROM"
 msgstr "Door gebruiker gedefinieerde ROM"
 
+#: src/emulator/replay.c:1912
+#, c-format
+msgid ""
+"The image of %s is too large to be stored in the input recording. Playback "
+"needs it exactly as it is now: copy the file before the program writes to it."
+msgstr ""
+"Het image van %s is te groot om in de invoeropname op te slaan. Het afspelen "
+"heeft het precies nodig zoals het nu is: kopieer het bestand voordat het "
+"programma erin schrijft."
+
 #: src/emulator/snapshot/handlers/snap_fdc.c:110
 #: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
@@ -416,6 +447,16 @@ msgstr "GIDE HDD%d: %s (nu: %s)"
 msgid "GIDE card: not connected in the snapshot, it was disconnected"
 msgstr "GIDE-kaart: niet verbonden in de momentopname, ze is losgekoppeld"
 
+#: src/emulator/snapshot/handlers/snap_ide8.c:278
+#, c-format
+msgid "IDE8 HDD%d: %s (%s was disconnected)"
+msgstr "IDE8 HDD%d: %s (%s is losgekoppeld)"
+
+#: src/emulator/snapshot/handlers/snap_ide8.c:283
+#, c-format
+msgid "IDE8 HDD%d: %s (now: %s)"
+msgstr "IDE8 HDD%d: %s (nu: %s)"
+
 #: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
@@ -431,14 +472,13 @@ msgstr "ROM Disk: %s (nu: %s)"
 msgid ""
 "The snapshot was saved with different disks:\n"
 "%s\n"
-"You can connect the disconnected card or disks again in HW & Devices > GIDE "
-"(experimental). Other inserted disks were kept."
+"You can connect the disconnected devices or disks again in HW & Devices. "
+"Other inserted disks were kept."
 msgstr ""
 "De momentopname is met andere schijven opgeslagen:\n"
 "%s\n"
-"U kunt de losgekoppelde kaart of schijven opnieuw verbinden via HW en "
-"apparaten > GIDE (experimenteel). De andere geplaatste schijven zijn "
-"behouden."
+"U kunt de losgekoppelde apparaten of schijven opnieuw verbinden via HW en "
+"apparaten. De andere geplaatste schijven zijn behouden."
 
 #: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
@@ -2794,7 +2834,7 @@ msgstr "Bandeigenschappen"
 #: src/ui-imgui/cmt/cmt_window.cpp:4260
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:449
-#: src/ui-imgui/debugger/ide8_window.cpp:191
+#: src/ui-imgui/debugger/ide8_window.cpp:194
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
@@ -3748,12 +3788,12 @@ msgstr ""
 "Reference: docs/cz/debugger/breakpoints/match-modes.md"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "8-bit"
 msgstr "8-bits"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "16-bit"
 msgstr "16-bits"
 
@@ -9212,6 +9252,7 @@ msgstr "Index gebufferde sector"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:397
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9221,6 +9262,7 @@ msgstr "ja"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:398
+#: src/ui-imgui/debugger/ide8_window.cpp:208
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9238,6 +9280,7 @@ msgstr "gebruiker"
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
 #: src/ui-imgui/debugger/gide_window.cpp:393
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9277,6 +9320,7 @@ msgstr "gecachet"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
 #: src/ui-imgui/debugger/gide_window.cpp:504
+#: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9311,7 +9355,7 @@ msgstr "Imagegrootte"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/gide_window.cpp:209
-#: src/ui-imgui/debugger/ide8_window.cpp:179
+#: src/ui-imgui/debugger/ide8_window.cpp:181
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
@@ -9728,7 +9772,7 @@ msgid "First of the 16 ports of the card"
 msgstr "Eerste van de 16 poorten van de kaart"
 
 #: src/ui-imgui/debugger/gide_window.cpp:213
-#: src/ui-imgui/debugger/ide8_window.cpp:122
+#: src/ui-imgui/debugger/ide8_window.cpp:124
 msgid "Selected drive"
 msgstr "Geselecteerd station"
 
@@ -9737,7 +9781,10 @@ msgid ""
 "Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
 "DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
 "cycle of the card select the master."
-msgstr "Bit 4 (DEV) van de laatste schrijfactie naar het register Station / kop. EXECUTE DEVICE DIAGNOSTIC (0x90), het einde van een softwarereset, een reset van de machine en het uit- en inschakelen van de kaart selecteren de master."
+msgstr ""
+"Bit 4 (DEV) van de laatste schrijfactie naar het register Station / kop. "
+"EXECUTE DEVICE DIAGNOSTIC (0x90), het einde van een softwarereset, een reset "
+"van de machine en het uit- en inschakelen van de kaart selecteren de master."
 
 #: src/ui-imgui/debugger/gide_window.cpp:217
 msgid "Next byte"
@@ -9776,13 +9823,18 @@ msgstr ""
 msgid ""
 "High byte of the last word read from the drive; the data port returns it as "
 "the second byte. Writing the low byte of a word sets it to 0xFF."
-msgstr "Hoge byte van het laatste woord dat van het station is gelezen; de datapoort geeft het als tweede byte terug. Het schrijven van de lage byte van een woord zet deze op 0xFF."
+msgstr ""
+"Hoge byte van het laatste woord dat van het station is gelezen; de datapoort "
+"geeft het als tweede byte terug. Het schrijven van de lage byte van een "
+"woord zet deze op 0xFF."
 
 #: src/ui-imgui/debugger/gide_window.cpp:227
 msgid ""
 "Last byte written to port base + 6; a machine reset and a power cycle of the "
 "card clear it"
-msgstr "Laatste byte geschreven naar poort basis + 6; een reset van de machine en het uit- en inschakelen van de kaart wissen deze"
+msgstr ""
+"Laatste byte geschreven naar poort basis + 6; een reset van de machine en "
+"het uit- en inschakelen van de kaart wissen deze"
 
 #: src/ui-imgui/debugger/gide_window.cpp:230
 msgid "1 = both drives are held in software reset and report BSY"
@@ -9797,7 +9849,7 @@ msgstr ""
 "geëmuleerde kaart heeft geen interrupt"
 
 #: src/ui-imgui/debugger/gide_window.cpp:265
-#: src/ui-imgui/debugger/ide8_window.cpp:155
+#: src/ui-imgui/debugger/ide8_window.cpp:157
 msgid "status"
 msgstr "status"
 
@@ -9821,19 +9873,24 @@ msgid ""
 "read or written, IDNF = the sector does not exist, ABRT = the command was "
 "rejected. After a reset the register holds the diagnostic code, 0x01 = "
 "passed. For a missing drive this is the register of the other drive."
-msgstr "De bits zijn alleen geldig als ERR in de status is gezet: UNC = het image kan niet worden gelezen of geschreven, IDNF = de sector bestaat niet, ABRT = de opdracht is geweigerd. Na een reset bevat het register de diagnosecode, 0x01 = geslaagd. Bij een ontbrekend station is dit het register van het andere station."
+msgstr ""
+"De bits zijn alleen geldig als ERR in de status is gezet: UNC = het image "
+"kan niet worden gelezen of geschreven, IDNF = de sector bestaat niet, ABRT = "
+"de opdracht is geweigerd. Na een reset bevat het register de diagnosecode, "
+"0x01 = geslaagd. Bij een ontbrekend station is dit het register van het "
+"andere station."
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:316
 msgid "Master"
 msgstr "Master"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:318
 msgid "Slave"
 msgstr "Slave"
 
@@ -9842,7 +9899,7 @@ msgid "not inserted"
 msgstr "niet geplaatst"
 
 #: src/ui-imgui/debugger/gide_window.cpp:365
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "open"
 msgstr "geopend"
@@ -9873,6 +9930,7 @@ msgid "The disk image cannot be used: %s"
 msgstr "Het schijfimage kan niet worden gebruikt: %s"
 
 #: src/ui-imgui/debugger/gide_window.cpp:392
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 msgid "file in use"
 msgstr "bestand in gebruik"
 
@@ -9889,7 +9947,7 @@ msgid "write"
 msgstr "schrijven"
 
 #: src/ui-imgui/debugger/gide_window.cpp:498
-#: src/ui-imgui/debugger/ide8_window.cpp:183
+#: src/ui-imgui/debugger/ide8_window.cpp:185
 msgid "Image file"
 msgstr "Imagebestand"
 
@@ -9902,17 +9960,17 @@ msgstr ""
 "dan met ABRT"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:208
+#: src/ui-imgui/debugger/ide8_window.cpp:225
 msgid "Total sectors"
 msgstr "Totaal sectoren"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:209
+#: src/ui-imgui/debugger/ide8_window.cpp:226
 msgid "Number of 512-byte sectors and the capacity"
 msgstr "Aantal sectoren van 512 bytes en de capaciteit"
 
 #: src/ui-imgui/debugger/gide_window.cpp:509
-#: src/ui-imgui/debugger/ide8_window.cpp:199
+#: src/ui-imgui/debugger/ide8_window.cpp:216
 msgid "Geometry C/H/S"
 msgstr "Geometrie C/H/S"
 
@@ -9925,37 +9983,37 @@ msgstr ""
 "herstelt 16 koppen en 63 sectoren"
 
 #: src/ui-imgui/debugger/gide_window.cpp:514
-#: src/ui-imgui/debugger/ide8_window.cpp:132
+#: src/ui-imgui/debugger/ide8_window.cpp:134
 msgid "Features"
 msgstr "Features"
 
 #: src/ui-imgui/debugger/gide_window.cpp:515
-#: src/ui-imgui/debugger/ide8_window.cpp:124
+#: src/ui-imgui/debugger/ide8_window.cpp:126
 msgid "Sector count"
 msgstr "Aantal sectoren"
 
 #: src/ui-imgui/debugger/gide_window.cpp:516
-#: src/ui-imgui/debugger/ide8_window.cpp:126
+#: src/ui-imgui/debugger/ide8_window.cpp:128
 msgid "Sector number"
 msgstr "Sectornummer"
 
 #: src/ui-imgui/debugger/gide_window.cpp:517
-#: src/ui-imgui/debugger/ide8_window.cpp:128
+#: src/ui-imgui/debugger/ide8_window.cpp:130
 msgid "Cylinder"
 msgstr "Cilinder"
 
 #: src/ui-imgui/debugger/gide_window.cpp:518
-#: src/ui-imgui/debugger/ide8_window.cpp:130
+#: src/ui-imgui/debugger/ide8_window.cpp:132
 msgid "Drive / head"
 msgstr "Station / kop"
 
 #: src/ui-imgui/debugger/gide_window.cpp:519
-#: src/ui-imgui/debugger/ide8_window.cpp:224
+#: src/ui-imgui/debugger/ide8_window.cpp:241
 msgid "Addressing"
 msgstr "Adressering"
 
 #: src/ui-imgui/debugger/gide_window.cpp:522
-#: src/ui-imgui/debugger/ide8_window.cpp:219
+#: src/ui-imgui/debugger/ide8_window.cpp:236
 msgid "Last command"
 msgstr "Laatste opdracht"
 
@@ -9963,7 +10021,9 @@ msgstr "Laatste opdracht"
 msgid ""
 "Last command the drive received, also when the drive rejected it. Not known "
 "after a snapshot load and a power cycle of the card."
-msgstr "Laatste opdracht die het station ontving, ook als het die weigerde. Onbekend na het laden van een momentopname en na het uit- en inschakelen van de kaart."
+msgstr ""
+"Laatste opdracht die het station ontving, ook als het die weigerde. Onbekend "
+"na het laden van een momentopname en na het uit- en inschakelen van de kaart."
 
 #: src/ui-imgui/debugger/gide_window.cpp:526
 msgid "Current LBA"
@@ -9974,7 +10034,7 @@ msgid "Sector being transferred; IDENTIFY DEVICE has none"
 msgstr "Sector die wordt overgedragen; IDENTIFY DEVICE heeft er geen"
 
 #: src/ui-imgui/debugger/gide_window.cpp:527
-#: src/ui-imgui/debugger/ide8_window.cpp:248
+#: src/ui-imgui/debugger/ide8_window.cpp:265
 msgid "Position in sector"
 msgstr "Positie in sector"
 
@@ -9983,7 +10043,7 @@ msgid "Next 16-bit word / words in a sector"
 msgstr "Volgende 16-bits woord / woorden per sector"
 
 #: src/ui-imgui/debugger/gide_window.cpp:528
-#: src/ui-imgui/debugger/ide8_window.cpp:256
+#: src/ui-imgui/debugger/ide8_window.cpp:273
 msgid "Sectors remaining"
 msgstr "Resterende sectoren"
 
@@ -10832,7 +10892,7 @@ msgstr "Terug tot cursor"
 msgid "Go back to the last pass of the cursor address"
 msgstr "Terug naar de laatste doorgang van het cursoradres"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:159
+#: src/ui-imgui/debugger/ide8_window.cpp:161
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
@@ -10840,24 +10900,32 @@ msgstr ""
 "Statusregister: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "gesloten"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:232
+#: src/ui-imgui/debugger/ide8_window.cpp:203
+msgid ""
+"Effective write protection and its reason; a write command then ends with an "
+"error"
+msgstr ""
+"Werkelijke schrijfbeveiliging en de reden ervan; een schrijfopdracht eindigt "
+"dan met een fout"
+
+#: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Data bus"
 msgstr "Databus"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:240
+#: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid "Current block"
 msgstr "Huidig blok"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:249
+#: src/ui-imgui/debugger/ide8_window.cpp:266
 msgid "Position in the 512-byte sector buffer"
 msgstr "Positie in de sectorbuffer van 512 bytes"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:257
+#: src/ui-imgui/debugger/ide8_window.cpp:274
 msgid ""
 "Loaded from the Sector count register by a command and decremented with "
 "every transferred sector"
@@ -10865,7 +10933,7 @@ msgstr ""
 "Door een opdracht geladen uit het register Sector count en verlaagd bij elke "
 "overgedragen sector"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:282
+#: src/ui-imgui/debugger/ide8_window.cpp:299
 #: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "IDE8 State"
@@ -24376,7 +24444,7 @@ msgid "Switch and discard"
 msgstr "Wisselen en verwerpen"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:200
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:42
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
 msgid "No image"
 msgstr "Geen image"
 
@@ -24507,11 +24575,13 @@ msgid "%s (temporary)"
 msgstr "%s (tijdelijk)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:48
 #, c-format
 msgid "%s (read-only: file in use)"
 msgstr "%s (alleen-lezen: bestand in gebruik)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
 #, c-format
 msgid "%s (read-only: file not writable)"
 msgstr "%s (alleen-lezen: bestand niet schrijfbaar)"
@@ -24601,40 +24671,40 @@ msgstr ""
 msgid "Replace###gide_replace_ok"
 msgstr "Vervangen###gide_replace_ok"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD0 image file to open"
 msgstr "Selecteer IDE8 HDD0-imagebestand om te openen"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD1 image file to open"
 msgstr "Selecteer IDE8 HDD1-imagebestand om te openen"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:111
 msgid "IDE8"
 msgstr "IDE8"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:99
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:113
 msgid "IDE8 Master: "
 msgstr "IDE8 Master: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:106
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:120
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:143
 msgid "Disconnected"
 msgstr "Losgekoppeld"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
 msgid "Set HDD0 Image..."
 msgstr "HDD0-image instellen..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:122
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
 msgid "IDE8 Slave: "
 msgstr "IDE8 Slave: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
 msgid "Set HDD1 Image..."
 msgstr "HDD1-image instellen..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:146
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
 msgid "IDE8 State (debugger)..."
 msgstr "IDE8 State (debugger)..."
 
@@ -27065,6 +27135,19 @@ msgstr "MZ-1500 Virtueel toetsenbord"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtueel toetsenbord"
+
+#, c-format
+#~ msgid ""
+#~ "The snapshot was saved with different disks:\n"
+#~ "%s\n"
+#~ "You can connect the disconnected card or disks again in HW & Devices > "
+#~ "GIDE (experimental). Other inserted disks were kept."
+#~ msgstr ""
+#~ "De momentopname is met andere schijven opgeslagen:\n"
+#~ "%s\n"
+#~ "U kunt de losgekoppelde kaart of schijven opnieuw verbinden via HW en "
+#~ "apparaten > GIDE (experimenteel). De andere geplaatste schijven zijn "
+#~ "behouden."
 
 #~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
 #~ msgstr ""

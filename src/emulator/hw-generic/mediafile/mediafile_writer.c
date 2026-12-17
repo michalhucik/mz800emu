@@ -27,6 +27,9 @@
 #if CFG_HWEXT_HAVE_GIDE
 #include "../gide/gide.h"
 #endif
+#if CFG_HWEXT_HAVE_IDE8
+#include "../ide8/ide8.h"
+#endif
 
 
 const char *mediafile_writer_find(const st_FDC_FILEID *id, en_MEDIAFILE_SUBSYS self)
@@ -44,6 +47,9 @@ const char *mediafile_writer_find(const st_FDC_FILEID *id, en_MEDIAFILE_SUBSYS s
 #endif
 #if CFG_HWEXT_HAVE_GIDE
     if (self != MEDIAFILE_SUBSYS_GIDE && (who = gide_file_writer(id)) != NULL) return who;
+#endif
+#if CFG_HWEXT_HAVE_IDE8
+    if (self != MEDIAFILE_SUBSYS_IDE8 && (who = ide8_file_writer(id)) != NULL) return who;
 #endif
     (void) self;
     return who;

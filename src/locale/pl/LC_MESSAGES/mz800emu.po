@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 08:08+0100\n"
+"POT-Creation-Date: 2026-12-17 10:44+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Polski\n"
@@ -195,21 +195,21 @@ msgstr ""
 "Nie udało się zapisać obrazu, dlatego tryb przechowywania nie został "
 "zmieniony."
 
-#: src/emulator/hw-generic/gide/gide_image.c:325
+#: src/emulator/hw-generic/gide/gide_image.c:301
 msgid "the file cannot be opened"
 msgstr "pliku nie można otworzyć"
 
-#: src/emulator/hw-generic/gide/gide_image.c:327
+#: src/emulator/hw-generic/gide/gide_image.c:303
 msgid "unsupported image size (a multiple of 512 bytes, 504 KiB to 128 GiB)"
 msgstr ""
 "nieobsługiwany rozmiar obrazu (wielokrotność 512 bajtów, od 504 KiB do 128 "
 "GiB)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:329
+#: src/emulator/hw-generic/gide/gide_image.c:305
 msgid "the file already exists"
 msgstr "plik już istnieje"
 
-#: src/emulator/hw-generic/gide/gide_image.c:331
+#: src/emulator/hw-generic/gide/gide_image.c:307
 msgid ""
 "the file is used by the emulator (inserted medium, output file or the SD "
 "card folder of the Unicard)"
@@ -217,11 +217,11 @@ msgstr ""
 "plik jest używany przez emulator (włożony nośnik, plik wyjściowy lub folder "
 "karty SD Unicarda)"
 
-#: src/emulator/hw-generic/gide/gide_image.c:333
+#: src/emulator/hw-generic/gide/gide_image.c:309
 msgid "the file cannot be written"
 msgstr "nie można zapisać pliku"
 
-#: src/emulator/hw-generic/gide/gide_image.c:335
+#: src/emulator/hw-generic/gide/gide_image.c:311
 msgid "unknown error"
 msgstr "nieznany błąd"
 
@@ -229,6 +229,24 @@ msgstr "nieznany błąd"
 #, c-format
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: obrazu dysku '%s' nie można użyć: %s"
+
+#: src/emulator/hw-generic/ide8/ide8.c:399
+#: src/emulator/hw-generic/ide8/ide8_request.c:23
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays "
+"disconnected."
+msgstr ""
+"IDE8 HDD%d: obrazu dysku '%s' nie można otworzyć. Dysk pozostaje odłączony."
+
+#: src/emulator/hw-generic/ide8/ide8.c:400
+#, c-format
+msgid ""
+"IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
+"connect it in HW & Devices > IDE8 to create a new empty image."
+msgstr ""
+"IDE8 HDD%d: obraz dysku '%s' nie istnieje. Dysk pozostaje odłączony; podłącz "
+"go w menu HW i urządzenia > IDE8, aby utworzyć nowy pusty obraz."
 
 #: src/emulator/hw-generic/qdisk/qdisk.c:1571
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
@@ -380,8 +398,19 @@ msgstr "Użytkownik"
 msgid "User Defined ROM"
 msgstr "ROM zdefiniowany przez użytkownika"
 
+#: src/emulator/replay.c:1912
+#, c-format
+msgid ""
+"The image of %s is too large to be stored in the input recording. Playback "
+"needs it exactly as it is now: copy the file before the program writes to it."
+msgstr ""
+"Obraz dysku %s jest za duży, aby zapisać go w nagraniu wejść. Do odtworzenia "
+"będzie potrzebny dokładnie w obecnym stanie: skopiuj plik, zanim program coś "
+"w nim zapisze."
+
 #: src/emulator/snapshot/handlers/snap_fdc.c:110
 #: src/emulator/snapshot/handlers/snap_gide.c:379
+#: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
@@ -408,6 +437,16 @@ msgstr "GIDE HDD%d: %s (teraz: %s)"
 msgid "GIDE card: not connected in the snapshot, it was disconnected"
 msgstr "Karta GIDE: niepodłączona w zrzucie stanu, została odłączona"
 
+#: src/emulator/snapshot/handlers/snap_ide8.c:278
+#, c-format
+msgid "IDE8 HDD%d: %s (%s was disconnected)"
+msgstr "IDE8 HDD%d: %s (obraz %s został odłączony)"
+
+#: src/emulator/snapshot/handlers/snap_ide8.c:283
+#, c-format
+msgid "IDE8 HDD%d: %s (now: %s)"
+msgstr "IDE8 HDD%d: %s (teraz: %s)"
+
 #: src/emulator/snapshot/handlers/snap_qdisk.c:176
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
@@ -423,13 +462,13 @@ msgstr "ROM Disk: %s (teraz: %s)"
 msgid ""
 "The snapshot was saved with different disks:\n"
 "%s\n"
-"You can connect the disconnected card or disks again in HW & Devices > GIDE "
-"(experimental). Other inserted disks were kept."
+"You can connect the disconnected devices or disks again in HW & Devices. "
+"Other inserted disks were kept."
 msgstr ""
 "Zrzut stanu został zapisany z innymi dyskami:\n"
 "%s\n"
-"Odłączoną kartę lub dyski można ponownie podłączyć w menu HW i urządzenia > "
-"GIDE (eksperymentalne). Pozostałe włożone dyski pozostały bez zmian."
+"Odłączone urządzenia lub dyski można ponownie podłączyć w menu HW i "
+"urządzenia. Pozostałe włożone dyski pozostały bez zmian."
 
 #: src/emulator/snapshot/snapshot_media.c:129
 #, c-format
@@ -2756,7 +2795,7 @@ msgstr "Właściwości taśmy"
 #: src/ui-imgui/cmt/cmt_window.cpp:4260
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:449
-#: src/ui-imgui/debugger/ide8_window.cpp:191
+#: src/ui-imgui/debugger/ide8_window.cpp:194
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
@@ -3716,12 +3755,12 @@ msgstr ""
 "Reference: docs/cz/debugger/breakpoints/match-modes.md"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "8-bit"
 msgstr "8 bitów"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:959
-#: src/ui-imgui/debugger/ide8_window.cpp:237
+#: src/ui-imgui/debugger/ide8_window.cpp:254
 msgid "16-bit"
 msgstr "16 bitów"
 
@@ -9169,6 +9208,7 @@ msgstr "Indeks sektora w buforze"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:397
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9178,6 +9218,7 @@ msgstr "tak"
 #: src/ui-imgui/debugger/fdc_window.cpp:421
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:283
 #: src/ui-imgui/debugger/gide_window.cpp:398
+#: src/ui-imgui/debugger/ide8_window.cpp:208
 #: src/ui-imgui/debugger/qdisk_window.cpp:364
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:669
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:678
@@ -9195,6 +9236,7 @@ msgstr "użytkownik"
 #: src/ui-imgui/debugger/fdc_window.cpp:422
 #: src/ui-imgui/debugger/fdc_window.cpp:424
 #: src/ui-imgui/debugger/gide_window.cpp:393
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 #: src/ui-imgui/debugger/qdisk_window.cpp:365
 #: src/ui-imgui/debugger/qdisk_window.cpp:367
 msgid "file system"
@@ -9234,6 +9276,7 @@ msgstr "w pamięci"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:466
 #: src/ui-imgui/debugger/gide_window.cpp:504
+#: src/ui-imgui/debugger/ide8_window.cpp:202
 #: src/ui-imgui/debugger/qdisk_window.cpp:369
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:624
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:284
@@ -9268,7 +9311,7 @@ msgstr "Rozmiar obrazu"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/gide_window.cpp:209
-#: src/ui-imgui/debugger/ide8_window.cpp:179
+#: src/ui-imgui/debugger/ide8_window.cpp:181
 #: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
@@ -9685,7 +9728,7 @@ msgid "First of the 16 ports of the card"
 msgstr "Pierwszy z 16 portów karty"
 
 #: src/ui-imgui/debugger/gide_window.cpp:213
-#: src/ui-imgui/debugger/ide8_window.cpp:122
+#: src/ui-imgui/debugger/ide8_window.cpp:124
 msgid "Selected drive"
 msgstr "Wybrany napęd"
 
@@ -9694,7 +9737,10 @@ msgid ""
 "Bit 4 (DEV) of the last write to the Drive / head register. EXECUTE DEVICE "
 "DIAGNOSTIC (0x90), the end of a software reset, a machine reset and a power "
 "cycle of the card select the master."
-msgstr "Bit 4 (DEV) ostatniego zapisu do rejestru Napęd / głowica. EXECUTE DEVICE DIAGNOSTIC (0x90), koniec resetu programowego, reset maszyny oraz wyłączenie i włączenie karty wybierają master."
+msgstr ""
+"Bit 4 (DEV) ostatniego zapisu do rejestru Napęd / głowica. EXECUTE DEVICE "
+"DIAGNOSTIC (0x90), koniec resetu programowego, reset maszyny oraz wyłączenie "
+"i włączenie karty wybierają master."
 
 #: src/ui-imgui/debugger/gide_window.cpp:217
 msgid "Next byte"
@@ -9732,13 +9778,17 @@ msgstr ""
 msgid ""
 "High byte of the last word read from the drive; the data port returns it as "
 "the second byte. Writing the low byte of a word sets it to 0xFF."
-msgstr "Górny bajt ostatniego słowa odczytanego z napędu; port danych zwraca go jako drugi bajt. Zapis dolnego bajtu słowa ustawia go na 0xFF."
+msgstr ""
+"Górny bajt ostatniego słowa odczytanego z napędu; port danych zwraca go jako "
+"drugi bajt. Zapis dolnego bajtu słowa ustawia go na 0xFF."
 
 #: src/ui-imgui/debugger/gide_window.cpp:227
 msgid ""
 "Last byte written to port base + 6; a machine reset and a power cycle of the "
 "card clear it"
-msgstr "Ostatni bajt zapisany na port baza + 6; reset maszyny oraz wyłączenie i włączenie karty go zerują"
+msgstr ""
+"Ostatni bajt zapisany na port baza + 6; reset maszyny oraz wyłączenie i "
+"włączenie karty go zerują"
 
 #: src/ui-imgui/debugger/gide_window.cpp:230
 msgid "1 = both drives are held in software reset and report BSY"
@@ -9752,7 +9802,7 @@ msgstr ""
 "1 = program wyłączył przerwanie napędu; emulowana karta nie ma przerwania"
 
 #: src/ui-imgui/debugger/gide_window.cpp:265
-#: src/ui-imgui/debugger/ide8_window.cpp:155
+#: src/ui-imgui/debugger/ide8_window.cpp:157
 msgid "status"
 msgstr "stan"
 
@@ -9776,19 +9826,23 @@ msgid ""
 "read or written, IDNF = the sector does not exist, ABRT = the command was "
 "rejected. After a reset the register holds the diagnostic code, 0x01 = "
 "passed. For a missing drive this is the register of the other drive."
-msgstr "Bity są ważne tylko przy ustawionym ERR w stanie: UNC = obrazu nie można odczytać lub zapisać, IDNF = sektor nie istnieje, ABRT = polecenie zostało odrzucone. Po resecie rejestr zawiera kod diagnostyczny, 0x01 = poprawnie. Dla brakującego napędu jest to rejestr drugiego napędu."
+msgstr ""
+"Bity są ważne tylko przy ustawionym ERR w stanie: UNC = obrazu nie można "
+"odczytać lub zapisać, IDNF = sektor nie istnieje, ABRT = polecenie zostało "
+"odrzucone. Po resecie rejestr zawiera kod diagnostyczny, 0x01 = poprawnie. "
+"Dla brakującego napędu jest to rejestr drugiego napędu."
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:297
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:316
 msgid "Master"
 msgstr "Master"
 
 #: src/ui-imgui/debugger/gide_window.cpp:294
 #: src/ui-imgui/debugger/gide_window.cpp:492
-#: src/ui-imgui/debugger/ide8_window.cpp:171
-#: src/ui-imgui/debugger/ide8_window.cpp:299
+#: src/ui-imgui/debugger/ide8_window.cpp:173
+#: src/ui-imgui/debugger/ide8_window.cpp:318
 msgid "Slave"
 msgstr "Slave"
 
@@ -9797,7 +9851,7 @@ msgid "not inserted"
 msgstr "niewłożony"
 
 #: src/ui-imgui/debugger/gide_window.cpp:365
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "open"
 msgstr "otwarty"
@@ -9828,6 +9882,7 @@ msgid "The disk image cannot be used: %s"
 msgstr "Obrazu dysku nie można użyć: %s"
 
 #: src/ui-imgui/debugger/gide_window.cpp:392
+#: src/ui-imgui/debugger/ide8_window.cpp:211
 msgid "file in use"
 msgstr "plik jest używany"
 
@@ -9844,7 +9899,7 @@ msgid "write"
 msgstr "zapis"
 
 #: src/ui-imgui/debugger/gide_window.cpp:498
-#: src/ui-imgui/debugger/ide8_window.cpp:183
+#: src/ui-imgui/debugger/ide8_window.cpp:185
 msgid "Image file"
 msgstr "Plik obrazu"
 
@@ -9857,17 +9912,17 @@ msgstr ""
 "wtedy błędem ABRT"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:208
+#: src/ui-imgui/debugger/ide8_window.cpp:225
 msgid "Total sectors"
 msgstr "Sektorów razem"
 
 #: src/ui-imgui/debugger/gide_window.cpp:508
-#: src/ui-imgui/debugger/ide8_window.cpp:209
+#: src/ui-imgui/debugger/ide8_window.cpp:226
 msgid "Number of 512-byte sectors and the capacity"
 msgstr "Liczba sektorów po 512 bajtów i pojemność"
 
 #: src/ui-imgui/debugger/gide_window.cpp:509
-#: src/ui-imgui/debugger/ide8_window.cpp:199
+#: src/ui-imgui/debugger/ide8_window.cpp:216
 msgid "Geometry C/H/S"
 msgstr "Geometria C/H/S"
 
@@ -9880,37 +9935,37 @@ msgstr ""
 "16 głowic i 63 sektory"
 
 #: src/ui-imgui/debugger/gide_window.cpp:514
-#: src/ui-imgui/debugger/ide8_window.cpp:132
+#: src/ui-imgui/debugger/ide8_window.cpp:134
 msgid "Features"
 msgstr "Features"
 
 #: src/ui-imgui/debugger/gide_window.cpp:515
-#: src/ui-imgui/debugger/ide8_window.cpp:124
+#: src/ui-imgui/debugger/ide8_window.cpp:126
 msgid "Sector count"
 msgstr "Liczba sektorów"
 
 #: src/ui-imgui/debugger/gide_window.cpp:516
-#: src/ui-imgui/debugger/ide8_window.cpp:126
+#: src/ui-imgui/debugger/ide8_window.cpp:128
 msgid "Sector number"
 msgstr "Numer sektora"
 
 #: src/ui-imgui/debugger/gide_window.cpp:517
-#: src/ui-imgui/debugger/ide8_window.cpp:128
+#: src/ui-imgui/debugger/ide8_window.cpp:130
 msgid "Cylinder"
 msgstr "Cylinder"
 
 #: src/ui-imgui/debugger/gide_window.cpp:518
-#: src/ui-imgui/debugger/ide8_window.cpp:130
+#: src/ui-imgui/debugger/ide8_window.cpp:132
 msgid "Drive / head"
 msgstr "Napęd / głowica"
 
 #: src/ui-imgui/debugger/gide_window.cpp:519
-#: src/ui-imgui/debugger/ide8_window.cpp:224
+#: src/ui-imgui/debugger/ide8_window.cpp:241
 msgid "Addressing"
 msgstr "Adresowanie"
 
 #: src/ui-imgui/debugger/gide_window.cpp:522
-#: src/ui-imgui/debugger/ide8_window.cpp:219
+#: src/ui-imgui/debugger/ide8_window.cpp:236
 msgid "Last command"
 msgstr "Ostatnie polecenie"
 
@@ -9918,7 +9973,9 @@ msgstr "Ostatnie polecenie"
 msgid ""
 "Last command the drive received, also when the drive rejected it. Not known "
 "after a snapshot load and a power cycle of the card."
-msgstr "Ostatnie polecenie, które otrzymał napęd, także gdy je odrzucił. Nieznane po wczytaniu zrzutu stanu oraz po wyłączeniu i włączeniu karty."
+msgstr ""
+"Ostatnie polecenie, które otrzymał napęd, także gdy je odrzucił. Nieznane po "
+"wczytaniu zrzutu stanu oraz po wyłączeniu i włączeniu karty."
 
 #: src/ui-imgui/debugger/gide_window.cpp:526
 msgid "Current LBA"
@@ -9929,7 +9986,7 @@ msgid "Sector being transferred; IDENTIFY DEVICE has none"
 msgstr "Właśnie przesyłany sektor; IDENTIFY DEVICE nie ma żadnego"
 
 #: src/ui-imgui/debugger/gide_window.cpp:527
-#: src/ui-imgui/debugger/ide8_window.cpp:248
+#: src/ui-imgui/debugger/ide8_window.cpp:265
 msgid "Position in sector"
 msgstr "Pozycja w sektorze"
 
@@ -9938,7 +9995,7 @@ msgid "Next 16-bit word / words in a sector"
 msgstr "Następne 16-bitowe słowo / słów w sektorze"
 
 #: src/ui-imgui/debugger/gide_window.cpp:528
-#: src/ui-imgui/debugger/ide8_window.cpp:256
+#: src/ui-imgui/debugger/ide8_window.cpp:273
 msgid "Sectors remaining"
 msgstr "Pozostało sektorów"
 
@@ -10789,7 +10846,7 @@ msgstr "Cofnij do kursora"
 msgid "Go back to the last pass of the cursor address"
 msgstr "Wróć do ostatniego przejścia przez adres kursora"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:159
+#: src/ui-imgui/debugger/ide8_window.cpp:161
 msgid ""
 "Status register: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
@@ -10797,24 +10854,32 @@ msgstr ""
 "Rejestr stanu: bit 7 BUSY, bit 6 READY, bit 5 WRERROR, bit 4 SEEKOK, bit 3 "
 "DRQ, bit 2 CORRECTED, bit 1 INDEX, bit 0 ERROR"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:196
+#: src/ui-imgui/debugger/ide8_window.cpp:199
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "closed"
 msgstr "zamknięty"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:232
+#: src/ui-imgui/debugger/ide8_window.cpp:203
+msgid ""
+"Effective write protection and its reason; a write command then ends with an "
+"error"
+msgstr ""
+"Rzeczywista ochrona przed zapisem i jej powód; polecenie zapisu kończy się "
+"wtedy błędem"
+
+#: src/ui-imgui/debugger/ide8_window.cpp:249
 msgid "Data bus"
 msgstr "Szyna danych"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:240
+#: src/ui-imgui/debugger/ide8_window.cpp:257
 msgid "Current block"
 msgstr "Bieżący blok"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:249
+#: src/ui-imgui/debugger/ide8_window.cpp:266
 msgid "Position in the 512-byte sector buffer"
 msgstr "Pozycja w 512-bajtowym buforze sektora"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:257
+#: src/ui-imgui/debugger/ide8_window.cpp:274
 msgid ""
 "Loaded from the Sector count register by a command and decremented with "
 "every transferred sector"
@@ -10822,7 +10887,7 @@ msgstr ""
 "Polecenie ładuje ją z rejestru Sector count i zmniejsza z każdym przesłanym "
 "sektorem"
 
-#: src/ui-imgui/debugger/ide8_window.cpp:282
+#: src/ui-imgui/debugger/ide8_window.cpp:299
 #: src/ui-imgui/topmenu/menu_debugger.cpp:653
 msgid "IDE8 State"
 msgstr "IDE8 State"
@@ -24314,7 +24379,7 @@ msgid "Switch and discard"
 msgstr "Przełącz i odrzuć"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:200
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:42
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:56
 msgid "No image"
 msgstr "Brak obrazu"
 
@@ -24445,11 +24510,13 @@ msgid "%s (temporary)"
 msgstr "%s (tymczasowy)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:176
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:48
 #, c-format
 msgid "%s (read-only: file in use)"
 msgstr "%s (tylko do odczytu: plik jest używany)"
 
 #: src/ui-imgui/topmenu/devices/menu_gide.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:49
 #, c-format
 msgid "%s (read-only: file not writable)"
 msgstr "%s (tylko do odczytu: pliku nie można zapisywać)"
@@ -24539,40 +24606,40 @@ msgstr ""
 msgid "Replace###gide_replace_ok"
 msgstr "Zastąp###gide_replace_ok"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD0 image file to open"
 msgstr "Wybierz plik obrazu IDE8 HDD0"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:100
 msgid "Select IDE8 HDD1 image file to open"
 msgstr "Wybierz plik obrazu IDE8 HDD1"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:111
 msgid "IDE8"
 msgstr "IDE8"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:99
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:113
 msgid "IDE8 Master: "
 msgstr "IDE8 Master: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:106
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:120
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:143
 msgid "Disconnected"
 msgstr "Odłączony"
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:129
 msgid "Set HDD0 Image..."
 msgstr "Ustaw obraz HDD0..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:122
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:136
 msgid "IDE8 Slave: "
 msgstr "IDE8 Slave: "
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:152
 msgid "Set HDD1 Image..."
 msgstr "Ustaw obraz HDD1..."
 
-#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:146
+#: src/ui-imgui/topmenu/devices/menu_ide8.cpp:160
 msgid "IDE8 State (debugger)..."
 msgstr "Stan IDE8 (debugger)..."
 
@@ -26992,6 +27059,18 @@ msgstr "MZ-1500 Wirtualna klawiatura"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Wirtualna klawiatura"
+
+#, c-format
+#~ msgid ""
+#~ "The snapshot was saved with different disks:\n"
+#~ "%s\n"
+#~ "You can connect the disconnected card or disks again in HW & Devices > "
+#~ "GIDE (experimental). Other inserted disks were kept."
+#~ msgstr ""
+#~ "Zrzut stanu został zapisany z innymi dyskami:\n"
+#~ "%s\n"
+#~ "Odłączoną kartę lub dyski można ponownie podłączyć w menu HW i urządzenia "
+#~ "> GIDE (eksperymentalne). Pozostałe włożone dyski pozostały bez zmian."
 
 #~ msgid "Bit 4 (DEV) of the last write to the Drive / head register"
 #~ msgstr "Bit 4 (DEV) ostatniego zapisu do rejestru Napęd / głowica"

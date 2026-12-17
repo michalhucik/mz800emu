@@ -54,7 +54,8 @@ the file yourself (zeros) or use `bytes_b64`.
   `ro_requested` false means that another medium writes to the file or that
   the file cannot be written. This is found out when the image is opened:
   insert it again after the other medium has released it.
-- The IDE8 does not check the GIDE: never open one image in both.
+- The IDE8 follows the same rule in both directions: the disk that opens a
+  file second gets it read-only.
 
 ## Ports (base 80h)
 

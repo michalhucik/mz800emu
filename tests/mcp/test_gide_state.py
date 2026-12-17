@@ -283,18 +283,20 @@ def t12_rewind(exe, d, rec, a):
     try:
         emu.call("replay_play", {"path": str(rec), "pause_after_load": True, "checkpoint_interval": 10,
                                  "checkpoint_count": 10})
+        # replay_goto bere číslo snímku od startu stroje, záznam začal podle zátěže počítače kdekoli
+        begin = emu.call("get_periph_gdg")["total_screens"]
         refuse_all(emu, a, "14 playback", "replay")
-        goto(emu, 15)
+        goto(emu, begin + 10)
         early = state_and_disk(emu)
-        goto(emu, 40)
+        goto(emu, begin + 35)
         late = state_and_disk(emu)
         check(early[1] != late[1], "12 the disk content differs between the two frames")
         st = emu.call("replay_rewind")
         if "run_seq" in st:
             emu.call("wait_stop", {"run_seq": st["run_seq"], "timeout_ms": WAIT_MS}, timeout=40)
-        goto(emu, 15)
+        goto(emu, begin + 10)
         check(state_and_disk(emu) == early, "12 back before the disk write: the same machine and disk")
-        goto(emu, 40)
+        goto(emu, begin + 35)
         check(state_and_disk(emu) == late, "12 the second pass gives the same machine and disk")
         check(emu.call("replay_status").get("deviated") is False, "14 the refused commands did not deviate the playback")
         emu.call("replay_play_stop")

@@ -469,18 +469,15 @@ and gives the ports up, and when it cannot be written, it stays and Pezik
 
 At most one medium writes to one file on the host's disk: the MZ-1R18
 backup, the RAM disk of the Unicard, the backup of Pezik 0E8h and 68h, the
-Quick Disk image and floppy images. The same file is recognised also through
+Quick Disk image, floppy images and the images of IDE8 and GIDE disks. The same file is recognised also through
 a different path or a hard link. A medium that does not write to the file (a
 floppy drive in discard mode, the card's RAM disk with Read-only SD, a backup
 that is not written) does not hold it.
 
-The same holds for the disks of the GIDE card. An IDE8 disk is not part of
-this check: do not open an image in the IDE8 that the GIDE card already writes to
-(see [devices/gide.md](devices/gide.md)).
-
-A Quick Disk, a floppy drive or a GIDE disk that gets the file later than
-another medium that already writes to it gets it write-protected (the program
-sees the protection). The protection lasts until eject; the first medium going away
+A Quick Disk, a floppy drive or an IDE8 or GIDE disk that gets the file later
+than another medium that already writes to it gets it write-protected (the
+program sees the protection); see also [devices/ide8.md](devices/ide8.md) and
+[devices/gide.md](devices/gide.md). The protection lasts until eject; the first medium going away
 does not lift it. A Quick Disk or floppy drive you write-protected yourself
 does not hold the file; when you remove the protection and another medium
 writes to the file meanwhile, the emulator refuses it with a message and both

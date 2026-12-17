@@ -365,7 +365,7 @@ médií:
 |--------|----------|
 | diskety (všechny mechaniky FDC i druhého řadiče FDC1) | obraz tak, jak ho drží emulátor, včetně změn dosud nezapsaných do souboru |
 | Quick Disk | obraz (i obraz loaderu Unicardu) |
-| disky IDE8 | soubor obrazu |
+| disky IDE8 | soubor obrazu a ochrana proti zápisu (i prázdný obraz) |
 | disky karty GIDE | soubor obrazu; obraz se zápisem vždy celý |
 | kazeta | soubor pásky, aktuální blok, rychlost pásky, vlastní pulzy, polarita a rychlosti bloků |
 | soubory vybrané v dialogu CMT hacku | každý vybraný soubor |
@@ -390,6 +390,14 @@ Uložená média jednoho záznamu mohou mít dohromady nejvýš 64 MB. Větší
 obraz (typicky disk IDE8) se uloží jen jako hash SHA-256 a záznam dostane
 varování; přehrání pak potřebuje vložený stejný obraz (ověří hash, jinak
 odmítne začít) a pracuje nad jeho kopií.
+
+Na disk IDE8 nad limitem, do kterého může program zapisovat, upozorní
+emulátor hned při startu záznamu. K přehrání je potřeba obraz ve stavu
+z tohoto okamžiku, proto soubor zkopírujte dřív, než do něj program zapíše.
+Program po startu záznamu běží dál: emulaci si proto předem
+pozastavte, po startu soubor zkopírujte a teprve pak pokračujte.
+Záznam nezačne, když obraz disku IDE8 nejde přečíst nebo když stejný soubor
+drží dva disky (IDE8 nebo GIDE) a některý do něj může zapisovat.
 
 ROM Disk se do limitu počítá jako první a nikdy se neukládá jen jako
 hash: když se jeho obraz do limitu nevejde, záznam nezačne. Přehrání

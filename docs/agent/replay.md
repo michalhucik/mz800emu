@@ -56,7 +56,11 @@ debugger writes (`emu_mem_write`, `emu_mem_write_force`, region writes,
 event `"k":"dbg","cmd":"unicard_rkey"`). Stored at the start: contents of all mounted disks
 (FDC, FDC1, Quick Disk, IDE8, GIDE) and the tape with its block and speed
 settings, up to 64 MB together (a larger image only as SHA-256: the
-playback needs the same image mounted). The Unicard clock runs from the
+playback needs the same image mounted). `warning` in the result of
+`emu_replay_record_start` names a writable IDE8 disk stored only as a hash:
+copy its image file now, before the program writes to it, and insert the copy
+for the playback. The recording does not start when two disks (IDE8, GIDE)
+hold the same file and one of them can write to it. The Unicard clock runs from the
 emulated time: manifest `rtc_base` (host local time at the start) and
 `rtc_utc_offset` (offset of the host time zone from UTC in seconds, missing
 = 0); the NTP time of card 0.37 (host UTC plus its `TIMEZONE`) comes from

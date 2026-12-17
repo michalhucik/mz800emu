@@ -467,18 +467,15 @@ porty, a když zapsat nejde, zůstane a Pezik 0E8h se nepřipojí.
 ## Jeden soubor, jeden zapisovatel
 
 Do jednoho souboru na disku počítače zapisuje nejvýš jedno médium: záloha
-MZ-1R18, RAM disk karty Unicard, záloha Peziku 0E8h a 68h, obraz Quick Disku
-a diskety. Tentýž soubor se pozná i přes jinou cestu nebo pevný odkaz.
+MZ-1R18, RAM disk karty Unicard, záloha Peziku 0E8h a 68h, obraz Quick Disku,
+diskety, disku IDE8 a disku karty GIDE. Tentýž soubor se pozná i přes jinou cestu nebo pevný odkaz.
 Médium, které do souboru nezapisuje (disketa v režimu discard, RAM disk karty
 s Read-only SD, záloha, která se nezapisuje), soubor nedrží.
 
-Totéž platí pro disky karty GIDE. Disk IDE8 v téhle kontrole není: obraz,
-který už zapisuje karta GIDE, v IDE8 neotevírejte (viz
-[devices/gide.md](devices/gide.md)).
-
-Quick Disk, disketa a disk GIDE, které soubor dostanou později než jiné
-médium, které do něj už zapisuje, ho dostanou chráněný proti zápisu (program
-ochranu vidí).
+Quick Disk, disketa a disk IDE8 nebo GIDE, které soubor dostanou později než
+jiné médium, které do něj už zapisuje, ho dostanou chráněný proti zápisu
+(program ochranu vidí). Viz i [devices/ide8.md](devices/ide8.md)
+a [devices/gide.md](devices/gide.md).
 Ochrana platí do vysunutí; odchod prvního média ji nezruší. Quick Disk nebo
 disketa, které jste sami chránili proti zápisu, soubor nedrží; když ochranu
 zrušíte a do souboru mezitím zapisuje jiné médium, emulátor to odmítne

@@ -140,8 +140,15 @@ compatibility and does **not** mean the ID is unknown.
   the inserted medium is closed (unsaved changes are saved to its file)
   and the medium configured for the new kind is inserted.
   To reproduce a state exactly, insert the same images with
-  `emu_media_insert` before the load and check `emu_media_state`. The
-  tape is different: a snapshot load reopens it, see
+  `emu_media_insert` before the load and check `emu_media_state`.
+- An IDE8 disk is **disconnected** by a snapshot load when another image file
+  (or none) was connected in the snapshot than now: the program could finish
+  a write into the wrong image. The load still succeeds; stderr has
+  "Snapshot [media]: ..." with the line `IDE8 HDDn: <name in the snapshot>
+  (<name now> was disconnected)`. The setting in the INI stays; insert the
+  image again with `emu_media_insert(slot="ide8")`. An image missing at the
+  start of the emulator is not created and the disk stays disconnected.
+- The tape is different: a snapshot load reopens it, see
   `emulator://docs/cmt_workflow`.
 - A snapshot load sets the connection, type and size of the MZ-1R18
   memory disk from the snapshot, but not the content of its SRAM (that
@@ -170,10 +177,11 @@ compatibility and does **not** mean the ID is unknown.
   the second drive, `emu_media_eject` the image from both drives and
   insert it into the second one only, or insert a copy of the file.
 - The same rule holds across media: the MZ-1R18 backup, the Pezik
-  backups, the RAM disk image of the Unicard, the Quick Disk image and
-  floppy images (same path, another path or a hard link). A Quick Disk
-  or floppy image whose file another medium writes to is inserted
-  write-protected; unprotecting it while that medium still writes is
+  backups, the RAM disk image of the Unicard, the Quick Disk image,
+  floppy images and the images of IDE8 and GIDE disks (same path, another
+  path or a hard link). An image whose file another medium writes to is
+  inserted write-protected, an IDE8 or GIDE disk until it is inserted
+  again; unprotecting a Quick Disk or floppy while that medium still writes is
   refused (stderr "... stays write-protected", the INI keeps the
   protection). A RAM disk never takes such a file: the card's MOUNT 4
   fails with the error bit in the card status (stderr "Unicard: RAM disk

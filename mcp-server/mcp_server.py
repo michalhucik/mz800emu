@@ -11355,6 +11355,10 @@ async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
     first one stays). Go back to one with ``emu_replay_rewind`` and record
     a different path from there.
 
+    A writable IDE8 disk image over the limit is stored only as a hash and
+    the result has ``warning``: playback needs the image exactly as it was
+    at the start, so copy the file before the program writes to it.
+
     Args:
         path: Replay file on the emulator host (overwritten on stop).
         hash_interval: Frames between state hashes (1..100000).
@@ -11367,7 +11371,8 @@ async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
             (1..4096); default from the INI (64).
 
     Returns:
-        JSON with the replay status (see ``emu_replay_status``), or an
+        JSON with the replay status (see ``emu_replay_status``) and an
+        optional ``warning``, or an
         error (``recording or playback is already running``, ``autotype
         is running``, ``Freeze Bytes are active``, ``the tape is
         recording``, ...).

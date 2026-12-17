@@ -3248,9 +3248,11 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
             if ( idx < 0 ) return -4;
             st_IDE8_DRIVE *drive = &g_ide8.drive[ drives[ idx ] ];
             en_IDE8_STATE want = attach ? IDE8_STATE_CONNECTED : IDE8_STATE_DISCONNECTED;
-            if ( drive->connected != want )
+            const bool change = ( drive->connected != want );
+            /* i beze změny: volba platí pro INI (ruší připnutou hodnotu) */
+            ide8_drive_set_connected ( drives[ idx ], want );
+            if ( change )
             {
-                ide8_drive_set_connected ( drives[ idx ], want );
                 /* Připojení otevře obraz disku (chybějící vytvoří, cesta
                  * vůči cfg_dir); když ho otevřít nejde, zůstane odpojeno. */
                 if ( drive->connected != want ) return -5;
@@ -7784,10 +7786,15 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     }
                     else if ( p->keep_cfg )
                         rc = ide8_drive_open_image ( &g_ide8.drive[ 0 ],
-                                                     (char *) p->filepath );
+                                                     p->filepath );
                     else
                         rc = ide8_drive_insert_image ( &g_ide8.drive[ 0 ],
                                                         p->filepath );
+                    if ( rc == 0 && g_ide8.drive[ 0 ].readonly )
+                        g_strlcpy ( p->out_warning, g_ide8.drive[ 0 ].in_use
+                                    ? "Another medium already writes to this image file. It was inserted read-only here to keep the file safe."
+                                    : "The image file cannot be opened for writing. It was inserted read-only.",
+                                    sizeof ( p->out_warning ) );
                     break;
                 };
 #else
@@ -7896,7 +7903,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 #endif
 #if CFG_HWEXT_HAVE_IDE8
                 case DBGAPI_MEDIA_SLOT_IDE8:
-                    ide8_drive_close_image ( &g_ide8.drive[ 0 ] );
+                    ide8_drive_eject_image ( &g_ide8.drive[ 0 ] );
                     rc = 0;
                     break;
 #else
@@ -8012,7 +8019,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->slots[ idx ].slot = DBGAPI_MEDIA_SLOT_IDE8;
             p->slots[ idx ].inserted =
                 IDE8_TEST_MASTER_CONNECTED ? 1 : 0;
-            p->slots[ idx ].read_only = 0;
+            p->slots[ idx ].read_only = g_ide8.drive[ 0 ].readonly ? 1 : 0;
             {
                 /* Otevřený obraz (při přehrávání záznamu vstupů dočasná
                  * kopie, ne cesta z INI); bez obrazu jako dřív cesta z INI. */

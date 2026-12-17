@@ -20,9 +20,16 @@ extern "C"
     void imgui_menu_ide8(void);
 }
 
+/**
+ * @brief Připíše k popisku disku jméno otevřeného obrazu a důvod, proč je jen pro čtení.
+ * @param str      Popisek položky.
+ * @param drive_id Připojený disk.
+ * @pre Uvnitř menu, pod device_state_lock().
+ */
 void imgui_ide8_gstring_add_filepath(GString *str, en_IDE8_DRIVE drive_id)
 {
-    const char *basename = g_path_get_basename(ide8_drive_get_filepath(drive_id));
+    const st_IDE8_DRIVE *drive = &g_ide8.drive[drive_id];
+    const char *basename = g_path_get_basename(drive->image_path ? drive->image_path : drive->filepath);
 
     if (basename)
     {
@@ -36,6 +43,13 @@ void imgui_ide8_gstring_add_filepath(GString *str, en_IDE8_DRIVE drive_id)
             g_string_append(str, basename);
         };
         g_free((gpointer)basename);
+        if (drive->readonly)
+        {
+            char *label = g_strdup_printf(drive->in_use ? _("%s (read-only: file in use)")
+                                                        : _("%s (read-only: file not writable)"), str->str);
+            g_string_assign(str, label);
+            g_free(label);
+        };
     }
     else
     {

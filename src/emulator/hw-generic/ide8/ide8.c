@@ -63,22 +63,114 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "fs_layer.h"
 #include "cfgmain.h"
 #include "ide8.h"
 #include "baseui/baseui.h"
 #include "media_writes.h"
+#include "device_request.h"
+#include "i18n.h"
+#include "snapshot/snapshot_config.h"
+#include "../mediafile/mediafile_writer.h"
 
 st_IDE8 g_ide8;
+
+/**
+ * @brief Nastaví 64bitovou pozici v souboru obrazu.
+ * @param fp     Soubor.
+ * @param pos    Pozice v bajtech.
+ * @param whence SEEK_SET nebo SEEK_END.
+ * @return 0 = v pořádku.
+ */
+static int image_seek(FILE *fp, int64_t pos, int whence)
+{
+#ifdef _WIN32
+    return _fseeki64(fp, pos, whence);
+#else
+    return fseeko(fp, (off_t)pos, whence);
+#endif
+}
+
+/**
+ * @brief Délka otevřeného obrazu.
+ * @param fp Soubor (pozice se změní).
+ * @return Bajty, -1 = chyba.
+ */
+static int64_t image_length(FILE *fp)
+{
+    if (image_seek(fp, 0, SEEK_END) != 0) return -1;
+#ifdef _WIN32
+    return _ftelli64(fp);
+#else
+    return (int64_t)ftello(fp);
+#endif
+}
+
+/**
+ * @brief Přečte sektor obrazu; co v souboru není (za koncem), jsou nuly.
+ * @param drive Disk s otevřeným obrazem.
+ * @param block Číslo sektoru od 0.
+ * @param buf   Cíl, IDE8_SECTOR_SIZE bajtů.
+ * @return EXIT_SUCCESS nebo EXIT_FAILURE (chyba posunu nebo čtení).
+ * @post Soubor se nemění.
+ */
+static int image_read_sector(st_IDE8_DRIVE *drive, uint32_t block, uint8_t *buf)
+{
+    memset(buf, 0x00, IDE8_SECTOR_SIZE);
+    if (image_seek(drive->fp, (int64_t)block * IDE8_SECTOR_SIZE, SEEK_SET) != 0) return EXIT_FAILURE;
+    clearerr(drive->fp);
+    (void)!fread(buf, 1, IDE8_SECTOR_SIZE, drive->fp);
+    return ferror(drive->fp) ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
+/**
+ * @brief Zapíše sektor obrazu; obraz podle potřeby zvětší.
+ *
+ * Mezera mezi dosavadním koncem souboru a zapisovaným sektorem se vyplní
+ * nulami. Při jakékoli chybě se už nic dalšího nepíše.
+ *
+ * @param drive Disk s otevřeným obrazem.
+ * @param block Číslo sektoru od 0 (povolené, viz block_is_allowed()).
+ * @param buf   Data, IDE8_SECTOR_SIZE bajtů.
+ * @return EXIT_SUCCESS nebo EXIT_FAILURE (chyba posunu nebo zápisu).
+ * @post Při úspěchu total_blocks zahrnuje sektor @p block.
+ */
+static int image_write_sector(st_IDE8_DRIVE *drive, uint32_t block, const uint8_t *buf)
+{
+    const int64_t offset = (int64_t)block * IDE8_SECTOR_SIZE;
+    if (block >= drive->total_blocks)
+    {
+        static const uint8_t zeros[64 * 1024];
+        int64_t end = image_length(drive->fp);
+        if (end < 0) return EXIT_FAILURE;
+        while (end < offset)
+        {
+            const size_t len = (size_t)MIN(offset - end, (int64_t)sizeof(zeros));
+            if (fwrite(zeros, 1, len, drive->fp) != len) return EXIT_FAILURE;
+            end += (int64_t)len;
+        };
+    };
+    if (image_seek(drive->fp, offset, SEEK_SET) != 0) return EXIT_FAILURE;
+    if (fwrite(buf, 1, IDE8_SECTOR_SIZE, drive->fp) != IDE8_SECTOR_SIZE) return EXIT_FAILURE;
+    if (fflush(drive->fp) != 0) return EXIT_FAILURE;
+    if (block >= drive->total_blocks) drive->total_blocks = block + 1;
+    return EXIT_SUCCESS;
+}
 
 /* Doxygen viz ide8.h. */
 void ide8_drive_close_image(st_IDE8_DRIVE *drive)
 {
-    if (drive->connected)
+    if (drive->fp)
     {
-        FS_LAYER_FCLOSE(drive->fp);
-        drive->connected = IDE8_STATE_DISCONNECTED;
+        if (fclose(drive->fp) != 0)
+        {
+            fprintf(stderr, "%s():%d - Can't write the rest of image '%s'\n", __func__, __LINE__, drive->image_path);
+        };
+        drive->fp = NULL;
     };
+    drive->connected = IDE8_STATE_DISCONNECTED;
+    /* Rozdělaný přenos patřil tomuto obrazu; do příštího se nedokončí. */
+    drive->cmd = IDE8_CMD_NONE;
+    drive->status &= (uint8_t)~IDE8_STS_DRQ;
     /* Dočasný soubor, který vytvořil emulátor (ide8_drive_open_temp_image()),
      * smazat až po zavření (na Windows otevřený soubor smazat nejde). Jiný
      * obraz se nemaže nikdy. */
@@ -92,23 +184,29 @@ void ide8_drive_close_image(st_IDE8_DRIVE *drive)
     drive->image_is_temp = 0;
     g_free(drive->image_path);
     drive->image_path = NULL;
+    drive->readonly = 0;
+    drive->in_use = 0;
+    fdc_fileid_clear(&drive->id);
 }
 
+/* Doxygen viz ide8.h. */
 void ide8_exit(void)
 {
-    int i;
-    for (i = 0; i < IDE8_DRIVES_COUNT; i++)
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    for (int i = 0; i < IDE8_DRIVES_COUNT; i++)
     {
-        if (g_ide8.drive[i].connected)
-        {
-            ide8_drive_close_image(&g_ide8.drive[i]);
-            g_free(g_ide8.drive[i].filepath);
-        };
+        ide8_drive_close_image(&g_ide8.drive[i]);
+        g_free(g_ide8.drive[i].filepath);
+        g_ide8.drive[i].filepath = NULL;
     };
+    if (took_lock) device_state_unlock();
 }
 
+/** @brief Uvede disk do stavu po resetu; rozdělaný přenos zruší, obraz zůstane otevřený. */
 static void ide8_drive_reset(st_IDE8_DRIVE *drive)
 {
+    drive->cmd = IDE8_CMD_NONE;
     if (drive->connected)
     {
         drive->status = IDE8_STS_READY | IDE8_STS_SEEKOK;
@@ -135,13 +233,6 @@ void ide8_reset(void)
     g_ide8.regHEAD = 0;
     g_ide8.regFEATURES = IDE8_FEATURE_8BITOFF; // jen berlicka
     return;
-}
-
-static inline uint32_t ide8_drive_get_total_blocks(st_IDE8_DRIVE *drive)
-{
-    FS_LAYER_FSEEK_END(drive->fp, 0);
-    uint32_t size = FS_LAYER_FTELL(drive->fp);
-    return (size / IDE8_SECTOR_SIZE);
 }
 
 /**
@@ -174,12 +265,31 @@ static inline int ide8_check_nipos_geometry(st_IDE8_DRIVE *drive, uint8_t *buff)
     return EXIT_FAILURE;
 }
 
-int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath)
+const char *ide8_file_writer(const st_FDC_FILEID *id)
 {
-    if (drive->connected)
+    for (int i = 0; i < IDE8_DRIVES_COUNT; i++)
     {
-        ide8_drive_close_image(drive);
+        const st_IDE8_DRIVE *drive = &g_ide8.drive[i];
+        if (drive->fp && !drive->readonly && fdc_fileid_same(&drive->id, id)) return "IDE8 hard disk";
     };
+    return NULL;
+}
+
+/** @brief Zavře soubor po neúspěšném otevření obrazu; disk zůstane bez obrazu. */
+static int open_image_failed(st_IDE8_DRIVE *drive)
+{
+    fclose(drive->fp);
+    drive->fp = NULL;
+    drive->readonly = 0;
+    drive->in_use = 0;
+    fdc_fileid_clear(&drive->id);
+    return EXIT_FAILURE;
+}
+
+/* Doxygen viz ide8.h. */
+int ide8_drive_open_image_ex(st_IDE8_DRIVE *drive, const char *filepath, unsigned flags)
+{
+    ide8_drive_close_image(drive);
 
     /* Relativní filepath resolveme proti cfg_dir (typicky default
      * "hdd0-{mzarch}.img" nebo "hdd1-{mzarch}.img"). Absolutní cesty
@@ -188,37 +298,61 @@ int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath)
 
     g_print("IDE8 HDD%d - Open image '%s'\n", drive->drive_id, resolved);
 
-    if (baseui_tools_file_access(resolved, F_OK) != -1)
+    fdc_fileid_init(&drive->id, resolved);
+    const char *who = NULL;
+    if (!(flags & IDE8_OPEN_READONLY))
     {
-        FS_LAYER_FOPEN(drive->fp, resolved, FS_LAYER_FMODE_RW);
+        who = mediafile_writer_find(&drive->id, MEDIAFILE_SUBSYS_IDE8);
+        if (!who && ide8_file_writer(&drive->id)) who = "the other IDE8 disk";
+    };
+    if (g_file_test(resolved, G_FILE_TEST_IS_DIR))
+    {
+        /* Linux otevře ke čtení i adresář; fp zůstane NULL */
     }
-    else
+    else if (g_file_test(resolved, G_FILE_TEST_EXISTS))
     {
-        FS_LAYER_FOPEN(drive->fp, resolved, FS_LAYER_FMODE_W);
+        if (!(flags & IDE8_OPEN_READONLY) && !who) drive->fp = g_fopen(resolved, "r+b");
+        if (!drive->fp)
+        {
+            drive->readonly = 1;
+            drive->in_use = who ? 1 : 0;
+            drive->fp = g_fopen(resolved, "rb");
+        };
+    }
+    else if ((flags & IDE8_OPEN_CREATE) && !who)
+    {
+        drive->fp = g_fopen(resolved, "w+b");
+        fdc_fileid_refresh(&drive->id);
     };
     if (!drive->fp)
     {
-        char *filepath_locale = baseui_tools_file_name_locale_from_utf8(resolved);
-        fprintf(stderr, "%s():%d - Can't open file '%s'\n", __func__, __LINE__, filepath_locale);
-        g_free(filepath_locale);
+        fprintf(stderr, "%s():%d - Can't open file '%s'\n", __func__, __LINE__, resolved);
         g_free(resolved);
+        drive->readonly = 0;
+        drive->in_use = 0;
+        fdc_fileid_clear(&drive->id);
         return EXIT_FAILURE;
     };
+    if (who) fprintf(stderr, "IDE8 HDD%d - image '%s' is written by %s, opened read-only\n", drive->drive_id, resolved, who);
     g_free(resolved);
-    drive->total_blocks = ide8_drive_get_total_blocks(drive);
-    g_print("IDE8 HDD%d - total blocks assigned in image: %d\n", drive->drive_id, drive->total_blocks);
+    /* Bez bufferu v procesu: zápis sektoru předá data rovnou systému. */
+    setvbuf(drive->fp, NULL, _IONBF, 0);
+    const int64_t length = image_length(drive->fp);
+    if (length < 0)
+    {
+        fprintf(stderr, "%s():%d - Can't get the image size\n", __func__, __LINE__);
+        return open_image_failed(drive);
+    };
+    drive->total_blocks = (uint32_t)MIN(length / IDE8_SECTOR_SIZE, (int64_t)UINT32_MAX);
+    g_print("IDE8 HDD%d - total blocks assigned in image: %u\n", drive->drive_id, drive->total_blocks);
 
     int nipos_geo_found = EXIT_FAILURE;
     if (drive->total_blocks)
     {
-        uint32_t readlen = 0;
-        uint32_t offset = 0;
-        FS_LAYER_FSEEK(drive->fp, offset);
-        if (FS_LAYER_FR_OK != FS_LAYER_FREAD(drive->fp, drive->cache, IDE8_SECTOR_SIZE, &readlen))
+        if (EXIT_SUCCESS != image_read_sector(drive, 0, drive->cache))
         {
-            fprintf(stderr, "%s():%d - Read error on offset '%d'\n", __func__, __LINE__, offset);
-            FS_LAYER_FCLOSE(drive->fp);
-            return EXIT_FAILURE;
+            fprintf(stderr, "%s():%d - Read error in sector 0\n", __func__, __LINE__);
+            return open_image_failed(drive);
         };
         nipos_geo_found = ide8_check_nipos_geometry(drive, drive->cache);
     };
@@ -243,6 +377,41 @@ int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath)
     return EXIT_SUCCESS;
 }
 
+/* Doxygen viz ide8.h. */
+int ide8_drive_open_image(st_IDE8_DRIVE *drive, const char *filepath)
+{
+    return ide8_drive_open_image_ex(drive, filepath, IDE8_OPEN_CREATE);
+}
+
+/** @brief Klíč připojení disku v sekci INI [IDE8]. */
+static const char *connected_key(const st_IDE8_DRIVE *drive)
+{
+    return (drive->drive_id == IDE8_DRIVE_MASTER) ? "hdd0_connected" : "hdd1_connected";
+}
+
+/* Doxygen viz ide8.h. */
+int ide8_drive_reopen_image(st_IDE8_DRIVE *drive, unsigned flags)
+{
+    if (EXIT_SUCCESS == ide8_drive_open_image_ex(drive, drive->filepath, flags & ~(unsigned)IDE8_OPEN_CREATE)) return EXIT_SUCCESS;
+
+    char *resolved = sdlapp_paths_resolve_cfg(g_sdlapp->paths, drive->filepath);
+    baseui_show_message_tr(1, g_file_test(resolved, G_FILE_TEST_EXISTS)
+                                  ? N_("IDE8 HDD%d: the disk image '%s' cannot be opened. The disk stays disconnected.")
+                                  : N_("IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
+                                       "connect it in HW & Devices > IDE8 to create a new empty image."),
+                           drive->drive_id, resolved);
+    g_free(resolved);
+    snapshot_config_pin_ini_value("IDE8", connected_key(drive), 1);
+    return EXIT_FAILURE;
+}
+
+/* Doxygen viz ide8.h. */
+void ide8_drive_eject_image(st_IDE8_DRIVE *drive)
+{
+    snapshot_config_unpin("IDE8", connected_key(drive));
+    ide8_drive_close_image(drive);
+}
+
 int ide8_drive_insert_image(st_IDE8_DRIVE *drive, const char *filepath)
 {
     char *path = g_strdup(filepath);
@@ -251,7 +420,8 @@ int ide8_drive_insert_image(st_IDE8_DRIVE *drive, const char *filepath)
         g_free(path);
         return EXIT_FAILURE;
     };
-    /* Jako ide8_request_exec_set_image(): `filepath` alokuje cfgfile (malloc)
+    snapshot_config_unpin("IDE8", connected_key(drive));
+    /* `filepath` alokuje cfgfile (malloc)
      * nebo vložení obrazu (g_malloc); g_free() uvolní obojí (GLib >= 2.46
      * používá systémový alokátor). */
     g_free(drive->filepath);
@@ -271,35 +441,30 @@ int ide8_drive_open_temp_image(st_IDE8_DRIVE *drive, const char *filepath)
     return EXIT_SUCCESS;
 }
 
-uint64_t ide8_drive_image_size(en_IDE8_DRIVE drive_id)
+int64_t ide8_drive_image_size(en_IDE8_DRIVE drive_id)
 {
     if (drive_id >= IDE8_DRIVES_COUNT)
         return 0;
     st_IDE8_DRIVE *drive = &g_ide8.drive[drive_id];
     if (!drive->connected || !drive->fp)
         return 0;
-    FS_LAYER_FSYNC(drive->fp);
-    if (0 != FS_LAYER_FSEEK_END(drive->fp, 0))
-        return 0;
-    long end = FS_LAYER_FTELL(drive->fp);
-    return (end > 0) ? (uint64_t)end : 0;
+    return image_length(drive->fp);
 }
 
 int ide8_drive_read_image(en_IDE8_DRIVE drive_id, ide8_image_chunk_cb cb, void *user)
 {
-    uint64_t len = ide8_drive_image_size(drive_id);
-    if (!cb || len == 0)
+    const int64_t size = ide8_drive_image_size(drive_id);
+    if (!cb || size <= 0)
         return EXIT_FAILURE;
+    const uint64_t len = (uint64_t)size;
     st_IDE8_DRIVE *drive = &g_ide8.drive[drive_id];
     enum { CHUNK = 256 * 1024 };
     uint8_t *buf = g_malloc(CHUNK);
-    FS_LAYER_FSEEK(drive->fp, 0);
-    int ret = EXIT_SUCCESS;
-    for (uint64_t pos = 0; pos < len;)
+    int ret = (image_seek(drive->fp, 0, SEEK_SET) == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+    for (uint64_t pos = 0; ret == EXIT_SUCCESS && pos < len;)
     {
-        unsigned want = (len - pos > CHUNK) ? CHUNK : (unsigned)(len - pos);
-        unsigned readlen = 0;
-        if ((FS_LAYER_FR_OK != FS_LAYER_FREAD(drive->fp, buf, want, &readlen)) || (readlen != want))
+        const size_t want = (len - pos > CHUNK) ? CHUNK : (size_t)(len - pos);
+        if (fread(buf, 1, want, drive->fp) != want)
         {
             ret = EXIT_FAILURE;
             break;
@@ -313,6 +478,9 @@ int ide8_drive_read_image(en_IDE8_DRIVE drive_id, ide8_image_chunk_cb cb, void *
 
 void ide8_init(void)
 {
+    /* při startu už běží okna, cesty a obrazy proto měnit jen pod zámkem */
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
 
     int i;
     for (i = 0; i < IDE8_DRIVES_COUNT; i++)
@@ -344,85 +512,74 @@ void ide8_init(void)
 
     if (cfgelement_get_bool_value(elm_conn_hdd0))
     {
-        st_IDE8_DRIVE *drive = &g_ide8.drive[IDE8_DRIVE_MASTER];
-        ide8_drive_open_image(drive, drive->filepath);
+        ide8_drive_reopen_image(&g_ide8.drive[IDE8_DRIVE_MASTER], 0);
     };
 
     if (cfgelement_get_bool_value(elm_conn_hdd1))
     {
-        st_IDE8_DRIVE *drive = &g_ide8.drive[IDE8_DRIVE_SLAVE];
-        ide8_drive_open_image(drive, drive->filepath);
+        ide8_drive_reopen_image(&g_ide8.drive[IDE8_DRIVE_SLAVE], 0);
     };
 
     ide8_reset();
+    if (took_lock) device_state_unlock();
 }
 
+/* Doxygen viz ide8.h. */
 void ide8_drive_set_connected(en_IDE8_DRIVE drive_id, en_IDE8_STATE connected)
 {
     st_IDE8_DRIVE *drive = &g_ide8.drive[drive_id];
-    if (connected == drive->connected)
-        return;
-
-    if (connected == IDE8_STATE_CONNECTED)
+    if (connected == IDE8_STATE_CONNECTED && connected != drive->connected)
     {
-        ide8_drive_open_image(drive, drive->filepath);
-    }
-    else
+        /* Po neúspěchu zůstane připnutá volba z INI (obraz na odpojené jednotce). */
+        if (ide8_drive_open_image(drive, drive->filepath) != EXIT_SUCCESS) return;
+    };
+    snapshot_config_unpin("IDE8", connected_key(drive));
+    if (connected == IDE8_STATE_DISCONNECTED && connected != drive->connected)
     {
         ide8_drive_close_image(drive);
         g_print("IDE8 HDD%d - Disconnected\n", drive_id);
     };
 }
 
-static int ide8_drive_image_expand(st_IDE8_DRIVE *drive)
+/**
+ * @brief Smí program na sektor?
+ *
+ * Uvnitř obrazu vždy (obraz od uživatele může být větší než mez), za jeho
+ * koncem jen do IDE8_MAX_IMG_BLOCKS.
+ */
+static bool block_is_allowed(const st_IDE8_DRIVE *drive, uint32_t block)
 {
-
-    if (drive->block >= IDE8_MAX_IMG_BLOCKS)
-    {
-        fprintf(stderr, "%s():%d - Can't seek to block '%d' - max alowed blocks excededmax alowed count of total blocks exceded (%d)\n", __func__, __LINE__, drive->block, IDE8_MAX_IMG_BLOCKS);
-        // TODO: nastavit err reg
-        drive->status = IDE8_STS_ERROR | IDE8_STS_WRERROR;
-        return EXIT_FAILURE;
-    };
-
-    uint32_t i;
-    uint8_t buff[IDE8_SECTOR_SIZE];
-    memset(buff, 0x00, sizeof(buff));
-    for (i = drive->total_blocks; i <= drive->block; i++)
-    {
-        uint32_t offset = i * IDE8_SECTOR_SIZE;
-        // g_print ( "expand block: %d (%d)\n", i, offset );
-        FS_LAYER_FSEEK(drive->fp, offset);
-        uint32_t writelen = 0;
-        if (FS_LAYER_FR_OK != FS_LAYER_FWRITE(drive->fp, buff, IDE8_SECTOR_SIZE, &writelen))
-        {
-            fprintf(stderr, "%s():%d - Write error on offset '%d'\n", __func__, __LINE__, offset);
-            // TODO: nastavit err reg
-            drive->status = IDE8_STS_ERROR | IDE8_STS_WRERROR;
-            return EXIT_FAILURE;
-        };
-        drive->total_blocks++;
-    };
-
-    return EXIT_SUCCESS;
+    return block < drive->total_blocks || block < IDE8_MAX_IMG_BLOCKS;
 }
 
+/* Doxygen viz ide8.h. */
+void ide8_drive_check_transfer(st_IDE8_DRIVE *drive)
+{
+    if (drive->cmd != IDE8_CMD_SECTOR_READ && drive->cmd != IDE8_CMD_SECTOR_WRITE) return;
+    if (drive->fp && block_is_allowed(drive, drive->block) &&
+        (drive->cmd == IDE8_CMD_SECTOR_READ || !drive->readonly)) return;
+    drive->cmd = IDE8_CMD_NONE;
+    drive->status &= (uint8_t)~IDE8_STS_DRQ;
+}
+
+/**
+ * @brief Načte sektor drive->block do bufferu a nabídne ho programu.
+ * @param drive Disk s otevřeným obrazem.
+ * @return EXIT_SUCCESS (DRQ, sector_count o 1 menší); EXIT_FAILURE =
+ *         nepovolený sektor (stav READY + ERROR) nebo chyba čtení (ERROR).
+ * @post Obraz se nemění, ani když sektor leží za jeho koncem.
+ */
 static int ide8_drive_sector_read(st_IDE8_DRIVE *drive)
 {
-    uint32_t offset = drive->block * IDE8_SECTOR_SIZE;
-    // g_print ( "read block: %d (%d)\n", drive->block, offset );
-
-    if (drive->block >= drive->total_blocks)
+    if (!block_is_allowed(drive, drive->block))
     {
-        ide8_drive_image_expand(drive);
+        // TODO: nastavit err reg
+        drive->status = IDE8_STS_READY | IDE8_STS_ERROR;
+        return EXIT_FAILURE;
     };
-
-    FS_LAYER_FSEEK(drive->fp, offset);
-
-    uint32_t readlen = 0;
-    if (FS_LAYER_FR_OK != FS_LAYER_FREAD(drive->fp, drive->cache, IDE8_SECTOR_SIZE, &readlen))
+    if (EXIT_SUCCESS != image_read_sector(drive, drive->block, drive->cache))
     {
-        fprintf(stderr, "%s():%d - Read error on offset '%d'\n", __func__, __LINE__, offset);
+        fprintf(stderr, "%s():%d - Read error in sector %u\n", __func__, __LINE__, drive->block);
         // TODO: nastavit err reg
         drive->status = IDE8_STS_ERROR;
         return EXIT_FAILURE;
@@ -434,22 +591,18 @@ static int ide8_drive_sector_read(st_IDE8_DRIVE *drive)
     return EXIT_SUCCESS;
 }
 
+/**
+ * @brief Zapíše buffer do sektoru drive->block; sektor 0 může změnit geometrii (NIPOS).
+ * @param drive Disk s otevřeným obrazem.
+ * @return EXIT_SUCCESS (sector_count o 1 menší); EXIT_FAILURE = chyba
+ *         zápisu (stav WRERROR + ERROR).
+ * @pre Sektor je povolený (block_is_allowed()).
+ */
 static int ide8_drive_sector_write(st_IDE8_DRIVE *drive)
 {
-    uint32_t offset = drive->block * IDE8_SECTOR_SIZE;
-    // g_print ( "write block: %d (%d)\n", drive->block, offset );
-
-    if (drive->block >= drive->total_blocks)
+    if (EXIT_SUCCESS != image_write_sector(drive, drive->block, drive->cache))
     {
-        ide8_drive_image_expand(drive);
-    };
-
-    FS_LAYER_FSEEK(drive->fp, offset);
-
-    uint32_t writelen = 0;
-    if (FS_LAYER_FR_OK != FS_LAYER_FWRITE(drive->fp, drive->cache, IDE8_SECTOR_SIZE, &writelen))
-    {
-        fprintf(stderr, "%s():%d - Write error on offset '%d'\n", __func__, __LINE__, offset);
+        fprintf(stderr, "%s():%d - Write error in sector %u\n", __func__, __LINE__, drive->block);
         // TODO: nastavit err reg
         drive->status = IDE8_STS_ERROR | IDE8_STS_WRERROR;
         return EXIT_FAILURE;
@@ -470,7 +623,6 @@ static int ide8_drive_sector_write(st_IDE8_DRIVE *drive)
         };
     };
 
-    drive->status = IDE8_STS_READY | IDE8_STS_DRQ;
     drive->sector_count--;
     drive->data_pos = 0;
     return EXIT_SUCCESS;
@@ -534,30 +686,50 @@ uint8_t ide8_read_byte(en_IDE8_ADDR addr)
     return value;
 }
 
+/**
+ * @brief Připraví přenos sektorů podle registrů: adresu a počet.
+ *
+ * LBA čísluje sektory od 0, CHS od 1. Počet 0 znamená 256 sektorů.
+ *
+ * @param drive Vybraný disk.
+ * @return EXIT_SUCCESS; EXIT_FAILURE = disk je odpojený (stav ERROR) nebo
+ *         adresa není povolená (stav READY + ERROR); příkaz pak nezačne.
+ */
 static int ide8_drive_assign_registers(st_IDE8_DRIVE *drive)
 {
-    drive->sector_count = g_ide8.regSECTOR_COUNT;
+    if (!drive->fp)
+    {
+        drive->status = IDE8_STS_ERROR;
+        return EXIT_FAILURE;
+    };
+
+    uint32_t block;
+    bool valid = true;
     if (drive->addressing == IDE8_ADDRESSING_LBA)
     {
-        drive->block = (g_ide8.regSECTOR);
-        drive->block |= g_ide8.regCYLINDER << 8;
-        drive->block |= g_ide8.regHEAD << 24;
+        block = g_ide8.regSECTOR;
+        block |= (uint32_t)g_ide8.regCYLINDER << 8;
+        block |= (uint32_t)g_ide8.regHEAD << 24;
     }
     else
     {
-        if ((!g_ide8.regSECTOR) || (g_ide8.regSECTOR > drive->geo_s) || (g_ide8.regCYLINDER >= drive->geo_c) || (g_ide8.regHEAD >= drive->geo_h))
-        {
-            drive->status = IDE8_STS_READY | IDE8_STS_ERROR;
-            return EXIT_FAILURE;
-        };
-        drive->block = (g_ide8.regCYLINDER * drive->geo_h * drive->geo_s);
-        drive->block += (g_ide8.regHEAD * drive->geo_s);
-        drive->block += g_ide8.regSECTOR;
+        valid = (g_ide8.regSECTOR) && (g_ide8.regSECTOR <= drive->geo_s) && (g_ide8.regCYLINDER < drive->geo_c) && (g_ide8.regHEAD < drive->geo_h);
+        block = g_ide8.regCYLINDER * drive->geo_h * drive->geo_s;
+        block += g_ide8.regHEAD * drive->geo_s;
+        block += g_ide8.regSECTOR - 1;
     };
-    drive->block--;
+    if (!valid || !block_is_allowed(drive, block))
+    {
+        // TODO: nastavit err reg
+        drive->status = IDE8_STS_READY | IDE8_STS_ERROR;
+        return EXIT_FAILURE;
+    };
+    drive->block = block;
+    drive->sector_count = g_ide8.regSECTOR_COUNT ? g_ide8.regSECTOR_COUNT : IDE8_MAX_SECTOR_COUNT;
     return EXIT_SUCCESS;
 }
 
+/** @brief Příkaz SECTOR READ: načte první sektor. Vrací jako ide8_drive_assign_registers(). */
 static int ide8_drive_cmd_read(st_IDE8_DRIVE *drive)
 {
     if (EXIT_SUCCESS != ide8_drive_assign_registers(drive))
@@ -565,12 +737,23 @@ static int ide8_drive_cmd_read(st_IDE8_DRIVE *drive)
     return ide8_drive_sector_read(drive);
 }
 
-static void ide8_drive_cmd_write(st_IDE8_DRIVE *drive)
+/**
+ * @brief Příkaz SECTOR WRITE: vyžádá si data prvního sektoru.
+ * @return Jako ide8_drive_assign_registers(); na chráněném disku EXIT_FAILURE
+ *         se stavem READY + WRERROR + ERROR.
+ */
+static int ide8_drive_cmd_write(st_IDE8_DRIVE *drive)
 {
     if (EXIT_SUCCESS != ide8_drive_assign_registers(drive))
-        return;
+        return EXIT_FAILURE;
+    if (drive->readonly)
+    {
+        drive->status = IDE8_STS_READY | IDE8_STS_WRERROR | IDE8_STS_ERROR;
+        return EXIT_FAILURE;
+    };
     drive->data_pos = 0;
     drive->status = IDE8_STS_READY | IDE8_STS_DRQ;
+    return EXIT_SUCCESS;
 }
 
 static void ide8_drive_cmd_set_features(st_IDE8_DRIVE *drive)
@@ -612,7 +795,7 @@ static void ide8_write_command(en_IDE8_CMD cmd)
 
     case IDE8_CMD_SECTOR_WRITE:
         // g_print ( "port write command WRITE\n" );
-        ide8_drive_cmd_write(&g_ide8.drive[g_ide8.selected]);
+        ret = ide8_drive_cmd_write(&g_ide8.drive[g_ide8.selected]);
         break;
 
     case IDE8_CMD_SET_FEATURES:
@@ -658,14 +841,23 @@ static void ide8_drive_write_data(st_IDE8_DRIVE *drive, uint8_t value)
     if (EXIT_SUCCESS != ide8_drive_sector_write(drive))
     {
         drive->cmd = IDE8_CMD_NONE;
+        return;
     };
-    drive->block++;
-
     if (!drive->sector_count)
     {
         drive->status = IDE8_STS_READY;
         drive->cmd = IDE8_CMD_NONE;
+        return;
     };
+    drive->block++;
+    if (!block_is_allowed(drive, drive->block))
+    {
+        /* přenos došel na mez: data dalšího sektoru se už nepřijmou */
+        drive->status = IDE8_STS_READY | IDE8_STS_ERROR;
+        drive->cmd = IDE8_CMD_NONE;
+        return;
+    };
+    drive->status = IDE8_STS_READY | IDE8_STS_DRQ;
 }
 
 void ide8_write_byte(en_IDE8_ADDR addr, uint8_t value)
