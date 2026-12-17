@@ -1,7 +1,7 @@
 /**
  * @file   qd.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 0.4.1
+ * @version 0.4.2
  * @brief  Jádro knihovny pro obrazy Quick Disku (MZ-1F11, MZ-1E19, Sharp MZ-700/800/1500).
  *
  * Quick Disk zapisuje na disk jednu spirálovou stopu. Stopa je řada bloků
@@ -43,6 +43,8 @@
  * - 2026-12-16: 0.4.1: opravy qd_layout_scan(): blok hned za řadou 16h (bez mezery nul) se nepřeskočí;
  *   bajty před synchronizací bez bloku se počítají do zbylých; počet se nečte za koncem useknuté stopy
  *   (has_count = 0)
+ * - 2026-12-17: 0.4.2: qd_layout_scan(): surový blok MZQ nepohltí další blok za řadou 16h; QDF: blok 0A5h bez
+ *   mezery stačí doložit platným CRC; čas rozboru QDF i MZQ roste s délkou stopy, ne s její druhou mocninou
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -78,7 +80,7 @@ extern "C" {
 
 
 /** @brief Verze knihovny qd */
-#define QD_VERSION "0.4.1"
+#define QD_VERSION "0.4.2"
 
 
 /** @defgroup qd_constants Konstanty formátu
@@ -182,7 +184,7 @@ typedef enum en_QD_BLOCK_KIND {
     QD_BLOCK_BODY,              /**< příznak 05h: tělo souboru */
     QD_BLOCK_DATA,              /**< jiný příznak s délkou, konec sedí */
     QD_BLOCK_PATTERN,           /**< vzor po formátování 55h, 0AAh, ... bez příznaku a délky */
-    QD_BLOCK_RAW,               /**< neznámé tělo bloku s jinou značkou než 0A5h; konec nalezen podle CRC (QDF) nebo textu `CRC` (MZQ) */
+    QD_BLOCK_RAW,               /**< neznámé tělo bloku s jinou značkou než 0A5h; konec nalezen podle CRC (QDF) nebo textu `CRC` (MZQ), v MZQ i podle začátku dalšího bloku (QD_TAIL_TEXT_BAD) */
 } en_QD_BLOCK_KIND;
 
 
@@ -425,21 +427,28 @@ typedef enum en_QD_CONV {
      * text `CRC`). Za blokem přeskočí bajty 16h a hledá dál. Když hned za
      * aspoň dvěma takovými 16h (bez mezery nul) začíná další blok, vezme
      * poslední dvě 16h jako jeho synchronizaci. Takový blok ale musí mít
-     * platný konec (v QDF a za CRC 16h nebo konec stopy), nebo značku 0A5h
-     * a tvar hlavičky či těla s délkou podle předchozí hlavičky; značka 00h
-     * a v MZQ surový blok se tu neuznají. Co podmínku nesplní, zůstane
+     * platný konec (v QDF u jiné značky než 0A5h a za CRC 16h nebo konec
+     * stopy), nebo značku 0A5h a tvar hlavičky či těla s délkou podle
+     * předchozí hlavičky; značka 00h, v MZQ surový blok a v QDF zbytek
+     * starého bloku s počtem bez 16h za koncem se tu neuznají. Co podmínku nesplní, zůstane
      * v úseku před dalším blokem jako zbylé bajty. První blok
      * stopy je vždy blok s počtem. Blok se vzorem pozná podle 55h 0AAh za
      * značkou. Blok s příznakem a délkou, jehož konec nesedí a jehož
      * značka není 0A5h, se hledá znovu jako surový blok (do 64 KB): v QDF
      * první místo, kde sedí CRC od značky a za CRC je 16h nebo konec stopy;
-     * v MZQ první text `CRC`, za kterým je 00h nebo konec stopy. Když se
+     * v MZQ první text `CRC`, za kterým je 00h, konec stopy, řada 16h a za
+     * ní 00h nebo konec stopy, nebo aspoň dvě 16h a další blok; nehledá se
+     * za synchronizací bloku, který by uznala pravidla výše, a když délka
+     * v bloku sahá za ni, blok skončí před ní s vadným koncem. Když se
      * konec nenajde, zůstane jako blok s vadným koncem. Synchronizace, za
      * kterou je 6 nul (nebo nuly do konce stopy) a za nimi ne 16h, blok
      * nezačíná: jde o zbytek přerušeného zápisu (hypotéza), nuly by v QDF měly platné
      * CRC 0. Hledá se dál za ní a její bajty 16h i vše před ní patří do
      * úseku před dalším blokem (st_QD_BLOCK::gap_clean,
      * qd_layout_stray_bytes()).
+     *
+     * Čas roste s délkou stopy i u poškozených a uměle vyrobených obrazů.
+     * V QDF si po dobu rozboru alokuje asi 6 x size bajtů a 256 KB.
      *
      * @param track Stopa (qd_image_track()).
      * @param size Délka stopy.

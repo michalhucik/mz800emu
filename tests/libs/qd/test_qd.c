@@ -39,6 +39,7 @@
 #include "mztest.h"
 
 #include <string.h>
+#include <time.h>
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -2120,6 +2121,212 @@ static void test_count_past_end ( void ) {
 }
 
 
+/* ========================================================================
+ * Okrajové případy rozboru (0.4.2)
+ * ======================================================================== */
+
+/**
+ * @brief Surový blok MZQ (neznámá délka) skončí textem `CRC` i před řadou 16h:
+ *        dalšího bloku bez mezery, nebo s nulami za ní. Další blok nepohltí.
+ */
+static void test_mzq_raw_ends_at_sync ( void ) {
+    for ( int c = 0; c < 9; c++ ) {
+        uint8_t body[67];
+        memset ( body, 0x41, sizeof ( body ) );
+        body[0] = 0x00;
+        body[1] = 200;      /* délka v bloku nesedí */
+        body[2] = 0x00;
+        uint32_t sync = 10, zeros = 0;
+        en_TAIL_MODE mode = TAIL_GOOD;
+        int other = 0;
+        switch ( c ) {
+            case 1: sync = 2; break;
+            case 2: zeros = 20; break;                          /* za 16h mezera */
+            case 3: sync = 1; zeros = 20; break;
+            case 4: mode = TAIL_BROKEN; break;                  /* hlavička s vadným koncem */
+            case 5: other = 1; break;                           /* další blok jiné značky */
+            case 6: memcpy ( body + 20, "CRCA", 4 ); break;     /* text CRC uvnitř dat */
+            case 7: memcpy ( body + 20, "CRC\x16\xA5", 5 ); break;
+            case 8: memcpy ( body + 20, "CRC\x16\x16\x16\x41", 7 ); break;
+            default: break;
+        };
+        uint8_t t[1024];
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_count ( t, &p, QD_FORMAT_MZQ, 2 );
+        p += 20;
+        append_fill ( t, &p, QD_SYNC, 2 );
+        append_block ( t, &p, QD_FORMAT_MZQ, 0xA4, body, sizeof ( body ), TAIL_GOOD );
+        append_fill ( t, &p, QD_SYNC, sync );
+        p += zeros;
+        if ( zeros ) append_fill ( t, &p, QD_SYNC, 2 );
+        uint32_t next = p;
+        uint8_t hb[3 + QD_HEADER_SIZE] = { QD_FLAG_HEADER, QD_HEADER_SIZE, 0 };
+        make_header ( hb + 3, 1, "A", 100, 0x1200, 0x1200 );
+        append_block ( t, &p, QD_FORMAT_MZQ, other ? 0x01 : QD_MARKER, hb, sizeof ( hb ), mode );
+        p += 30;
+
+        char msg[24];
+        snprintf ( msg, sizeof ( msg ), "case %d", c );
+        st_QD_LAYOUT l;
+        scan_checked ( t, p, QD_FORMAT_MZQ, &l );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( 3, l.n_blocks, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_RAW, l.blocks[1].kind, msg );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( sizeof ( body ), l.blocks[1].payload_size, msg );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( next, l.blocks[2].marker_offset, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_HEADER, l.blocks[2].kind, msg );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( 0, qd_layout_stray_bytes ( t, &l ), msg );
+        qd_layout_free ( &l );
+    };
+}
+
+
+/**
+ * @brief Surový blok MZQ s poškozeným vlastním koncem nesmí převzít konec
+ *        dalšího zdravého bloku a pohltit ho (bez mezery i s mezerou).
+ */
+static void test_mzq_raw_keeps_next_block ( void ) {
+    for ( int c = 0; c < 8; c++ ) {
+        /* délka v bloku sedí, nebo (c >= 4) sahá daleko za další blok */
+        const uint8_t body[5] = { 0x07, 2, ( c & 4 ) ? 0x40 : 0x00, 0x41, 0x42 };
+        uint8_t t[1024];
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_count ( t, &p, QD_FORMAT_MZQ, 3 );
+        p += 20;
+        append_fill ( t, &p, QD_SYNC, 2 );
+        append_block ( t, &p, QD_FORMAT_MZQ, 0x01, body, sizeof ( body ), TAIL_BROKEN );
+        if ( c & 1 ) p += 20;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        uint32_t m = p;
+        append_header ( t, &p, QD_FORMAT_MZQ, "A", 100 );
+        if ( c & 2 ) p += 20;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_body ( t, &p, QD_FORMAT_MZQ, 'A', 100, TAIL_GOOD );
+        p += 30;
+        char msg[24];
+        snprintf ( msg, sizeof ( msg ), "case %d", c );
+        st_QD_LAYOUT l;
+        scan_checked ( t, p, QD_FORMAT_MZQ, &l );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( 4, l.n_blocks, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_TAIL_TEXT_BAD, l.blocks[1].tail, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( ( c & 4 ) ? QD_BLOCK_RAW : QD_BLOCK_DATA, l.blocks[1].kind, msg );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( l.blocks[1].marker_offset + 1 + sizeof ( body ) + 3, l.blocks[1].end, msg );
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE ( m, l.blocks[2].marker_offset, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_HEADER, l.blocks[2].kind, msg );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_BODY, l.blocks[3].kind, msg );
+        qd_layout_free ( &l );
+    };
+}
+
+
+/**
+ * @brief QDF: blok 0A5h bez mezery s platným CRC, za kterým není 16h, se najde
+ *        (i chráněný, i vzor). Zbytek starého bloku s počtem se neuzná, ani
+ *        když na místě podle jeho "délky" náhodou sedí CRC.
+ */
+static void test_qdf_adjacent_crc_without_sync ( void ) {
+    uint8_t body[53];
+    memset ( body, 0x41, sizeof ( body ) );
+    body[0] = 0x07;
+    body[1] = 50;
+    body[2] = 0x00;
+    uint8_t pattern[40];
+    for ( unsigned i = 0; i < sizeof ( pattern ); i++ ) pattern[i] = ( i & 1 ) ? 0xAA : 0x55;
+    for ( int c = 0; c < 3; c++ ) {
+        uint8_t t[1024];
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_count ( t, &p, QD_FORMAT_QDF, 2 );
+        append_fill ( t, &p, QD_SYNC, 10 );
+        uint32_t m = p;
+        if ( c == 1 ) append_block ( t, &p, QD_FORMAT_QDF, QD_MARKER, pattern, sizeof ( pattern ), TAIL_GOOD );
+        else append_block ( t, &p, QD_FORMAT_QDF, QD_MARKER, body, sizeof ( body ), ( c == 2 ) ? TAIL_BROKEN : TAIL_GOOD );
+        p += 30;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_header ( t, &p, QD_FORMAT_QDF, "A", 100 );
+        p += 30;
+        st_QD_LAYOUT l;
+        scan_checked ( t, p, QD_FORMAT_QDF, &l );
+        if ( c == 2 ) {
+            /* s vadným CRC blok nic nedoloží, zůstane ve zbylých bajtech */
+            TEST_ASSERT_EQUAL_UINT32 ( 2, l.n_blocks );
+            TEST_ASSERT_TRUE ( qd_layout_stray_bytes ( t, &l ) > 0 );
+        } else {
+            TEST_ASSERT_EQUAL_UINT32 ( 3, l.n_blocks );
+            TEST_ASSERT_EQUAL_UINT32 ( m, l.blocks[1].marker_offset );
+            TEST_ASSERT_EQUAL_INT ( c ? QD_BLOCK_PATTERN : QD_BLOCK_DATA, l.blocks[1].kind );
+            TEST_ASSERT_EQUAL_INT ( QD_TAIL_CRC_OK, l.blocks[1].tail );
+            TEST_ASSERT_EQUAL_UINT32 ( 0, qd_layout_stray_bytes ( t, &l ) );
+        };
+        TEST_ASSERT_EQUAL_INT ( QD_BLOCK_HEADER, l.blocks[l.n_blocks - 1].kind );
+        qd_layout_free ( &l );
+    };
+
+    /* zbytek starého bloku s počtem: za ním celý soubor a na místě podle "délky" podvržené CRC */
+    static uint8_t t[70000];
+    for ( int c = 0; c < 256; c++ ) {
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_count ( t, &p, QD_FORMAT_QDF, 1 );
+        append_fill ( t, &p, QD_SYNC, 6 );
+        uint32_t m = p;
+        append_count ( t, &p, QD_FORMAT_QDF, ( uint8_t ) c );
+        uint32_t e = m + 4 + ( ( uint32_t ) t[m + 2] | ( ( uint32_t ) t[m + 3] << 8 ) );
+        append_fill ( t, &p, QD_SYNC, 6 );
+        p += 30;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_header ( t, &p, QD_FORMAT_QDF, "A", 100 );
+        append_fill ( t, &p, QD_SYNC, 6 );
+        if ( e < p + 20 ) continue;
+        uint16_t crc = qd_crc16 ( t + m, e - m );
+        t[e] = ( uint8_t ) crc;
+        t[e + 1] = ( uint8_t ) ( crc >> 8 );
+        st_QD_LAYOUT l;
+        scan_checked ( t, e + 10, QD_FORMAT_QDF, &l );
+        TEST_ASSERT_EQUAL_UINT32 ( 2, l.n_blocks );
+        TEST_ASSERT_EQUAL_INT ( QD_BLOCK_HEADER, l.blocks[1].kind );
+        qd_layout_free ( &l );
+    };
+}
+
+
+/**
+ * @brief Čas rozboru roste s délkou stopy, ne s její druhou mocninou: stopy,
+ *        které nutí hledat konec bloku za každou synchronizací (0.4.1: 1 až
+ *        16 s na jednu stopu QDF, build bez optimalizace). Mez je volná, aby
+ *        test neselhal na zatíženém stroji.
+ */
+static void test_scan_time ( void ) {
+    uint8_t pat[4][14] = {
+        { 0x16, 0x16, 0x00 },
+        { 0x16, 0x16, 0x01, 0x07, 0x00, 0x00, 0x99, 0x99 },
+        { 0x16, 0x16, 0x01, 0xFF, 0xFF, 0x7F },                                             /* platné CRC, nesmyslná délka */
+        { 0x16, 0x16, 0xA5, 0x07, 0x00, 0x00, 0, 0, 0x16, 0x16, 0xA5, 0x07, 0xFF, 0x7F },   /* blok bez mezery, nesmyslná délka */
+    };
+    static const uint32_t len[4] = { 3, 8, 8, 14 };
+    for ( int i = 2; i < 4; i++ ) {
+        uint16_t crc = qd_crc16 ( pat[i] + 2, 4 );
+        pat[i][6] = ( uint8_t ) crc;
+        pat[i][7] = ( uint8_t ) ( crc >> 8 );
+    };
+    static uint8_t t[QD_QDF_TRACK_SIZE];
+    clock_t start = clock ();
+    for ( int i = 0; i < 4; i++ ) {
+        for ( uint32_t k = 0; k < sizeof ( t ); k++ ) t[k] = pat[i][k % len[i]];
+        st_QD_LAYOUT l;
+        TEST_ASSERT_EQUAL_INT ( QD_OK, qd_layout_scan ( t, sizeof ( t ), QD_FORMAT_QDF, &l ) );
+        TEST_ASSERT_TRUE ( l.n_blocks > 2000 );
+        qd_layout_free ( &l );
+        TEST_ASSERT_TRUE ( ( double ) ( clock () - start ) / CLOCKS_PER_SEC < 3.0 );
+    };
+}
+
+
 int main ( void ) {
     mztest_init ();
     UNITY_BEGIN ();
@@ -2167,6 +2374,10 @@ int main ( void ) {
     RUN_TEST ( test_after_sync_not_block );
     RUN_TEST ( test_raw_without_gap );
     RUN_TEST ( test_count_past_end );
+    RUN_TEST ( test_mzq_raw_ends_at_sync );
+    RUN_TEST ( test_mzq_raw_keeps_next_block );
+    RUN_TEST ( test_qdf_adjacent_crc_without_sync );
+    RUN_TEST ( test_scan_time );
 
     int result = UNITY_END ();
     mztest_teardown ();
