@@ -1,7 +1,7 @@
 /**
  * @file   memory_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.0
+ * @version 2.2.1
  * @brief  Implementace paměťového driveru pro generic_driver.
  *
  * Soubor slouží standalone buildu (bez baseui, s definovaným
@@ -24,6 +24,7 @@
  * - 2.0.4: zápis zvyšuje memspec.change_count.
  * - 2.2.0: kontrola přetečení uint32_t v offset + count v prepare, read
  *   a write (z větve mzdisk 2.1.1, audit C-2).
+ * - 2.2.1: část přidaná v prepare realloc varianty a v truncate je vynulovaná.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -96,7 +97,7 @@ static int memory_driver_prepare_static_cb ( st_HANDLER *h, uint32_t offset, voi
  *
  * Pokud požadovaný rozsah přesahuje aktuální velikost bufferu, buffer se
  * realokuje na přesně offset + count_bytes bajtů (baseui_tools_mem_realloc).
- * Obsah nově přidané části není inicializovaný.
+ * Nově přidaná část je vynulovaná.
  *
  * @param h           otevřený paměťový handler
  * @param offset      pozice prvního požadovaného bajtu
@@ -124,6 +125,7 @@ static int memory_driver_prepare_realloc_cb ( st_HANDLER *h, uint32_t offset, vo
         if ( h->status & HANDLER_STATUS_READ_ONLY ) { h->err = HANDLER_ERROR_WRITE_PROTECTED; return EXIT_FAILURE; }
         uint8_t *new_ptr = baseui_tools_mem_realloc ( memspec->ptr, need_size );
         if ( !new_ptr ) { d->err = GENERIC_DRIVER_ERROR_REALLOC; return EXIT_FAILURE; }
+        memset ( &new_ptr[memspec->size], 0x00, need_size - memspec->size );
         memspec->ptr = new_ptr;
         memspec->size = need_size;
     }
@@ -209,7 +211,7 @@ static int memory_driver_write_cb ( st_HANDLER *h, uint32_t offset, void *buffer
  * @brief Změní velikost paměťového obrazu na size bajtů.
  *
  * Přes baseui_tools_mem_realloc obraz zkrátí i prodlouží; prodloužená
- * část není inicializovaná.
+ * část je vynulovaná.
  *
  * @param h    otevřený paměťový handler
  * @param size nová velikost obrazu v bajtech (alespoň 1)
@@ -231,6 +233,7 @@ static int memory_driver_truncate_cb ( st_HANDLER *h, uint32_t size ) {
     if ( size < 1 ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
     uint8_t *new_ptr = baseui_tools_mem_realloc ( memspec->ptr, size );
     if ( !new_ptr ) { d->err = GENERIC_DRIVER_ERROR_REALLOC; return EXIT_FAILURE; }
+    if ( size > memspec->size ) memset ( &new_ptr[memspec->size], 0x00, size - memspec->size );
     memspec->ptr = new_ptr;
     memspec->size = size;
     return EXIT_SUCCESS;

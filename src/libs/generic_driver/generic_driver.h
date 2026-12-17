@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.0
+ * @version 2.2.1
  * @brief  Univerzální I/O abstrakce pro práci s datovými bloky (soubory, paměťové buffery).
  *
  * @par Historie:
@@ -22,6 +22,8 @@
  * - 2026-12-07: generic_driver_save_memory_safe(), obnovovací kopie média s náhradním
  *   adresářem, obnovení smazaného originálu; memspec.change_count (2.0.4, mz800emu)
  * - 2026-12-09: spojení větví 2.0.4 a 2.1.5 (2.2.0)
+ * - 2026-12-17: čtení za koncem paměťového obrazu skončí chybou a obraz nezvětší,
+ *   část přidaná při zvětšení je vynulovaná (2.2.1)
  *
  * Virtualizuje datovou vrstvu — nadřazená vrstva používá vždy stejné API
  * nezávisle na typu úložiště. Obsahuje definice datových typů, enumů,
@@ -492,7 +494,7 @@ extern "C" {
 
     /** @name Dvoustupňové I/O (prepare + ppread/ppwrite)
      *  @{ */
-    /** @brief Připraví driver na následující I/O operaci. */
+    /** @brief Připraví driver na následující I/O operaci; driver s realokací obraz zvětší i před čtením. */
     extern int generic_driver_prepare ( st_HANDLER *h, uint32_t offset, void **buffer, void *tmpbuffer, uint32_t size );
     /** @brief Čtení z již připraveného driveru (po zavolání generic_driver_prepare). */
     extern int generic_driver_ppread ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t size );
@@ -502,7 +504,7 @@ extern "C" {
 
     /** @name Jednokrokové I/O (interně volá prepare + ppread/ppwrite)
      *  @{ */
-    /** @brief Jednokrokové čtení (interně volá prepare + ppread). */
+    /** @brief Jednokrokové čtení (interně volá prepare + ppread); za koncem paměťového obrazu chyba. */
     extern int generic_driver_read ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t buffer_size );
     /** @brief Jednokrokový zápis (interně volá prepare + ppwrite). */
     extern int generic_driver_write ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t buffer_size );
@@ -510,7 +512,7 @@ extern "C" {
     extern int generic_driver_truncate ( st_HANDLER *h, uint32_t size );
     /** @} */
 
-    /** @brief Přímé čtení s optimalizací pro paměťový handler (vyhnutí se kopírování). */
+    /** @brief Přímé čtení s optimalizací pro paměťový handler (vyhnutí se kopírování); za koncem obrazu chyba. */
     extern int generic_driver_direct_read ( st_HANDLER *h, uint32_t offset, void **buffer, void *work_buffer, uint32_t buffer_size );
 
     /**
@@ -627,7 +629,7 @@ extern "C" {
     }
 
     /** @brief Verze knihovny generic_driver. */
-#define GENERIC_DRIVER_VERSION "2.2.0"
+#define GENERIC_DRIVER_VERSION "2.2.1"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny generic_driver.

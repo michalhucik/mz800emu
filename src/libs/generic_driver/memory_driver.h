@@ -1,7 +1,7 @@
 /**
  * @file   memory_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.0
+ * @version 2.2.1
  * @brief  Paměťový driver pro generic_driver (statická a realloc varianta).
  *
  * Soubor slouží standalone buildu (bez baseui, s definovaným
@@ -23,6 +23,7 @@
  * - 2.0.2: alokace přes makra baseui_tools_mem_* (baseui_compat.h).
  * - 2.2.0: kontrola přetečení uint32_t v offset + count v prepare, read
  *   a write (z větve mzdisk 2.1.1, audit C-2); memspec.change_count od 2.0.4.
+ * - 2.2.1: část přidaná při zvětšení bufferu je vynulovaná.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -67,7 +68,9 @@ extern "C" {
      * @brief Paměťový driver s automatickým zvětšováním bufferu.
      *
      * prepare_cb při požadavku za koncem bufferu buffer realokuje na
-     * velikost offset + count_bytes (pokud handler není jen pro čtení).
+     * velikost offset + count_bytes (pokud handler není jen pro čtení)
+     * a přidanou část vynuluje. generic_driver_read()
+     * a generic_driver_direct_read() buffer nezvětší, čtení za koncem je chyba.
      * Ostatní callbacky jsou shodné s g_memory_driver_static.
      *
      * @pre Před použitím musí proběhnout memory_driver_init().

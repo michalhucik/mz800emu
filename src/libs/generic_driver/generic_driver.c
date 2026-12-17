@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.0
+ * @version 2.2.1
  * @brief  Jádrová implementace univerzální I/O abstrakce a volitelné zabudované callbacky.
  *
  * Tato knihovna slouží jako univerzální prostředek pro přístup k datovým blokům.
@@ -29,6 +29,10 @@
  *   open_memory_from_file a fclose v zabudovaném close_file_cb, NULL po
  *   alokaci driveru, truncate ve větvi WINDOWS přes _chsize_s(); úplný přehled
  *   v generic_driver.h.
+ * - 2026-12-17 (2.2.1): generic_driver_read() a generic_driver_direct_read()
+ *   ověří rozsah paměťového obrazu dřív, než zavolají prepare_cb; čtení za
+ *   koncem už obraz nezvětší a skončí chybou. Část přidaná v zabudovaných
+ *   paměťových callbackách je vynulovaná.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -1256,6 +1260,10 @@ void generic_driver_set_handler_readonly_status ( st_HANDLER *h, int readonly ) 
  * @param work_buffer záložní buffer (použije se pokud prepare_cb nenastaví *buffer)
  * @param buffer_size požadovaná velikost
  * @return EXIT_SUCCESS / EXIT_FAILURE
+ *
+ * @note Neví, zda bude následovat čtení, nebo zápis: driver s realokací obraz
+ *       zvětší vždy (přidaná část je vynulovaná). Kdo jen čte, použije
+ *       generic_driver_read() nebo generic_driver_direct_read().
  */
 int generic_driver_prepare ( st_HANDLER *h, uint32_t offset, void **buffer, void *work_buffer, uint32_t buffer_size ) {
 
@@ -1340,7 +1348,43 @@ int generic_driver_ppwrite ( st_HANDLER *h, uint32_t offset, void *buffer, uint3
 
 
 /**
+ * @brief Ověří, že čtený rozsah leží celý v paměťovém obrazu.
+ *
+ * Volá se před prepare_cb, protože ten o směru operace neví a driver
+ * s realokací by obraz kvůli čtení zvětšil. Jiný než otevřený paměťový
+ * handler neposuzuje; jeho stav a rozsah ohlásí callbacky.
+ *
+ * @param h           handler
+ * @param offset      offset v datech
+ * @param buffer_size počet bajtů ke čtení
+ * @return EXIT_SUCCESS, nebo EXIT_FAILURE: offset > size
+ *         (GENERIC_DRIVER_ERROR_SEEK), offset + buffer_size > size
+ *         (GENERIC_DRIVER_ERROR_SIZE)
+ *
+ * @post Při chybě je h->err == HANDLER_ERROR_NONE a chyba je v d->err,
+ *       stejně jako ji hlásí read_cb. Obraz se nemění.
+ */
+static int generic_driver_check_read_range ( st_HANDLER *h, uint32_t offset, uint32_t buffer_size ) {
+
+    st_DRIVER *d = (st_DRIVER *) h->driver;
+
+    if ( ( d == NULL ) || ( h->type != HANDLER_TYPE_MEMORY ) ) return EXIT_SUCCESS;
+    if ( !( h->status & HANDLER_STATUS_READY ) || ( h->spec.memspec.ptr == NULL ) ) return EXIT_SUCCESS;
+
+    uint32_t size = h->spec.memspec.size;
+    if ( ( offset <= size ) && ( buffer_size <= size - offset ) ) return EXIT_SUCCESS;
+
+    h->err = HANDLER_ERROR_NONE;
+    d->err = ( offset > size ) ? GENERIC_DRIVER_ERROR_SEEK : GENERIC_DRIVER_ERROR_SIZE;
+    return EXIT_FAILURE;
+}
+
+
+/**
  * @brief Jednokrokové čtení (interně volá prepare + ppread).
+ *
+ * Čtení za koncem paměťového obrazu skončí chybou a obraz nezvětší,
+ * ani když to driver umí (od 2.2.1).
  *
  * @param h           handler
  * @param offset      offset v datech
@@ -1349,6 +1393,7 @@ int generic_driver_ppwrite ( st_HANDLER *h, uint32_t offset, void *buffer, uint3
  * @return EXIT_SUCCESS / EXIT_FAILURE
  */
 int generic_driver_read ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t buffer_size ) {
+    if ( EXIT_SUCCESS != generic_driver_check_read_range ( h, offset, buffer_size ) ) return EXIT_FAILURE;
     void *work_buffer = NULL;
     if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, &work_buffer, NULL, buffer_size ) ) return EXIT_FAILURE;
     return generic_driver_ppread ( h, offset, buffer, buffer_size );
@@ -1360,7 +1405,8 @@ int generic_driver_read ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t
  *
  * Po prepare může *buffer ukazovat přímo do interních dat paměťového
  * handleru (vyhnutí se kopírování). Pro souborový handler se data
- * přečtou do work_buffer.
+ * přečtou do work_buffer. Čtení za koncem paměťového obrazu skončí chybou
+ * a obraz nezvětší, ani když to driver umí (od 2.2.1); *buffer je pak NULL.
  *
  * @param h           handler
  * @param offset      offset v datech
@@ -1370,6 +1416,10 @@ int generic_driver_read ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t
  * @return EXIT_SUCCESS / EXIT_FAILURE
  */
 int generic_driver_direct_read ( st_HANDLER *h, uint32_t offset, void **buffer, void *work_buffer, uint32_t buffer_size ) {
+    if ( EXIT_SUCCESS != generic_driver_check_read_range ( h, offset, buffer_size ) ) {
+        *buffer = NULL;
+        return EXIT_FAILURE;
+    }
     if ( EXIT_SUCCESS != generic_driver_prepare ( h, offset, buffer, work_buffer, buffer_size ) ) return EXIT_FAILURE;
     return generic_driver_ppread ( h, offset, *buffer, buffer_size );
 }
@@ -1750,7 +1800,8 @@ st_DRIVER* generic_driver_file_init ( st_DRIVER *d ) {
  *
  * Nastaví *buffer na přímý ukazatel do interního bufferu handleru.
  * Při GENERIC_DRIVER_MEMORY_CB_USE_REALLOC a swelling_enabled může
- * automaticky zvětšit buffer pokud je požadovaná oblast větší.
+ * automaticky zvětšit buffer pokud je požadovaná oblast větší; přidaná
+ * část je vynulovaná.
  *
  * @param h           handler (typ HANDLER_TYPE_MEMORY)
  * @param offset      offset v datech
@@ -1800,6 +1851,7 @@ int generic_driver_prepare_memory_cb ( st_HANDLER *h, uint32_t offset, void **bu
                 return EXIT_FAILURE;
             }
 
+            memset ( &new_ptr[memspec->size], 0x00, need_size - memspec->size );
             memspec->ptr = new_ptr;
             memspec->size = need_size;
         }
@@ -1929,6 +1981,8 @@ int generic_driver_write_memory_cb ( st_HANDLER *h, uint32_t offset, void *buffe
 /**
  * Callback pro zkrácení/změnu velikosti paměťového bufferu.
  *
+ * Část přidaná při prodloužení je vynulovaná.
+ *
  * @param h    handler (typ HANDLER_TYPE_MEMORY)
  * @param size nová velikost (musí být >= 1)
  * @return EXIT_SUCCESS / EXIT_FAILURE
@@ -1959,6 +2013,7 @@ int generic_driver_truncate_memory_cb ( st_HANDLER *h, uint32_t size ) {
         return EXIT_FAILURE;
     }
 
+    if ( size > memspec->size ) memset ( &new_ptr[memspec->size], 0x00, size - memspec->size );
     memspec->ptr = new_ptr;
     memspec->size = size;
 

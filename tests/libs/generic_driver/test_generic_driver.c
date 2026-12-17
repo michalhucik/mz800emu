@@ -921,6 +921,95 @@ void test_memory_prepare_realloc_overflow ( void ) {
 }
 
 
+/** @brief Velikost obrazu, na kterou testy výplně buffer zvětšují (B). */
+#define TEST_GD_GROW_SIZE 4096
+
+
+/**
+ * @brief Otevře realloc handler o 16 B, za kterým v haldě leží nenulová data.
+ *
+ * Buffer se nejdřív zvětší a vyplní 0xAA a pak zkrátí na 16 B, takže pozdější
+ * zvětšení bez vynulování starý obsah zpravidla ukáže.
+ *
+ * @param h handler, registruje ho tato funkce; zavře ho volající
+ */
+static void test_open_dirty_realloc ( st_HANDLER *h ) {
+    generic_driver_register_handler ( h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( h, &g_memory_driver_realloc, TEST_GD_GROW_SIZE ) );
+    memset ( h->spec.memspec.ptr, 0xAA, TEST_GD_GROW_SIZE );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_truncate ( h, 16 ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 16, h->spec.memspec.size );
+}
+
+
+/**
+ * @brief Čtení za koncem obrazu s realloc driverem skončí chybou a obraz nezvětší.
+ *
+ * Do 2.2.0 prepare obraz zvětšil a čtení uspělo s neinicializovanými daty.
+ */
+void test_memory_realloc_read_beyond_size ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    test_open_dirty_realloc ( &h );
+
+    uint8_t data[8];
+    memset ( data, 0x55, sizeof ( data ) );
+
+    /* Rozsah přes konec */
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_read ( &h, 12, data, sizeof ( data ) ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_realloc.err );
+    TEST_ASSERT_EQUAL_UINT32 ( 16, h.spec.memspec.size );
+
+    /* Začátek až za koncem */
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_read ( &h, 17, data, 1 ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SEEK, g_memory_driver_realloc.err );
+    TEST_ASSERT_EQUAL_UINT32 ( 16, h.spec.memspec.size );
+
+    /* Rozsah, jehož součet přeteče uint32_t */
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_read ( &h, 8, data, TEST_GD_OVERFLOW_COUNT ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_realloc.err );
+
+    /* Přímé čtení: žádný ukazatel do obrazu ani na záložní buffer */
+    void *buffer = data;
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_direct_read ( &h, 12, &buffer, data, sizeof ( data ) ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_realloc.err );
+    TEST_ASSERT_NULL ( buffer );
+    TEST_ASSERT_EQUAL_UINT32 ( 16, h.spec.memspec.size );
+    for ( unsigned i = 0; i < sizeof ( data ); i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0x55, data[i] );
+
+    /* Čtení přesně po konec projde a vynuluje chybu */
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_read ( &h, 8, data, sizeof ( data ) ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_NONE, g_memory_driver_realloc.err );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xAA, data[7] );
+
+    generic_driver_close ( &h );
+}
+
+
+/** @brief Zápis s mezerou za koncem a truncate nechají v přidané části nuly */
+void test_memory_grow_is_zeroed ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    uint8_t mark = 0x77;
+
+    test_open_dirty_realloc ( &h );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_write ( &h, TEST_GD_GROW_SIZE - 1, &mark, 1 ) );
+    TEST_ASSERT_EQUAL_UINT32 ( TEST_GD_GROW_SIZE, h.spec.memspec.size );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xAA, h.spec.memspec.ptr[15] );
+    for ( unsigned i = 16; i < TEST_GD_GROW_SIZE - 1; i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0x00, h.spec.memspec.ptr[i] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x77, h.spec.memspec.ptr[TEST_GD_GROW_SIZE - 1] );
+    generic_driver_close ( &h );
+
+    test_open_dirty_realloc ( &h );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_truncate ( &h, TEST_GD_GROW_SIZE ) );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xAA, h.spec.memspec.ptr[15] );
+    for ( unsigned i = 16; i < TEST_GD_GROW_SIZE; i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0x00, h.spec.memspec.ptr[i] );
+    generic_driver_close ( &h );
+}
+
+
 /**
  * @brief read_cb a write_cb paměťového driveru odmítnou přetékající rozsah chybou SIZE.
  *
@@ -1099,6 +1188,8 @@ int main ( int argc, char *argv[] ) {
     /* Přetečení offset + count (audit C-2) */
     RUN_TEST ( test_memory_prepare_static_overflow );
     RUN_TEST ( test_memory_prepare_realloc_overflow );
+    RUN_TEST ( test_memory_realloc_read_beyond_size );
+    RUN_TEST ( test_memory_grow_is_zeroed );
     RUN_TEST ( test_memory_read_write_overflow );
 
     /* generic_driver_get_size() */
