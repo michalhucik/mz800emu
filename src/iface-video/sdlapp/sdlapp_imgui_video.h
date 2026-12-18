@@ -8,8 +8,6 @@
 extern "C"
 {
 #endif
-    void iface_sdl3_video_window_resize_event_handler(SdlAppWindow *win, SDL_Event *event);
-
     /**
      * @brief Vrátí surface s obrazem, který okno emulátoru právě zobrazuje.
      *

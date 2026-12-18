@@ -3818,6 +3818,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_gui_cg_window "
                    "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
 
+    # Zámek poměru stran hlavního okna (window-resize): hint správce oken po startu a po přepnutí přes MCP
+    # (otevře okno, jen s MZ_GUI_TESTS=1, jen X11 nebo XWayland)
+    add_test(
+        NAME    mcp_gui_window_aspect
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_window_aspect.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_window_aspect PROPERTIES
+        LABELS  "e2e;mcp;tcp;gui"
+        TIMEOUT 120
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gui_window_aspect "
+                   "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1, X11)")
+
     # -----------------------------------------------------------
     # Pravidlo textové obrazovky 40 x 25 proti snímku (pipe)
     # -----------------------------------------------------------

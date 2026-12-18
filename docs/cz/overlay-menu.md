@@ -233,6 +233,11 @@ roluje.
 
 Změny se projeví hned ("Changes apply immediately.").
 
+Se zapnutým **Lock window aspect ratio** (výchozí stav) drží poměr stran
+okenní systém už při tahu za hranu nebo roh okna. Zapnutí volby hned srovná
+okno, které má jiný poměr stran. Maximalizovaného okna, okna přichyceného
+k půlce obrazovky a fullscreenu se zámek netýká.
+
 ## Tab 4 - Sound
 
 **Output:**

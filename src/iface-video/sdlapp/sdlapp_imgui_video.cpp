@@ -56,6 +56,25 @@
 #define IFACE_WINDOW_HEIGHT (VIDEO_DISPLAY_HEIGHT * 2)
 #define IFACE_SCREEN_ASPECT_RATIO ((float)IFACE_WINDOW_WIDTH / IFACE_WINDOW_HEIGHT)
 
+/* Poměr stran předávaný okennímu systému při zamčeném poměru (SDL_SetWindowAspectRatio()).
+ * Není to přímo IFACE_SCREEN_ASPECT_RATIO: SDL z něj pod X11 pošle zkrácený zlomek (MZ-800 29/18,
+ * MZ-700 a MZ-1500 44/29) a Mutter (GNOME 50, scale_size_hints()) při měřítku monitoru 200 % oba členy
+ * vydělí a zaokrouhlí, z 29/18 je 15/9 a okno má poměr 1,667 místo 1,611. Zlomky níže pošle SDL beze
+ * změny a po vydělení 2, 3 i 4 se od poměru okna liší nejvýš o 0,05 % (pod 1 px na 1400 px). Násobky
+ * základní velikosti okna SDL_SetWindowSize() s nimi nemění. Výběr: emu-experiments,
+ * window-resize/work/aspect_fraction.c. */
+#if MZARCH == 800 /* okno 928 x 576 */
+#define IFACE_ASPECT_LOCK_NUM 1487
+#define IFACE_ASPECT_LOCK_DEN 923
+#else /* MZ-700, MZ-1500: okno 704 x 464 */
+#define IFACE_ASPECT_LOCK_NUM 1091
+#define IFACE_ASPECT_LOCK_DEN 719
+#endif
+#define IFACE_ASPECT_LOCK_RATIO ((float)IFACE_ASPECT_LOCK_NUM / IFACE_ASPECT_LOCK_DEN)
+#define IFACE_ASPECT_LOCK_DIFF (IFACE_WINDOW_WIDTH * IFACE_ASPECT_LOCK_DEN - IFACE_WINDOW_HEIGHT * IFACE_ASPECT_LOCK_NUM)
+static_assert(((IFACE_ASPECT_LOCK_DIFF < 0) ? -IFACE_ASPECT_LOCK_DIFF : IFACE_ASPECT_LOCK_DIFF) * 10000 < IFACE_WINDOW_HEIGHT * IFACE_ASPECT_LOCK_NUM,
+              "IFACE_ASPECT_LOCK_NUM / IFACE_ASPECT_LOCK_DEN neodpovídá poměru stran okna (tolerance 0,01 %)");
+
 typedef struct SdlappMyImGuiVideo_t
 {
     SDL_Surface *surface;
@@ -69,11 +88,6 @@ typedef struct SdlappMyImGuiVideo_t
 SdlappMyImGuiVideo_t *g_sdlapp_myimgui_video = NULL;
 
 MyImGui *g_gui = NULL;
-
-extern "C"
-{
-    void iface_sdl3_video_window_resize_event_handler(SdlAppWindow *win, SDL_Event *event);
-};
 
 static inline void sdlapp_myimgui_video_reset_fps_timer(void)
 {
@@ -343,9 +357,6 @@ static gboolean sdlapp_myimgui_video_init(void)
          * nepoužije (žádný render callback). */
         sdlapp_myimgui_video_reset_fps_timer();
 
-        g_iface_video->last_wsizeX = IFACE_WINDOW_WIDTH;
-        g_iface_video->last_wsizeY = IFACE_WINDOW_HEIGHT;
-
         return true;
     };
 
@@ -363,8 +374,6 @@ static gboolean sdlapp_myimgui_video_init(void)
         return false;
     };
 
-    g_iface_video->last_wsizeX = IFACE_WINDOW_WIDTH;
-    g_iface_video->last_wsizeY = IFACE_WINDOW_HEIGHT;
 
     MyImGui *gui = (MyImGui *)sdlapp_window_get_gui_data(win);
     if (!gui)
@@ -537,87 +546,9 @@ static SDL_Window *getSDL_Window_by_name(const char *name)
     return win->sdl_window;
 }
 
-/*******************************************************************************
- *
- *
- *                  Callbacks for resize window event
- *                  =================================
- *
- *
- *******************************************************************************/
-
 extern "C" SDL_Surface *iface_sdl3_video_get_screen_surface(void)
 {
     return g_sdlapp_myimgui_video ? g_sdlapp_myimgui_video->surface : NULL;
-}
-
-void iface_sdl3_video_window_resize_event_handler(SdlAppWindow *win, SDL_Event *event)
-{
-
-    if (event->type != SDL_EVENT_WINDOW_RESIZED)
-    {
-        SDLAPP_ERROR("Invalid event type: %d\n", event->type);
-        return;
-    };
-
-    int32_t wsizeX = event->window.data1;
-    int32_t wsizeY = event->window.data2;
-
-    SDL_Window *window = win->sdl_window;
-
-    int32_t w, h;
-    if (!SDL_GetWindowSize(window, &w, &h))
-    {
-        SDLAPP_ERROR("Could not get window size: %s\n", SDL_GetError());
-        return;
-    };
-
-    // pokud doslo ke zmene velikosti nejakeho openGL sub okna, tak neni co resit.
-    if (!((w == wsizeX) && (h == wsizeY)))
-        return;
-
-    if (!DISPLAY_TEST_LOCKED_ASPECT_RATIO)
-    {
-        g_iface_video->last_wsizeX = wsizeX;
-        g_iface_video->last_wsizeY = wsizeY;
-        return;
-    };
-
-    float aspect_ratio = (float)wsizeX / (float)wsizeY;
-
-    if (aspect_ratio != IFACE_SCREEN_ASPECT_RATIO)
-    {
-        if ((wsizeX < g_iface_video->last_wsizeX) &&
-            (wsizeY == g_iface_video->last_wsizeY))
-        {
-            wsizeY = (1.f / IFACE_SCREEN_ASPECT_RATIO) * wsizeX;
-        }
-        else if ((wsizeY < g_iface_video->last_wsizeY) &&
-                 (wsizeX == g_iface_video->last_wsizeX))
-        {
-            wsizeX = IFACE_SCREEN_ASPECT_RATIO * wsizeY;
-        }
-        else
-        {
-            if (aspect_ratio > IFACE_SCREEN_ASPECT_RATIO)
-            {
-                wsizeY = (1.f / IFACE_SCREEN_ASPECT_RATIO) * wsizeX;
-            }
-            else
-            {
-                wsizeX = IFACE_SCREEN_ASPECT_RATIO * wsizeY;
-            };
-        };
-
-        g_iface_video->last_wsizeX = wsizeX;
-        g_iface_video->last_wsizeY = wsizeY;
-
-        if (!SDL_SetWindowSize(window, wsizeX, wsizeY))
-        {
-            fprintf(stderr, "%s():%d - Could not set window size: %s\n", __func__, __LINE__, SDL_GetError());
-            return;
-        };
-    };
 }
 
 /*******************************************************************************
@@ -690,6 +621,74 @@ static void sdlapp_imgui_video_set_main_window_focus_request(void)
 /*******************************************************************************
  *
  *
+ *                  Callbacks for locked window aspect ratio
+ *                  ========================================
+ *
+ *
+ *******************************************************************************/
+
+/**
+ * @brief Předá zámek poměru stran hlavního okna okennímu systému (nebo ho zruší).
+ *
+ * Poměr stran při tahu za hranu okna drží správce oken (SDL_SetWindowAspectRatio():
+ * X11 WM_NORMAL_HINTS, Windows WM_SIZING, Wayland a macOS obdobně). Dřív ho
+ * emulátor opravoval sám voláním SDL_SetWindowSize() v obsluze
+ * SDL_EVENT_WINDOW_RESIZED; v Linuxu se tím během tahu přetahoval se správcem
+ * oken o velikost, okno skákalo a samo se zvětšovalo. Z obsluhy
+ * SDL_EVENT_WINDOW_RESIZED se proto velikost okna měnit nesmí.
+ *
+ * SDL_SetWindowAspectRatio() sama volá SDL_SetWindowSize() s poslední
+ * potvrzenou velikostí: okno s jiným poměrem stran tím při zapnutí zámku hned
+ * srovná, ale nevyřízenou změnu velikosti by přepsala. Proto se na ni napřed
+ * počká (SDL_SyncWindow()) a beze změny zámku se nevolá vůbec.
+ *
+ * @param win Hlavní okno sdlapp.
+ * @param event Událost; user.data2 nenulové = zamknout, 0 = odemknout.
+ * @pre Vlákno UI (hlavní smyčka sdlapp), mimo snímek ImGui.
+ */
+static void sdlapp_imgui_video_lock_window_aspect_ratio_cb(SdlAppWindow *win, SDL_Event *event)
+{
+    SDL_Window *sdl_window = win->sdl_window;
+    const float aspect = (GPOINTER_TO_INT(event->user.data2)) ? IFACE_ASPECT_LOCK_RATIO : 0.0f;
+
+    float min_aspect = 0.0f, max_aspect = 0.0f;
+    if (SDL_GetWindowAspectRatio(sdl_window, &min_aspect, &max_aspect) && (min_aspect == aspect) && (max_aspect == aspect))
+        return;
+
+    SDL_SyncWindow(sdl_window);
+    if (!SDL_SetWindowAspectRatio(sdl_window, aspect, aspect))
+    {
+        SDLAPP_ERROR("Could not set window aspect ratio: %s", SDL_GetError());
+        return;
+    };
+
+    iface_video_create_redraw_full_screen_request();
+}
+
+/**
+ * @brief Žádost o zámek poměru stran hlavního okna (callback lock_window_aspect_ratio, iface_video.h).
+ *
+ * Jen pošle zprávu hlavnímu oknu, vyřídí ji vlákno UI. Fronta zachová pořadí,
+ * takže zámek z display_init() platí dřív, než se nastaví startovní velikost
+ * okna. Bez hlavního okna (headless) nedělá nic.
+ *
+ * @param locked true = zamknout poměr stran, false = odemknout.
+ * @pre Libovolné vlákno.
+ */
+static void sdlapp_imgui_video_lock_window_aspect_ratio_request(bool locked)
+{
+    if (sdlapp_option_present("--headless"))
+        return;
+
+    SDL_Window *sdl_window = getSDL_Window_by_name("main_window");
+    if (!sdl_window)
+        return;
+    sdlapp_send_message_for_SDL_windowID(SDL_GetWindowID(sdl_window), SDLAPP_WINDOW_EVENT_WINDOW_CALLBACK_REQUEST, 1, (gpointer)sdlapp_imgui_video_lock_window_aspect_ratio_cb, GINT_TO_POINTER(locked ? 1 : 0));
+}
+
+/*******************************************************************************
+ *
+ *
  *                  Callbacks for fix window aspect ratio
  *                  =====================================
  *
@@ -720,8 +719,6 @@ static void sdlapp_fix_window_aspect_ratio(SDL_Window *sdl_window, char correcti
         wsizeX = IFACE_SCREEN_ASPECT_RATIO * wsizeY;
     };
 
-    g_iface_video->last_wsizeX = wsizeX;
-    g_iface_video->last_wsizeY = wsizeY;
 
     if (!SDL_SetWindowSize(sdl_window, wsizeX, wsizeY))
     {
@@ -926,8 +923,6 @@ static void sdlapp_set_window_size_by_scale(SDL_Window *sdl_window, float scale)
 
     g_print("Setting window size to %d x %d, by scale: %f\n", w, h, scale);
 
-    g_iface_video->last_wsizeX = w;
-    g_iface_video->last_wsizeY = h;
     if (!SDL_SetWindowSize(sdl_window, w, h))
     {
         SDLAPP_ERROR("Could not set window size: %s", SDL_GetError());
@@ -1098,6 +1093,7 @@ static iface_video_callbacks_t sdl3_iface_video_callbacks = {
     .set_colors = sdlapp_myimgui_video_set_colormap,
     .set_window_focus = sdlapp_imgui_video_set_main_window_focus_request,
     .fix_window_aspect_ratio = sdlapp_imgui_video_fix_window_aspect_ratio_request,
+    .lock_window_aspect_ratio = sdlapp_imgui_video_lock_window_aspect_ratio_request,
     .set_window_size_by_scale = sdlapp_imgui_video_set_window_size_by_scale_request,
     .set_window_centered = sdlapp_imgui_video_center_main_window_request,
     .set_framerate_mode = sdlapp_imgui_video_set_framerate_mode,

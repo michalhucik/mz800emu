@@ -9,6 +9,7 @@
 
 #include "main.h"
 #include <glib.h>
+#include <string.h>
 #include "iface/iface_video.h"
 #include "app/app_thread.h"
 
@@ -42,6 +43,31 @@ static void stub_video_set_window_focus(void)
     /* nic — žádné okno */
 }
 
+/* Záznam pořadí volání: S = velikost okna podle měřítka, L = zamknout poměr stran, U = odemknout. */
+static char s_stub_video_log[64];
+
+static void stub_video_log(char c)
+{
+    size_t n = strlen(s_stub_video_log);
+    if (n + 1 < sizeof(s_stub_video_log))
+    {
+        s_stub_video_log[n] = c;
+        s_stub_video_log[n + 1] = '\0';
+    };
+}
+
+/* Vrátí dosavadní záznam volání (viz s_stub_video_log). */
+const char *mztest_video_stub_log(void)
+{
+    return s_stub_video_log;
+}
+
+/* Vymaže záznam volání. */
+void mztest_video_stub_log_clear(void)
+{
+    s_stub_video_log[0] = '\0';
+}
+
 static void stub_video_fix_window_aspect_ratio(char correction_by)
 {
     (void)correction_by;
@@ -50,6 +76,12 @@ static void stub_video_fix_window_aspect_ratio(char correction_by)
 static void stub_video_set_window_size_by_scale(float scale)
 {
     (void)scale;
+    stub_video_log('S');
+}
+
+static void stub_video_lock_window_aspect_ratio(bool locked)
+{
+    stub_video_log(locked ? 'L' : 'U');
 }
 
 static void stub_video_set_framerate_mode(en_DISPLAY_FRAMERATE_MODE mode, int custom_fps)
@@ -86,6 +118,7 @@ static iface_video_callbacks_t stub_video_callbacks = {
     .set_colors = stub_video_set_colors,
     .set_window_focus = stub_video_set_window_focus,
     .fix_window_aspect_ratio = stub_video_fix_window_aspect_ratio,
+    .lock_window_aspect_ratio = stub_video_lock_window_aspect_ratio,
     .set_window_size_by_scale = stub_video_set_window_size_by_scale,
     .set_framerate_mode = stub_video_set_framerate_mode,
     .set_fullscreen = stub_video_set_fullscreen,

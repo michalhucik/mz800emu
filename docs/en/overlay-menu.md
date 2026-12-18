@@ -247,6 +247,12 @@ smaller window the tab content scrolls vertically.
 
 Changes apply immediately.
 
+With **Lock window aspect ratio** on (the default) the window system keeps the
+aspect ratio while you drag an edge or a corner of the window. Turning the
+option on immediately corrects a window with a different aspect ratio. The lock
+does not apply to a maximized window, a window snapped to half of the screen,
+or fullscreen.
+
 ## Tab 4 - Sound
 
 **Output:**

@@ -106,6 +106,37 @@ static void display_print_current_settings(void)
     };
 }
 
+/**
+ * @brief Předá zámek poměru stran okna rozhraní videa (callback lock_window_aspect_ratio).
+ * @param locked true = zamknout, false = odemknout.
+ */
+static void display_request_aspect_ratio_lock(bool locked)
+{
+    if (g_iface_video_callbacks->lock_window_aspect_ratio)
+    {
+        g_iface_video_callbacks->lock_window_aspect_ratio(locked);
+    }
+    else
+    {
+        WARN("Display: lock window aspect ratio - callback is not implemented\n");
+    };
+}
+
+/**
+ * @brief Háček propagate prvku locked_window_aspect_ratio: zámek platí hned po načtení INI i po změně přes MCP.
+ *
+ * Hodnotu bere z prvku, protože cfgelement_propagate() volá háček dřív, než
+ * zapíše g_display.locked_window_aspect_ratio.
+ *
+ * @param e    Prvek konfigurace (st_CFGELEMENT*).
+ * @param data Nepoužito.
+ */
+static void display_locked_aspect_ratio_propagate_cb(void *e, void *data)
+{
+    (void)data;
+    display_request_aspect_ratio_lock(cfgelement_get_bool_value((st_CFGELEMENT *)e) != 0);
+}
+
 void display_init(void)
 {
 
@@ -159,6 +190,7 @@ void display_init(void)
 
     elm = cfgmodule_register_new_element(cmod, "locked_window_aspect_ratio", CFGENTYPE_BOOL, 1);
     cfgelement_set_handlers(elm, (void *)&g_display.locked_window_aspect_ratio, (void *)&g_display.locked_window_aspect_ratio);
+    cfgelement_set_propagate_cb(elm, display_locked_aspect_ratio_propagate_cb, NULL);
 
     elm = cfgmodule_register_new_element(cmod, "startup_size", CFGENTYPE_KEYWORD, DISPLAY_DEFAULT_STARTUP_SIZE,
                                          DISPLAY_STARTUP_SIZE_HALF, "HALF",
@@ -323,6 +355,7 @@ void display_set_forced_redrawing(int value)
 void display_set_locked_aspect_ratio(int value)
 {
     g_display.locked_window_aspect_ratio = value;
+    display_request_aspect_ratio_lock(value != 0);
     display_print_current_settings();
 }
 

@@ -25,10 +25,6 @@ void iface_sdl3_events_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_dat
         };
         break;
 
-    case SDL_EVENT_WINDOW_RESIZED:
-        iface_sdl3_video_window_resize_event_handler(win, event);
-        break;
-
 #if HAVE_JOY
     case SDL_EVENT_JOYSTICK_ADDED:
     case SDL_EVENT_JOYSTICK_REMOVED:

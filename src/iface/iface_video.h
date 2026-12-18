@@ -17,6 +17,8 @@ typedef struct iface_video_callbacks_t
     void (*set_colors)(uint32_t *colormap);
     void (*set_window_focus)(void);
     void (*fix_window_aspect_ratio)(char correction_by);
+    /* Zamkne / odemkne poměr stran hlavního okna (drží ho správce oken i během tahu za hranu). Libovolné vlákno. */
+    void (*lock_window_aspect_ratio)(bool locked);
     void (*set_window_size_by_scale)(float scale);
     /* Vycentruje hlavní okno na aktuálním displeji (one-shot při startu). */
     void (*set_window_centered)(void);
@@ -42,9 +44,6 @@ typedef struct iface_video_t
     app_mutex_t *is_initialized_mutex; /**< chrání is_initialized */
     app_cond_t *is_initialized_cond;   /**< signál změny is_initialized */
     bool is_initialized;               /**< true = hlavní smyčka běží (sdlapp_run()) */
-
-    int32_t last_wsizeX;
-    int32_t last_wsizeY;
 
     app_rwlock_t *redraw_full_screen_request_rwlock;
     bool redraw_full_screen_request; // Priznak, ze je potreba prekreslit cely obrazek
