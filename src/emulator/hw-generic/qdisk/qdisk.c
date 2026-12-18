@@ -187,7 +187,7 @@ static const char *qdisk_storage_mode_to_string ( en_QDISK_STORAGE_MODE m ) {
  * a uložení jiného obrazu ji nesmí použít ani smazat. Soubor kopie zůstane
  * na disku (zachráněná data), jeho cesta jde na stderr.
  *
- * @post `file_backed` = 0, `replay_image` = 0, `fileid` je prázdná,
+ * @post `file_backed` = 0, `replay_image` = 0, `fileid` je prázdná, `fileprint` neplatný,
  *       `rescue` je nulová, `track` = 0 a stav stopy nulový.
  */
 static void qdisk_image_origin_clear ( void ) {
@@ -199,6 +199,7 @@ static void qdisk_image_origin_clear ( void ) {
     g_qdisk.track_len = 0;
     memset ( &g_qdisk.tio, 0x00, sizeof ( g_qdisk.tio ) );
     fdc_fileid_clear ( &g_qdisk.fileid );
+    memset ( &g_qdisk.fileprint, 0x00, sizeof ( g_qdisk.fileprint ) );
     if ( generic_driver_rescue_path ( &g_qdisk.rescue ) ) {
         fprintf ( stderr, "qdisk: the complete copy of the Quick Disk image from the last failed save stays in '%s'\n",
                   generic_driver_rescue_path ( &g_qdisk.rescue ) );
@@ -1190,6 +1191,9 @@ static void qdisk_open_image_internal ( const char *filepath,
                  * zda `filename` při ukládání pořád označuje tento soubor. */
                 qdisk_image_origin_clear ( );
                 g_qdisk.file_backed = 1;
+                if ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY ) {
+                    fdc_fileprint_data ( &g_qdisk.fileprint, g_qdisk.handler.spec.memspec.ptr, g_qdisk.handler.spec.memspec.size );
+                };
                 qd_track_setup ( &g_qdisk );
                 if ( g_qdisk.track ) {
                     fprintf ( stderr, "qdisk: QDF image '%s' inserted as a track of %u B\n", filepath, g_qdisk.track_len );
@@ -1808,6 +1812,7 @@ int qdisk_set_write_protected ( int value ) {
                           g_qdisk.filename );
                 return -2;
             };
+            fdc_fileprint_data ( &g_qdisk.fileprint, ms->ptr, ms->size );
             ms->updated = 0;
         };
         /* Převzetí v DIRECT (E27 N18): obraz otevřený jen pro čtení (vložený
@@ -3640,6 +3645,12 @@ static int qdisk_save_target_ok ( void ) {
  * originál bez počátečního zkrácení. Originál smazaný za běhu vytvoří znovu
  * jako nový soubor (GENERIC_DRIVER_SAVE_CREATE_MISSING; soubor, který
  * mezitím vznikl jinak, nepřepíše), jak to slibuje qdisk_save_target_ok().
+ *
+ * Soubor, který od vložení nebo posledního uložení změnil jiný program
+ * (`fileprint`), se nepřepíše, dokud to uživatel nepotvrdí
+ * (media_unsaved_overwrite_allowed()): vznikne jen úplná obnovovací kopie
+ * a uložení skončí chybou s příznakem media_unsaved_note_file_changed().
+ *
  * Kontroly, zda se smí zapisovat (režim, ochrana, vlastnictví souboru,
  * cílový soubor, karta Unicard), dělá volající.
  *
@@ -3658,13 +3669,29 @@ static int qdisk_save_target_ok ( void ) {
  */
 static int qdisk_save_image ( const char *what ) {
     char *fallback = media_unsaved_rescue_dir ( );
+    const int changed = ( ! media_unsaved_overwrite_allowed ( MEDIA_UNSAVED_KIND_QD, 0 )
+                          && fdc_fileprint_file_changed ( &g_qdisk.fileprint, g_qdisk.filename ) ) ? 1 : 0;
     /* cíl prošel qdisk_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
     if ( EXIT_SUCCESS == generic_driver_save_memory_safe ( &g_qdisk.handler, g_qdisk.filename, fallback,
-                                                           GENERIC_DRIVER_SAVE_CREATE_MISSING, &g_qdisk.rescue ) ) {
+                                                           changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY : GENERIC_DRIVER_SAVE_CREATE_MISSING,
+                                                           &g_qdisk.rescue ) ) {
         g_free ( fallback );
         g_qdisk.handler.spec.memspec.updated = 0;
+        /* z paměti, ne ze souboru: zápis jiného programu hned po uložení se tak pozná */
+        fdc_fileprint_data ( &g_qdisk.fileprint, g_qdisk.handler.spec.memspec.ptr, g_qdisk.handler.spec.memspec.size );
         return 1;
     };
+    if ( changed ) {
+        g_free ( fallback );
+        char *note = media_unsaved_changed_reason ( &g_qdisk.rescue );
+        fprintf ( stderr, "qdisk: failed to %s QD image '%s': %s\n", what, g_qdisk.filename, note );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "%s", note );
+        media_unsaved_note_file_changed ( );
+        g_free ( note );
+        return 0;
+    };
+    /* rozepsaný originál je naše práce, ne změna jiného programu: opakování ho smí přepsat */
+    if ( g_qdisk.rescue.fail_phase > GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN ) fdc_fileprint_file ( &g_qdisk.fileprint, g_qdisk.filename );
     const int err = g_qdisk.rescue.fail_errno;
     const char *phase = generic_driver_save_phase_name ( g_qdisk.rescue.fail_phase );
     const char *rescue = generic_driver_rescue_path ( &g_qdisk.rescue );

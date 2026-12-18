@@ -499,7 +499,10 @@ tape from all of them in the order the system passes them, the same as
 **Open...** with several files. A file
 dropped while a dialog or a menu is open or during another question
 about the tape is not used (`Finish the open dialog first.`). A file
-dropped elsewhere on the main emulator window is not used. Dropping files
+dropped elsewhere on the main emulator window is opened by its extension:
+a tape and an `.mzf` also as a tape, a floppy, Quick Disk, snapshot and
+input recording in its own device (see [Opening
+files](../README.md#opening-files)). Dropping files
 is meant for the Virtual CMT window inside the main emulator window: a
 Virtual CMT window dragged out of the main window (as a separate window)
 may not accept a dropped file - then nothing happens.

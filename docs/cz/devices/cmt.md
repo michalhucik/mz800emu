@@ -466,7 +466,9 @@ ze všech v pořadí, v jakém je systém předá, stejně jako **Open...** s v�
 soubory. Soubor přetažený při
 otevřeném dialogu nebo menu nebo během jiného dotazu k pásce se nepoužije
 (`Finish the open dialog first.`). Soubor přetažený jinam do hlavního okna
-emulátoru se nepoužije. Přetažení souboru je určené pro okno Virtual CMT
+emulátoru se otevře podle přípony: páska a `.mzf` také jako páska, disketa,
+Quick Disk, snapshot a záznam vstupů ve svém zařízení (viz [Otevření
+souborů](../README.md#otevření-souborů)). Přetažení souboru je určené pro okno Virtual CMT
 uvnitř hlavního okna emulátoru: okno Virtual CMT vytažené mimo hlavní okno
 (jako samostatné okno) přetažený soubor přijmout nemusí - pak se nestane
 nic.

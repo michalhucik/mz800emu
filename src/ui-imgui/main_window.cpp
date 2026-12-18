@@ -15,6 +15,7 @@
 #include "hw-generic/pio8255/pio8255.h"
 #include "imgui_windows.h"
 #include "ui-imgui/cmt/cmt_window.h"
+#include "ui-imgui/open_files_ui.h"
 #include "ui-imgui/cmt/cmt_check_window.h"
 #include "ui-imgui/main_window_focus.h"
 #include "ui-imgui/overlay/overlay.h"
@@ -557,6 +558,8 @@ void imgui_main_window(GLuint texture)
     imgui_gide_replace_dialog();
     /* Ukončení s neuloženými obrazy disket: čekání na přípravu, dialog "Disk images not saved". */
     imgui_media_exit_dialog();
+    /* Soubory z příkazové řádky, z dalších spuštění a puštěné na hlavní okno (po okně kazety a dialozích). */
+    imgui_open_files();
 
     /* Záznam a přehrání vstupů: dialogy nabídky Replay a oznámení výsledku */
     imgui_replay_dialogs();

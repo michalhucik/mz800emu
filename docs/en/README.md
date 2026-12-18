@@ -92,6 +92,7 @@ are rejected with an error - use `--help` for a generated listing.
 | `--help` | - | Print the option list and exit. |
 | `--version` | - | Print the version, revision, build date, source origin (branch, commit, uncommitted changes, when available), compiler, compiled-in features, SDL and GLib versions and the host OS, then exit. Works in every binary (`mz800emu`, `mz700emu-pal`, `mz700emu-ntsc`, `mz1500emu`) and with `--mcp-pipe`; neither the emulator nor a window is started. |
 | `--console` | - | Windows only: allocate a console window for stdout/stderr. |
+| `--new-process` | - | Open the files from the command line in this new emulator instead of handing them over to a running one. See [Opening files](#opening-files). |
 | `--run-mzf` | `<filepath>` | Automatically load and run the given MZF file after the emulator boots. The program starts as if the ROM had loaded it from the tape, without running the ROM loader; register BC holds the device code set in the menu HW & Devices > CMT > CMT Options > Device for Direct MZF Start (default CMT). |
 | `--run-mzf-device` | `<cmt\|fd\|qd\|rd\|value>` | With `--run-mzf`: the device code in register BC, as if the program was loaded from that device: `cmt` (0100h, on MZ-700 0000h - the value the ROM leaves after a tape load), `fd` (0200h), `qd` (0300h), `rd` or `sram` (0000h), or a number 0-65535 (`512`, `0x0200` or `0200h`; a decimal number is written without leading zeros (`0200` is an error, write `0x0200` or `0200h`)). Some programs, for example the BASIC 1Z-016, choose their default device by it. Applies to this start only; the setting in the menu and in the INI file is kept. An invalid value or a missing `--run-mzf` is an error. |
 | `--cmt` | `<filepath\|dir>` | Insert a tape into the virtual cassette recorder at startup: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` or `.wave` (see [devices/cmt.md](devices/cmt.md)). If the CMT hack is on, it is turned off for this session only (the `.ini` keeps the original setting). In the window, the Virtual CMT window opens. Can be given several times: more files make a new tape from all of them in the given order (a file given twice is on the tape twice; the tape has no file until you save it). A directory adds its `.mzf`, `.m12` and `.mzt` files in the order of `--cmt-order`. A file that cannot be imported is reported (`The remaining files were not imported.`) and the emulator runs with the files before it. Missing file or directory, unknown extension or a directory without such a file = error and exit. |
@@ -160,6 +161,45 @@ are rejected with an error - use `--help` for a generated listing.
 | `--replay-hash-interval` | `<N>` | With `--replay-record`: frames between state hashes (1-100000, default 50). |
 | `--replay` | `<file>` | Play a replay file back from its start snapshot; live input is ignored, the playback pauses at the end or at the first differing frame. |
 | `--exit-at-replay-end`, `--replay-verify` | - | With `--replay`: end the run at the end of the playback - exit code 0, 4 when the state differs, 3 when the replay cannot start. `--replay-verify` also runs at MAX SPEED. |
+
+### Opening files
+
+A file can also be given to the emulator without an option - on the command
+line (also by dropping it on the program icon or through a file type
+association of the system) and by dropping it from a file manager on the
+main emulator window:
+
+```
+mz800emu game.mzf
+mz800emu disk1.dsk disk2.dsk
+```
+
+| File | What happens |
+|------|--------------|
+| `.dsk` | It is inserted into a floppy drive. Several images at once get the drives FDD0 to FDD3 of the FDC controller in turn. |
+| `.mzq`, `.qdf` | It is inserted into the Quick Disk. A disconnected or virtual Quick Disk is switched to the MZ-1F11 drive first. |
+| `.mzf` | From the command line a single file is run as with `--run-mzf`; dropped on the window, or together with other tape files, it is opened as a tape. |
+| `.tmz`, `.tzx`, `.mzt`, `.m12`, `.tap`, `.wav`, `.wave` | It is opened as a tape in the virtual cassette recorder. Several files make one tape, like **Open...** in the Virtual CMT window. |
+| `.mzs` | The snapshot is loaded. |
+| `.mzr` | The input recording is played. |
+
+The files are opened one by one, with the same questions and refusals as
+from the menu: the emulator asks about unsaved changes and does not change
+a medium while inputs are recorded. A file that cannot be opened is
+reported with a message. The Virtual CMT window has its own rules (see
+[devices/cmt.md](devices/cmt.md)).
+
+**A running emulator**: when the command line has only files and the same
+emulator (for example `mz800emu`) with the same configuration directory is
+already running, the new process hands the files over and exits; the window
+of the running emulator comes to the front. An emulator started without
+files, with `--new-process` or with any other option always runs on its
+own. The emulator started first takes the files.
+
+A single `--` ends the options: everything after it is a file, even when
+its name starts with a dash. In `--headless` mode, with `--mcp-pipe` and in
+an unattended run the files without an option are not used (the console has
+a warning); use `--run-mzf`, `--cmt`, `--fdd`, `--qd` or `--replay`.
 
 ### CDL export layout
 
@@ -639,6 +679,19 @@ only a damaged file:
 4. When the original was written completely and closed without an error,
    the copy is deleted.
 
+Before the emulator overwrites the original, it checks that the file has the
+same content as when it was inserted or last saved. When another program
+(or another drive of the emulator) has changed it in the meantime, the
+original stays as it is, only the recovery copy is made and the emulator
+reports an error ("the file changed on the disk since it was inserted or
+last saved ..."). The **Unsaved changes** window and the **Disk images not
+saved** window then offer **Overwrite the file**: it saves the changes from
+the emulator over the other change. The choice applies only to the medium
+the window showed it for. MCP cannot overwrite the file this way: the
+command ends with the error `Unsaved changes: ...`, and with
+`discard_unsaved: true` it discards the changes from the emulator. Direct
+mode is not checked.
+
 A save therefore needs free space for one more complete copy of the
 image. Direct mode writes straight to the file and makes no copy.
 
@@ -707,6 +760,9 @@ Buttons:
   file in the SD card of a connected Unicard (also when the path goes
   through a link or a directory junction), or a file that Save as of
   another medium wrote during the same quit.
+- **Overwrite the file** (of a medium) - only when another program has
+  changed the file in the meantime: saves the changes from the emulator
+  over it.
 - **Cancel quit** (also Esc) - the emulator does not quit, the media stay
   inserted with their changes and the emulation continues (when quitting
   paused it).

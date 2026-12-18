@@ -61,6 +61,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "libs/generic_driver/generic_driver.h"
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -192,6 +194,7 @@ extern "C"
         int                   index;                            /**< Číslo média podle druhu (viz en_MEDIA_UNSAVED_KIND). */
         char                  path[MEDIA_UNSAVED_PATH_MAX];     /**< Soubor, do kterého se nepodařilo uložit ("" = neznámý). */
         char                  reason[MEDIA_UNSAVED_REASON_MAX]; /**< Anglický důvod (hlášení chyby, errno). */
+        bool                  file_changed;                     /**< true = uložení se odmítlo, protože soubor mezitím změnil jiný program (jde přepsat souhlasem, media_unsaved_overwrite_begin()). */
     } st_MEDIA_UNSAVED_ERROR;
 
     /**
@@ -212,6 +215,49 @@ extern "C"
         __attribute__((format(printf, 4, 5)))
 #endif
         ;
+
+    /**
+     * @brief Označí poslední záznam selhání: soubor mezitím změnil jiný program.
+     *
+     * Volá se hned po media_unsaved_note(); příznak zruší příští záznam.
+     * Dialogy podle něj nabídnou přepsání souboru.
+     * @note Libovolné vlákno.
+     */
+    void media_unsaved_note_file_changed(void);
+
+    /**
+     * @brief Anglický důvod pro uložení odmítnuté kvůli souboru změněnému jiným programem.
+     * @param rescue Výsledek uložení s GENERIC_DRIVER_SAVE_RESCUE_ONLY (nesmí být NULL):
+     *               podle něj text říká, kde je úplná kopie, nebo že nevznikla.
+     * @return Text (g_free()).
+     */
+    char *media_unsaved_changed_reason(const st_GENERIC_DRIVER_RESCUE *rescue);
+
+    /**
+     * @brief Zahájí zásah, který smí přepsat soubor změněný jiným programem.
+     *
+     * Do media_unsaved_overwrite_end() vrací media_unsaved_overwrite_allowed()
+     * true pro média z @p allow v témže vložení (volba "Overwrite").
+     *
+     * @param allow Média a jejich generace (zkopíruje se; NULL = žádná).
+     * @pre Vlákno zásahu (emu vlákno); nevnořuje se.
+     */
+    void media_unsaved_overwrite_begin(const st_MEDIA_UNSAVED_ALLOW *allow);
+
+    /**
+     * @brief Ukončí zásah s povoleným přepsáním; souhlas dál neplatí.
+     * @pre Vlákno, které volalo media_unsaved_overwrite_begin().
+     */
+    void media_unsaved_overwrite_end(void);
+
+    /**
+     * @brief Smí médium v tomto zásahu přepsat soubor změněný jiným programem?
+     * @param kind  Médium.
+     * @param index Číslo média.
+     * @return true = uživatel přepsání tohoto vložení potvrdil.
+     * @pre Vlákno zásahu; mimo zásah false.
+     */
+    bool media_unsaved_overwrite_allowed(en_MEDIA_UNSAVED_KIND kind, int index);
 
     /**
      * @brief Doplní médium do posledního záznamu selhání, který ho nezná.

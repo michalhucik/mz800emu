@@ -313,6 +313,8 @@ typedef enum en_MZF_ERROR {
      * @brief Validace hlavičky v paměti.
      *
      * Kontroluje NULL vstup a přítomnost terminátoru 0x0D v poli fname.
+     * U hlavičky z mzf_read_header(), mzf_read_header_on_offset() a mzf_load()
+     * kontrola terminátoru projde vždy: čtení bajt 11h nastaví na 0Dh.
      *
      * @param mzfhdr Ukazatel na hlavičku k validaci
      * @return MZF_OK při úspěchu, jinak konkrétní chybový kód
@@ -328,10 +330,14 @@ typedef enum en_MZF_ERROR {
      * 2.1.2). Když velikost zjistit nejde, tato kontrola se přeskočí.
      * Vyžaduje generic_driver 2.1.0 nebo novější.
      *
+     * Chybějící terminátor jména v souboru nepozná a MZF_ERROR_NO_FNAME_TERMINATOR
+     * nevrací: mzf_read_header() bajt 11h vždy nastaví na 0Dh, takže kontrola
+     * v mzf_header_validate() projde. Terminátor přímo v souboru ověří
+     * mzf_header_test_fname_terminator().
+     *
      * @param h Otevřený handler s MZF daty
-     * @return MZF_OK; MZF_ERROR_IO (hlavičku nejde přečíst), chyba z
-     *         mzf_header_validate(), MZF_ERROR_SIZE_MISMATCH (médium je kratší
-     *         než hlavička + fsize).
+     * @return MZF_OK; MZF_ERROR_IO (hlavičku nejde přečíst);
+     *         MZF_ERROR_SIZE_MISMATCH (médium je kratší než hlavička + fsize).
      * @note U souborového handleru se pozice v souboru dočasně mění
      *       (generic_driver_get_size() ji obnoví).
      */
@@ -343,7 +349,7 @@ typedef enum en_MZF_ERROR {
      * Vždy vrací platný řetězec (nikdy NULL), i pro neznámé kódy.
      *
      * @param err Chybový kód
-     * @return Textový popis chyby (česky)
+     * @return Textový popis chyby (anglicky, statický řetězec)
      */
     extern const char* mzf_error_string ( en_MZF_ERROR err );
 

@@ -24,6 +24,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -38,6 +39,18 @@
 
 static int s_argc = 0;
 static char **s_argv = NULL;
+
+/** @brief Index argumentu "--" (za ním už volby nejsou), bez něj s_argc. */
+static int s_opt_end = 0;
+
+/** @brief Indexy souborů v s_argv (malloc; plní sdlapp_options_validate()). */
+static int *s_files = NULL;
+
+/** @brief Počet platných položek s_files. */
+static int s_file_count = 0;
+
+/** @brief Počet voleb v s_argv (bez hodnot a bez "--"); plní sdlapp_options_validate(). */
+static int s_option_count = 0;
 
 
 /* === Helper === */
@@ -75,7 +88,7 @@ static int sdlapp_options_find_index ( const char *name )
 {
     if ( !name || !s_argv ) return -1;
     int i;
-    for ( i = 1; i < s_argc; i++ )
+    for ( i = 1; i < s_opt_end; i++ )
     {
         if ( s_argv[i] && sdlapp_options_match_token ( s_argv[i], name ) >= 0 ) return i;
     }
@@ -209,6 +222,11 @@ void sdlapp_options_init ( int argc, char **argv )
 {
     s_argc = argc;
     s_argv = argv;
+    s_opt_end = argc;
+    free ( s_files );
+    s_files = NULL;
+    s_file_count = 0;
+    s_option_count = 0;
 #ifdef _WIN32
     if ( argv && sdlapp_options_utf8_argv ( argc, argv ) ) s_argv = s_argv_utf8;
 #endif
@@ -243,7 +261,7 @@ int sdlapp_option_count ( const char *name )
     if ( !name || !s_argv ) return 0;
     int count = 0;
     int i;
-    for ( i = 1; i < s_argc; i++ )
+    for ( i = 1; i < s_opt_end; i++ )
     {
         if ( s_argv[i] && sdlapp_options_match_token ( s_argv[i], name ) >= 0 ) count++;
     }
@@ -255,7 +273,7 @@ const char *sdlapp_option_value_nth ( const char *name, int n )
 {
     if ( !name || !s_argv || n < 0 ) return NULL;
     int i;
-    for ( i = 1; i < s_argc; i++ )
+    for ( i = 1; i < s_opt_end; i++ )
     {
         if ( s_argv[i] && sdlapp_options_match_token ( s_argv[i], name ) >= 0 )
         {
@@ -348,16 +366,38 @@ bool sdlapp_options_validate ( const st_SDLAPP_OPTION_DEF *known )
 {
     if ( !s_argv ) return true; /* sdlapp_options_init nebyl zavolán - nic k validaci */
 
+    free ( s_files );
+    s_files = NULL;
+    s_file_count = 0;
+    s_option_count = 0;
+    if ( s_argc > 0 ) s_files = calloc ( (size_t) s_argc, sizeof ( *s_files ) );
+
     int i;
     for ( i = 1; i < s_argc; i++ )
     {
         const char *tok = s_argv[i];
         if ( !tok ) continue;
 
-        /* Token který nezačíná '-' nebo je to samotné "-" není option,
-         * skipneme (typicky to nikdy nenastane, protože hodnoty za VALUE
-         * option jsou explicitně skipnuty `i++` níže). */
-        if ( tok[0] != '-' || tok[1] == '\0' ) continue;
+        /* Token, který nezačíná '-', je soubor (hodnoty za VALUE option
+         * přeskočí `i++` níže). Samotné "-" nemá význam. */
+        if ( tok[0] != '-' )
+        {
+            if ( tok[0] != '\0' && s_files ) s_files[ s_file_count++ ] = i;
+            continue;
+        }
+        if ( tok[1] == '\0' ) continue;
+
+        /* "--" končí volby: zbytek jsou soubory. Zkrácení s_argc by je
+         * schovalo, proto je vyhledávání voleb přeskočí samo (s_opt_end). */
+        if ( strcmp ( tok, "--" ) == 0 )
+        {
+            s_opt_end = i;
+            for ( i++; i < s_argc; i++ )
+            {
+                if ( s_argv[i] && s_argv[i][0] != '\0' && s_files ) s_files[ s_file_count++ ] = i;
+            }
+            break;
+        }
 
         /* Cokoli začínající '-' (long "--xxx" i short "-x") musí být ve
          * whitelistu. Aktuálně podporujeme jen long options, takže short
@@ -382,6 +422,7 @@ bool sdlapp_options_validate ( const st_SDLAPP_OPTION_DEF *known )
             fprintf ( stderr, "Use --help for list of valid options.\n" );
             return false;
         }
+        s_option_count++;
 
         /* Pokud VALUE option, vytáhni hodnotu podle formy, validuj typ. */
         if ( def->kind == SDLAPP_OPTION_VALUE )
@@ -420,9 +461,27 @@ bool sdlapp_options_validate ( const st_SDLAPP_OPTION_DEF *known )
 }
 
 
+int sdlapp_option_file_count ( void )
+{
+    return s_file_count;
+}
+
+
+const char *sdlapp_option_file ( int n )
+{
+    return ( n >= 0 && n < s_file_count ) ? s_argv[ s_files[n] ] : NULL;
+}
+
+
+bool sdlapp_options_only_files ( const char *allowed )
+{
+    return s_option_count == ( allowed ? sdlapp_option_count ( allowed ) : 0 );
+}
+
+
 void sdlapp_options_print_help ( const char *prog_name, const st_SDLAPP_OPTION_DEF *known )
 {
-    printf ( "Usage: %s [OPTIONS]\n\n", prog_name ? prog_name : "mz800emu" );
+    printf ( "Usage: %s [OPTIONS] [FILES]\n\n", prog_name ? prog_name : "mz800emu" );
     printf ( "Options:\n" );
 
     if ( !known ) return;

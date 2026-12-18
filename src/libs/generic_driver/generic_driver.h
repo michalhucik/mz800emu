@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.1
+ * @version 2.3.0
  * @brief  Univerzální I/O abstrakce pro práci s datovými bloky (soubory, paměťové buffery).
  *
  * @par Historie:
@@ -24,6 +24,7 @@
  * - 2026-12-09: spojení větví 2.0.4 a 2.1.5 (2.2.0)
  * - 2026-12-17: čtení za koncem paměťového obrazu skončí chybou a obraz nezvětší,
  *   část přidaná při zvětšení je vynulovaná (2.2.1)
+ * - 2026-12-18: GENERIC_DRIVER_SAVE_RESCUE_ONLY (2.3.0)
  *
  * Virtualizuje datovou vrstvu — nadřazená vrstva používá vždy stejné API
  * nezávisle na typu úložiště. Obsahuje definice datových typů, enumů,
@@ -330,6 +331,7 @@ extern "C" {
     typedef enum en_GENERIC_DRIVER_SAVE_FLAGS {
         GENERIC_DRIVER_SAVE_FLAGS_NONE = 0,         /**< originál musí existovat (chybí = ENOENT ve fázi ORIG_OPEN) */
         GENERIC_DRIVER_SAVE_CREATE_MISSING = 0x01,  /**< chybí-li originál (ENOENT), vytvořit ho výhradně jako nový soubor (O_CREAT | O_EXCL); soubor, který mezitím vznikl, se nepřepíše (EEXIST) */
+        GENERIC_DRIVER_SAVE_RESCUE_ONLY = 0x02,     /**< jen obnovovací kopie (kroky 1 a 1b): originál se neotevře a funkce vrátí chybu, fáze ORIG_OPEN a errno ECANCELED. Pro originál, který volající nesmí přepsat (změnil ho jiný program) */
     } en_GENERIC_DRIVER_SAVE_FLAGS;
 
 
@@ -363,6 +365,9 @@ extern "C" {
      *     GENERIC_DRIVER_SAVE_CREATE_MISSING, vytvoří se výhradně jako nový
      *     soubor (O_CREAT | O_EXCL; soubor, který mezitím vznikl, se
      *     nepřepíše a uložení skončí EEXIST) a zapíše stejným postupem.
+     *     S GENERIC_DRIVER_SAVE_RESCUE_ONLY se tento krok vynechá a funkce
+     *     skončí chybou ORIG_OPEN s errno ECANCELED; `rescue->path` vede
+     *     úplnou kopii.
      *  3. **Úspěch** = originál zapsaný a zavřený: kopie se smaže,
      *     `rescue->path` = NULL. Selhání přepisu originálu nechá kopii
      *     a její cestu v `rescue->path`; originál může být neúplný.
@@ -629,7 +634,7 @@ extern "C" {
     }
 
     /** @brief Verze knihovny generic_driver. */
-#define GENERIC_DRIVER_VERSION "2.2.1"
+#define GENERIC_DRIVER_VERSION "2.3.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny generic_driver.

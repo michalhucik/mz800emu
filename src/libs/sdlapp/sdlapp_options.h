@@ -178,11 +178,42 @@ extern "C"
      * některý není ve @p known seznamu, vypíše error na stderr a vrátí false.
      * Také zkontroluje, že VALUE options mají následující argument k dispozici.
      *
+     * Argumenty, které nejsou volba ani její hodnota, zapíše jako soubory
+     * (sdlapp_option_file()). Samotné "--" ukončí volby: vše za ním jsou
+     * soubory, i se jménem začínajícím "-". Samotné "-" se přeskočí.
+     *
      * @param known     Pole popisů známých options. Konec značí záznam s
      *                  @c name == NULL.
      * @return true pokud jsou všechny options v argv platné, jinak false.
      */
     extern bool sdlapp_options_validate ( const st_SDLAPP_OPTION_DEF *known );
+
+
+    /**
+     * @brief Počet souborů na příkazové řádce (argumenty, které nejsou volba ani její hodnota).
+     *
+     * @return Počet; 0 před úspěšným sdlapp_options_validate().
+     */
+    extern int sdlapp_option_file_count ( void );
+
+
+    /**
+     * @brief N-tý soubor z příkazové řádky, jak byl zadaný (i relativní cesta).
+     *
+     * @param n Pořadí od 0.
+     * @return Cesta (životnost a kódování jako sdlapp_option_value()), nebo NULL mimo rozsah.
+     */
+    extern const char *sdlapp_option_file ( int n );
+
+
+    /**
+     * @brief Obsahuje příkazová řádka jen soubory a nejvýš volbu @p allowed?
+     *
+     * @param allowed Volba typu FLAG, která nevadí; NULL = žádná.
+     * @return true = žádná jiná volba není zadaná (i bez souborů).
+     * @pre sdlapp_options_validate() uspěla.
+     */
+    extern bool sdlapp_options_only_files ( const char *allowed );
 
 
     /**

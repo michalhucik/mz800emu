@@ -17,6 +17,11 @@
  *   z dřívějších dialogů téhož zásahu), řádek na stderr. Když uložit nejde
  *   ještě jiné médium, zásah se znovu odmítne a dialog se ukáže pro něj.
  *
+ * Když uložení odmítla kontrola změněného souboru (`error.file_changed`,
+ * soubor mezitím zapsal jiný program), přibude **Overwrite the file**
+ * (červeně, bez Enteru): zásah se zařadí znovu se souhlasem soubor přepsat
+ * (device_request_submit_overwrite()) a změny média se uloží.
+ *
  * Vzor: modál Delete blocks okna kazety (patička DESIGN 5.4, Cancel jako
  * výchozí tlačítko s počátečním fokusem navigace, nevratná akce červeně).
  * Novější odmítnutí nahradí dosud nevyřízené (jen poslední zásah).
@@ -50,13 +55,14 @@ void imgui_media_unsaved_dialog_show(const st_DEVICE_REQ_UNSAVED *u);
  */
 void imgui_media_unsaved_dialog(void);
 
-#ifdef MZTEST_HEADLESS
 /**
- * @brief [test] Je dialog otevřený nebo čeká na otevření?
+ * @brief Je dialog otevřený nebo čeká na otevření?
  * @return true = čeká odmítnutý zásah.
+ * @pre UI vlákno.
  */
 bool imgui_media_unsaved_dialog_pending(void);
 
+#ifdef MZTEST_HEADLESS
 /**
  * @brief [test] Text tlačítka zahození posledního nakresleného dialogu (přeložený, s "##" ID).
  * @return Popisek, nebo "" bez dialogu.
@@ -68,6 +74,9 @@ const char *imgui_media_unsaved_dialog_discard_label(void);
  * @param discard true = "... without saving", false = Cancel.
  */
 void imgui_media_unsaved_dialog_test_pick(bool discard);
+
+/** @brief [test] Vybere "Overwrite the file" při příštím kreslení (bez změněného souboru nic). */
+void imgui_media_unsaved_dialog_test_pick_overwrite(void);
 #endif
 
 #ifdef __cplusplus

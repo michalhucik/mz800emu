@@ -75,6 +75,10 @@ extern "C" void imgui_message_create(ui_message_type_t type, const char *message
 
 /** @brief Počet provedení testovacího zásahu. */
 static int s_calls = 0;
+/** @brief Počet provedení se souhlasem přepsat soubor. */
+static int s_overwrite_calls = 0;
+/** @brief Hlásí zásah soubor změněný jiným programem? */
+static bool s_changed = false;
 /** @brief Počet provedení s výslovným zahozením. */
 static int s_discard_calls = 0;
 
@@ -93,7 +97,13 @@ static int test_request_fn(const st_DEVICE_REQ_ARGS *a)
         return 0;
     }
     TEST_ASSERT_FALSE(media_unsaved_discarding());
+    if (media_unsaved_overwrite_allowed(MEDIA_UNSAVED_KIND_FDD, 1)) {
+        TEST_ASSERT_FALSE_MESSAGE(media_unsaved_overwrite_allowed(MEDIA_UNSAVED_KIND_FDD, 0), "only FDD 1 may be overwritten");
+        s_overwrite_calls++;
+        return 0;
+    }
     media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, 1, "C:/images/disk.dsk", "can't write the file: %s", "Permission denied");
+    if (s_changed) media_unsaved_note_file_changed();
     device_request_refuse_unsaved((en_MEDIA_UNSAVED_ACTION)a->i[0]);
     return -1;
 }
@@ -167,7 +177,8 @@ void setUp(void)
     device_request_clear();
     st_DEVICE_REQ_UNSAVED u;
     while (device_request_take_unsaved(&u)) { }
-    s_calls = s_discard_calls = s_messages = 0;
+    s_calls = s_discard_calls = s_overwrite_calls = s_messages = 0;
+    s_changed = false;
     ui_scale_set_monitor(1.0f);
     ui_scale_set_user_percent(UI_SCALE_USER_DEFAULT);
     s_ctx = ctx_create();
@@ -228,6 +239,46 @@ void test_discard_resubmits(void)
     TEST_ASSERT_FALSE_MESSAGE(device_request_take_unsaved(&u), "no new refusal");
     frame();
     TEST_ASSERT_FALSE(dialog_open());
+}
+
+/** @brief Soubor změněný jiným programem: "Overwrite the file" zásah zopakuje se souhlasem, Enter zůstává Cancel. */
+void test_overwrite_resubmits(void)
+{
+    s_changed = true;
+    submit_refused(MEDIA_UNSAVED_ACTION_EJECT);
+    frame();
+    frame();
+    frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+    frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+    frame();
+    TEST_ASSERT_FALSE(dialog_open());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, device_request_pending(), "Enter does not overwrite");
+
+    submit_refused(MEDIA_UNSAVED_ACTION_EJECT);
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(dialog_open());
+    imgui_media_unsaved_dialog_test_pick_overwrite();
+    frame();
+    TEST_ASSERT_EQUAL_INT(1, device_request_pending());
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(1, s_overwrite_calls);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_discard_calls, "nothing is discarded");
+    TEST_ASSERT_FALSE(media_unsaved_overwrite_allowed(MEDIA_UNSAVED_KIND_FDD, 1));
+}
+
+/** @brief Jiná chyba uložení přepsání nenabízí. */
+void test_no_overwrite_for_other_errors(void)
+{
+    submit_refused(MEDIA_UNSAVED_ACTION_EJECT);
+    frame();
+    frame();
+    imgui_media_unsaved_dialog_test_pick_overwrite();
+    frame();
+    TEST_ASSERT_TRUE(dialog_open());
+    TEST_ASSERT_EQUAL_INT(0, device_request_pending());
 }
 
 /** @brief Texty tlačítka pro odpojení a změnu nastavení. */
@@ -351,6 +402,8 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_refusal_opens_dialog_cancel);
     RUN_TEST(test_discard_resubmits);
+    RUN_TEST(test_overwrite_resubmits);
+    RUN_TEST(test_no_overwrite_for_other_errors);
     RUN_TEST(test_labels_disconnect_change);
     RUN_TEST(test_escape_cancels);
     RUN_TEST(test_enter_is_cancel);

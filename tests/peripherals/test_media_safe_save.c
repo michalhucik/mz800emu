@@ -23,6 +23,9 @@
  *    v `<profil>/rescue` (při úspěchu zmizí, při chybě originálu zůstane
  *    a dialog ji ukáže); soubor obrazu smazaný za běhu se uložením
  *    vytvoří znovu.
+ *  - soubor, který za běhu změnil jiný program, se bez souhlasu nepřepíše
+ *    (úplná kopie vedle něj), se souhlasem ano; vlastní uložení ani oprava
+ *    hlavičky DSK při vložení se za cizí změnu nepovažují.
  *
  * Fáze zkrácení originálu se tu neuplatní (obraz v paměti má délku souboru);
  * zkouší ji test generic_driver_safe_save.
@@ -685,6 +688,141 @@ static void s_deleted_original(en_DRV d)
 void test_deleted_original_qd(void) { s_deleted_original(DRV_QD); }
 void test_deleted_original_fdd(void) { s_deleted_original(DRV_FDD); }
 
+/** @brief Jiný program přepíše v souboru jeden bajt (délka zůstane). */
+static void foreign_write(const char *path, gsize off, guint8 v)
+{
+    gsize len = 0;
+    gchar *data = read_all(path, &len);
+    TEST_ASSERT_TRUE(off < len);
+    data[off] = (gchar) v;
+    FILE *f = g_fopen(path, "r+b");
+    TEST_ASSERT_NOT_NULL(f);
+    TEST_ASSERT_EQUAL_size_t(len, fwrite(data, 1, len, f));
+    TEST_ASSERT_EQUAL_INT(0, fclose(f));
+    g_free(data);
+}
+
+/**
+ * @brief Soubor změněný jiným programem: vysunutí se odmítne, soubor zůstane, kopie je úplná; souhlas ho přepíše.
+ */
+static void s_file_changed(en_DRV d)
+{
+    make_image(d, s_a);
+    drv_insert(d, s_a, "cached");
+    drv_write(d, OFF1, 0x6A);
+    const size_t len = drv_handler(d)->spec.memspec.size;
+    foreign_write(s_a, OFF2, 0x11);
+    gsize flen = 0;
+    gchar *foreign = read_all(s_a, &flen);
+
+    TEST_ASSERT_TRUE_MESSAGE(drv_eject_menu(d) < 0, "the eject is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(d, &u);
+    TEST_ASSERT_TRUE_MESSAGE(u.error.file_changed, "the dialog may offer overwriting");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(u.error.reason, "changed on the disk"), u.error.reason);
+    TEST_ASSERT_TRUE(drv_mounted(d));
+    TEST_ASSERT_TRUE(drv_dirty(d));
+    check_same(s_a, foreign, flen, "the file keeps the changes of the other program");
+    const char *rescue = drv_rescue(d);
+    TEST_ASSERT_NOT_NULL_MESSAGE(rescue, "a complete copy exists");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(u.error.reason, rescue), u.error.reason);
+    check_same(rescue, drv_handler(d)->spec.memspec.ptr, len, "the copy equals the memory image");
+    char *kept = g_strdup(rescue);
+
+    /* opakování bez souhlasu dopadne stejně */
+    TEST_ASSERT_TRUE(drv_eject_menu(d) < 0);
+    take_unsaved(d, &u);
+    TEST_ASSERT_TRUE(u.error.file_changed);
+
+    /* souhlas s přepsáním: uloží se a kopie zmizí */
+    guint8 *img = g_memdup2(drv_handler(d)->spec.memspec.ptr, len);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_overwrite(&u));
+    TEST_ASSERT_EQUAL_INT(0, poll_last_rc());
+    TEST_ASSERT_FALSE(drv_mounted(d));
+    check_same(s_a, img, len, "the file after the overwrite");
+    TEST_ASSERT_FALSE(g_file_test(kept, G_FILE_TEST_EXISTS));
+    TEST_ASSERT_FALSE_MESSAGE(media_unsaved_overwrite_allowed(drv_kind(d), 0), "the consent ends with the request");
+    g_free(img);
+    g_free(kept);
+    g_free(foreign);
+}
+
+void test_file_changed_qd(void) { s_file_changed(DRV_QD); }
+void test_file_changed_fdd(void) { s_file_changed(DRV_FDD); }
+
+/** @brief Vlastní uložení není cizí změna; cizí změna po něm se pozná a jiné selhání přepsání nenabízí. */
+static void s_file_changed_after_save(en_DRV d)
+{
+    make_image(d, s_a);
+    drv_insert(d, s_a, "cached");
+    for (guint8 v = 1; v < 4; v++) {
+        drv_write(d, OFF1, v);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_set_mode(d, "discard", 1), "save and switch");
+        TEST_ASSERT_EQUAL_INT(0, drv_set_mode(d, "cached", 0));
+        TEST_ASSERT_TRUE(drv_mounted(d));
+    }
+    drv_write(d, OFF1, 0x6A);
+    generic_driver_test_save_fault(GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN, -1);
+    TEST_ASSERT_TRUE(drv_eject_menu(d) < 0);
+    generic_driver_test_save_fault(GENERIC_DRIVER_SAVE_PHASE_NONE, 0);
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(d, &u);
+    TEST_ASSERT_FALSE(u.error.file_changed);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, device_request_submit_overwrite(&u), "nothing to overwrite");
+
+    foreign_write(s_a, OFF2, 0x11);
+    TEST_ASSERT_TRUE(drv_eject_menu(d) < 0);
+    take_unsaved(d, &u);
+    TEST_ASSERT_TRUE(u.error.file_changed);
+    /* zahození: cizí obsah zůstane */
+    gsize flen = 0;
+    gchar *foreign = read_all(s_a, &flen);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(&u));
+    TEST_ASSERT_EQUAL_INT(0, poll_last_rc());
+    TEST_ASSERT_FALSE(drv_mounted(d));
+    check_same(s_a, foreign, flen, "the file after the discard");
+    g_free(foreign);
+}
+
+void test_file_changed_after_save_qd(void) { s_file_changed_after_save(DRV_QD); }
+void test_file_changed_after_save_fdd(void) { s_file_changed_after_save(DRV_FDD); }
+
+/** @brief Souhlas patří jednomu vložení: po výměně média zásah neproběhne. */
+static void s_file_changed_stale(en_DRV d)
+{
+    make_image(d, s_a);
+    drv_insert(d, s_a, "cached");
+    drv_write(d, OFF1, 0x6A);
+    foreign_write(s_a, OFF2, 0x11);
+    TEST_ASSERT_TRUE(drv_eject_menu(d) < 0);
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(d, &u);
+    media_unsaved_generation_bump(drv_kind(d), 0);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_overwrite(&u));
+    device_request_poll();
+    st_DEVICE_REQ_RESULT res;
+    TEST_ASSERT_TRUE(device_request_take_result(&res));
+    TEST_ASSERT_EQUAL_INT(DEVICE_REQ_REJECTED_MEDIA_CHANGED, res.status);
+    TEST_ASSERT_TRUE(drv_mounted(d));
+}
+
+void test_file_changed_stale_qd(void) { s_file_changed_stale(DRV_QD); }
+void test_file_changed_stale_fdd(void) { s_file_changed_stale(DRV_FDD); }
+
+/** @brief Opravu hlavičky DSK při vložení dělá emulátor: uložení se neodmítne. */
+void test_file_changed_not_by_header_repair(void)
+{
+    make_image(DRV_FDD, s_a);
+    foreign_write(s_a, 0x34, 2); /* chybná velikost první stopy v hlavičce (skutečná je 11h) */
+    drv_insert(DRV_FDD, s_a, "cached");
+    TEST_ASSERT_TRUE_MESSAGE(drv_dirty(DRV_FDD), "the header was repaired in memory");
+    TEST_ASSERT_EQUAL_INT(0, drv_eject_menu(DRV_FDD));
+    gsize len = 0;
+    gchar *now = read_all(s_a, &len);
+    TEST_ASSERT_EQUAL_HEX8(0x11, (guint8) now[0x34]);
+    g_free(now);
+}
+
 
 /* ------------------------------------------------------------------ */
 /* Kostra                                                              */
@@ -810,6 +948,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_fallback_kept_fdd);
     RUN_TEST(test_deleted_original_qd);
     RUN_TEST(test_deleted_original_fdd);
+    RUN_TEST(test_file_changed_qd);
+    RUN_TEST(test_file_changed_fdd);
+    RUN_TEST(test_file_changed_after_save_qd);
+    RUN_TEST(test_file_changed_after_save_fdd);
+    RUN_TEST(test_file_changed_stale_qd);
+    RUN_TEST(test_file_changed_stale_fdd);
+    RUN_TEST(test_file_changed_not_by_header_repair);
     int result = UNITY_END();
 
     /* cfg_dir aplikace zpět, pak úklid buněk, profilů a náhradních kopií */

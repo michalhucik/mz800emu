@@ -1102,6 +1102,12 @@ void imgui_cmt_tape_file_action(en_IMGUI_CMT_TAPE_ACTION action, const char *pat
 }
 
 
+bool imgui_cmt_tape_open_file_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path)
+{
+    return cmt_ui_flow_start(action, path, false, 0, false);
+}
+
+
 bool imgui_cmt_tape_flow_active(void)
 {
     return (s_pending != IMGUI_CMT_TAPE_ACTION_NONE) || (s_deferred != IMGUI_CMT_TAPE_ACTION_NONE);

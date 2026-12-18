@@ -225,6 +225,12 @@ compatibility and does **not** mean the ID is unknown.
   reason has no copy path (or `a rescue copy from an earlier failed save
   is in '<copy>'`). A later successful save deletes the copy; a discard
   (`discard_unsaved: true`) keeps the file on disk (stderr names it).
+  The same refusal comes when the image file was changed by another
+  program (or another drive) since it was inserted or last saved: the
+  reason starts with `the file changed on the disk since it was inserted
+  or last saved`, the file is not touched and the copy has the current
+  image. Repeating does not help and MCP cannot overwrite the file; pass
+  `discard_unsaved: true` and insert the file or the copy again.
   Exit without a dialog: `emulator://docs/unattended_runs`, section "Disk
   images not saved at exit" (exit code 5, `unsaved_media`). Fix the cause and
   repeat, or pass `discard_unsaved: true`: only the changes of the

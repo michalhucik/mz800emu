@@ -164,6 +164,19 @@ extern "C"
     void imgui_cmt_tape_file_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path);
 
     /**
+     * @brief Akce "_FILE" se souborem, kterému nepředcházel dialog (soubor otevřený zvenku).
+     *
+     * Jako imgui_cmt_tape_file_action(), ale bez dřívějšího souhlasu: na
+     * nahrávání a neuložené změny se automat zeptá vždy.
+     *
+     * @param action SNAPSHOT_LOAD_FILE nebo REPLAY_PLAY_FILE.
+     * @param path Soubor (zkopíruje se).
+     * @return true = přijato (provedeno, nebo čeká na odpověď); false = běží jiný dotaz.
+     * @pre UI vlákno.
+     */
+    bool imgui_cmt_tape_open_file_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path);
+
+    /**
      * @brief Běží dotaz automatu imgui_cmt_tape_action() (dialog nebo čekání na jeho krok)?
      *
      * Okno zpráv (message_window.cpp) během něj zprávy drží ve frontě:

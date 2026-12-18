@@ -26,6 +26,10 @@
  * klíč cesty se ale shoduje dál); souborové systémy, kde 64bitový index
  * souboru není jednoznačný (shoda navíc jen znamená zbytečnou ochranu).
  *
+ * Že jiný program soubor za běhu změnil nebo nahradil, pozná otisk obsahu
+ * (st_FDC_FILEPRINT): médium si ho pamatuje z načtení a posledního uložení
+ * a před dalším uložením ho porovná se souborem.
+ *
  * License: GPLv3.
  */
 
@@ -38,6 +42,7 @@ extern "C"
 #endif
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
     /**
@@ -126,6 +131,51 @@ extern "C"
      *         je stejné; false jinak (i když je některá prázdná).
      */
     extern bool fdc_fileid_same(const st_FDC_FILEID *a, const st_FDC_FILEID *b);
+
+    /**
+     * @brief Otisk obsahu souboru obrazu: délka a FNV-1a 64.
+     *
+     * Pozná, že soubor změnil jiný program; proti úmyslné záměně nechrání.
+     * Nulová struktura = otisk není (`valid` == 0). Nic nevlastní, kopíruje
+     * se přiřazením.
+     */
+    typedef struct st_FDC_FILEPRINT
+    {
+        int valid;     /**< 1 = size a hash platí */
+        uint64_t size; /**< počet bajtů */
+        uint64_t hash; /**< FNV-1a 64 všech bajtů */
+    } st_FDC_FILEPRINT;
+
+    /**
+     * @brief Otisk obsahu v paměti.
+     * @param p    Výstup (nesmí být NULL).
+     * @param data Bajty; NULL = výstup je neplatný otisk.
+     * @param size Počet bajtů.
+     */
+    extern void fdc_fileprint_data(st_FDC_FILEPRINT *p, const void *data, size_t size);
+
+    /**
+     * @brief Otisk souboru na disku.
+     *
+     * Po vlastním nedokončeném zápisu: soubor drží část našich dat a není to
+     * změna jiného programu.
+     * @param p    Výstup; soubor nejde přečíst = neplatný otisk.
+     * @param path Soubor (UTF-8; NULL nebo "" = neplatný otisk).
+     */
+    extern void fdc_fileprint_file(st_FDC_FILEPRINT *p, const char *path);
+
+    /**
+     * @brief Liší se soubor na disku od otisku?
+     *
+     * Soubor přečte celý (po blocích).
+     *
+     * @param p    Otisk z načtení nebo posledního uložení (NULL nebo neplatný = false).
+     * @param path Soubor (UTF-8).
+     * @return true = soubor jde přečíst a má jiný obsah; false = stejný,
+     *         nebo chybí či nejde přečíst (chybu ohlásí samo uložení).
+     * @note Bez zámků; jen při ukládání, nikdy při emulaci instrukcí.
+     */
+    extern bool fdc_fileprint_file_changed(const st_FDC_FILEPRINT *p, const char *path);
 
 #ifdef __cplusplus
 }

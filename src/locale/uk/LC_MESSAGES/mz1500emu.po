@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 19:01+0100\n"
+"POT-Creation-Date: 2026-12-18 13:56+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -68,7 +68,7 @@ msgstr ""
 "Адреса = 0x%04x\n"
 "Інструкція = '%s'\n"
 
-#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:143
 msgid "PAUSED"
 msgstr "ПРИЗУПИНЕНО"
 
@@ -102,8 +102,8 @@ msgstr ""
 "Диск у FDD %d не збережено: дисковод тепер посилається на інший файл образу, "
 "ніж той, з якого його завантажено. Вставте образ знову, щоб продовжити."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3807
+#: src/emulator/hw-generic/fdc/fdc.c:1243
+#: src/emulator/hw-generic/qdisk/qdisk.c:3822
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -111,7 +111,7 @@ msgstr ""
 "Образ не збережено: його тримає карта Unicard, яка не записує його назад (SD-"
 "карта лише для читання)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1229
+#: src/emulator/hw-generic/fdc/fdc.c:1254
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -120,12 +120,12 @@ msgstr ""
 "Диск у FDD %d не збережено: образ вставлено також у FDD %d, який може в "
 "нього записувати."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3817
+#: src/emulator/hw-generic/fdc/fdc.c:1265
+#: src/emulator/hw-generic/qdisk/qdisk.c:3832
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Образ не збережено: у його файл записує інший носій."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2106
+#: src/emulator/hw-generic/fdc/fdc.c:2134
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Виберіть файл образу DSK для FDC%u дисковод FD%d"
@@ -141,7 +141,9 @@ msgstr ""
 msgid ""
 "Another medium already writes to this image file. It was inserted write-"
 "protected here to keep the image file safe."
-msgstr "Інший носій уже записує в цей файл образу. Тут його вставлено із захистом від запису, щоб уберегти файл образу."
+msgstr ""
+"Інший носій уже записує в цей файл образу. Тут його вставлено із захистом "
+"від запису, щоб уберегти файл образу."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:124
 #, c-format
@@ -250,15 +252,15 @@ msgstr ""
 "підключіть його в меню HW та пристрої > IDE8, щоб створити новий порожній "
 "образ."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1578
+#: src/emulator/hw-generic/qdisk/qdisk.c:1570
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Виберіть наявний файл .MZQ або .QDF або створіть новий образ QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1581
+#: src/emulator/hw-generic/qdisk/qdisk.c:1573
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Виберіть каталог для монтування як віртуальний Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3639
+#: src/emulator/hw-generic/qdisk/qdisk.c:3632
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -323,7 +325,7 @@ msgstr "Інший носій уже записує у файл %s, тому й�
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr "RAM-диск не змінено: файл резервної копії неможливо прочитати."
 
-#: src/emulator/hw-generic/unicard/unicard.c:1113
+#: src/emulator/hw-generic/unicard/unicard.c:1114
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -335,7 +337,7 @@ msgstr ""
 "запис до його файлу (або вийміть його без збереження) і скиньте MZ; тоді "
 "карта вставить свій образ Quick Disk."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2823
+#: src/emulator/hw-generic/unicard/unicard.c:2824
 msgid "Select SD root directory for Unicard"
 msgstr "Виберіть кореневий каталог SD для Unicard"
 
@@ -348,14 +350,19 @@ msgid "Alternative monitor: MZ-NEWMON"
 msgstr "Альтернативний монітор: MZ-NEWMON"
 
 #: src/emulator/mzarch/mz1500/memory/mz1500_rom.c:20
-#: src/ui-imgui/overlay/overlay_view.cpp:834
+#: src/ui-imgui/overlay/overlay_view.cpp:838
 msgid "User"
 msgstr "Користувач"
 
 #: src/emulator/mzarch/mz1500/memory/mz1500_rom.c:21
-#: src/ui-imgui/overlay/overlay_view.cpp:835
+#: src/ui-imgui/overlay/overlay_view.cpp:839
 msgid "User Defined ROM"
 msgstr "ROM визначена користувачем"
+
+#: src/emulator/mzarch/mzarch_request.c:117
+#, c-format
+msgid "The file %s is not a complete MZF program."
+msgstr "Файл %s не є повною програмою MZF."
 
 #: src/emulator/replay.c:1920
 #, c-format
@@ -367,7 +374,7 @@ msgstr ""
 "відтворення він потрібен точно в нинішньому стані: скопіюйте файл, перш ніж "
 "програма щось у нього запише."
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:110
+#: src/emulator/snapshot/handlers/snap_fdc.c:112
 #: src/emulator/snapshot/handlers/snap_gide.c:379
 #: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
@@ -377,7 +384,7 @@ msgstr ""
 msgid "empty"
 msgstr "порожньо"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:112
+#: src/emulator/snapshot/handlers/snap_fdc.c:114
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (зараз: %s)"
@@ -449,7 +456,7 @@ msgid "Custom pulses..."
 msgstr "Власні імпульси..."
 
 #: src/ui/cmt/UiCmt.cpp:36 src/ui-imgui/cmt/cmt_view.cpp:159
-#: src/ui-imgui/cmt/cmt_window.cpp:1216
+#: src/ui-imgui/cmt/cmt_window.cpp:1220
 msgid "Custom pulses"
 msgstr "Власні імпульси"
 
@@ -679,7 +686,7 @@ msgid "Audio Mixer"
 msgstr "Аудіомікшер"
 
 #: src/ui-imgui/audio_window.cpp:209
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:311
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:310
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:192
 msgid "Output"
 msgstr "Вихід звуку"
@@ -736,7 +743,7 @@ msgstr ""
 "= попередній, яскравіший звук."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:83
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2976
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2978
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:178
 #: src/ui-imgui/videorec/videorec_menu.cpp:424
 #, c-format
@@ -744,25 +751,25 @@ msgid "Cannot open folder: %s"
 msgstr "Не вдалося відкрити теку: %s"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:84
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:103
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:158
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:102
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:157
 msgid "Audio Capture Error"
 msgstr "Помилка захоплення звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:102
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:101
 #, c-format
 msgid "Cannot start the audio capture: %s"
 msgstr "Не вдається запустити захоплення звуку: %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:111
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:110
 msgid "Audio Capture"
 msgstr "Захоплення звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:114
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:113
 msgid "Record Audio Capture"
 msgstr "Захопити звук"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:118
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:117
 msgid ""
 "Records what the sound hardware does into a new folder until you stop it:\n"
 "changes of the channel levels, PSG writes, the exact sound (reference.wav)\n"
@@ -773,124 +780,124 @@ msgstr ""
 "зміни рівнів каналів, записи в PSG, точний звук (reference.wav)\n"
 "і звук, який ви чуєте (sdl.wav). Для пошуку помилок звуку."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:123
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:122
 msgid "Audio Capture Control..."
 msgstr "Керування записом звуку..."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:127
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:126
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:342
 #: src/ui-imgui/overlay/overlay_actions.cpp:1306
 #: src/ui-imgui/overlay/overlay_actions.cpp:1311
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:126
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:132
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:215
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
-#: src/ui-imgui/videorec/videorec_menu.cpp:464
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:214
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/videorec/videorec_menu.cpp:463
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Settings..."
 msgstr "Налаштування..."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:130
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:129
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/overlay/overlay_actions.cpp:1305
 #: src/ui-imgui/overlay/overlay_actions.cpp:1310
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:124
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:130
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:218
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
-#: src/ui-imgui/videorec/videorec_menu.cpp:468
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:217
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/videorec/videorec_menu.cpp:467
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Open Output Folder"
 msgstr "Відкрити теку виводу"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:157
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:156
 #, c-format
 msgid "Audio capture stopped after %.1f s: %s"
 msgstr "Захоплення звуку зупинено через %.1f с: %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:162
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:161
 #, c-format
 msgid "Audio capture ended (%s): %.1f s saved to %s"
 msgstr "Захоплення звуку завершено (%s): %.1f с збережено в %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:167
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:166
 #, c-format
 msgid "Audio capture saved: %.1f s to %s"
 msgstr "Захоплення звуку збережено: %.1f с у %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:182
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:181
 #, c-format
 msgid "AUDIO %.1f s"
 msgstr "ЗВУК %.1f с"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:184
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:183
 msgid "AUDIO starting"
 msgstr "ЗВУК запуск"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:233
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:232
 msgid "Changes of the channel levels"
 msgstr "Зміни рівнів каналів"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:234
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:233
 msgid "PSG writes, decoded"
 msgstr "Записи в PSG, декодовані"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:235
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:234
 msgid "Exact sound in emulated time"
 msgstr "Точний звук в емульованому часі"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:236
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:235
 msgid "Sound of the audio output (what you hear)"
 msgstr "Звук звукового виходу (що ви чуєте)"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:238
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:494
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:612
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:237
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:493
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:611
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:457
 msgid "Output folder"
 msgstr "Тека виводу"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:239
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:238
 msgid "Default (audio_captures folder)"
 msgstr "Типово (тека audio_captures)"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:270
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:269
 msgid "Audio Capture Settings"
 msgstr "Налаштування захоплення звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:278
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:277
 msgid "Files to write"
 msgstr "Файли для запису"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:322
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:452
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:321
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:451
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:85
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:214
 msgid "Select Directory"
 msgstr "Вибрати каталог"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:325
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:506
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:324
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:505
 msgid "Each capture creates a new folder in the output folder."
 msgstr "Кожне захоплення створює нову теку у вихідній теці."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:331
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:330
 msgid "Record Audio Capture starts and stops the capture."
 msgstr "Захопити звук запускає і зупиняє захоплення."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:335
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:334
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2341
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:611
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1192
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1207
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1271
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1198
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1213
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1277
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
-#: src/ui-imgui/cmt/cmt_window.cpp:3739 src/ui-imgui/cmt/ImGuiCmt.cpp:209
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:184
+#: src/ui-imgui/cmt/cmt_window.cpp:3743 src/ui-imgui/cmt/ImGuiCmt.cpp:209
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:200
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
 #: src/ui-imgui/joy/joy_setup_window.cpp:788
@@ -903,7 +910,7 @@ msgstr "Захопити звук запускає і зупиняє захоп�
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1358
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:471
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:470
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:130
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
@@ -915,7 +922,7 @@ msgstr "Захопити звук запускає і зупиняє захоп�
 msgid "Cancel"
 msgstr "Скасувати"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:335
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:334
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:959
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:706
 #: src/ui-imgui/cmt/cmt_view.cpp:173 src/ui-imgui/cmt/ImGuiCmt.cpp:210
@@ -927,7 +934,7 @@ msgstr "Скасувати"
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:245
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:471
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:470
 #: src/ui-imgui/snapshot/snapshot_notification.cpp:118
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:386
@@ -935,11 +942,11 @@ msgstr "Скасувати"
 msgid "OK"
 msgstr "OK"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:432
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:431
 msgid "Audio Capture Control"
 msgstr "Керування записом звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:448
 #: src/ui-imgui/debugger/dbgapi_helpers.cpp:395
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
@@ -954,68 +961,68 @@ msgstr "Керування записом звуку"
 #: src/ui-imgui/topmenu/menu_replay.cpp:185
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
-#: src/ui-imgui/videorec/videorec_menu.cpp:98
+#: src/ui-imgui/videorec/videorec_menu.cpp:99
 msgid "Off"
 msgstr "Вимкнено"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:452
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:451
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3294
 msgid "Capturing"
 msgstr "Запис"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:455
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:454
 msgid "Starting"
 msgstr "Запуск"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:467
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:466
 msgid "Last length"
 msgstr "Остання тривалість"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:470
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:472
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3154
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:469
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:471
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3155
 msgid "Folder"
 msgstr "Тека"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:474
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:473
 #, c-format
 msgid "%llu level changes, %llu PSG writes"
 msgstr "%llu змін рівня, %llu записів PSG"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:476
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:475
 msgid "Recorded"
 msgstr "Записано"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:478
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:480
 #: src/ui-imgui/topmenu/replay_window.cpp:554
 msgid "Last result"
 msgstr "Останній результат"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:489
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:488
 #: src/ui-imgui/debugger/qdisk_window.cpp:430
 msgid "Files"
 msgstr "Файли"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:497
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:650
 #: src/ui-imgui/topmenu/replay_window.cpp:568
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Керування"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
 msgid "Start Audio Capture"
 msgstr "Почати запис звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
 msgid "Stop Audio Capture"
 msgstr "Зупинити запис звуку"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:672
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
 #: src/ui-imgui/topmenu/replay_window.cpp:642
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
@@ -1132,7 +1139,7 @@ msgstr "Невідомий сигнал"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:942
 #: src/ui-imgui/cmt/cmt_check_window.cpp:263
-#: src/ui-imgui/cmt/cmt_window.cpp:824 src/ui-imgui/cmt/cmt_window.cpp:830
+#: src/ui-imgui/cmt/cmt_window.cpp:828 src/ui-imgui/cmt/cmt_window.cpp:834
 msgid "(no name)"
 msgstr "(без імені)"
 
@@ -1149,10 +1156,10 @@ msgid "Body error"
 msgstr "Помилка даних"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:972
-#: src/ui-imgui/cmt/cmt_window.cpp:2697
+#: src/ui-imgui/cmt/cmt_window.cpp:2701
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1698
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1378
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1371
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
@@ -1171,12 +1178,12 @@ msgid "Name"
 msgstr "Ім'я"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:973
-#: src/ui-imgui/cmt/cmt_window.cpp:2698 src/ui-imgui/cmt/cmt_window.cpp:4285
-#: src/ui-imgui/cmt/cmt_window.cpp:4304 src/ui-imgui/cmt/cmt_window.cpp:4311
-#: src/ui-imgui/cmt/cmt_window.cpp:4319
+#: src/ui-imgui/cmt/cmt_window.cpp:2702 src/ui-imgui/cmt/cmt_window.cpp:4308
+#: src/ui-imgui/cmt/cmt_window.cpp:4327 src/ui-imgui/cmt/cmt_window.cpp:4334
+#: src/ui-imgui/cmt/cmt_window.cpp:4342
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:664
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1284
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1594
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2374
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2380
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
@@ -1205,7 +1212,7 @@ msgid "Start"
 msgstr "Початок"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:977
-#: src/ui-imgui/cmt/cmt_window.cpp:2699 src/ui-imgui/cmt/cmt_window.cpp:4286
+#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4309
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
@@ -1266,7 +1273,7 @@ msgstr "Запис не можна аналізувати під час запи
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:1345
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:356
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2181
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2187
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:456
 msgid "The tape cannot be edited while an input replay is recorded or played."
 msgstr "Стрічку не можна редагувати під час запису або відтворення повтору."
@@ -1275,17 +1282,17 @@ msgstr "Стрічку не можна редагувати під час зап
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:360
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:788
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:948
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1536
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1963
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2098
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2187
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2396
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2498
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2536
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1542
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1969
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2104
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2193
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2402
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2504
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:486
-#: src/ui-imgui/cmt/cmt_window.cpp:3010 src/ui-imgui/cmt/cmt_window.cpp:3418
-#: src/ui-imgui/cmt/cmt_window.cpp:3527 src/ui-imgui/cmt/cmt_window.cpp:3705
-#: src/ui-imgui/cmt/cmt_window.cpp:4033 src/ui-imgui/cmt/cmt_window.cpp:4590
+#: src/ui-imgui/cmt/cmt_window.cpp:3014 src/ui-imgui/cmt/cmt_window.cpp:3422
+#: src/ui-imgui/cmt/cmt_window.cpp:3531 src/ui-imgui/cmt/cmt_window.cpp:3709
+#: src/ui-imgui/cmt/cmt_window.cpp:4056 src/ui-imgui/cmt/cmt_window.cpp:4613
 msgid "The tape changed; the action was cancelled."
 msgstr "Стрічка змінилася; дію скасовано."
 
@@ -1293,7 +1300,7 @@ msgstr "Стрічка змінилася; дію скасовано."
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2687
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:365
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:667
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2193
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2199
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:461
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:771
 msgid "The tape could not be edited."
@@ -1496,8 +1503,8 @@ msgid "(current)"
 msgstr "(поточний)"
 
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:551
-#: src/ui-imgui/cmt/cmt_window.cpp:2702 src/ui-imgui/cmt/cmt_window.cpp:4292
-#: src/ui-imgui/cmt/cmt_window.cpp:4320
+#: src/ui-imgui/cmt/cmt_window.cpp:2706 src/ui-imgui/cmt/cmt_window.cpp:4315
+#: src/ui-imgui/cmt/cmt_window.cpp:4343
 #: src/ui-imgui/overlay/overlay_actions.cpp:1223
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:269
 #: src/ui-imgui/topmenu/menu_speed.cpp:27
@@ -1541,73 +1548,74 @@ msgstr ""
 "%s.mzf."
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:269
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:276
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:275
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:281
 #, c-format
 msgid "The truncated MZF file could not be saved to %s: %s"
 msgstr "Не вдалося зберегти обрізаний файл MZF у %s: %s"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:282
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:291
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:287
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:296
 #, c-format
 msgid "The truncated MZF file could not be saved: cannot read %s (%s)."
 msgstr "Не вдалося зберегти обрізаний файл MZF: неможливо прочитати %s (%s)."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:302
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:307
 #, c-format
 msgid "Truncated copy of the MZF file saved as %s."
 msgstr "Обрізану копію файлу MZF збережено як %s."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:368
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:524
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:373
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:529
 #, c-format
 msgid "MZF file %s was truncated by %d bytes to the size in its header."
 msgstr "Файл MZF %s обрізано на %d байтів до розміру з його заголовка."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:378
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:535
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:383
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:540
 #, c-format
 msgid "The MZF file could not be truncated: %s"
 msgstr "Не вдалося обрізати файл MZF: %s"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:389
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:394
 msgid "MZF Size Warning"
 msgstr "Попередження про розмір MZF"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:407
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 #: src/ui-imgui/debugger/qdisk_window.cpp:437
 msgid "MZF file"
 msgstr "Файл MZF"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:407
 msgid "Exceeded bytes"
 msgstr "Перевищено байтів"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:422
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:427
 msgid "This MZF file is bigger than the size in its header."
 msgstr "Цей MZF файл більший, ніж розмір у його заголовку."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:424
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:429
 msgid "This can happen, for example, when the MZF file is exported from CP/M."
 msgstr "Це може статися, наприклад, коли MZF файл експортовано з CP/M."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:425
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:430
 msgid "You can ignore it or truncate the original file."
 msgstr "Ви можете ігнорувати це або обрізати оригінальний файл."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:426
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:431
 msgid "Save as... is recommended: it creates a truncated copy of this file."
 msgstr "Рекомендується Зберегти як...: створює обрізану копію цього файлу."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:432
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:437
 msgid "MZF size check enabled"
 msgstr "Перевірку розміру MZF увімкнено"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:440
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:445
 msgid "Fix automatically next time"
 msgstr "Наступного разу виправити автоматично"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:447
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:565
 msgid ""
 "An MZF file longer than its header says is truncated\n"
@@ -1616,26 +1624,26 @@ msgstr ""
 "Файл MZF, довший, ніж вказано в його заголовку,\n"
 "без запиту обрізається до правильного розміру."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:457
 msgid "Ignore"
 msgstr "Ігнорувати"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:453
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:517
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:458
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:522
 msgid "Truncate"
 msgstr "Обрізати"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:454
-#: src/ui-imgui/cmt/cmt_window.cpp:4749
-#: src/ui-imgui/devices/media_exit_dialog.cpp:614
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:459
+#: src/ui-imgui/cmt/cmt_window.cpp:4772
+#: src/ui-imgui/devices/media_exit_dialog.cpp:622
 msgid "Save as..."
 msgstr "Зберегти як..."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:501
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:506
 msgid "Save MZF file as"
 msgstr "Зберегти файл MZF як"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:514
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:519
 #, c-format
 msgid ""
 "Truncate %s by %d bytes to the size in its header? The original file is "
@@ -1644,7 +1652,7 @@ msgstr ""
 "Обрізати %s на %d байтів до розміру з заголовка? Вихідний файл буде змінено, "
 "а обрізані байти не можна буде відновити."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:517
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:522
 msgid "Truncate MZF File"
 msgstr "Обрізати файл MZF"
 
@@ -1655,9 +1663,9 @@ msgstr "Блок %d"
 
 #: src/ui-imgui/cmt/cmt_check_window.cpp:333
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:316
-#: src/ui-imgui/cmt/cmt_window.cpp:867 src/ui-imgui/cmt/cmt_window.cpp:1766
-#: src/ui-imgui/cmt/cmt_window.cpp:1785 src/ui-imgui/cmt/cmt_window.cpp:1991
-#: src/ui-imgui/cmt/cmt_window.cpp:2217
+#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1770
+#: src/ui-imgui/cmt/cmt_window.cpp:1789 src/ui-imgui/cmt/cmt_window.cpp:1995
+#: src/ui-imgui/cmt/cmt_window.cpp:2221
 #: src/ui-imgui/overlay/overlay_actions.cpp:277
 #: src/ui-imgui/overlay/overlay_actions.cpp:298
 #: src/ui-imgui/overlay/overlay_actions.cpp:312
@@ -1746,211 +1754,211 @@ msgstr "Експортувати блок як MZF"
 msgid "Select CMT file to open"
 msgstr "Виберіть CMT файл для відкриття"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1156
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1162
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_view.cpp:392 src/ui-imgui/cmt/cmt_view.cpp:401
-#: src/ui-imgui/cmt/cmt_window.cpp:2055 src/ui-imgui/cmt/cmt_window.cpp:4257
-#: src/ui-imgui/cmt/cmt_window.cpp:4661
+#: src/ui-imgui/cmt/cmt_window.cpp:2059 src/ui-imgui/cmt/cmt_window.cpp:4280
+#: src/ui-imgui/cmt/cmt_window.cpp:4684
 msgid "(new tape)"
 msgstr "(нова стрічка)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1191
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1197
 msgid "Stopping the recording..."
 msgstr "Зупинення запису..."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1205
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1211
 msgid "A recording is in progress. Stop and keep it, discard it, or cancel?"
 msgstr "Триває запис. Зупинити й зберегти його, відкинути чи скасувати?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1208
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1214
 msgid "Discard recording"
 msgstr "Відкинути запис"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
-#: src/ui-imgui/cmt/cmt_window.cpp:2400
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1215
+#: src/ui-imgui/cmt/cmt_window.cpp:2404
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "Зупинити запис"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1265
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1271
 msgid "The tape has changes that are not saved to a file."
 msgstr "Стрічка має зміни, які не збережено у файл."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1266
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1272
 msgid "Save them before you continue?"
 msgstr "Зберегти їх перед продовженням?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1272
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1278
 msgid "Discard changes"
 msgstr "Відкинути зміни"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1273
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1279
 msgid "Save tape"
 msgstr "Зберегти стрічку"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1281
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1287
 msgid "The tape cannot be saved while input recording is active."
 msgstr "Стрічку не можна зберегти під час запису повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1388
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1376
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1394
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1412
 msgid "Recording in progress"
 msgstr "Триває запис"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1376
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1412
 msgid "Unsaved tape changes"
 msgstr "Незбережені зміни стрічки"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1467
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1531
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1473
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1537
 msgid ""
 "The loading mode cannot be changed while an input replay is recorded or "
 "played."
 msgstr ""
 "Режим завантаження не можна змінити під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1477
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1483
 msgid "Stop the tape to switch to or from Direct mode."
 msgstr "Зупиніть стрічку, щоб увімкнути або вимкнути режим Напряму."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1494
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1500
 msgid ""
 "Direct Save cannot be changed while an input replay is recorded or played."
 msgstr ""
 "Пряме збереження не можна змінити під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1499
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1505
 msgid "Stop the tape to switch Direct Save on or off."
 msgstr "Зупиніть стрічку, щоб увімкнути або вимкнути пряме збереження."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1502
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1508
 msgid "Direct Save: on (a ROM SAVE without Record goes straight to the tape)"
 msgstr ""
 "Пряме збереження: увімкнено (SAVE з ROM без Записати іде прямо на стрічку)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1503
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1509
 msgid "Direct Save: off (a ROM SAVE needs Record)"
 msgstr "Пряме збереження: вимкнено (SAVE з ROM потребує Записати)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1541
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2103 src/ui-imgui/cmt/cmt_view.cpp:681
-#: src/ui-imgui/cmt/cmt_window.cpp:3779
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1547
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:681
+#: src/ui-imgui/cmt/cmt_window.cpp:3783
 msgid "The tape state changed; the action was cancelled."
 msgstr "Стан стрічки змінився; дію скасовано."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1567
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1573
 msgid ""
 "Another tape cannot be opened while an input replay is recorded or played."
 msgstr "Під час запису або відтворення повтору не можна відкрити іншу стрічку."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1701
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1707
 msgid "Too many separate blocks selected."
 msgstr "Вибрано забагато окремих блоків."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1778
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1784
 msgid "The remaining files were not imported."
 msgstr "Решту файлів не імпортовано."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1806
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1812
 msgid "The file could not be imported: the file path is too long."
 msgstr "Не вдалося імпортувати файл: шлях до файлу задовгий."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1846
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2319
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1852
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2325
 msgid "The import could not be completed."
 msgstr "Не вдалося завершити імпорт."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1856
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1862
 msgid "Another import is still in progress."
 msgstr "Інший імпорт ще триває."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1904
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1943
-#: src/ui-imgui/cmt/cmt_window.cpp:1735 src/ui-imgui/cmt/cmt_window.cpp:2922
-#: src/ui-imgui/cmt/cmt_window.cpp:2938
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1910
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1949
+#: src/ui-imgui/cmt/cmt_window.cpp:1739 src/ui-imgui/cmt/cmt_window.cpp:2926
+#: src/ui-imgui/cmt/cmt_window.cpp:2942
 msgid "Not available while an input replay is played."
 msgstr "Недоступно під час відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2042
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2048
 msgid "Import file"
 msgstr "Імпортувати файл"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2108
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2114
 msgid "The tape could not be exported: the file path is too long."
 msgstr "Не вдалося експортувати стрічку: шлях до файлу задовгий."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2153
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2159
 msgid "Export tape as WAV"
 msgstr "Експортувати стрічку як WAV"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2236
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2242
 #, c-format
 msgid "Deleted block %d."
 msgstr "Видалено блок %d."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2238
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2244
 #, c-format
 msgid "Deleted %d blocks."
 msgstr "Видалено блоків: %d."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2390
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2396
 msgid ""
 "The tape cannot be exported while an input replay is recorded or played."
 msgstr "Стрічку не можна експортувати під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2419
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2425
 msgid "The tape was exported."
 msgstr "Стрічку експортовано."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2421
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2427
 msgid "The tape could not be exported."
 msgstr "Не вдалося експортувати стрічку."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2496
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2502
 msgid ""
 "The speed of a block cannot be changed while an input replay is recorded or "
 "played."
 msgstr ""
 "Швидкість блоку не можна змінити під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2500
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2506
 msgid "The speed of the block could not be changed."
 msgstr "Не вдалося змінити швидкість блоку."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2507
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2513
 msgid ""
 "The signal speed cannot be changed while an input replay is recorded or "
 "played."
 msgstr ""
 "Швидкість сигналу не можна змінити під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2509
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2515
 msgid "The signal speed could not be changed."
 msgstr "Не вдалося змінити швидкість сигналу."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2541
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2547
 msgid "The tape cannot be saved while an input replay is recorded or played."
 msgstr "Стрічку не можна зберегти під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2548
 msgid "A block cannot be exported while an input replay is recorded or played."
 msgstr "Блок не можна експортувати під час запису або відтворення повтору."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2563
 msgid "The tape was saved."
 msgstr "Стрічку збережено."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2563
 msgid "The tape could not be saved."
 msgstr "Не вдалося зберегти стрічку."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2565
 msgid "The block was exported."
 msgstr "Блок експортовано."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2565
 msgid "The block could not be exported."
 msgstr "Не вдалося експортувати блок."
 
@@ -2080,7 +2088,7 @@ msgstr "дані BASIC"
 msgid "CP/M file"
 msgstr "файл CP/M"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Not decoded"
 msgstr "Не декодовано"
 
@@ -2088,12 +2096,12 @@ msgstr "Не декодовано"
 msgid "Unsaved"
 msgstr "Не збережено"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Cannot play"
 msgstr "Не відтворюється"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:819
-#: src/ui-imgui/cmt/cmt_window.cpp:826
+#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:823
+#: src/ui-imgui/cmt/cmt_window.cpp:830
 msgid "Control block"
 msgstr "Керуючий блок"
 
@@ -2150,7 +2158,7 @@ msgid "ROM SAVE stored \"%s\" (%u bytes) as tape block %d."
 msgstr "SAVE з ROM зберіг \"%s\" (%u байтів) як блок стрічки %d."
 
 #: src/ui-imgui/cmt/cmt_view.cpp:726 src/ui-imgui/cmt/cmt_view.cpp:1399
-#: src/ui-imgui/cmt/cmt_window.cpp:2757
+#: src/ui-imgui/cmt/cmt_window.cpp:2761
 #, c-format
 msgid "Loop start x%u"
 msgstr "Початок циклу x%u"
@@ -2173,7 +2181,7 @@ msgid "Jump"
 msgstr "Перехід"
 
 #: src/ui-imgui/cmt/cmt_view.cpp:737 src/ui-imgui/cmt/cmt_view.cpp:738
-#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Stop the tape"
 msgstr "Зупинка стрічки"
 
@@ -2197,34 +2205,34 @@ msgstr "Запис WAV"
 msgid "Raw recording"
 msgstr "Сирий запис"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
-#: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
+#: src/ui-imgui/cmt/cmt_window.cpp:757 src/ui-imgui/cmt/cmt_window.cpp:1207
+#: src/ui-imgui/cmt/cmt_window.cpp:2085 src/ui-imgui/cmt/cmt_window.cpp:4279
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "Немає стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:754
+#: src/ui-imgui/cmt/cmt_window.cpp:758
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 msgid "Stopped"
 msgstr "Зупинено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:755
+#: src/ui-imgui/cmt/cmt_window.cpp:759
 #: src/ui-imgui/topmenu/replay_window.cpp:471
 msgid "Playing"
 msgstr "Відтворення"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:756
+#: src/ui-imgui/cmt/cmt_window.cpp:760
 msgid "Waiting for motor"
 msgstr "Очікування мотора"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:757
+#: src/ui-imgui/cmt/cmt_window.cpp:761
 #: src/ui-imgui/debugger/debugger_window.cpp:336
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
 msgstr "Призупинено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:758
+#: src/ui-imgui/cmt/cmt_window.cpp:762
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:608
@@ -2232,40 +2240,40 @@ msgstr "Призупинено"
 msgid "Recording"
 msgstr "Запис"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:760
+#: src/ui-imgui/cmt/cmt_window.cpp:764
 msgid "Direct load"
 msgstr "Пряме завантаження"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:825
+#: src/ui-imgui/cmt/cmt_window.cpp:829
 msgid "ZX header"
 msgstr "Заголовок ZX"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:865 src/ui-imgui/cmt/cmt_window.cpp:886
-#: src/ui-imgui/cmt/cmt_window.cpp:892 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:869 src/ui-imgui/cmt/cmt_window.cpp:890
+#: src/ui-imgui/cmt/cmt_window.cpp:896 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Elapsed"
 msgstr "Минуло"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:867 src/ui-imgui/cmt/cmt_window.cpp:1217
-#: src/ui-imgui/cmt/cmt_window.cpp:2216 src/ui-imgui/cmt/cmt_window.cpp:2539
-#: src/ui-imgui/cmt/cmt_window.cpp:2924
+#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1221
+#: src/ui-imgui/cmt/cmt_window.cpp:2220 src/ui-imgui/cmt/cmt_window.cpp:2543
+#: src/ui-imgui/cmt/cmt_window.cpp:2928
 #: src/ui-imgui/overlay/overlay_actions.cpp:297
 #: src/ui-imgui/overlay/overlay_actions.cpp:311
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "Not used in Direct mode"
 msgstr "Не використовується в режимі Напряму"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:872 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:876 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Recording time"
 msgstr "Час запису"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:873 src/ui-imgui/cmt/cmt_window.cpp:2219
-#: src/ui-imgui/cmt/cmt_window.cpp:2925 src/ui-imgui/cmt/cmt_window.cpp:2940
+#: src/ui-imgui/cmt/cmt_window.cpp:877 src/ui-imgui/cmt/cmt_window.cpp:2223
+#: src/ui-imgui/cmt/cmt_window.cpp:2929 src/ui-imgui/cmt/cmt_window.cpp:2944
 #: src/ui-imgui/overlay/overlay_actions.cpp:279
 #: src/ui-imgui/overlay/overlay_actions.cpp:299
 msgid "Not available while recording."
 msgstr "Недоступно під час запису."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:879
+#: src/ui-imgui/cmt/cmt_window.cpp:883
 msgid ""
 "The remaining time is shown once the lengths of all blocks are known. They "
 "are computed while the tape is stopped."
@@ -2273,59 +2281,59 @@ msgstr ""
 "Час, що залишився, з'явиться, коли будуть відомі тривалості всіх блоків. "
 "Вони обчислюються, коли стрічку зупинено."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:883 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:887 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Remaining"
 msgstr "Залишилось"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:889 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:893 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Block time"
 msgstr "Час блоку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
-#: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
+#: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:917
+#: src/ui-imgui/cmt/cmt_window.cpp:919 src/ui-imgui/cmt/cmt_window.cpp:1267
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "Блок %d / %d"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:918 src/ui-imgui/cmt/cmt_window.cpp:1181
+#: src/ui-imgui/cmt/cmt_window.cpp:922 src/ui-imgui/cmt/cmt_window.cpp:1185
 msgid "No block"
 msgstr "Немає блоку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1179 src/ui-imgui/cmt/cmt_window.cpp:2172
+#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
 msgid "Motor on"
 msgstr "Мотор увімкнено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1179 src/ui-imgui/cmt/cmt_window.cpp:2172
+#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
 msgid "Motor off"
 msgstr "Мотор вимкнено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2134
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2138
 msgid "New recording"
 msgstr "Новий запис"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2153
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2157
 msgid "Next LOAD takes this block"
 msgstr "Наступний LOAD візьме цей блок"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2154
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2158
 msgid "This block cannot be loaded directly"
 msgstr "Цей блок не можна завантажити напряму"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1189 src/ui-imgui/cmt/cmt_window.cpp:2148
+#: src/ui-imgui/cmt/cmt_window.cpp:1193 src/ui-imgui/cmt/cmt_window.cpp:2152
 #, c-format
 msgid "%s pulses"
 msgstr "%s імпульсів"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1201 src/ui-imgui/cmt/cmt_window.cpp:2040
-#: src/ui-imgui/cmt/cmt_window.cpp:4746
+#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2044
+#: src/ui-imgui/cmt/cmt_window.cpp:4769
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:111
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:114
 msgid "Open..."
 msgstr "Відкрити..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1201 src/ui-imgui/cmt/cmt_window.cpp:2039
-#: src/ui-imgui/cmt/cmt_window.cpp:4773
+#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2043
+#: src/ui-imgui/cmt/cmt_window.cpp:4796
 #: src/ui-imgui/overlay/overlay_actions.cpp:1235
 #: src/ui-imgui/overlay/overlay_actions.cpp:1236
 #: src/ui-imgui/overlay/overlay_actions.cpp:1237
@@ -2335,257 +2343,257 @@ msgstr "Відкрити..."
 msgid "Eject"
 msgstr "Вийняти"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2069
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2073
 msgid "Open tape..."
 msgstr "Відкрити стрічку..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
-#: src/ui-imgui/cmt/cmt_window.cpp:4745
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2072
+#: src/ui-imgui/cmt/cmt_window.cpp:4768
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "Нова стрічка"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1203 src/ui-imgui/cmt/cmt_window.cpp:2056
+#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2060
 msgid "Modified"
 msgstr "Змінено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2412
-#: src/ui-imgui/cmt/cmt_window.cpp:4265
+#: src/ui-imgui/cmt/cmt_window.cpp:1211 src/ui-imgui/cmt/cmt_window.cpp:2416
+#: src/ui-imgui/cmt/cmt_window.cpp:4288
 msgid "Blocks"
 msgstr "Блоки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1208 src/ui-imgui/cmt/cmt_window.cpp:2420
+#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2424
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:538
 msgid "Echo"
 msgstr "Ехо"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2535
+#: src/ui-imgui/cmt/cmt_window.cpp:1216 src/ui-imgui/cmt/cmt_window.cpp:2539
 msgid "Signal speed"
 msgstr "Швидкість сигналу"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1216 src/ui-imgui/cmt/cmt_window.cpp:2541
-#: src/ui-imgui/cmt/cmt_window.cpp:2543 src/ui-imgui/cmt/cmt_window.cpp:4292
+#: src/ui-imgui/cmt/cmt_window.cpp:1220 src/ui-imgui/cmt/cmt_window.cpp:2545
+#: src/ui-imgui/cmt/cmt_window.cpp:2547 src/ui-imgui/cmt/cmt_window.cpp:4315
 msgid "(set in file)"
 msgstr "(задано файлом)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1217 src/ui-imgui/cmt/cmt_window.cpp:2543
+#: src/ui-imgui/cmt/cmt_window.cpp:1221 src/ui-imgui/cmt/cmt_window.cpp:2547
 msgid "(recorded signal)"
 msgstr "(записаний сигнал)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1222 src/ui-imgui/cmt/cmt_window.cpp:2596
+#: src/ui-imgui/cmt/cmt_window.cpp:1226 src/ui-imgui/cmt/cmt_window.cpp:2600
 msgid "Loading"
 msgstr "Завантаження"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2620
-#: src/ui-imgui/cmt/cmt_window.cpp:4742
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2624
+#: src/ui-imgui/cmt/cmt_window.cpp:4765
 #: src/ui-imgui/overlay/overlay_actions.cpp:1253
 msgid "Tape"
 msgstr "Стрічка"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2621
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2625
 #: src/ui-imgui/overlay/overlay_actions.cpp:1254
 msgid "Boost"
 msgstr "Boost"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2622
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2626
 #: src/ui-imgui/overlay/overlay_actions.cpp:1255
 msgid "Direct"
 msgstr "Напряму"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1750 src/ui-imgui/cmt/cmt_window.cpp:1784
-#: src/ui-imgui/cmt/cmt_window.cpp:1801 src/ui-imgui/cmt/cmt_window.cpp:2220
-#: src/ui-imgui/cmt/cmt_window.cpp:2557 src/ui-imgui/cmt/cmt_window.cpp:2601
-#: src/ui-imgui/cmt/cmt_window.cpp:3015
+#: src/ui-imgui/cmt/cmt_window.cpp:1754 src/ui-imgui/cmt/cmt_window.cpp:1788
+#: src/ui-imgui/cmt/cmt_window.cpp:1805 src/ui-imgui/cmt/cmt_window.cpp:2224
+#: src/ui-imgui/cmt/cmt_window.cpp:2561 src/ui-imgui/cmt/cmt_window.cpp:2605
+#: src/ui-imgui/cmt/cmt_window.cpp:3019
 msgid "Not available while an input replay is recorded."
 msgstr "Недоступно під час запису повтору."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1751 src/ui-imgui/cmt/cmt_window.cpp:1767
-#: src/ui-imgui/cmt/cmt_window.cpp:2255 src/ui-imgui/cmt/cmt_window.cpp:2603
+#: src/ui-imgui/cmt/cmt_window.cpp:1755 src/ui-imgui/cmt/cmt_window.cpp:1771
+#: src/ui-imgui/cmt/cmt_window.cpp:2259 src/ui-imgui/cmt/cmt_window.cpp:2607
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 #: src/ui-imgui/overlay/overlay_actions.cpp:364
 msgid "Stop the recording first."
 msgstr "Спочатку зупиніть запис."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1786 src/ui-imgui/cmt/cmt_window.cpp:1802
-#: src/ui-imgui/cmt/cmt_window.cpp:2249 src/ui-imgui/cmt/cmt_window.cpp:2255
-#: src/ui-imgui/cmt/cmt_window.cpp:2266 src/ui-imgui/cmt/cmt_window.cpp:2604
-#: src/ui-imgui/cmt/cmt_window.cpp:3016
+#: src/ui-imgui/cmt/cmt_window.cpp:1790 src/ui-imgui/cmt/cmt_window.cpp:1806
+#: src/ui-imgui/cmt/cmt_window.cpp:2253 src/ui-imgui/cmt/cmt_window.cpp:2259
+#: src/ui-imgui/cmt/cmt_window.cpp:2270 src/ui-imgui/cmt/cmt_window.cpp:2608
+#: src/ui-imgui/cmt/cmt_window.cpp:3020
 #: src/ui-imgui/overlay/overlay_actions.cpp:335
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 msgid "Stop the tape first."
 msgstr "Спочатку зупиніть стрічку."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1934
+#: src/ui-imgui/cmt/cmt_window.cpp:1938
 msgid "Select a single block to move it."
 msgstr "Щоб перемістити блок, виберіть лише один."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1935
+#: src/ui-imgui/cmt/cmt_window.cpp:1939
 msgid "This is the first block."
 msgstr "Це перший блок."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1936
+#: src/ui-imgui/cmt/cmt_window.cpp:1940
 msgid "This is the last block."
 msgstr "Це останній блок."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1955
+#: src/ui-imgui/cmt/cmt_window.cpp:1959
 msgid "Select one raw recording in the list of blocks."
 msgstr "Виберіть у списку блоків один сирий запис."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1956
+#: src/ui-imgui/cmt/cmt_window.cpp:1960
 msgid "Only a raw recording can be analyzed."
 msgstr "Аналізувати можна лише сирий запис."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1975
+#: src/ui-imgui/cmt/cmt_window.cpp:1979
 msgid "Select a single block to convert it."
 msgstr "Виберіть лише один блок, щоб перетворити його."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1976
+#: src/ui-imgui/cmt/cmt_window.cpp:1980
 msgid "This block cannot be converted to another profile."
 msgstr "Цей блок не можна перетворити на інший профіль."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2045 src/ui-imgui/cmt/cmt_window.cpp:2074
+#: src/ui-imgui/cmt/cmt_window.cpp:2049 src/ui-imgui/cmt/cmt_window.cpp:2078
 msgid "Open a tape file"
 msgstr "Відкрити файл стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2049
+#: src/ui-imgui/cmt/cmt_window.cpp:2053
 msgid "Eject the tape"
 msgstr "Вийняти стрічку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2065
+#: src/ui-imgui/cmt/cmt_window.cpp:2069
 msgid "The tape has unsaved changes."
 msgstr "Стрічка має незбережені зміни."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2077
+#: src/ui-imgui/cmt/cmt_window.cpp:2081
 msgid "Insert a new empty tape"
 msgstr "Вставити нову порожню стрічку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2105
+#: src/ui-imgui/cmt/cmt_window.cpp:2109
 msgid "Click to show the time from the start of the tape"
 msgstr "Клацніть, щоб показати час від початку стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2106
+#: src/ui-imgui/cmt/cmt_window.cpp:2110
 msgid "Click to show the time to the end of the tape"
 msgstr "Клацніть, щоб показати час до кінця стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2218
+#: src/ui-imgui/cmt/cmt_window.cpp:2222
 #: src/ui-imgui/overlay/overlay_actions.cpp:278
 #: src/ui-imgui/overlay/overlay_actions.cpp:300
 msgid "The tape is empty."
 msgstr "Стрічка порожня."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2230
+#: src/ui-imgui/cmt/cmt_window.cpp:2234
 #: src/ui-imgui/overlay/overlay_actions.cpp:280
 msgid "The tape has no playable block."
 msgstr "На стрічці немає блоку, який можна відтворити."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2231
+#: src/ui-imgui/cmt/cmt_window.cpp:2235
 msgid "There is no playable block before this one."
 msgstr "Перед цим блоком немає блоку, який можна відтворити."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2232
+#: src/ui-imgui/cmt/cmt_window.cpp:2236
 msgid "There is no playable block after this one."
 msgstr "Після цього блоку немає блоку, який можна відтворити."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2245
+#: src/ui-imgui/cmt/cmt_window.cpp:2249
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "The tape is already stopped."
 msgstr "Стрічку вже зупинено."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2259
+#: src/ui-imgui/cmt/cmt_window.cpp:2263
 msgid "No block is selected on the tape."
 msgstr "На стрічці не вибрано жодного блоку."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2261 src/ui-imgui/cmt/cmt_window.cpp:2612
+#: src/ui-imgui/cmt/cmt_window.cpp:2265 src/ui-imgui/cmt/cmt_window.cpp:2616
 #: src/ui-imgui/overlay/overlay_actions.cpp:355
 msgid "The current block does not contain an MZF file."
 msgstr "Поточний блок не містить файлу MZF."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2375
+#: src/ui-imgui/cmt/cmt_window.cpp:2379
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:232
 msgctxt "cmt"
 msgid "Rewind"
 msgstr "Перемотати на початок"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2379
+#: src/ui-imgui/cmt/cmt_window.cpp:2383
 msgid "Previous block"
 msgstr "Попередній блок"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2384
+#: src/ui-imgui/cmt/cmt_window.cpp:2388
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "Пауза"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2384
+#: src/ui-imgui/cmt/cmt_window.cpp:2388
 #: src/ui-imgui/overlay/overlay_actions.cpp:1249
 msgid "Play"
 msgstr "Відтворити"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2388
+#: src/ui-imgui/cmt/cmt_window.cpp:2392
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
 #: src/ui-imgui/overlay/overlay_actions.cpp:1251
 msgid "Stop"
 msgstr "Зупинити"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2392
+#: src/ui-imgui/cmt/cmt_window.cpp:2396
 msgid "Next block"
 msgstr "Наступний блок"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2400
+#: src/ui-imgui/cmt/cmt_window.cpp:2404
 #: src/ui-imgui/overlay/overlay_actions.cpp:1252
 msgid "Record"
 msgstr "Записати"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2410
+#: src/ui-imgui/cmt/cmt_window.cpp:2414
 msgid "Open or create a tape to see its blocks."
 msgstr "Відкрийте або створіть стрічку, щоб побачити її блоки."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2413
+#: src/ui-imgui/cmt/cmt_window.cpp:2417
 msgid "Show only the deck"
 msgstr "Показати лише магнітофон"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2413
+#: src/ui-imgui/cmt/cmt_window.cpp:2417
 msgid "Show the list of blocks"
 msgstr "Показати список блоків"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2421
+#: src/ui-imgui/cmt/cmt_window.cpp:2425
 msgid "Play the tape signal through the speaker"
 msgstr "Відтворювати сигнал стрічки через динамік"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2558
+#: src/ui-imgui/cmt/cmt_window.cpp:2562
 msgid "Stop the tape to change the speed."
 msgstr "Зупиніть стрічку, щоб змінити швидкість."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2586
+#: src/ui-imgui/cmt/cmt_window.cpp:2590
 msgid "Speed of the tape signal for blocks without their own speed"
 msgstr "Швидкість сигналу стрічки для блоків без власної швидкості"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2620
+#: src/ui-imgui/cmt/cmt_window.cpp:2624
 msgid "Play the signal in real time"
 msgstr "Відтворювати сигнал у реальному часі"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2621
+#: src/ui-imgui/cmt/cmt_window.cpp:2625
 msgid "Run at maximum speed while the motor is on"
 msgstr "Працювати з максимальною швидкістю, поки мотор увімкнено"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2622 src/ui-imgui/cmt/cmt_window.cpp:3039
+#: src/ui-imgui/cmt/cmt_window.cpp:2626 src/ui-imgui/cmt/cmt_window.cpp:3043
 msgid "Copy the program into memory without playing the signal"
 msgstr "Скопіювати програму в пам'ять без відтворення сигналу"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2700
+#: src/ui-imgui/cmt/cmt_window.cpp:2704
 msgctxt "cmt column"
 msgid "Load"
 msgstr "Завантаження"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2701
+#: src/ui-imgui/cmt/cmt_window.cpp:2705
 msgctxt "cmt column"
 msgid "Exec"
 msgstr "Запуск"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4299
-#: src/ui-imgui/cmt/cmt_window.cpp:4305 src/ui-imgui/cmt/cmt_window.cpp:4321
+#: src/ui-imgui/cmt/cmt_window.cpp:2707 src/ui-imgui/cmt/cmt_window.cpp:4322
+#: src/ui-imgui/cmt/cmt_window.cpp:4328 src/ui-imgui/cmt/cmt_window.cpp:4344
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
@@ -2594,102 +2602,102 @@ msgstr "Запуск"
 msgid "Length"
 msgstr "Довжина"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2705 src/ui-imgui/cmt/cmt_window.cpp:4325
+#: src/ui-imgui/cmt/cmt_window.cpp:2709 src/ui-imgui/cmt/cmt_window.cpp:4348
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1289
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1375
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Status"
 msgstr "Стан"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2764 src/ui-imgui/cmt/cmt_window.cpp:3380
+#: src/ui-imgui/cmt/cmt_window.cpp:2768 src/ui-imgui/cmt/cmt_window.cpp:3384
 msgid "Recording..."
 msgstr "Запис..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2923 src/ui-imgui/cmt/cmt_window.cpp:2939
-#: src/ui-imgui/cmt/cmt_window.cpp:3052
+#: src/ui-imgui/cmt/cmt_window.cpp:2927 src/ui-imgui/cmt/cmt_window.cpp:2943
+#: src/ui-imgui/cmt/cmt_window.cpp:3056
 msgid "This block cannot be played."
 msgstr "Цей блок не можна відтворити."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3017
+#: src/ui-imgui/cmt/cmt_window.cpp:3021
 msgid "This block does not contain an MZF file."
 msgstr "Цей блок не містить файлу MZF."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3020
+#: src/ui-imgui/cmt/cmt_window.cpp:3024
 msgid "Play from here"
 msgstr "Відтворити звідси"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3028
+#: src/ui-imgui/cmt/cmt_window.cpp:3032
 msgid "Go to this block"
 msgstr "Перейти до цього блоку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3029
+#: src/ui-imgui/cmt/cmt_window.cpp:3033
 msgid ""
 "Move the tape to the start of this block; playback state does not change"
 msgstr ""
 "Переміщує стрічку на початок цього блоку; стан відтворення не змінюється"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3038
+#: src/ui-imgui/cmt/cmt_window.cpp:3042
 msgid "Load directly"
 msgstr "Завантажити напряму"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3047
+#: src/ui-imgui/cmt/cmt_window.cpp:3051
 msgid "Export as MZF..."
 msgstr "Експортувати як MZF..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3053
+#: src/ui-imgui/cmt/cmt_window.cpp:3057
 msgid "Export as WAV..."
 msgstr "Експортувати як WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3061
+#: src/ui-imgui/cmt/cmt_window.cpp:3065
 msgid "The speed of this block is given by the file."
 msgstr "Швидкість цього блоку задано файлом."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3063
+#: src/ui-imgui/cmt/cmt_window.cpp:3067
 msgid "Set speed"
 msgstr "Задати швидкість"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3096
+#: src/ui-imgui/cmt/cmt_window.cpp:3100
 msgid "Analyze..."
 msgstr "Аналізувати..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3098
+#: src/ui-imgui/cmt/cmt_window.cpp:3102
 msgid "Convert to profile..."
 msgstr "Перетворити на профіль..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3106
+#: src/ui-imgui/cmt/cmt_window.cpp:3110
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:491
 msgid "Move up"
 msgstr "Перемістити вгору"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3107
+#: src/ui-imgui/cmt/cmt_window.cpp:3111
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:496
 msgid "Move down"
 msgstr "Перемістити вниз"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3109
+#: src/ui-imgui/cmt/cmt_window.cpp:3113
 msgid "Import file here..."
 msgstr "Імпортувати файл сюди..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3114
+#: src/ui-imgui/cmt/cmt_window.cpp:3118
 #, c-format
 msgid "Delete %d blocks"
 msgstr "Видалити блоки (%d)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3117
+#: src/ui-imgui/cmt/cmt_window.cpp:3121
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1356
 #: src/ui-imgui/topmenu/replay_window.cpp:305
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3124
+#: src/ui-imgui/cmt/cmt_window.cpp:3128
 msgid "Properties"
 msgstr "Властивості"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3713 src/ui-imgui/cmt/cmt_window.cpp:3738
+#: src/ui-imgui/cmt/cmt_window.cpp:3717 src/ui-imgui/cmt/cmt_window.cpp:3742
 msgid "Delete blocks"
 msgstr "Видалити блоки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3725
+#: src/ui-imgui/cmt/cmt_window.cpp:3729
 #, c-format
 msgid ""
 "Delete blocks: %d. Unsaved: %d. Data of the unsaved blocks is not stored "
@@ -2698,52 +2706,52 @@ msgstr ""
 "Видалити блоки: %d. Незбережені: %d. Дані незбережених блоків більше ніде не "
 "збережено."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3728
+#: src/ui-imgui/cmt/cmt_window.cpp:3732
 msgid "Delete this unsaved block? Its data is not stored anywhere else."
 msgstr "Видалити цей незбережений блок? Його дані більше ніде не збережено."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3730
+#: src/ui-imgui/cmt/cmt_window.cpp:3734
 #, c-format
 msgid "Delete %d unsaved blocks? Their data is not stored anywhere else."
 msgstr "Видалити незбережені блоки (%d)? Їхні дані більше ніде не збережено."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3826 src/ui-imgui/cmt/cmt_window.cpp:3852
+#: src/ui-imgui/cmt/cmt_window.cpp:3844 src/ui-imgui/cmt/cmt_window.cpp:3875
 msgid "Finish the open dialog first."
 msgstr "Спочатку завершіть відкрите діалогове вікно."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3906
+#: src/ui-imgui/cmt/cmt_window.cpp:3929
 msgid "This tape is empty."
 msgstr "Ця стрічка порожня."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3906
+#: src/ui-imgui/cmt/cmt_window.cpp:3929
 msgid "Press Record to save a program from the computer, or open a tape file."
 msgstr ""
 "Натисніть Записати, щоб зберегти програму з комп'ютера, або відкрийте файл "
 "стрічки."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4227
+#: src/ui-imgui/cmt/cmt_window.cpp:4250
 msgid "Imported from MZF"
 msgstr "Імпортовано з MZF"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4228
+#: src/ui-imgui/cmt/cmt_window.cpp:4251
 msgctxt "cmt"
 msgid "Recorded"
 msgstr "Записано"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4229
+#: src/ui-imgui/cmt/cmt_window.cpp:4252
 msgctxt "cmt"
 msgid "Imported"
 msgstr "Імпортовано"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4231
+#: src/ui-imgui/cmt/cmt_window.cpp:4254
 msgid "From tape file"
 msgstr "З файлу стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4255
+#: src/ui-imgui/cmt/cmt_window.cpp:4278
 msgid "Tape properties"
 msgstr "Властивості стрічки"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4260
+#: src/ui-imgui/cmt/cmt_window.cpp:4283
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:429
 #: src/ui-imgui/debugger/ide8_window.cpp:194
@@ -2751,8 +2759,8 @@ msgstr "Властивості стрічки"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:351
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
@@ -2761,11 +2769,11 @@ msgstr "Властивості стрічки"
 msgid "File"
 msgstr "Файл"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4266
+#: src/ui-imgui/cmt/cmt_window.cpp:4289
 msgid "Total length"
 msgstr "Загальна тривалість"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4274
+#: src/ui-imgui/cmt/cmt_window.cpp:4297
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -2775,28 +2783,28 @@ msgstr "Загальна тривалість"
 msgid "Format"
 msgstr "Формат"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4277
+#: src/ui-imgui/cmt/cmt_window.cpp:4300
 msgid "Block properties"
 msgstr "Властивості блоку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4289
+#: src/ui-imgui/cmt/cmt_window.cpp:4312
 msgid "Load address"
 msgstr "Адреса завантаження"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4291
+#: src/ui-imgui/cmt/cmt_window.cpp:4314
 msgid "Exec address"
 msgstr "Адреса запуску"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4295
+#: src/ui-imgui/cmt/cmt_window.cpp:4318
 msgid "Long pulse (µs)"
 msgstr "Довгий імпульс (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4297
+#: src/ui-imgui/cmt/cmt_window.cpp:4320
 msgid "Short pulse (µs)"
 msgstr "Короткий імпульс (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4300 src/ui-imgui/cmt/cmt_window.cpp:4306
-#: src/ui-imgui/cmt/cmt_window.cpp:4313 src/ui-imgui/cmt/cmt_window.cpp:4322
+#: src/ui-imgui/cmt/cmt_window.cpp:4323 src/ui-imgui/cmt/cmt_window.cpp:4329
+#: src/ui-imgui/cmt/cmt_window.cpp:4336 src/ui-imgui/cmt/cmt_window.cpp:4345
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
@@ -2805,15 +2813,15 @@ msgstr "Короткий імпульс (µs)"
 msgid "Source"
 msgstr "Джерело"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4307
+#: src/ui-imgui/cmt/cmt_window.cpp:4330
 msgid "Sample rate"
 msgstr "Частота дискретизації"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4308
+#: src/ui-imgui/cmt/cmt_window.cpp:4331
 msgid "Pulse count"
 msgstr "Кількість імпульсів"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4312
+#: src/ui-imgui/cmt/cmt_window.cpp:4335
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2384
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2524
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:199
@@ -2821,62 +2829,62 @@ msgstr "Кількість імпульсів"
 msgid "Description"
 msgstr "Опис"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4402
+#: src/ui-imgui/cmt/cmt_window.cpp:4425
 msgid "Hide the properties"
 msgstr "Сховати властивості"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4402
+#: src/ui-imgui/cmt/cmt_window.cpp:4425
 msgid "Show the properties"
 msgstr "Показати властивості"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4534
+#: src/ui-imgui/cmt/cmt_window.cpp:4557
 msgid "Columns"
 msgstr "Стовпці"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4535 src/ui-imgui/cmt/cmt_window.cpp:4798
+#: src/ui-imgui/cmt/cmt_window.cpp:4558 src/ui-imgui/cmt/cmt_window.cpp:4821
 msgid "The list of blocks is shown in the Full layout."
 msgstr "Список блоків видно в компонуванні Повний."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4542
+#: src/ui-imgui/cmt/cmt_window.cpp:4565
 msgid "Show all"
 msgstr "Показати всі"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4658
+#: src/ui-imgui/cmt/cmt_window.cpp:4681
 msgid "Virtual CMT"
 msgstr "Віртуальний CMT"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4747
+#: src/ui-imgui/cmt/cmt_window.cpp:4770
 msgid "Import file..."
 msgstr "Імпортувати файл..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4748
+#: src/ui-imgui/cmt/cmt_window.cpp:4771
 #: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
 msgid "Save"
 msgstr "Зберегти"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4751
+#: src/ui-imgui/cmt/cmt_window.cpp:4774
 msgid "Export block as MZF..."
 msgstr "Експортувати блок як MZF..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4753
+#: src/ui-imgui/cmt/cmt_window.cpp:4776
 msgid "Export block as WAV..."
 msgstr "Експортувати блок як WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4755
+#: src/ui-imgui/cmt/cmt_window.cpp:4778
 msgid "Export tape as WAV..."
 msgstr "Експортувати стрічку як WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4762
+#: src/ui-imgui/cmt/cmt_window.cpp:4785
 msgid "Analyze recording..."
 msgstr "Аналізувати запис..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4766
+#: src/ui-imgui/cmt/cmt_window.cpp:4789
 msgid "Find files while playing"
 msgstr "Шукати файли під час відтворення"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4767
+#: src/ui-imgui/cmt/cmt_window.cpp:4790
 msgid ""
 "While a raw recording plays, the files in it are looked for in the "
 "background and reported when it stops."
@@ -2884,32 +2892,32 @@ msgstr ""
 "Поки відтворюється сирий запис, файли в ньому шукаються у фоні й "
 "повідомляються після зупинки."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4770
+#: src/ui-imgui/cmt/cmt_window.cpp:4793
 msgid "Tape information..."
 msgstr "Інформація про стрічку..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4771
+#: src/ui-imgui/cmt/cmt_window.cpp:4794
 msgid "Check tape"
 msgstr "Перевірити стрічку"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4788
+#: src/ui-imgui/cmt/cmt_window.cpp:4811
 #: src/ui-imgui/debugger/ppi_window.cpp:353
 msgid "View"
 msgstr "Вигляд"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4792
+#: src/ui-imgui/cmt/cmt_window.cpp:4815
 msgid "Compact"
 msgstr "Компактний"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4793
+#: src/ui-imgui/cmt/cmt_window.cpp:4816
 msgid "Full"
 msgstr "Повний"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4797
+#: src/ui-imgui/cmt/cmt_window.cpp:4820
 msgid "Reset column widths"
 msgstr "Скинути ширину стовпців"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5079
+#: src/ui-imgui/cmt/cmt_window.cpp:5103
 #, c-format
 msgid "%d blocks selected"
 msgstr "Вибрано блоків: %d"
@@ -2972,7 +2980,7 @@ msgid "Could not change the bookmark."
 msgstr "Не вдалося змінити закладку."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:580
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
@@ -2990,8 +2998,11 @@ msgid "(default)"
 msgstr "(за замовчуванням)"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:376
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:117
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:576
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:312
 #: src/ui-imgui/debugger/watch/watch_window.cpp:863
+#: src/ui-imgui/memext/memext_save_dialog.cpp:282
 msgid "Save failed (I/O error)"
 msgstr "Помилка збереження (помилка вводу/виводу)"
 
@@ -3192,7 +3203,7 @@ msgid "Own##bm_col_owner"
 msgstr "Вл.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1279
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
@@ -3211,7 +3222,7 @@ msgstr "Назва"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
@@ -3392,7 +3403,7 @@ msgid "Falling"
 msgstr "Спадаюча"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:217
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:792
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:798
 msgid "Changed"
 msgstr "Змінено"
 
@@ -3581,7 +3592,7 @@ msgstr "Одиничний"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3221
 msgid "Range"
 msgstr "Діапазон"
 
@@ -4168,7 +4179,7 @@ msgid "(action empty - BP halts the emulator)"
 msgstr "(дія порожня - BP зупинить емулятор)"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1285
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1278
 msgid "Group"
 msgstr "Група"
 
@@ -4184,15 +4195,15 @@ msgstr "Колір тла"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1561
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1568
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1606
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1599
 msgid "(root)"
 msgstr "(корінь)"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1576
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:340
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1336
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1402
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1578
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:339
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1329
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1395
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1571
 msgid "(unnamed)"
 msgstr "(без назви)"
 
@@ -4214,7 +4225,7 @@ msgid "Reset###bpt_hits"
 msgstr "Скинути###bpt_hits"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1625
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1289
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1282
 msgid "Hits"
 msgstr "Звернення"
 
@@ -4311,298 +4322,298 @@ msgstr "Скасувати##bpt_panel_btn"
 msgid "OK##bpt_panel_btn"
 msgstr "OK##bpt_panel_btn"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:347
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:346
 msgid "(condition-based)"
 msgstr "(на основі умови)"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:547
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:546
 msgid "Delete failed: the emulator did not respond in time."
 msgstr "Видалення не вдалося: емулятор не відповів вчасно."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:552
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:551
 msgid "All breakpoints, groups and variables deleted."
 msgstr "Усі точки зупинки, групи та змінні видалено."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:579
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:576
 msgid "Save failed: no default file is set."
 msgstr "Збереження не вдалося: файл за замовчуванням не задано."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:588
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:581
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:606
 #: src/ui-imgui/debugger/vars/vars_window.cpp:476
 #, c-format
 msgid "Save failed: %s"
 msgstr "Збереження не вдалося: %s"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:608
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:601
 msgid "Load failed: the emulator did not respond in time."
 msgstr "Завантаження не вдалося: емулятор не відповів вчасно."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:614
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:607
 #, c-format
 msgid "Load failed: file not found (%s). The list is now empty."
 msgstr "Завантаження не вдалося: файл не знайдено (%s). Список тепер порожній."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:615
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:608
 #, c-format
 msgid "Loaded %u breakpoints from %s"
 msgstr "Завантажено точок зупинки: %u з %s"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:643
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:636
 msgid "Add failed: the emulator did not respond in time."
 msgstr "Додавання не вдалося: емулятор не відповів вчасно."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:699
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:692
 msgid "Expand All##bpt"
 msgstr "Розгорнути все##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:700
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:693
 msgid "Collapse All##bpt"
 msgstr "Згорнути все##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:702
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:695
 msgid "Add Breakpoint Event...##bpt"
 msgstr "Додати breakpoint подія...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:703
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:696
 msgid "Add Group...##bpt"
 msgstr "Додати групу...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:707
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:700
 msgid "Edit row...##bpt"
 msgstr "Редагувати рядок...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:708
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:701
 msgid "Unparent##bpt"
 msgstr "Відключити від батька##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:710
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:703
 msgid "Delete Row##bpt"
 msgstr "Видалити рядок##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:711
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:704
 msgid "Delete All##bpt"
 msgstr "Видалити все##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:721
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:714
 msgid "Add Breakpoint Event...##bptf"
 msgstr "Додати breakpoint подія...##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:725
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:718
 msgid "Edit row...##bptf"
 msgstr "Редагувати рядок...##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:726
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:719
 msgid "Unparent##bptf"
 msgstr "Відключити від батька##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:728
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:721
 msgid "Delete Row##bptf"
 msgstr "Видалити рядок##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:729
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:722
 msgid "Delete All##bptf"
 msgstr "Видалити все##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:739
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:732
 msgid "Add Group...##bptg"
 msgstr "Додати групу...##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:743
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:736
 msgid "Edit row...##bptg"
 msgstr "Редагувати рядок...##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:744
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:737
 msgid "Unparent##bptg"
 msgstr "Відключити від батька##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:746
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:739
 msgid "Delete Group##bptg"
 msgstr "Видалити групу##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:747
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:740
 msgid "Delete All##bptg"
 msgstr "Видалити все##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1080
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1257
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1073
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1250
 msgid "No breakpoints yet"
 msgstr "Поки немає точок зупинки"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1080
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1259
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1073
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1252
 msgid ""
 "Type an address above, or right-click an instruction in the disassembly."
 msgstr ""
 "Введіть адресу вгорі або клацніть правою кнопкою інструкцію в дизасемблері."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1081
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1260
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1074
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1253
 msgid "New Breakpoint##bpt_empty_new"
 msgstr "Новий breakpoint##bpt_empty_new"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1258
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1251
 msgid "No breakpoints in this group."
 msgstr "У цій групі немає точок зупинки."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1258
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1251
 msgid "No breakpoints of this type."
 msgstr "Немає точок зупинки цього типу."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1263
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1256
 msgid "No breakpoints match the filter."
 msgstr "Жодна точка зупинки не відповідає фільтру."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1263
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1256
 msgid "Clear Filter##bpt_empty_clear"
 msgstr "Очистити фільтр##bpt_empty_clear"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1273
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1377
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1266
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1370
 msgid "ID"
 msgstr "ID"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1283
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1270
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1276
 msgid "Own"
 msgstr "Вл."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1287
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1280
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:362
 msgid "Target"
 msgstr "Ціль"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1288
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1281
 msgid "Condition"
 msgstr "Умова"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1365
 msgid "No groups defined."
 msgstr "Групи не визначені."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1365
 msgid "Groups switch several breakpoints on and off at once."
 msgstr "Групи вмикають і вимикають кілька точок зупинки одночасно."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1373
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1366
 msgid "New Group##bpt_empty_newgrp"
 msgstr "Нова група##bpt_empty_newgrp"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1379
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
 msgid "Parent"
 msgstr "Батьківська"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1373
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
 #: src/ui-imgui/topmenu/menu_debugger.cpp:112
 #: src/ui-imgui/topmenu/menu_debugger.cpp:324
 msgid "Breakpoints"
 msgstr "Точки зупинки"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1438
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1431
 msgid "File##bpt"
 msgstr "Файл##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1432
 msgid "Load Default##bpt"
 msgstr "Завантажити за замовчуванням##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1440
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1433
 msgid "Replace all breakpoints with the content of the default file."
 msgstr "Замінити всі точки зупинки вмістом файлу за замовчуванням."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1441
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1434
 msgid "Save##bpt"
 msgstr "Зберегти##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1442
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1435
 msgid "Save breakpoints to file (an empty state overwrites the file too)."
 msgstr "Зберегти точки зупину у файл (порожній стан також перезапише файл)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1444
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1437
 msgid "Load...##bpt"
 msgstr "Завантажити...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1444
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1437
 msgid "Load Breakpoints From..."
 msgstr "Завантажити точки зупинки з..."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1445
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1438
 msgid "Replace all breakpoints with the content of a chosen file."
 msgstr "Замінити всі точки зупинки вмістом вибраного файлу."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
 msgid "Save As...##bpt"
 msgstr "Зберегти як...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
 msgid "Save Breakpoints As..."
 msgstr "Зберегти breakpoints як..."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1448
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1441
 msgid "Hide##bpt"
 msgstr "Сховати##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1452
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1445
 msgid "Settings##bpt"
 msgstr "Налаштування##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1453
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
 msgid "Auto Load##bpt"
 msgstr "Автоматичне завантаження##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1454
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1447
 msgid "Auto Save##bpt"
 msgstr "Автоматичне збереження##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1456
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1449
 msgid "Default BPT file...##bpt"
 msgstr "За замовчуванням BPT файл...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1457
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1450
 msgid "Select Default BPT File"
 msgstr "Виберіть за замовчуванням BPT файл"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1467
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1460
 msgid "Groups First##bpt"
 msgstr "Групи перший##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1488
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1481
 msgid "address"
 msgstr "адреса"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1528
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1521
 msgid "Address of a new execution breakpoint (hex). Enter adds it."
 msgstr "Адреса нового breakpoint виконання (hex). Enter додає його."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1531
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1524
 msgid "Add##bpt"
 msgstr "Додати##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1531
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1524
 msgid "Add an execution breakpoint (PC_EXEC) at this address."
 msgstr "Додати breakpoint виконання (PC_EXEC) за цією адресою."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1534
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1527
 msgid "New...##bpt_new"
 msgstr "Новий...##bpt_new"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1534
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1527
 msgid "Open the editor of a new breakpoint (any type, condition, action)."
 msgstr "Відкрити редактор нового breakpoint (будь-який тип, умова, дія)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1545
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1538
 msgid "Filter by label, condition or target"
 msgstr "Фільтр за назвою, умовою або ціллю"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1547
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1540
 msgid ""
 "Filter matches the label, the condition and the target (case-insensitive "
 "substring)."
 msgstr ""
 "Фільтр шукає у назві, умові та цілі (підрядок, без урахування регістру)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1548
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1541
 msgid ""
 "The filter works in the type lists and in a group. The All tree and the "
 "Groups table show everything."
@@ -4610,51 +4621,51 @@ msgstr ""
 "Фільтр діє у списках за типом і в групі. Дерево Усе та таблиця Групи "
 "показують усе."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1551
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1544
 msgid "Enabled only##bpt_filter_enbo"
 msgstr "Тільки дозволені##bpt_filter_enbo"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1553
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1546
 msgid "Show only enabled breakpoints."
 msgstr "Показати лише увімкнені точки зупинки."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1411
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1063
 msgid "All"
 msgstr "Усе"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/memext/memext_map_window.cpp:207
 #: src/ui-imgui/topmenu/replay_window.cpp:366
 #: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Memory"
 msgstr "Пам'ять"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/topmenu/menu_debugger.cpp:548
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "Події"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 msgid "Misc"
 msgstr "Різні"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1605
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1598
 msgid "Groups"
 msgstr "Групи"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1628
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1621
 #, c-format
 msgid "%zu breakpoints, %zu groups"
 msgstr "Точок зупинки: %zu, груп: %zu"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1637
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1630
 #, c-format
 msgid ""
 "Delete all %u breakpoints and %u groups?\n"
@@ -4663,15 +4674,15 @@ msgstr ""
 "Видалити всі breakpoint (%u) і групи (%u)?\n"
 "Змінні breakpoint також буде видалено. Цю дію не можна скасувати."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1632
 msgid "Delete All Breakpoints?"
 msgstr "Видалити всі точки зупинки?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1632
 msgid "Delete All##bpt_confirm_delall_yes"
 msgstr "Видалити все##bpt_confirm_delall_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1645
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1638
 #, c-format
 msgid ""
 "Delete the group \"%s\"?\n"
@@ -4680,28 +4691,28 @@ msgstr ""
 "Видалити групу \"%s\"?\n"
 "Її точки зупинки та підгрупи збережуться й перейдуть до кореня."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
 msgid "Delete Group?"
 msgstr "Видалити групу?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
 msgid "Delete##bpt_confirm_delgrp_yes"
 msgstr "Видалити##bpt_confirm_delgrp_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1650
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1643
 msgid ""
 "Replace all current breakpoints, groups and variables with the content of:"
 msgstr "Замінити всі поточні точки зупинки, групи та змінні вмістом:"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1653
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
 msgid "Replace All Breakpoints?"
 msgstr "Замінити всі точки зупинки?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1653
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
 msgid "Replace##bpt_confirm_load_yes"
 msgstr "Замінити##bpt_confirm_load_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1723
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1716
 msgid "Breakpoints##bpt_main"
 msgstr "Breakpoints##bpt_main"
 
@@ -5320,8 +5331,8 @@ msgid "on"
 msgstr "увімкнено"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1787
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
@@ -5414,7 +5425,7 @@ msgid "Display code"
 msgstr "Код відображення"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1587
 msgid "ASCII"
 msgstr "ASCII"
 
@@ -6028,8 +6039,8 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:684
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2790
 #: src/ui-imgui/plotter/plotter_window.cpp:494
 #, c-format
 msgid "File: %s"
@@ -6037,8 +6048,8 @@ msgstr "Файл: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:686
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2792
 #: src/ui-imgui/plotter/plotter_window.cpp:496
 #, c-format
 msgid "System error: %s"
@@ -6046,21 +6057,21 @@ msgstr "Системна помилка: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2788
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Не вдається відкрити файл для запису."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2785
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Не вдалося записати у файл; файл може бути неповним."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr "Не вдалося закрити файл; дані на диску можуть бути неповними."
@@ -6136,8 +6147,8 @@ msgstr "Порядок бітів"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2299
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:608
 msgid "Scale"
 msgstr "Масштаб"
 
@@ -6366,8 +6377,8 @@ msgid "Load Characters"
 msgstr "Завантажити символи"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:996
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:737
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
 #, c-format
 msgid "%u B"
 msgstr "%u Б"
@@ -7038,7 +7049,7 @@ msgstr "Порожні: %u    Відмінні: %u    Змінені: %u"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
 msgid "Live"
 msgstr "Наживо"
@@ -12267,40 +12278,40 @@ msgstr "Огляд##io_tab_ov"
 msgid "History##io_tab_hist"
 msgstr "Історія##io_tab_hist"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:148
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:160
 msgid "Edit Annotation"
 msgstr "Редагувати анотацію"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:148
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:160
 msgid "Add Annotation"
 msgstr "Додати анотацію"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 msgid "Text"
 msgstr "Текст"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 msgid "Color tag"
 msgstr "Кольорова мітка"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:179
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:191
 msgid ""
 "Shown in a tooltip over the byte and in the status line when the cursor is "
 "on it."
 msgstr ""
 "Показується в підказці над байтом і в рядку стану, коли на ньому курсор."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:185
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:197
 msgid "Delete##mb_annot_delete"
 msgstr "Видалити##mb_annot_delete"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:186
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:198
 msgid "Cancel##mb_annot_cancel"
 msgstr "Скасувати##mb_annot_cancel"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:187
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:199
 msgid "Save##mb_annot_save"
 msgstr "Зберегти##mb_annot_save"
 
@@ -12326,40 +12337,40 @@ msgstr "Нічого експортувати: джерело B не має да
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:550
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:293
-#: src/ui-imgui/memext/memext_save_dialog.cpp:282
+#: src/ui-imgui/memext/memext_save_dialog.cpp:284
 msgid "Cannot open file for writing"
 msgstr "Не вдається відкрити файл для запису"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:575
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:581
 #, c-format
 msgid "Exported %llu lines to %s"
 msgstr "Експортовано %llu рядків до %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:593
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:599
 #: src/ui-imgui/debugger/sections/dbg_profiler.cpp:1068
 #: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:541
 msgid "Export Error"
 msgstr "Помилка експорту"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:668
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:674
 msgid "Memory region of this source."
 msgstr "Регіон пам'яті цього джерела."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:702
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:708
 msgid "Source B: the right half of each row."
 msgstr "Джерело B: права половина кожного рядка."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:702
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:708
 msgid "Source A: the left half of each row."
 msgstr "Джерело A: ліва половина кожного рядка."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:441
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:123
 msgid "Snapshot"
 msgstr "Знімок"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:716
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:722
 msgid ""
 "Live compares the current content of the region; Snapshot compares the "
 "content captured by Take Snapshot."
@@ -12367,59 +12378,59 @@ msgstr ""
 "Наживо порівнює поточний вміст регіону; Знімок порівнює вміст, збережений "
 "кнопкою Зробити знімок."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:719
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:725
 msgid "Take Snapshot##mb_diff_snap_b"
 msgstr "Зробити знімок##mb_diff_snap_b"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:719
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:725
 msgid "Take Snapshot##mb_diff_snap_a"
 msgstr "Зробити знімок##mb_diff_snap_a"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:720
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:726
 msgid "Capture current region content as snapshot"
 msgstr "Зберегти поточний вміст регіону як знімок"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:721
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:727
 msgid "Capture current region content as snapshot (only in the Snapshot mode)"
 msgstr "Зберегти поточний вміст регіону як знімок (лише в режимі Знімок)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:729
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1016
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:735
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1022
 msgid "live"
 msgstr "наживо"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:734
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1018
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1024
 msgid "no snapshot"
 msgstr "немає знімка"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:746
 msgid "Snapshot B at pause"
 msgstr "Знімок B під час паузи"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:746
 msgid "Snapshot A at pause"
 msgstr "Знімок A під час паузи"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:742
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:748
 msgid ""
 "Take a fresh snapshot of B whenever the emulation pauses (in the Snapshot "
 "mode)."
 msgstr ""
 "Робить новий знімок B щоразу, коли емуляція стає на паузу (у режимі Знімок)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:743
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:749
 msgid ""
 "Take a fresh snapshot of A whenever the emulation pauses (in the Snapshot "
 "mode)."
 msgstr ""
 "Робить новий знімок A щоразу, коли емуляція стає на паузу (у режимі Знімок)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:747
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:753
 msgid "Refresh##mb_diff_refresh"
 msgstr "Оновити##mb_diff_refresh"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:748
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:754
 msgid ""
 "Take a fresh snapshot of every source in the Snapshot mode (Live sources "
 "refresh by themselves)."
@@ -12427,29 +12438,29 @@ msgstr ""
 "Робить нові знімки всіх джерел у режимі Знімок (джерела в режимі Наживо "
 "оновлюються самі)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:755
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:761
 msgid "Export...##mb_diff_export"
 msgstr "Експорт...##mb_diff_export"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:756
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:762
 msgid "Export diff as text file (addr: AA -> BB per line)"
 msgstr "Експортувати diff як текстовий файл (addr: AA -> BB на рядок)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:801
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:807
 #, c-format
 msgid "%llu of %llu bytes (%.2f %%)"
 msgstr "%llu з %llu байтів (%.2f %%)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:814
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:820
 #, c-format
 msgid "sizes differ: A %llu, B %llu bytes"
 msgstr "розміри різняться: A %llu, B %llu байтів"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:823
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:829
 msgid "Only changed rows##mb_diff_only"
 msgstr "Лише змінені рядки##mb_diff_only"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:827
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:833
 msgid ""
 "Hide the rows without a difference; each block of hidden rows becomes one "
 "line with their count."
@@ -12457,15 +12468,15 @@ msgstr ""
 "Приховує рядки без різниці; кожен блок прихованих рядків стає одним рядком з "
 "їх кількістю."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:855
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:861
 msgid "No snapshot of A yet"
 msgstr "Ще немає знімка A"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:855
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:861
 msgid "No snapshot of B yet"
 msgstr "Ще немає знімка B"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:856
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:862
 msgid ""
 "Take a snapshot, let the program run and compare. Snapshot at pause takes it "
 "again whenever the emulation pauses."
@@ -12473,65 +12484,65 @@ msgstr ""
 "Зробіть знімок, запустіть програму й порівняйте. Знімок під час паузи робить "
 "його знову щоразу, коли емуляція стає на паузу."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:858
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:864
 msgid "Source A has no data"
 msgstr "Джерело A не має даних"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:858
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:864
 msgid "Source B has no data"
 msgstr "Джерело B не має даних"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:859
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:865
 msgid "The region is not connected or cannot be read. Choose another region."
 msgstr ""
 "Регіон не підключено або його неможливо прочитати. Виберіть інший регіон."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:862
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:868
 msgid "Take Snapshot##mb_diff_empty_snap"
 msgstr "Зробити знімок##mb_diff_empty_snap"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:877
 msgid "No changed bytes"
 msgstr "Немає змінених байтів"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:877
 msgid "A and B are the same. Only changed rows hides every row."
 msgstr "A і B однакові. Лише змінені рядки приховує всі рядки."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:872
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:878
 msgid "Show All Rows##mb_diff_show_all"
 msgstr "Показати всі рядки##mb_diff_show_all"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:946
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:952
 #, c-format
 msgid "%u unchanged rows hidden"
 msgstr "Приховано незмінених рядків: %u"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1017
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1023
 msgid "snapshot"
 msgstr "знімок"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1020
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1026
 #, c-format
 msgid "A: %s, %s    B: %s, %s"
 msgstr "A: %s, %s    B: %s, %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1028
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1034
 #, c-format
 msgid "%u of %llu rows"
 msgstr "%u з %llu рядків"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1030
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1036
 #, c-format
 msgid "%llu rows"
 msgstr "Рядків: %llu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1033
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1039
 #, c-format
 msgid "   Snapshots at pause: %d"
 msgstr "   Знімки під час паузи: %d"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1048
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1054
 #: src/ui-imgui/topmenu/menu_debugger.cpp:423
 msgid "Memory Diff"
 msgstr "Diff пам'яті"
@@ -12894,88 +12905,88 @@ msgstr "Помилка редагування"
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr "0x%0*X - пам'ять лише для читання, байт не змінився"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1549
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1554
 msgid "Backend not ready"
 msgstr "Бекенд не готовий"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1555
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1560
 msgid "Region empty or disconnected"
 msgstr "Регіон порожній або відключений"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1736
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1741
 msgid "Add Bookmark##mb_row_bm"
 msgstr "Додати закладку##mb_row_bm"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1747
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1752
 msgid "Show in Memory Map"
 msgstr "Показати у карті пам'яті"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1769
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1774
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr "Розморозити байт##mb_edit_unfreeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1776
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1781
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "Заморозити байт (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1788
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1793
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:560
 msgid "Freeze does not support the CG-ROM."
 msgstr "Freeze не підтримує CG-ROM."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1799
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:811
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1804
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:812
 msgid "Insert Character...##mb_edit_charins"
 msgstr "Вставити символ...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1810
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1815
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr "Показати в PCG Editor##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1820
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1825
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:562
 msgid "Who wrote this byte?"
 msgstr "Хто записав цей байт?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1834
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1839
 msgid "Find Last Write in History##mb_lw_find"
 msgstr "Знайти останній запис в історії##mb_lw_find"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1842
 msgid "Go to Last Write##mb_lw_go"
 msgstr "Перейти до останнього запису##mb_lw_go"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1848
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1853
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "Редагувати анотацію...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1849
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1854
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "Додати анотацію...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1856
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1861
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:807
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "Видалити анотацію##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1874
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "Заповнити від курсора...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1881
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1886
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "Скасувати (рівнів: %d)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1882
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1887
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -12995,8 +13006,8 @@ msgstr "Буфер шаблону пошуку"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:210
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2339
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2341
 #: src/ui-imgui/topmenu/menu_debugger.cpp:123
 #: src/ui-imgui/topmenu/menu_debugger.cpp:365
 msgid "Memory Browser"
@@ -13509,7 +13520,7 @@ msgid "Regions##mb_regions_toggle"
 msgstr "Регіони##mb_regions_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:678
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:888
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
 msgid "Toggle Regions sidebar (hierarchical region tree)"
 msgstr "Перемкнути бічну панель регіонів (ієрархічне дерево регіонів)"
 
@@ -13518,7 +13529,7 @@ msgid "Layers##mb_layers_toggle"
 msgstr "Шари##mb_layers_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:685
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:891
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:892
 msgid "Toggle Layers side panel (color overlays, snapshot, freeze)"
 msgstr "Перемкнути бічну панель шарів (кольорові накладки, знімок, заморозка)"
 
@@ -13578,134 +13589,134 @@ msgstr ""
 "Утримує байт під курсором на цьому значенні (емулятор записує його назад у "
 "кожному кадрі)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:814
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:815
 msgid "Open the Char Inserter: a click on a character writes it at the cursor."
 msgstr ""
 "Відкриває вікно Вставка символів: клік по символу записує його в позицію "
 "курсора."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:831
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:832
 msgid "View##mb_menu_view"
 msgstr "Вигляд##mb_menu_view"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:836
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:837
 msgid "Encoding##mb_view_enc"
 msgstr "Кодування##mb_view_enc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:852
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1574
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:853
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1575
 msgid "ASCII column encoding"
 msgstr "Кодування колонки ASCII"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:854
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:855
 msgid "Bytes per Row##mb_view_bpr"
 msgstr "Байтів на рядок##mb_view_bpr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:872
 msgid "Bytes per row (8/16/32)"
 msgstr "Байтів на рядок (8/16/32)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:873
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:874
 msgid "ASCII Column##mb_view_ascii"
 msgstr "Колонка ASCII##mb_view_ascii"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:875
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:876
 msgid "Show or hide ASCII decoded column"
 msgstr "Показати або сховати декодовану ASCII колонку"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:877
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
 msgid "Only in the Logical Z80 region."
 msgstr "Лише в регіоні Логічний Z80."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
 msgid "PC Row##mb_view_pc"
 msgstr "Рядок PC##mb_view_pc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
 msgid "Highlight row containing Z80 PC"
 msgstr "Підсвітити рядок, що містить Z80 PC"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
 msgid "SP Row##mb_view_sp"
 msgstr "Рядок SP##mb_view_sp"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:882
 msgid "Highlight row containing Z80 SP"
 msgstr "Підсвітити рядок, що містить Z80 SP"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:882
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:883
 msgid "Origin Labels##mb_view_origin"
 msgstr "Мітки походження##mb_view_origin"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:883
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:884
 msgid "Show per-row physical origin label (banking-aware)"
 msgstr "Показати мітку фізичного джерела на рядок (з урахуванням банкінгу)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:886
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:887
 msgid "Regions Panel##mb_view_regions"
 msgstr "Панель регіонів##mb_view_regions"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:890
 msgid "Layers Panel##mb_view_layers"
 msgstr "Панель шарів##mb_view_layers"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:894
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:895
 msgid "Search##mb_view_search"
 msgstr "Пошук##mb_view_search"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:936
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
 msgid "Bytes (HEX + ASCII)"
 msgstr "Байти (HEX + ASCII)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
 msgid "Byte sequence (hex)"
 msgstr "Послідовність байтів (hex)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
 msgid "ASCII (current encoding)"
 msgstr "ASCII (поточне кодування)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
 msgid "Word LE (16-bit)"
 msgstr "Слово LE (16-біт)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
 msgid "Word BE (16-bit)"
 msgstr "Слово BE (16-біт)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:942
 msgid "Masked (AA ?? BB)"
 msgstr "Маскований (AA ?? BB)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:942
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:943
 msgid "Regex (POSIX ERE)"
 msgstr "Regex (POSIX ERE)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:943
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:944
 msgid "Expression (per byte)"
 msgstr "Вираз (на байт)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:955
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:956
 msgid "Current region"
 msgstr "Поточний регіон"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:956
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:957
 msgid "All regions (current arch)"
 msgstr "Усі регіони (поточна арх.)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1203
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1204
 msgid "Address##mb_res_addr"
 msgstr "Адреса##mb_res_addr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1204
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1205
 msgid "Region##mb_res_region"
 msgstr "Регіон##mb_res_region"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1205
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1206
 msgid "Preview (hex)##mb_res_prev"
 msgstr "Попередній перегляд (hex)##mb_res_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1309
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1310
 msgid ""
 "What the pattern means: bytes in hex and text, a 16-bit word, bytes with "
 "wildcards (AA ?? BB), a regular expression or an expression evaluated for "
@@ -13715,11 +13726,11 @@ msgstr ""
 "підстановки (AA ?? BB), регулярний вираз або вираз, що обчислюється для "
 "кожного байта."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1318
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1319
 msgid "HEX bytes: AA BB CC (spaces optional)"
 msgstr "HEX байти: AA BB CC (пробіли необов'язкові)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1327
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1328
 msgid ""
 "Text in the encoding of the ASCII column. Typing updates the HEX field; "
 "special characters come from the Char Inserter (+)."
@@ -13727,228 +13738,228 @@ msgstr ""
 "Текст у кодуванні колонки ASCII. Введення оновлює поле HEX; спецсимволи "
 "надає вікно Вставка символів (+)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1334
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1335
 msgid "Insert special character via Char Inserter (palette of MZ/KOI8 glyphs)"
 msgstr "Вставити спецсимвол через Char Inserter (палітра гліфів MZ/KOI8)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1336
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1337
 msgid "Search pattern"
 msgstr "Шаблон пошуку"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1348
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1349
 msgid "Recent patterns"
 msgstr "Останні шаблони"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1368
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1369
 msgid "Find Next##mb_search_next"
 msgstr "Знайти далі##mb_search_next"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1369
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1370
 msgid "Find the next match after the cursor (Enter in the pattern, F3)."
 msgstr "Шукає наступний збіг після курсора (Enter у шаблоні, F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1373
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
 msgid "Previous##mb_search_prev"
 msgstr "Попереднє##mb_search_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1375
 msgid "Find the previous match before the cursor (Shift+F3)."
 msgstr "Шукає попередній збіг перед курсором (Shift+F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1376
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1377
 msgid "Find All##mb_search_all"
 msgstr "Знайти все##mb_search_all"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1377
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1378
 msgid "List all matches in the table below (at most 256)."
 msgstr "Виводить усі збіги в таблицю нижче (щонайбільше 256)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1390
 msgid "Cancel##mb_search_cancel"
 msgstr "Скасувати##mb_search_cancel"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1390
 msgid "Stop the running search (Esc)."
 msgstr "Зупиняє поточний пошук (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1396
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1397
 msgid "Close the search panel (Esc)."
 msgstr "Закриває панель пошуку (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1404
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1405
 msgid "Scope"
 msgstr "Діапазон"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1416
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1417
 msgid "Match Case##mb_search_case"
 msgstr "Враховувати регістр##mb_search_case"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1418
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1419
 msgid ""
 "Upper and lower case letters differ (text and regular expression patterns)."
 msgstr ""
 "Великі й малі літери розрізняються (текстові шаблони та регулярні вирази)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1426
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1427
 #, c-format
 msgid "Searching: %.0f %%"
 msgstr "Пошук: %.0f %%"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1429
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1430
 #, c-format
 msgid "Error: %s"
 msgstr "Помилка: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1432
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1433
 msgid "Canceled"
 msgstr "Скасовано"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1434
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1435
 #, c-format
 msgid "Match at 0x%0*X"
 msgstr "Збіг за 0x%0*X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1441
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1442
 #, c-format
 msgid "Hits: %d"
 msgstr "Збігів: %d"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1443
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1444
 msgid "Clear Results##mb_search_results_clear"
 msgstr "Очистити результати##mb_search_results_clear"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1444
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1445
 msgid "Remove the list of matches."
 msgstr "Прибирає список збігів."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "R/W"
 msgstr "R/W"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "R/O"
 msgstr "R/O"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1565
 msgid "mapped"
 msgstr "відображено"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1565
 msgid "not mapped"
 msgstr "не відображено"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1566
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1567
 #, c-format
 msgid "Z80 base 0x%04X"
 msgstr "База Z80 0x%04X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1569
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1570
 #, c-format
 msgid "PEZIK port %s, bank %d, byte order native"
 msgstr "PEZIK порт %s, банк %d, нативний порядок байтів"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1577
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1578
 #, c-format
 msgid "Cursor 0x%0*X = 0x%02X '%s'"
 msgstr "Курсор 0x%0*X = 0x%02X '%s'"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1580
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1581
 #, c-format
 msgid "Cursor 0x%0*X (no data)"
 msgstr "Курсор 0x%0*X (немає даних)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1584
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1585
 msgid "Edit Mode is on: hex digits or characters write into the region."
 msgstr ""
 "Режим редагування увімкнено: hex-цифри або символи записуються в регіон."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1585
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
 #, c-format
 msgid "Mode: %s (Tab to switch)"
 msgstr "Режим: %s (Tab для перемикання)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1587
 msgid "HEX"
 msgstr "HEX"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1589
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1590
 msgid "Region disconnected - falling back to Logical"
 msgstr "Регіон відключено - повернення до логічного"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1595
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1596
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0x1A"
 msgstr ""
 "Активний заборонений режим (OUT E5) - читання 0xE000-0xFFFF повертає тінь "
 "0x1A"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1596
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1617
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1597
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1618
 msgid "[PROHIBITED]"
 msgstr "[ЗАБОРОНЕНО]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1599
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1600
 msgid ""
 "640px wide screen mode active (DMD bit 2) - VRAM II mapped to 0xA000-0xBFFF"
 msgstr ""
 "Активний 640px широкоекранний режим (DMD біт 2) - VRAM II відображено на "
 "0xA000-0xBFFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1600
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1601
 msgid "[SCRW640]"
 msgstr "[SCRW640]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
 msgid "16-color mode active (DMD bit 1) - 4-plane VRAM addressing"
 msgstr "Активний 16-кольоровий режим (DMD біт 1) - 4-площинна адресація VRAM"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
 msgid "[HICOLOR]"
 msgstr "[HICOLOR]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1607
 msgid "Display bank toggled (DMD bit 5)"
 msgstr "Банк дисплея перемкнено (DMD біт 5)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1607
 msgid "[VBANK]"
 msgstr "[VBANK]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1608
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1609
 msgid "Display Mode Descriptor - GDG register, bit 3 = MZ-700 compat mode"
 msgstr "Display Mode Descriptor - регістр GDG, біт 3 = режим сумісності MZ-700"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1613
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1614
 #, c-format
 msgid "DMD 0x%02X"
 msgstr "DMD 0x%02X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1616
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1617
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0xFF"
 msgstr ""
 "Активний заборонений режим (OUT E5) - читання 0xE000-0xFFFF повертає тінь "
 "0xFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1633
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1634
 #, c-format
 msgid "Annotation: %s"
 msgstr "Анотація: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1637
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1638
 #, c-format
 msgid "KOI8-CS table not loaded - showing identity mapping%s"
 msgstr "Таблиця KOI8-CS не завантажена - показано тотожне відображення%s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1638
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1639
 msgid " (current encoding affected)"
 msgstr " (вплинуло на поточне кодування)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1894
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1895
 msgid "Regions"
 msgstr "Регіони"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2429
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2439
 msgid "No region available"
 msgstr "Немає доступного регіону"
 
@@ -16523,164 +16534,164 @@ msgstr "За PC###profiler_tab_pc"
 msgid "Coverage###profiler_tab_cov"
 msgstr "Покриття###profiler_tab_cov"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:687
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:688
 msgid "Cannot create the log file; the log was turned off."
 msgstr "Не вдалося створити файл журналу; журнал вимкнено."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1441
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1442
 #: src/ui-imgui/debugger/psg_wave_draw.cpp:81
 msgid "no data"
 msgstr "немає даних"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #, c-format
 msgid "Channel %u (%s)"
 msgstr "Канал %u (%s)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #: src/ui-imgui/debugger/psg_window.cpp:86
 msgid "NOISE"
 msgstr "ШУМ"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #: src/ui-imgui/debugger/psg_window.cpp:85
 msgid "TONE"
 msgstr "ТОН"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1673
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1674
 msgid "No notes recorded yet. Play some audio to populate the piano roll."
 msgstr "Ще не записано жодних нот. Відтворіть аудіо для заповнення піанорола."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1685
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1686
 msgctxt "piano roll"
 msgid "NS"
 msgstr "Шум"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1831
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1832
 #, c-format
 msgid "Channel %u, chip %u"
 msgstr "Канал %u, чіп %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1834
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1835
 msgid "Pitch: Noise"
 msgstr "Висота: шум"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1840
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1841
 #, c-format
 msgid "Pitch: %s (MIDI %d), %+d cents"
 msgstr "Висота: %s (MIDI %d), %+d центів"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1844
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1845
 #, c-format
 msgid "Duration: %.3f s"
 msgstr "Тривалість: %.3f с"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1845
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1846
 #, c-format
 msgid "Velocity: %u"
 msgstr "Швидкість: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1854
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1855
 #, c-format
 msgid "Volume changes: %u (attenuation %u to %u)"
 msgstr "Зміни гучності: %u (послаблення від %u до %u)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1858
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1859
 msgid "overflowed"
 msgstr "переповнено"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1860
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1861
 msgid "active"
 msgstr "активно"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2717
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2718
 msgid "Export PSG notes as CSV"
 msgstr "Експортувати ноти PSG як CSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2745
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2746
 msgid "Export PSG notes as MIDI"
 msgstr "Експортувати ноти PSG як MIDI"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2778
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2779
 #, c-format
 msgid "Exported to %s, notes: %u"
 msgstr "Експортовано до %s, нот: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3060
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3061
 msgid "Logs"
 msgstr "Журнали"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log samples"
 msgstr "Журнал семплів"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log events"
 msgstr "Журнал подій"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log writes"
 msgstr "Журнал записів"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3066
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
 msgid "Write per-frame sample log to TSV file"
 msgstr "Записати журнал семплів на кадр у TSV файл"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3068
 msgid "Write state machine event log to TSV file"
 msgstr "Записати журнал подій кінцевого автомата у TSV файл"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3068
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3069
 msgid "Log every PSG register write to file (1:1 reconstruction)"
 msgstr "Записувати кожен запис у регістр PSG у файл (реконструкція 1:1)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3085
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
-#: src/ui-imgui/videorec/videorec_menu.cpp:138
-#: src/ui-imgui/videorec/videorec_menu.cpp:205
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
+#: src/ui-imgui/videorec/videorec_menu.cpp:139
+#: src/ui-imgui/videorec/videorec_menu.cpp:206
 msgid "REC"
 msgstr "REC"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3088
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 msgid "waiting"
 msgstr "очікує"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3120
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3121
 #, c-format
 msgid "%u rows"
 msgstr "Рядків: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3165
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3166
 msgid "Open the folder with the logs in the file manager"
 msgstr "Відкрити теку з журналами у файловому менеджері"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3190
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
 msgid "Export MIDI...###PSGScopeExportMidiBtn"
 msgstr "Експорт MIDI...###PSGScopeExportMidiBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3192
 msgid "Save the recorded notes as a MIDI file"
 msgstr "Зберегти записані ноти як файл MIDI"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3192
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3196
 msgid "No notes recorded yet"
 msgstr "Ще не записано жодних нот"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3194
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
 msgid "Export CSV...###PSGScopeExportCsvBtn"
 msgstr "Експорт CSV...###PSGScopeExportCsvBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3196
 msgid "Save the recorded notes as a CSV table"
 msgstr "Зберегти записані ноти як таблицю CSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3200
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3201
 msgid "Tempo BPM"
 msgstr "Темп BPM"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3204
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3205
 msgid ""
 "Tempo written into the MIDI file (40 to 300 BPM); the timing of the notes "
 "does not change"
@@ -16688,32 +16699,32 @@ msgstr ""
 "Темп, записаний у файл MIDI (від 40 до 300 BPM); часове розташування нот не "
 "змінюється"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3209
 msgid "Clear...###PSGScopeClearBtn"
 msgstr "Очистити...###PSGScopeClearBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3209
 msgid "Reset scope sample buffer and recorded notes"
 msgstr "Скинути буфер семплів осцилоскопа та записані ноти"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 msgid "Last 10s"
 msgstr "Останні 10с"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 msgid "Last 30s"
 msgstr "Останні 30с"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3231
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3232
 #, c-format
 msgid "CH%u"
 msgstr "CH%u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3232
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3233
 msgid "CH3 (Noise)"
 msgstr "CH3 (шум)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3244
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3245
 msgid ""
 "Stereo: the left half of a swatch is the left chip, the right half the right "
 "chip"
@@ -16721,32 +16732,32 @@ msgstr ""
 "Стерео: ліва половина кольорового квадратика - лівий чіп, права половина - "
 "правий чіп"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3286
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3287
 msgid "Time"
 msgstr "Час"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3288
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3289
 #, c-format
 msgid "Notes: %u"
 msgstr "Ноти: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3294
 msgid "Emulation paused, nothing is captured"
 msgstr "Емуляцію призупинено, нічого не записується"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3302
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3303
 msgid "Emulated time recorded by the scope since it started or since Clear"
 msgstr "Емульований час, записаний вікном від початку або від Clear"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3339
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3340
 msgid "Export error"
 msgstr "Помилка експорту"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3340
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3341
 msgid "Log error"
 msgstr "Помилка журналу"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3344
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3345
 #, c-format
 msgid ""
 "The %u recorded notes and the history of the strips are deleted. Logs and "
@@ -16755,31 +16766,31 @@ msgstr ""
 "Записані ноти (%u) та історію смуг буде видалено. Журнали та експортовані "
 "файли залишаться."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3346
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3347
 msgid "Clear Recorded Notes?"
 msgstr "Очистити записані ноти?"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3347
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3348
 msgid "Clear###PSGScopeClearConfirm"
 msgstr "Очистити###PSGScopeClearConfirm"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3404
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3405
 msgid "PSG Audio Scope###PSGAudioScope"
 msgstr "Аудіо осцилоскоп PSG###PSGAudioScope"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG (chip 0)"
 msgstr "PSG (чіп 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG Left (chip 0)"
 msgstr "PSG Лівий (чіп 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG Right (chip 1)"
 msgstr "PSG Правий (чіп 1)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3441
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3442
 msgid "Piano roll"
 msgstr "Піанорол"
 
@@ -17063,7 +17074,7 @@ msgid "1 = a write into the buffer has happened"
 msgstr "1 = відбувся запис у буфер"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:414
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:147
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:705
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:876
@@ -21317,35 +21328,43 @@ msgstr ""
 "Носій було змінено після показу вікна Незбережені зміни, тому нічого не "
 "виконано і жодні зміни не відкинуто. За потреби повторіть дію."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:269
+#: src/ui-imgui/devices/media_exit_dialog.cpp:274
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:271
+#: src/ui-imgui/devices/media_exit_dialog.cpp:276
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
 msgid "Floppy drive FDD %d"
 msgstr "Дисковод FDD %d"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:443
+#: src/ui-imgui/devices/media_exit_dialog.cpp:448
 msgid "Save the image as"
 msgstr "Зберегти образ як"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:576
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
+#: src/ui-imgui/devices/media_exit_dialog.cpp:581
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:182
 msgid "Unknown error"
 msgstr "Невідома помилка"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:579
+#: src/ui-imgui/devices/media_exit_dialog.cpp:584
 msgid ""
 "The current image was saved to the file below. Open this file next time."
 msgstr ""
 "Поточний образ збережено у файлі нижче. Наступного разу відкрийте цей файл."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:588
+#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+msgid ""
+"The current image is complete in the recovery copy below. The original file "
+"holds what was written to it in the meantime."
+msgstr ""
+"Поточний образ повністю збережено в копії для відновлення нижче. Початковий "
+"файл містить те, що тим часом було до нього записано."
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:596
 msgid ""
 "The current image is complete in the recovery copy below. Open the copy next "
 "time: the original file may be incomplete."
@@ -21353,7 +21372,7 @@ msgstr ""
 "Поточний образ повністю міститься у резервній копії нижче. Наступного разу "
 "відкрийте копію: вихідний файл може бути неповним."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:592
+#: src/ui-imgui/devices/media_exit_dialog.cpp:600
 msgid ""
 "The current data could not be saved anywhere. The recovery copy below holds "
 "an older state from an earlier failed save."
@@ -21361,26 +21380,31 @@ msgstr ""
 "Поточні дані не вдалося нікуди зберегти. Резервна копія нижче містить "
 "старіший стан із попереднього невдалого збереження."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:597
+#: src/ui-imgui/devices/media_exit_dialog.cpp:605
 msgid "The current data could not be saved anywhere and no copy exists."
 msgstr "Поточні дані не вдалося нікуди зберегти, і жодної копії немає."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:607
+#: src/ui-imgui/devices/media_exit_dialog.cpp:615
 #, c-format
 msgid "Save as failed: %s"
 msgstr "Не вдалося зберегти як: %s"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:644
-#: src/ui-imgui/devices/media_exit_dialog.cpp:712
+#: src/ui-imgui/devices/media_exit_dialog.cpp:627
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:202
+msgid "Overwrite the file"
+msgstr "Перезаписати файл"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:659
+#: src/ui-imgui/devices/media_exit_dialog.cpp:727
 msgid "Quitting"
 msgstr "Завершення"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:655
-#: src/ui-imgui/devices/media_exit_dialog.cpp:845
+#: src/ui-imgui/devices/media_exit_dialog.cpp:670
+#: src/ui-imgui/devices/media_exit_dialog.cpp:866
 msgid "Cancel quit"
 msgstr "Скасувати вихід"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:659
+#: src/ui-imgui/devices/media_exit_dialog.cpp:674
 msgid ""
 "The replay playback could not be stopped, so the emulator cannot save the "
 "disk images and quit yet."
@@ -21388,25 +21412,25 @@ msgstr ""
 "Не вдалося зупинити відтворення повтору, тому емулятор поки не може зберегти "
 "образи дисків і завершити роботу."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:663
-#: src/ui-imgui/devices/media_exit_dialog.cpp:849
+#: src/ui-imgui/devices/media_exit_dialog.cpp:678
+#: src/ui-imgui/devices/media_exit_dialog.cpp:870
 msgid "Retry"
 msgstr "Повторити"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:739
-#: src/ui-imgui/devices/media_exit_dialog.cpp:980
+#: src/ui-imgui/devices/media_exit_dialog.cpp:754
+#: src/ui-imgui/devices/media_exit_dialog.cpp:1006
 msgid "Saving disk images..."
 msgstr "Збереження образів дисків..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:764
+#: src/ui-imgui/devices/media_exit_dialog.cpp:779
 msgid "Stopping replay playback..."
 msgstr "Зупинка відтворення повтору..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:777
+#: src/ui-imgui/devices/media_exit_dialog.cpp:792
 msgid "Disk images not saved"
 msgstr "Образи дисків не збережено"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:791
+#: src/ui-imgui/devices/media_exit_dialog.cpp:806
 msgid ""
 "The emulator could not save these disk images to their files. Choose what to "
 "do before it quits."
@@ -21414,34 +21438,34 @@ msgstr ""
 "Емулятор не зміг зберегти ці образи дисків у їхні файли. Виберіть, що робити "
 "перед виходом."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/message/message_window.cpp:199
 msgid "Error"
 msgstr "Помилка"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Data"
 msgstr "Дані"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Recovery copy"
 msgstr "Резервна копія"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Saved as"
 msgstr "Збережено як"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:828
+#: src/ui-imgui/devices/media_exit_dialog.cpp:849
 msgid "All images are saved in other files. Open those files next time."
 msgstr ""
 "Усі образи збережено в інших файлах. Наступного разу відкрийте ці файли."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:833
+#: src/ui-imgui/devices/media_exit_dialog.cpp:854
 msgid "Quit anyway loses the changes that have no complete copy."
 msgstr "Усе одно вийти означає втрату змін, які не мають повної копії."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:838
+#: src/ui-imgui/devices/media_exit_dialog.cpp:859
 msgid ""
 "Quit anyway keeps the recovery copies: open them next time instead of the "
 "original files."
@@ -21449,15 +21473,15 @@ msgstr ""
 "Усе одно вийти залишає резервні копії: наступного разу відкрийте їх замість "
 "вихідних файлів."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:848
+#: src/ui-imgui/devices/media_exit_dialog.cpp:869
 msgid "Quit anyway"
 msgstr "Усе одно вийти"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:863
+#: src/ui-imgui/devices/media_exit_dialog.cpp:884
 msgid "Quit"
 msgstr "Вийти"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:952
+#: src/ui-imgui/devices/media_exit_dialog.cpp:978
 msgid "Saving the disk image..."
 msgstr "Збереження образу диска..."
 
@@ -21493,19 +21517,29 @@ msgstr "Відключити без збереження"
 msgid "Change without saving"
 msgstr "Змінити без збереження"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:151
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:162
 msgid "The changes could not be saved, so nothing was changed."
 msgstr "Не вдалося зберегти зміни, тому нічого не змінено."
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 msgid "Medium"
 msgstr "Носій"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:161
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:172
 msgid "Unknown medium"
 msgstr "Невідомий носій"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:178
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:191
+msgid ""
+"Overwriting the file discards what was written to it in the meantime. "
+"Continuing without saving keeps the file as it is now; the unsaved changes "
+"of this medium then stay only in the copy."
+msgstr ""
+"Перезапис файлу знищить те, що тим часом було до нього записано. Якщо "
+"продовжити без збереження, файл залишиться таким, як є; незбережені зміни "
+"цього носія тоді залишаться лише в копії."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:194
 msgid ""
 "You can fix the cause (for example make the file writable) and try again, or "
 "continue without saving: the unsaved changes of this medium are then lost."
@@ -21752,7 +21786,7 @@ msgstr "Налаштування джойстика"
 msgid "Apply"
 msgstr "Застосувати"
 
-#: src/ui-imgui/main_window.cpp:133
+#: src/ui-imgui/main_window.cpp:134
 msgid "No audio device - running without sound"
 msgstr "Немає аудіопристрою - робота без звуку"
 
@@ -22579,6 +22613,61 @@ msgstr ""
 "Порт 0xF2 як і раніше використовується як моно PSG (лівий + правий канал).\n"
 "Порт 0xF3 — лише PSG0 (лівий), а порт 0xF9 — лише PSG1 (правий)."
 
+#: src/ui-imgui/open_files_ui.cpp:63
+#, c-format
+msgid ""
+"The disk image %s was not inserted: FD controller FDC0 is not connected."
+msgstr "Образ диска %s не вставлено: контролер дискет FDC0 не підключено."
+
+#: src/ui-imgui/open_files_ui.cpp:65
+#, c-format
+msgid "The disk image %s was not inserted: there are only 4 floppy drives."
+msgstr "Образ диска %s не вставлено: є лише 4 дисководи."
+
+#: src/ui-imgui/open_files_ui.cpp:67 src/ui-imgui/open_files_ui.cpp:102
+#: src/ui-imgui/open_files_ui.cpp:133
+#, c-format
+msgid "The file path is too long: %s"
+msgstr "Шлях до файлу задовгий: %s"
+
+#: src/ui-imgui/open_files_ui.cpp:70
+#, c-format
+msgid ""
+"The disk image %s was not inserted: this computer has no floppy disk "
+"controller."
+msgstr "Образ диска %s не вставлено: цей комп'ютер не має контролера дискет."
+
+#: src/ui-imgui/open_files_ui.cpp:94
+#, c-format
+msgid ""
+"The disk image %s was not inserted: Quick Disk is controlled by Unicard."
+msgstr "Образ диска %s не вставлено: Quick Disk керується Unicard."
+
+#: src/ui-imgui/open_files_ui.cpp:104
+#, c-format
+msgid "The disk image %s was not inserted: this computer has no Quick Disk."
+msgstr "Образ диска %s не вставлено: цей комп'ютер не має Quick Disk."
+
+#: src/ui-imgui/open_files_ui.cpp:120
+#, c-format
+msgid "File not found: %s"
+msgstr "Файл не знайдено: %s"
+
+#: src/ui-imgui/open_files_ui.cpp:141
+#, c-format
+msgid ""
+"The emulator cannot open this file: %s\n"
+"\n"
+"Supported "
+"files: .dsk, .mzq, .qdf, .mzf, .tmz, .tzx, .mzt, .m12, .tap, .wav, .mzs "
+"and .mzr."
+msgstr ""
+"Емулятор не може відкрити цей файл: %s\n"
+"\n"
+"Підтримувані "
+"файли: .dsk, .mzq, .qdf, .mzf, .tmz, .tzx, .mzt, .m12, .tap, .wav, .mzs "
+"та .mzr."
+
 #: src/ui-imgui/overlay/overlay.cpp:119
 msgid "Media"
 msgstr "Носії"
@@ -22740,7 +22829,7 @@ msgstr "Швидке завантаження"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1226
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:154
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:195
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:194
 msgid "Screenshot"
 msgstr "Знімок екрана"
 
@@ -22938,36 +23027,36 @@ msgstr "Налаштування джойстика..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1303
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:163
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:199
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:659
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:198
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:658
 msgid "Save Screenshot As..."
 msgstr "Зберегти знімок екрана як..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1304
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:166
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:204
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:203
 msgid "Record Changed Frames"
 msgstr "Записувати змінені кадри"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1307
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
-#: src/ui-imgui/videorec/videorec_menu.cpp:115
+#: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Start Recording"
 msgstr "Почати запис"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1308
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:195
-#: src/ui-imgui/videorec/videorec_menu.cpp:135
-#: src/ui-imgui/videorec/videorec_menu.cpp:442
+#: src/ui-imgui/videorec/videorec_menu.cpp:136
+#: src/ui-imgui/videorec/videorec_menu.cpp:441
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Pause Recording"
 msgstr "Призупинити запис"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1309
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:199
-#: src/ui-imgui/videorec/videorec_menu.cpp:453
+#: src/ui-imgui/videorec/videorec_menu.cpp:452
 msgid "Record in Real Time"
 msgstr "Записувати в реальному часі"
 
@@ -23192,20 +23281,20 @@ msgid "Insert selected"
 msgstr "Вставити вибране"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:159
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:164
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:196
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:657
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:165
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:195
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:656
 msgid "Save Screenshot"
 msgstr "Зберегти знімок екрана"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:183
-#: src/ui-imgui/videorec/videorec_menu.cpp:434
+#: src/ui-imgui/videorec/videorec_menu.cpp:433
 msgid "Video Recording"
 msgstr "Запис відео"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
-#: src/ui-imgui/videorec/videorec_menu.cpp:115
+#: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Stop Recording"
 msgstr "Зупинити запис"
@@ -23460,36 +23549,36 @@ msgstr ""
 "Увімкніть Слухати, щоб чути зміни, поки меню відкрите. Емульований комп'ютер "
 "працює далі без введення з клавіатури."
 
-#: src/ui-imgui/overlay/overlay_view.cpp:826
-#: src/ui-imgui/overlay/overlay_view.cpp:927
+#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:931
 msgid "Standard Sharp MZ-800 ROM"
 msgstr "Стандартний Sharp MZ-800 ROM"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:827
+#: src/ui-imgui/overlay/overlay_view.cpp:831
 msgid "JSS ROMs"
 msgstr "JSS ROMs"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:828
+#: src/ui-imgui/overlay/overlay_view.cpp:832
 msgid "JSS v1.08C - for MZ-1R18"
 msgstr "JSS v1.08C - for MZ-1R18"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:829
+#: src/ui-imgui/overlay/overlay_view.cpp:833
 msgid "JSS v1.06A - for Pezik"
 msgstr "JSS v1.06A - for Pezik"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:834
 msgid "Willy ROMs"
 msgstr "Willy ROMs"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:835
 msgid "Willy - English"
 msgstr "Willy - Англійська"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:832
+#: src/ui-imgui/overlay/overlay_view.cpp:836
 msgid "Willy - German"
 msgstr "Willy - Німецька"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:833
+#: src/ui-imgui/overlay/overlay_view.cpp:837
 msgid "Willy - Japanese"
 msgstr "Willy - Японська"
 
@@ -23740,28 +23829,28 @@ msgstr "ROM CMT Hack патчу"
 msgid "Used only when CMT hack patch is set to Custom ROM."
 msgstr "Використовується лише коли CMT Hack патч має значення Власний ROM."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:88
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:89
 msgid "The emulator screen is not available"
 msgstr "Екран емулятора недоступний"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:129
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:130
 #, c-format
 msgid "Screenshot saved (%u x %u): %s"
 msgstr "Знімок екрана збережено (%u x %u): %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:133
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:134
 #, c-format
 msgid "Cannot save screenshot to '%s': %s"
 msgstr "Не вдалося зберегти знімок екрана до '%s': %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:134
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:135
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:179
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:263
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:277
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:262
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:276
 msgid "Screenshot Error"
 msgstr "Помилка знімка екрана"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:208
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:207
 msgid ""
 "Saves a PNG of every emulated frame that differs from the previous one (area "
 "and scale from Settings) until you stop it."
@@ -23769,100 +23858,100 @@ msgstr ""
 "Зберігає PNG кожного емульованого кадру, що відрізняється від попереднього "
 "(область і масштаб із налаштувань), доки ви не зупините запис."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:212
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:211
 msgid "Screenshot Control..."
 msgstr "Керування знімками екрана..."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:262
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:261
 #, c-format
 msgid "Cannot start the frame series: %s"
 msgstr "Не вдалося запустити серію кадрів: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:276
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:275
 #, c-format
 msgid "Frame series stopped after %u files: %s"
 msgstr "Серію кадрів зупинено після %u файлів: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:280
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:279
 #, c-format
 msgid "Frame series saved: %u files of %u frames to %s"
 msgstr "Серію кадрів збережено: %u файлів з %u кадрів до %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:295
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:294
 #, c-format
 msgid "FRAMES %u / %u"
 msgstr "КАДРИ %u / %u"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:337
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:336
 msgid "Native (computer dots, 320 or 640 wide)"
 msgstr "Рідний (точки комп'ютера, ширина 320 або 640)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:338
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:337
 msgid "1x"
 msgstr "1x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:339
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:338
 msgid "2x (window at 100 %)"
 msgstr "2x (вікно на 100 %)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:340
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:339
 msgid "3x"
 msgstr "3x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:341
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:340
 msgid "4x"
 msgstr "4x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:356
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:355
 #, c-format
 msgid "Image size: %u x %u or %u x %u (640-dot modes)"
 msgstr "Розмір зображення: %u x %u або %u x %u (режими 640 точок)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:359
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:358
 #, c-format
 msgid "Image size: %u x %u"
 msgstr "Розмір зображення: %u x %u"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
 msgid "Area"
 msgstr "Область"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:630
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:633
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:637
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:641
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:629
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:640
 msgid "Frame series"
 msgstr "Серія кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:605
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:376
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
 msgid "Whole frame with border"
 msgstr "Увесь кадр з рамкою"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:376
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
 msgid "Picture without border"
 msgstr "Зображення без рамки"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:380
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:379
 msgid "Default (screenshots folder)"
 msgstr "Типово (тека screenshots)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:390
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:389
 msgid "Screenshot Settings"
 msgstr "Налаштування знімка екрана"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:422
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:421
 msgid "1x drops every second column in the 640-dot modes."
 msgstr "1x у режимах 640 точок пропускає кожен другий стовпець."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:458
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:457
 msgid "Only changed frames"
 msgstr "Лише змінені кадри"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:459
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:458
 msgid ""
 "Checked: Record Changed Frames saves only frames that differ from the last "
 "saved one. Unchecked: every emulated frame."
@@ -23870,75 +23959,75 @@ msgstr ""
 "Позначено: Записувати змінені кадри зберігає лише кадри, що відрізняються "
 "від останнього збереженого. Не позначено: кожен емульований кадр."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:467
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:466
 msgid "Save Screenshot saves the picture shown in the window."
 msgstr "Зберегти знімок екрана зберігає зображення, показане у вікні."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:468
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:467
 msgid "Record Changed Frames saves emulated frames into a new folder."
 msgstr "Записувати змінені кадри зберігає емульовані кадри до нової теки."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:568
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:567
 msgid "Screenshot Control"
 msgstr "Керування знімками екрана"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:585
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:584
 msgid "Frame series off"
 msgstr "Серію кадрів вимкнено"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:588
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:587
 msgid "Frame series recording"
 msgstr "Триває серія кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:591
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:590
 msgid "Frame series writing"
 msgstr "Серія кадрів записується"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:594
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:593
 msgid "Frame series failed"
 msgstr "Серія кадрів не вдалася"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:615
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:617
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:622
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:614
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:616
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:621
 msgid "Last screenshot"
 msgstr "Останній знімок"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:628
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:627
 #, c-format
 msgid "Recording: %u files of %u frames"
 msgstr "Запис: %u файлів з %u кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:631
 #, c-format
 msgid "Writing: %u files"
 msgstr "Запис файлів: %u"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:635
 #, c-format
 msgid "Stopped after %u files: %s"
 msgstr "Зупинено після %u файлів: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:639
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:638
 #, c-format
 msgid "Last: %u files of %u frames"
 msgstr "Остання: %u файлів з %u кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:645
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:644
 msgid "Series folder"
 msgstr "Тека серії"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
 msgid "Start Frame Series"
 msgstr "Почати серію кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:653
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
 msgid "Stop Frame Series"
 msgstr "Зупинити серію кадрів"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:666
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:665
 msgid ""
 "The frame series saves a PNG of every changed emulated frame into a new "
 "folder."
@@ -26590,139 +26679,139 @@ msgstr "Дата збірки"
 msgid "Setup"
 msgstr "Налаштування"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:43
+#: src/ui-imgui/videorec/videorec_menu.cpp:44
 msgid "Video recording is not initialized"
 msgstr "Запис відео не ініціалізовано"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:44
+#: src/ui-imgui/videorec/videorec_menu.cpp:45
 msgid "Video recording is already running"
 msgstr "Запис відео вже триває"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:45
+#: src/ui-imgui/videorec/videorec_menu.cpp:46
 msgid "Video encoder error"
 msgstr "Помилка відеокодера"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:46
+#: src/ui-imgui/videorec/videorec_menu.cpp:47
 msgid "Cannot create video encoder"
 msgstr "Не вдалося створити відеокодер"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:47
+#: src/ui-imgui/videorec/videorec_menu.cpp:48
 msgid "Video file write error"
 msgstr "Помилка запису відеофайлу"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:48
+#: src/ui-imgui/videorec/videorec_menu.cpp:49
 msgid "Video file write error (disk full?)"
 msgstr "Помилка запису відеофайлу (диск заповнено?)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:49
+#: src/ui-imgui/videorec/videorec_menu.cpp:50
 msgid "Video file truncate error"
 msgstr "Помилка обрізання відеофайлу"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:50
+#: src/ui-imgui/videorec/videorec_menu.cpp:51
 msgid "Cannot finalize the video file"
 msgstr "Не вдалося завершити відеофайл"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:51
+#: src/ui-imgui/videorec/videorec_menu.cpp:52
 msgid "Cannot write the cuts file (.cuts.json)"
 msgstr "Не вдалося записати файл монтажу (.cuts.json)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:99
+#: src/ui-imgui/videorec/videorec_menu.cpp:100
 msgid "Discard frames (seamless)"
 msgstr "Відкинути кадри (без шва)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:100
+#: src/ui-imgui/videorec/videorec_menu.cpp:101
 msgid "Keep as cut with transition"
 msgstr "Залишити як склейку з переходом"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:135
+#: src/ui-imgui/videorec/videorec_menu.cpp:136
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Resume Recording"
 msgstr "Продовжити запис"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:146
+#: src/ui-imgui/videorec/videorec_menu.cpp:147
 msgid "STARTING"
 msgstr "ЗАПУСК"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:146
+#: src/ui-imgui/videorec/videorec_menu.cpp:147
 msgid "IDLE"
 msgstr "ОЧІКУВАННЯ"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:174
-#: src/ui-imgui/videorec/videorec_menu.cpp:191
+#: src/ui-imgui/videorec/videorec_menu.cpp:175
+#: src/ui-imgui/videorec/videorec_menu.cpp:192
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:334
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:425
 msgid "Real time"
 msgstr "Реальний час"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:174
-#: src/ui-imgui/videorec/videorec_menu.cpp:196
+#: src/ui-imgui/videorec/videorec_menu.cpp:175
+#: src/ui-imgui/videorec/videorec_menu.cpp:197
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:334
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:425
 msgid "Emulated time"
 msgstr "Емульований час"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:183
+#: src/ui-imgui/videorec/videorec_menu.cpp:184
 msgid "Real time (live)"
 msgstr "Реальний час (наживо)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:185
+#: src/ui-imgui/videorec/videorec_menu.cpp:186
 msgid "Real time (frozen picture)"
 msgstr "Реальний час (застиглий кадр)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:187
+#: src/ui-imgui/videorec/videorec_menu.cpp:188
 msgid "Real time (not writing)"
 msgstr "Реальний час (без запису)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:195
+#: src/ui-imgui/videorec/videorec_menu.cpp:196
 msgid "Emulated time (real time requested)"
 msgstr "Емульований час (запитано реальний час)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:203
+#: src/ui-imgui/videorec/videorec_menu.cpp:204
 msgid "real-time"
 msgstr "реальний час"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:203
+#: src/ui-imgui/videorec/videorec_menu.cpp:204
 msgid "emulated"
 msgstr "емульований час"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:205
+#: src/ui-imgui/videorec/videorec_menu.cpp:206
 msgid "PAUSE"
 msgstr "ПАУЗА"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:210
+#: src/ui-imgui/videorec/videorec_menu.cpp:211
 msgid "Gameplay showcase"
 msgstr "Демонстрація гри"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:211
+#: src/ui-imgui/videorec/videorec_menu.cpp:212
 msgid "Live / tutorial"
 msgstr "Наживо / посібник"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:291
+#: src/ui-imgui/videorec/videorec_menu.cpp:292
 #, c-format
 msgid "Recording failed: %s"
 msgstr "Запис не вдався: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:292
+#: src/ui-imgui/videorec/videorec_menu.cpp:293
 #: src/ui-imgui/videorec/videorec_menu.cpp:425
 msgid "Video Recording Error"
 msgstr "Помилка запису відео"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:320
+#: src/ui-imgui/videorec/videorec_menu.cpp:321
 msgid "Recording will start when emulation resumes"
 msgstr "Запис почнеться після відновлення емуляції"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:356
+#: src/ui-imgui/videorec/videorec_menu.cpp:357
 #, c-format
 msgid "Recording time base: %s"
 msgstr "Часова база запису: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:446
+#: src/ui-imgui/videorec/videorec_menu.cpp:445
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:265
 msgid "Add Marker"
 msgstr "Додати мітку"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:458
+#: src/ui-imgui/videorec/videorec_menu.cpp:457
 msgid ""
 "Checked: the recording follows real time (what was on the screen and in the "
 "speakers). Unchecked: emulated time (one emulated frame = one video frame)."
@@ -26730,25 +26819,25 @@ msgstr ""
 "Позначено: запис іде за реальним часом (що було на екрані й у динаміках). Не "
 "позначено: емульований час (один емульований кадр = один кадр відео)."
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:472
+#: src/ui-imgui/videorec/videorec_menu.cpp:471
 msgid "Remote Control..."
 msgstr "Дистанційне керування..."
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:543
+#: src/ui-imgui/videorec/videorec_menu.cpp:542
 msgid "Recording started"
 msgstr "Запис розпочато"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:546
+#: src/ui-imgui/videorec/videorec_menu.cpp:545
 #, c-format
 msgid "Recording saved: %s"
 msgstr "Запис збережено: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:555
+#: src/ui-imgui/videorec/videorec_menu.cpp:554
 #, c-format
 msgid "Retake: rewound to %s"
 msgstr "Перезйомка: перемотано до %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:558
+#: src/ui-imgui/videorec/videorec_menu.cpp:557
 msgid "Recording seam (snapshot loaded)"
 msgstr "Шов у записі (завантажено знімок)"
 

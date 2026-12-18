@@ -7,6 +7,7 @@
  * License: GPLv3.
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include <glib.h>
@@ -145,4 +146,66 @@ bool fdc_fileid_same(const st_FDC_FILEID *a, const st_FDC_FILEID *b)
     if (strcmp(a->path_key, b->path_key) == 0)
         return true;
     return a->has_id && b->has_id && a->volume == b->volume && a->file == b->file;
+}
+
+
+/** @brief Počáteční hodnota FNV-1a 64. */
+#define FDC_FILEPRINT_FNV_OFFSET 14695981039346656037ULL
+/** @brief Násobitel FNV-1a 64. */
+#define FDC_FILEPRINT_FNV_PRIME 1099511628211ULL
+
+
+/**
+ * @brief Přidá bajty k otisku (výsledek nezávisí na rozdělení do volání).
+ * @param p    Otisk s platnou počáteční hodnotou.
+ * @param data Bajty.
+ * @param size Počet bajtů.
+ */
+static void fdc_fileprint_add(st_FDC_FILEPRINT *p, const uint8_t *data, size_t size)
+{
+    uint64_t hash = p->hash;
+    for (size_t i = 0; i < size; i++)
+        hash = (hash ^ data[i]) * FDC_FILEPRINT_FNV_PRIME;
+    p->hash = hash;
+    p->size += size;
+}
+
+
+void fdc_fileprint_data(st_FDC_FILEPRINT *p, const void *data, size_t size)
+{
+    memset(p, 0, sizeof(*p));
+    if (!data)
+        return;
+    p->hash = FDC_FILEPRINT_FNV_OFFSET;
+    fdc_fileprint_add(p, (const uint8_t *)data, size);
+    p->valid = 1;
+}
+
+
+void fdc_fileprint_file(st_FDC_FILEPRINT *p, const char *path)
+{
+    memset(p, 0, sizeof(*p));
+    FILE *f = (path && path[0]) ? g_fopen(path, "rb") : NULL;
+    if (!f)
+        return;
+    p->hash = FDC_FILEPRINT_FNV_OFFSET;
+    uint8_t buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        fdc_fileprint_add(p, buf, n);
+    if (ferror(f))
+        memset(p, 0, sizeof(*p));
+    else
+        p->valid = 1;
+    fclose(f);
+}
+
+
+bool fdc_fileprint_file_changed(const st_FDC_FILEPRINT *p, const char *path)
+{
+    if (!p || !p->valid)
+        return false;
+    st_FDC_FILEPRINT now;
+    fdc_fileprint_file(&now, path);
+    return now.valid && (now.size != p->size || now.hash != p->hash);
 }

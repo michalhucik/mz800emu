@@ -1,3 +1,7 @@
+	- Soubory z příkazové řádky a puštěné na okno - emulátor nově otevře soubor zadaný bez volby (mz800emu hra.mzf) i soubor přetažený na hlavní okno: disketu, Quick Disk, pásku, program MZF, snapshot a záznam vstupů. Dosud se soubor bez volby tiše ignoroval a soubor puštěný mimo okno Virtual CMT také. Když stejný emulátor se stejným konfiguračním adresářem už běží, soubory se otevřou v něm; nový emulátor spustí --new-process. Viz README.md, oddíl Otevření souborů.
+	
+	- Disketa a Quick Disk - emulátor nově nepřepíše obraz, který od vložení nebo posledního uložení změnil jiný program. Změny uloží do obnovovací kopie a okno Unsaved changes nebo Disk images not saved nabídne Overwrite the file. Dosud se cizí změny bez varování ztratily. Režimu direct se to netýká. Viz README.md, oddíl Uložení obrazu diskety a Quick Disku.
+	
 	- BUGFIX: Ukládání souborů - když se při ukládání zaplnil disk, emulátor mohl ohlásit úspěch, ačkoli soubor nebyl celý (i ve verzi 2.0.8). Týkalo se to breakpointů, záložek, watchů, symbolů, poznámek a výřezů z Memory Browseru, exportu porovnání pamětí, obsahu MemExt, zkrácených souborů MZF, Memory Heatmap a trace. Nově se ohlásí chyba.
 	
 	- BUGFIX: Memory Browser - šipky, Page Up, Page Down, Home, End a v editaci Tab hýbaly kromě kurzoru i výběrem prvků okna a Enter pak mohl stisknout tlačítko v liště (i ve verzi 2.0.8). Nově patří jen hex pohledu. V editaci ASCII jde nově psát i znaky přes AltGr (@, #, {, } a další). Viz debugger/memory-browser/edit-tools.md.

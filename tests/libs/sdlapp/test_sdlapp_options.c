@@ -416,6 +416,50 @@ void test_all_traces_combined_with_per_subsystem_passes(void)
 }
 
 
+/** @brief Argument, který není volba ani její hodnota, je soubor. */
+void test_files_without_option(void)
+{
+    char *argv[] = { (char *)"prog", (char *)"a.dsk", (char *)"--dir", (char *)"d", (char *)"-", (char *)"",
+                     (char *)"--no-save", (char *)"b.mzf" };
+    TEST_ASSERT_TRUE(run_validate(8, argv));
+    TEST_ASSERT_EQUAL_INT(2, sdlapp_option_file_count());
+    TEST_ASSERT_EQUAL_STRING("a.dsk", sdlapp_option_file(0));
+    TEST_ASSERT_EQUAL_STRING("b.mzf", sdlapp_option_file(1));
+    TEST_ASSERT_NULL(sdlapp_option_file(2));
+    TEST_ASSERT_NULL(sdlapp_option_file(-1));
+    sdlapp_options_init(8, argv);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, sdlapp_option_file_count(), "files are known only after validation");
+}
+
+/** @brief Za "--" jsou jen soubory, i se jménem volby. */
+void test_double_dash_ends_options(void)
+{
+    char *argv[] = { (char *)"prog", (char *)"--no-save", (char *)"--", (char *)"--dir", (char *)"--foobar", (char *)"x" };
+    TEST_ASSERT_TRUE(run_validate(6, argv));
+    TEST_ASSERT_EQUAL_INT(3, sdlapp_option_file_count());
+    TEST_ASSERT_EQUAL_STRING("--dir", sdlapp_option_file(0));
+    TEST_ASSERT_TRUE(sdlapp_option_present("--no-save"));
+    TEST_ASSERT_FALSE(sdlapp_option_present("--dir"));
+    TEST_ASSERT_NULL(sdlapp_option_value("--dir"));
+    TEST_ASSERT_EQUAL_INT(0, sdlapp_option_count("--dir"));
+}
+
+/** @brief Jen soubory a povolená volba, jiná volba ne. */
+void test_only_files(void)
+{
+    char *argv[] = { (char *)"prog", (char *)"a.dsk", (char *)"--no-save", (char *)"--dir=d" };
+    TEST_ASSERT_TRUE(run_validate(1, argv));
+    TEST_ASSERT_TRUE(sdlapp_options_only_files(NULL));
+    TEST_ASSERT_TRUE(run_validate(2, argv));
+    TEST_ASSERT_TRUE(sdlapp_options_only_files("--no-save"));
+    TEST_ASSERT_TRUE(run_validate(3, argv));
+    TEST_ASSERT_FALSE(sdlapp_options_only_files(NULL));
+    TEST_ASSERT_TRUE(sdlapp_options_only_files("--no-save"));
+    TEST_ASSERT_TRUE(run_validate(4, argv));
+    TEST_ASSERT_FALSE(sdlapp_options_only_files("--no-save"));
+}
+
+
 /* ========================================================================
  * Testy: hodnoty voleb v UTF-8 ze skutečné příkazové řádky (Windows, S33)
  * ======================================================================== */
@@ -765,6 +809,9 @@ int main(int argc, char **argv)
 
     /* opakovaná volba */
     RUN_TEST(test_repeated_value_option_count_and_nth);
+    RUN_TEST(test_files_without_option);
+    RUN_TEST(test_double_dash_ends_options);
+    RUN_TEST(test_only_files);
 
 #ifdef _WIN32
     /* hodnoty voleb v UTF-8 ze skutečné příkazové řádky (podproces) */

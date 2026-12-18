@@ -26,6 +26,7 @@
 #include "emulator/hw-generic/qdisk/qdisk_cli.h"
 #include "emulator/automation.h"
 #include "emulator/replay_cli.h"
+#include "app/open_files.h"
 #include "version_info.h"
 #include "fatal_mode.h"
 
@@ -103,6 +104,13 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
     { "--console",          SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "Windows: allocate a console window for stdout/stderr." },
 #endif
+    { "--new-process",      SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "Open FILES in this new emulator. Without it, an emulator started with "
+      "files and no other option hands them over to one that is already "
+      "running (started the same way, same machine and configuration "
+      "directory) and exits. FILES: .dsk (floppy drives 0-3), .mzq .qdf "
+      "(Quick Disk), .tmz .tzx .mzt .m12 .tap .wav (tape), .mzf (run the "
+      "program), .mzs (snapshot), .mzr (replay). Not used in headless mode." },
     { "--run-mzf",          SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
       "Automatically load and run the given MZF file after the emulator boots." },
     { "--run-mzf-device",   SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<cmt|fd|qd|rd|value>",
@@ -639,6 +647,21 @@ int main(int argc, char *argv[])
         return automation_cli_error(EXIT_FAILURE, "invalid replay options");
     };
 
+    /* Soubory bez volby: otevírá je okno (ui-imgui/open_files_ui.h). Když už
+     * běží emulátor, který je převezme, tento proces tady skončí - dřív, než
+     * vznikne okno, konfigurace nebo emulátorové vlákno. */
+    const bool open_files = !sdlapp_option_present("--headless") && !sdlapp_option_present("--mcp-pipe")
+                            && !sdlapp_option_present("--spdfd") && !automation_cli_requested();
+    if (open_files && open_files_startup())
+    {
+        return EXIT_SUCCESS;
+    };
+    if (!open_files && sdlapp_option_file_count() > 0)
+    {
+        fprintf(stderr, "Warning: files without an option are ignored in this mode; "
+                        "use --run-mzf, --cmt, --fdd, --qd or --replay\n");
+    };
+
     /* --spdfd: alternativní launch mód. Větvíme dřív, než se inicializuje
      * jakákoliv emulátorová infrastruktura - modul si vytváří vlastní SDL
      * kontext, vlastní okno a vlastní ImGui kontext. Pokud bychom prošli
@@ -838,7 +861,12 @@ int main(int argc, char *argv[])
         sdlapp_set_loop_mode(g_sdlapp, SDLAPP_LOOP_WAIT_TIMEOUT, MAIN_HEADLESS_LOOP_WAIT_MS);
     };
 
+    open_files_listen();
+
     sdlapp_run(g_sdlapp);
+
+    /* další spuštění už soubory nepředává končícímu procesu */
+    open_files_exit();
 
     // pockej na ukonceni emulatoru (g_sdlapp i SDL audio jsou stale aktivni,
     // takze emulatorove vlakno se muze korektne ukoncit pres sdlapp_is_running() check)

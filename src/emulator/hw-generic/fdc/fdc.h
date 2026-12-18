@@ -259,6 +259,7 @@ extern "C"
         int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje (atribut FDC_MOUNT_KEEP_CFG): obraz karty Unicard nebo dočasný soubor MCP `bytes_b64`; platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště) a pro návrat po přehrání záznamu, zruší ho odpojení. */
         int force_discard;           /**< 1 = režim DISCARD bez ohledu na INI (atribut FDC_MOUNT_DISCARD, fdc_drive_set_discard(): karta Unicard s Read-only SD); platí jako `cfg_keep`. */
         st_FDC_FILEID fileid;        /**< Identita souboru obrazu z okamžiku vložení (prázdná bez file_backed). */
+        st_FDC_FILEPRINT fileprint;  /**< Otisk obsahu souboru z vložení nebo posledního uložení (jen kopie v paměti ze souboru, jinak neplatný): podle něj uložení pozná, že soubor změnil jiný program. */
         st_GENERIC_DRIVER_RESCUE rescue; /**< Úplná obnovovací kopie obrazu z posledního neúspěšného uložení a jeho fáze (generic_driver_save_memory_safe(), fdc_drive_rescue_path()). */
         en_FDC_STORAGE_MODE storage_mode; /**< Cached / direct / discard. */
         st_DSK_GEOMETRY geometry;    /**< Geometrie DSK obrazu (tracks, sides, total_data_bytes...). */

@@ -42,6 +42,7 @@
 
 #include "device_request.h"
 #include "replay.h"
+#include "media_unsaved.h"
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/fdc/fdc_fileid.h"
 #include "hw-generic/fdc/fdc_request.h"
@@ -636,9 +637,16 @@ void test_force_save_respects_other_writer(void)
     TEST_ASSERT_EQUAL_INT(0, fdc_drive_force_save_to_file(fdc, 0));
     TEST_ASSERT_EQUAL_UINT_MESSAGE(base + SECTOR_BYTES, file_fill_count(s_dsk), "stale copy overwrote the file");
 
-    /* jakmile druhá mechanika soubor nedrží, vynucené uložení projde jako dřív */
+    /* druhá mechanika soubor nedrží, ale zapsala do něj: bez souhlasu se nepřepíše */
     fdc_umount(fdc, 1);
+    TEST_ASSERT_EQUAL_INT(0, fdc_drive_force_save_to_file(fdc, 0));
+    TEST_ASSERT_EQUAL_UINT(base + SECTOR_BYTES, file_fill_count(s_dsk));
+    st_MEDIA_UNSAVED_ALLOW allow;
+    memset(&allow, 0, sizeof(allow));
+    media_unsaved_allow_add(&allow, MEDIA_UNSAVED_KIND_FDD, 0, media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 0));
+    media_unsaved_overwrite_begin(&allow);
     TEST_ASSERT_EQUAL_INT(1, fdc_drive_force_save_to_file(fdc, 0));
+    media_unsaved_overwrite_end();
     TEST_ASSERT_EQUAL_UINT(base, file_fill_count(s_dsk));
 }
 

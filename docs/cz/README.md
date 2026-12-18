@@ -91,6 +91,7 @@ jsou odmítnuty s chybou - pro vygenerovaný výpis použijte `--help`.
 | `--help` | - | Vypsat seznam options a skončit. |
 | `--version` | - | Vypsat verzi, revizi, datum buildu, původ zdrojů (větev, commit, neuložené změny, pokud jsou k dispozici), překladač, zakompilované části, verze SDL a GLib a hostitelský OS, pak skončit. Funguje ve všech binárkách (`mz800emu`, `mz700emu-pal`, `mz700emu-ntsc`, `mz1500emu`) i s `--mcp-pipe`; emulátor ani okno se nespouští. |
 | `--console` | - | Pouze Windows: alokovat okno konzole pro stdout/stderr. |
+| `--new-process` | - | Soubory z příkazové řádky otevřít v tomto novém emulátoru a nepředávat je běžícímu. Viz [Otevření souborů](#otevření-souborů). |
 | `--run-mzf` | `<filepath>` | Po startu emulátoru automaticky načíst a spustit zadaný MZF soubor. Program startuje, jako by ho z pásky nahrála ROM, bez průchodu zavaděčem ROM; registr BC nese kód zařízení nastavený v menu HW & Devices > CMT > CMT Options > Device for Direct MZF Start (výchozí CMT). |
 | `--run-mzf-device` | `<cmt\|fd\|qd\|rd\|value>` | S `--run-mzf`: kód zařízení v registru BC, jako by byl program nahrán z daného zařízení: `cmt` (0100h, na MZ-700 0000h - hodnota, kterou nechá ROM po nahrání z pásky), `fd` (0200h), `qd` (0300h), `rd` nebo `sram` (0000h), nebo číslo 0-65535 (`512`, `0x0200` nebo `0200h`; desítkové číslo se píše bez úvodních nul (`0200` je chyba, pište `0x0200` nebo `0200h`)). Některé programy, například BASIC 1Z-016, podle něj volí výchozí zařízení. Platí jen pro tento start; nastavení v menu a v INI souboru zůstane. Neplatná hodnota nebo chybějící `--run-mzf` je chyba. |
 | `--cmt` | `<filepath\|dir>` | Po startu vložit pásku do virtuálního kazetofonu: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` nebo `.wave` (viz [devices/cmt.md](devices/cmt.md)). Je-li zapnutý CMT hack, vypne se jen pro toto spuštění (v `.ini` zůstane původní nastavení). V okně se otevře okno Virtual CMT. Jde zadat víckrát: více souborů složí novou pásku ze všech v pořadí zadání (soubor zadaný dvakrát je na pásce dvakrát; páska nemá soubor, dokud ji neuložíte). Adresář přidá své soubory `.mzf`, `.m12` a `.mzt` v pořadí podle `--cmt-order`. Soubor, který nejde importovat, se ohlásí (`The remaining files were not imported.`) a emulátor běží se soubory před ním. Chybějící soubor nebo adresář, neznámá přípona nebo adresář bez takového souboru = chyba a konec. |
@@ -159,6 +160,44 @@ jsou odmítnuty s chybou - pro vygenerovaný výpis použijte `--help`.
 | `--replay-hash-interval` | `<N>` | S `--replay-record`: počet snímků mezi hashi stavu (1-100000, výchozí 50). |
 | `--replay` | `<soubor>` | Přehrát soubor záznamu od startovního snapshotu; živý vstup se ignoruje, přehrávání se pozastaví na konci nebo na prvním rozdílném snímku. |
 | `--exit-at-replay-end`, `--replay-verify` | - | S `--replay`: ukončit běh na konci přehrávání - kód 0, 4 při rozdílném stavu, 3 když záznam nejde spustit. `--replay-verify` navíc běží v MAX SPEED. |
+
+### Otevření souborů
+
+Soubor jde emulátoru předat i bez volby - na příkazové řádce (také
+přetažením na ikonu programu nebo přes přiřazení přípony v systému)
+a přetažením ze správce souborů na hlavní okno emulátoru:
+
+```
+mz800emu hra.mzf
+mz800emu disk1.dsk disk2.dsk
+```
+
+| Soubor | Co se stane |
+|--------|-------------|
+| `.dsk` | Vloží se do disketové mechaniky. Více obrazů najednou dostane postupně mechaniky FDD0 až FDD3 řadiče FDC. |
+| `.mzq`, `.qdf` | Vloží se do Quick Disku. Odpojený nebo virtuální Quick Disk se nejdřív přepne na mechaniku MZ-1F11. |
+| `.mzf` | Z příkazové řádky se jediný soubor spustí jako s `--run-mzf`; přetažený na okno, nebo spolu s jinými soubory pásky, se otevře jako páska. |
+| `.tmz`, `.tzx`, `.mzt`, `.m12`, `.tap`, `.wav`, `.wave` | Otevře se jako páska ve virtuálním kazetofonu. Více souborů složí jednu pásku, jako **Open...** v okně Virtual CMT. |
+| `.mzs` | Načte se snapshot. |
+| `.mzr` | Přehraje se záznam vstupů. |
+
+Soubory se otevírají po jednom a se stejnými dotazy a odmítnutími jako
+z menu: na neuložené změny se emulátor zeptá a při záznamu vstupů se
+médium nevymění. Soubor, který otevřít nejde, emulátor ohlásí zprávou.
+Nad oknem Virtual CMT platí jeho vlastní pravidla (viz
+[devices/cmt.md](devices/cmt.md)).
+
+**Běžící emulátor**: když na příkazové řádce jsou jen soubory a stejný
+emulátor (například `mz800emu`) se stejným konfiguračním adresářem už
+běží, nový proces mu soubory předá a skončí; okno běžícího emulátoru se
+vyzvedne dopředu. Emulátor spuštěný bez souborů, s `--new-process` nebo
+s jakoukoli jinou volbou běží vždy samostatně. Soubory přebírá emulátor
+spuštěný jako první.
+
+Samotné `--` ukončí volby: vše za ním jsou soubory, i když jméno začíná
+pomlčkou. V režimu `--headless`, s `--mcp-pipe` a v automatickém běhu se
+soubory bez volby nepoužijí (na konzoli je varování); použijte
+`--run-mzf`, `--cmt`, `--fdd`, `--qd` nebo `--replay`.
 
 ### Layout CDL exportu
 
@@ -622,6 +661,17 @@ jen poškozený soubor:
    Smazaný originál vytvoří znovu.
 4. Když se originál zapsal celý a bez chyby zavřel, kopii smaže.
 
+Než emulátor originál přepíše, ověří, že má stejný obsah jako při vložení
+nebo posledním uložení. Když ho mezitím změnil jiný program (nebo jiná
+mechanika emulátoru), originál zůstane, jak je, vznikne jen obnovovací
+kopie a emulátor ohlásí chybu ("the file changed on the disk since it was
+inserted or last saved ..."). Okno **Unsaved changes** i okno **Disk
+images not saved** pak nabídne **Overwrite the file**: uloží změny
+z emulátoru přes cizí změnu. Volba platí jen pro médium, u kterého ji
+okno ukázalo. MCP soubor takto přepsat neumí: příkaz skončí chybou
+`Unsaved changes: ...` a s `discard_unsaved: true` zahodí změny
+z emulátoru. Režim direct se neověřuje.
+
 Uložení proto potřebuje volné místo na jednu celou kopii obrazu navíc.
 Režim direct zapisuje přímo do souboru a kopii nedělá.
 
@@ -686,6 +736,8 @@ Tlačítka:
   PSG), souborem v kartě SD připojené karty Unicard (i když cesta vede
   přes odkaz nebo spojení adresářů), nebo souborem, do kterého v tomtéž
   ukončení uložilo Save as jiné médium.
+- **Overwrite the file** (u média) - jen když soubor mezitím změnil jiný
+  program: uloží změny z emulátoru přes něj.
 - **Cancel quit** (i Esc) - emulátor neskončí, média zůstanou vložená
   i se změnami a emulace pokračuje (pokud ji pozastavilo ukončení).
 - **Quit anyway** - skončí bez dalšího pokusu o uložení médií, která okno

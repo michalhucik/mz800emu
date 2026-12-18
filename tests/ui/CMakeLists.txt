@@ -536,6 +536,18 @@ if(TARGET test_ui-uikit-form)
     )
 endif()
 
+# Soubory otevřené zvenku (open_files_ui.cpp): zásah podle druhu souboru, kroky
+# po jednom, čekání na dialogy a zprávy o chybách. Bez okna SDL a bez rendereru.
+mz_add_test(ui-open-files
+    TYPE     UI
+    SOURCES  test_open_files_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/open_files_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/app/open_files.c
+             ${CMAKE_SOURCE_DIR}/src/app/instance_link.c
+    LIBS     mzlib_imgui
+    LABELS   "ui;devices;app"
+)
+
 # Dialog zásahu odmítnutého kvůli neuložitelným změnám média (media-unsaved
 # M1): odmítnutí z fronty zásahů otevře dialog, Cancel / Esc / Enter nic
 # nezařadí, "... without saving" zařadí týž zásah s výslovným zahozením;

@@ -8367,6 +8367,22 @@ void test_h4_os_drop(void)
     imgui_cmt_tape_run_deferred();
     TEST_ASSERT_EQUAL_INT(IMGUI_CMT_TAPE_ACTION_NONE, imgui_cmt_tape_test_take_last_run());
     TEST_ASSERT_TRUE_MESSAGE(g3f_nothing(), "a drop outside the window does nothing");
+    std::vector<std::string> unclaimed;
+    TEST_ASSERT_TRUE_MESSAGE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed), "the main window may open it");
+    TEST_ASSERT_EQUAL_size_t(1, unclaimed.size());
+    TEST_ASSERT_EQUAL_STRING("C:/tapes/outside.tmz", unclaimed[0].c_str());
+    TEST_ASSERT_FALSE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed));
+    TEST_ASSERT_TRUE(unclaimed.empty());
+
+    /* zavřené okno Virtual CMT aplikace nekreslí vůbec */
+    h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+    h4_drop(SDL_EVENT_DROP_FILE, p.x, p.y, "C:/disks/a.dsk");
+    TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed), "the drop is not complete yet");
+    h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+    TEST_ASSERT_TRUE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed));
+    TEST_ASSERT_EQUAL_STRING("C:/disks/a.dsk", unclaimed[0].c_str());
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_TRUE_MESSAGE(g3f_nothing(), "the window does not open a file that was taken");
 
     /* PLAY: nad tabulkou žádný import, zpráva s důvodem */
     v.state = CMT_VIEW_STATE_PLAY;
@@ -8383,6 +8399,7 @@ void test_h4_os_drop(void)
     for (int i = 0; i < 2; i++) w2_frame(&v);
     TEST_ASSERT_TRUE(g3f_nothing());
     TEST_ASSERT_EQUAL_STRING("Stop the tape first.", g3f_message(&mv).c_str());
+    TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed), "a drop over the window stays there");
     imgui_cmt_tape_test_reset();
     w3_drain();
     imgui_cmt_window_test_reset();

@@ -128,13 +128,14 @@ typedef enum en_MEDIA_EXIT_TEST_PICK {
     MEDIA_EXIT_TEST_PICK_CANCEL,   /**< Cancel quit (i v modálu čekání). */
     MEDIA_EXIT_TEST_PICK_RETRY,    /**< Retry (i v modálu chyby zastavení přehrávání). */
     MEDIA_EXIT_TEST_PICK_QUIT,     /**< Quit anyway / Quit. */
+    MEDIA_EXIT_TEST_PICK_OVERWRITE, /**< Overwrite the file u položky se změněným souborem. */
     MEDIA_EXIT_TEST_PICK_SAVE_AS   /**< Save as... u položky (souborový dialog se neotevře, otevře se "test"). */
 } en_MEDIA_EXIT_TEST_PICK;
 
 /**
  * @brief [test] Vybere tlačítko dialogu při příštím kreslení.
  * @param pick Tlačítko.
- * @param item Položka pro MEDIA_EXIT_TEST_PICK_SAVE_AS (jinak nepoužito).
+ * @param item Položka pro MEDIA_EXIT_TEST_PICK_SAVE_AS a _OVERWRITE (jinak nepoužito).
  */
 void imgui_media_exit_test_pick(en_MEDIA_EXIT_TEST_PICK pick, int item);
 

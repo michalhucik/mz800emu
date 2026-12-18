@@ -283,6 +283,7 @@ typedef struct st_QDISK
     int file_backed;           /**< 1 = obraz byl načten ze souboru (režim cached, direct i discard) */
     int replay_image;          /**< 1 = obraz nasadil qdisk_mount_image_buffer() (přehrání vstupů) */
     st_FDC_FILEID fileid;      /**< identita souboru obrazu z okamžiku vložení (fdc_fileid.h); vlastní ji mechanika */
+    st_FDC_FILEPRINT fileprint; /**< otisk obsahu souboru z vložení nebo posledního uložení (jen kopie v paměti ze souboru, jinak neplatný; druhá mechanika ho nevede) */
     /** Úplná obnovovací kopie obrazu z posledního neúspěšného uložení (generic_driver_save_memory_safe(),
      *  qdisk_rescue_path()). Patří vloženému obrazu: soubor kopie smaže jen úspěšné uložení téhož obrazu
      *  nebo novější úplná kopie; zavření obrazu (qdisk_image_origin_clear()) cestu zapomene a soubor

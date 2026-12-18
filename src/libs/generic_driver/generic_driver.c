@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.1
+ * @version 2.3.0
  * @brief  Jádrová implementace univerzální I/O abstrakce a volitelné zabudované callbacky.
  *
  * Tato knihovna slouží jako univerzální prostředek pro přístup k datovým blokům.
@@ -29,6 +29,8 @@
  *   open_memory_from_file a fclose v zabudovaném close_file_cb, NULL po
  *   alokaci driveru, truncate ve větvi WINDOWS přes _chsize_s(); úplný přehled
  *   v generic_driver.h.
+ * - 2026-12-18 (2.3.0): GENERIC_DRIVER_SAVE_RESCUE_ONLY - uložení, které zapíše
+ *   jen obnovovací kopii a originál neotevře.
  * - 2026-12-17 (2.2.1): generic_driver_read() a generic_driver_direct_read()
  *   ověří rozsah paměťového obrazu dřív, než zavolají prepare_cb; čtení za
  *   koncem už obraz nezvětší a skončí chybou. Část přidaná v zabudovaných
@@ -1175,6 +1177,11 @@ int generic_driver_save_memory_safe ( st_HANDLER *h, const char *filename, const
             free ( rescue->path );
         };
         rescue->path = fresh;
+    };
+
+    /* 2. volající originál přepsat nesmí: data jsou v úplné kopii */
+    if ( flags & GENERIC_DRIVER_SAVE_RESCUE_ONLY ) {
+        return generic_driver_save_failed ( rescue, GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN, ECANCELED );
     };
 
     /* 2. přepis originálu; při chybě kopie zůstává pro obnovu */

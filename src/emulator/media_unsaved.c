@@ -33,6 +33,8 @@ static st_MEDIA_UNSAVED_ERROR s_last;
 static bool s_discarding = false;
 /** @brief Média, jejichž zahození běžící zásah smí (media_unsaved_discard_begin()). */
 static st_MEDIA_UNSAVED_ALLOW s_allow;
+/** @brief Média, jejichž změněný soubor smí běžící zásah přepsat (media_unsaved_overwrite_begin()). */
+static st_MEDIA_UNSAVED_ALLOW s_overwrite;
 /** @brief Bitová maska zahozených médií podle druhu (bit = číslo média). */
 static unsigned s_discarded[MEDIA_UNSAVED_KIND_COUNT];
 
@@ -86,8 +88,31 @@ void media_unsaved_note(en_MEDIA_UNSAVED_KIND kind, int index, const char *path,
     s_last.valid = true;
     s_last.kind = kind;
     s_last.index = index;
+    s_last.file_changed = false;
     g_strlcpy(s_last.path, path ? path : "", sizeof(s_last.path));
     g_strlcpy(s_last.reason, reason, sizeof(s_last.reason));
+    g_mutex_unlock(&s_lock);
+}
+
+
+char *media_unsaved_changed_reason(const st_GENERIC_DRIVER_RESCUE *rescue)
+{
+    static const char what[] = "the file changed on the disk since it was inserted or last saved (another program or another medium wrote to it), so it was not overwritten";
+    const char *path = generic_driver_rescue_path(rescue);
+    if (rescue->fail_phase == GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN && path)
+        return g_strdup_printf("%s; a complete copy of the image is in '%s'", what, path);
+    if (path)
+        return g_strdup_printf("%s; a new copy could not be written (%s: %s), an older one is in '%s'", what,
+                               generic_driver_save_phase_name(rescue->fail_phase), g_strerror(rescue->fail_errno), path);
+    return g_strdup_printf("%s; a copy of the image could not be written either (%s: %s)", what,
+                           generic_driver_save_phase_name(rescue->fail_phase), g_strerror(rescue->fail_errno));
+}
+
+
+void media_unsaved_note_file_changed(void)
+{
+    g_mutex_lock(&s_lock);
+    s_last.file_changed = s_last.valid;
     g_mutex_unlock(&s_lock);
 }
 
@@ -307,6 +332,26 @@ bool media_unsaved_allow_any(const st_MEDIA_UNSAVED_ALLOW *a)
     for (int k = 0; k < MEDIA_UNSAVED_KIND_COUNT; k++)
         if (a->mask[k]) return true;
     return false;
+}
+
+
+void media_unsaved_overwrite_begin(const st_MEDIA_UNSAVED_ALLOW *allow)
+{
+    if (allow) s_overwrite = *allow;
+    else memset(&s_overwrite, 0, sizeof(s_overwrite));
+}
+
+
+void media_unsaved_overwrite_end(void)
+{
+    memset(&s_overwrite, 0, sizeof(s_overwrite));
+}
+
+
+bool media_unsaved_overwrite_allowed(en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    return media_unsaved_slot_valid(kind, index) && (s_overwrite.mask[kind] & (1u << index))
+           && s_overwrite.gen[kind][index] == media_unsaved_generation(kind, index);
 }
 
 

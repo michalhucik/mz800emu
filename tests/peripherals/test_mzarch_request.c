@@ -20,6 +20,8 @@
 #include "mzarch/mzarch_request.h"
 #include "mzarch/mz800/mz800_main.h"
 #include "hw-generic/psg/psg.h"
+#include "hw-generic/memory/memory.h"
+#include "mztest_tmpdir.h"
 
 /** @brief Uložená poloha SW1 (obnova v tearDown). */
 static en_MZ800_MODE_SW s_saved_sw;
@@ -91,6 +93,61 @@ void test_rejected_while_replay_active(void)
 }
 
 
+/**
+ * @brief Zapíše soubor MZF s tělem 4 B na 1200h.
+ * @param path Soubor. @param body Kolik bajtů těla zapsat (méně než 4 = zkrácený soubor).
+ */
+static void write_mzf(const char *path, size_t body)
+{
+    uint8_t d[128 + 4] = { 0x01, 'T', 0x0d };
+    d[0x12] = 4;                       /* délka těla */
+    d[0x15] = 0x12;                    /* zaváděcí adresa 1200h */
+    d[0x16] = 0x02; d[0x17] = 0x12;    /* spouštěcí adresa 1202h */
+    memcpy(d + 128, "\xa5\x5a\x18\xfe", 4);
+    TEST_ASSERT_TRUE(g_file_set_contents(path, (const char *)d, (gssize)(128 + body), NULL));
+}
+
+
+/**
+ * @brief Spuštění MZF: reset a program v RAM až v poll; neúplný soubor stroj nezresetuje; při replay nic.
+ */
+void test_run_mzf(void)
+{
+    const char *dir = mztest_tmpdir_make("run-mzf-XXXXXX");
+    TEST_ASSERT_NOT_NULL(dir);
+    char *good = g_build_filename(dir, "good.mzf", NULL);
+    char *cut = g_build_filename(dir, "cut.mzf", NULL);
+    write_mzf(good, 4);
+    write_mzf(cut, 3);
+    TEST_ASSERT_EQUAL_UINT32(0, mzarch_request_run_mzf(""));
+
+    const uint8_t mark = 0x77;
+    /* RAM tak, jak ji vidí program (může ji dodávat MemExt) */
+    uint8_t *ram = &g_memory.memram_write[1][0x200];
+    *ram = mark;
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, mzarch_request_run_mzf(cut));
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(-1, take_one().rc);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(mark, *ram, "an incomplete file must not touch the machine");
+
+    mzarch_request_run_mzf(good);
+    TEST_ASSERT_EQUAL_HEX8(mark, *ram);
+    g_replay_mode = REPLAY_MODE_PLAYING;
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(DEVICE_REQ_REJECTED_REPLAY, take_one().status);
+    TEST_ASSERT_EQUAL_HEX8(mark, *ram);
+    g_replay_mode = REPLAY_MODE_OFF;
+
+    mzarch_request_run_mzf(good);
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+    TEST_ASSERT_EQUAL_HEX8(0xa5, *ram);
+    TEST_ASSERT_EQUAL_HEX8(0xfe, ram[3]);
+    g_free(good);
+    g_free(cut);
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -99,7 +156,10 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_mode_sw_and_psg1_in_poll);
     RUN_TEST(test_rejected_while_replay_active);
+    RUN_TEST(test_run_mzf);
     int result = UNITY_END();
+
+    result = mztest_tmpdir_finish(result);
 
     mztest_teardown();
     return result;

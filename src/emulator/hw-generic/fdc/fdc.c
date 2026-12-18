@@ -982,7 +982,13 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
  * originál bez počátečního zkrácení. Originál smazaný za běhu vytvoří znovu
  * jako nový soubor (GENERIC_DRIVER_SAVE_CREATE_MISSING; soubor, který
  * mezitím vznikl jinak, nepřepíše), jak to slibuje
- * fdc_drive_save_target_ok(). Kontroly, zda se smí zapisovat (režim,
+ * fdc_drive_save_target_ok().
+ *
+ * Soubor, který od vložení nebo posledního uložení změnil jiný program
+ * (`fileprint`), se nepřepíše, dokud to uživatel nepotvrdí
+ * (media_unsaved_overwrite_allowed()): vznikne jen úplná obnovovací kopie
+ * a uložení skončí chybou s příznakem media_unsaved_note_file_changed().
+ * Kontroly, zda se smí zapisovat (režim,
  * ochrana, vlastnictví souboru, cílový soubor), dělá volající.
  *
  * Úspěch: `memspec.updated` = 0 a kopie je smazaná. Selhání: `updated`
@@ -1001,14 +1007,33 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
 static int fdc_drive_save_image(st_FDDrive *drv, const char *what)
 {
     char *fallback = media_unsaved_rescue_dir();
+    const int changed = (!media_unsaved_overwrite_allowed(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv))
+                         && fdc_fileprint_file_changed(&drv->fileprint, drv->filename)) ? 1 : 0;
     /* cíl prošel fdc_drive_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
     if (EXIT_SUCCESS == generic_driver_save_memory_safe(&drv->handler, drv->filename, fallback,
-                                                        GENERIC_DRIVER_SAVE_CREATE_MISSING, &drv->rescue))
+                                                        changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY : GENERIC_DRIVER_SAVE_CREATE_MISSING,
+                                                        &drv->rescue))
     {
         g_free(fallback);
         drv->handler.spec.memspec.updated = 0;
+        /* z paměti, ne ze souboru: zápis jiného programu hned po uložení se tak pozná */
+        fdc_fileprint_data(&drv->fileprint, drv->handler.spec.memspec.ptr, drv->handler.spec.memspec.size);
         return 1;
     }
+    if (changed)
+    {
+        g_free(fallback);
+        char *note = media_unsaved_changed_reason(&drv->rescue);
+        fprintf(stderr, "fdc: failed to %s DSK image '%s' of FDD %d: %s\n",
+                what, drv->filename, fdc_drive_global_no(drv), note);
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename, "%s", note);
+        media_unsaved_note_file_changed();
+        g_free(note);
+        return 0;
+    }
+    /* rozepsaný originál je naše práce, ne změna jiného programu: opakování ho smí přepsat */
+    if (drv->rescue.fail_phase > GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN)
+        fdc_fileprint_file(&drv->fileprint, drv->filename);
     const int err = drv->rescue.fail_errno;
     const char *phase = generic_driver_save_phase_name(drv->rescue.fail_phase);
     const char *rescue = generic_driver_rescue_path(&drv->rescue);
@@ -1332,6 +1357,7 @@ static void fdc_drive_close_ex(st_FDC *fdc, unsigned drive_id, int save)
     drv->cfg_keep = 0;
     drv->force_discard = 0;
     fdc_fileid_clear(&drv->fileid);
+    memset(&drv->fileprint, 0, sizeof(drv->fileprint));
     /* Obnovovací kopie patří zavřenému obrazu: zapomenout ji (soubor zůstává,
      * jsou v něm zachráněná data), aby ji uložení jiného obrazu nepoužilo
      * ani nesmazalo. */
@@ -1574,6 +1600,8 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
      * power-users s DIRECT módem by měli mít DSK image bez header bugů. */
     if (drv->storage_mode != FDC_STORAGE_DIRECT)
     {
+        /* otisk souboru dřív, než opravu hlavičky dostane kopie v paměti */
+        fdc_fileprint_data(&drv->fileprint, drv->handler.spec.memspec.ptr, drv->handler.spec.memspec.size);
         fdc_repair_dsk_header(drv);
     }
 

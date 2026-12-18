@@ -60,6 +60,7 @@ enum {
     MXD_PICK_CANCEL,   /**< Cancel quit. */
     MXD_PICK_RETRY,    /**< Retry. */
     MXD_PICK_QUIT,     /**< Quit anyway / Quit. */
+    MXD_PICK_OVERWRITE, /**< Overwrite the file u položky, jejíž soubor změnil jiný program. */
     MXD_PICK_SAVE_AS   /**< Save as... u položky. */
 };
 #ifdef MZTEST_HEADLESS
@@ -191,10 +192,14 @@ static void mxd_forget(void)
  * Odmítne-li fronta zásah (`seq` 0; dnes jen bez funkce zásahu), aplikace
  * skončí hned jako před E2c: média uloží úklid (media_exit_at_exit()), při
  * chybě kód 5. Bez toho by se okno nedalo zavřít.
+ *
+ * @param overwrite Položka, jejíž soubor změněný jiným programem smí příprava
+ *                  přepsat ("Overwrite the file"); NULL = žádná.
  */
-static void mxd_request(void)
+static void mxd_request(const st_MEDIA_EXIT_ITEM *overwrite)
 {
-    s_seq = media_exit_request();
+    s_seq = overwrite ? media_exit_request_overwrite(overwrite->kind, overwrite->index, overwrite->generation)
+                      : media_exit_request();
     s_wait_since = g_get_monotonic_time();
     s_state = MXD_WAIT_REPORT;
     if (s_seq == 0)
@@ -245,7 +250,7 @@ bool imgui_media_exit_quit_requested(void)
         mxd_stop_replay();
         return false;
     };
-    mxd_request();
+    mxd_request(NULL);
     return false;
 }
 
@@ -564,13 +569,13 @@ static void mxd_text_row(const char *label, const char *text, ImU32 col)
  * @brief Nakreslí jednu položku (médium) jako oddíl formuláře.
  * @param i Index položky.
  * @param labels Popisky formuláře (File, Error, Data, Recovery copy, Saved as).
- * @return true = stisknuto Save as... u této položky.
+ * @return MXD_PICK_SAVE_AS nebo MXD_PICK_OVERWRITE = stisknuté tlačítko položky, MXD_PICK_NONE = nic.
  */
-static bool mxd_draw_item(int i, const char *const *labels)
+static int mxd_draw_item(int i, const char *const *labels)
 {
     const st_MEDIA_EXIT_ITEM *it = &s_report.item[i];
     const char *saved = mxd_saved_path(it);
-    bool save_as = false;
+    int pick = MXD_PICK_NONE;
     ui_form_section(mxd_medium_name(it->kind, it->index));
     mxd_path_row(labels[0], it->path, 0);
     mxd_text_row(labels[1], it->reason[0] ? it->reason : _("Unknown error"), 0);
@@ -585,8 +590,11 @@ static bool mxd_draw_item(int i, const char *const *labels)
         switch (it->data)
         {
             case MEDIA_EXIT_DATA_RESCUED:
-                mxd_text_row(labels[2], _("The current image is complete in the recovery copy below. "
-                                          "Open the copy next time: the original file may be incomplete."), 0);
+                mxd_text_row(labels[2], it->file_changed
+                                            ? _("The current image is complete in the recovery copy below. "
+                                                "The original file holds what was written to it in the meantime.")
+                                            : _("The current image is complete in the recovery copy below. "
+                                                "Open the copy next time: the original file may be incomplete."), 0);
                 break;
             case MEDIA_EXIT_DATA_OLDER_COPY:
                 mxd_text_row(labels[2], _("The current data could not be saved anywhere. The recovery copy below "
@@ -611,7 +619,14 @@ static bool mxd_draw_item(int i, const char *const *labels)
     {
         ui_form_row_nolabel();
         ImGui::PushID(i);
-        save_as = ui_button(_L("Save as..."), UI_BUTTON_DEFAULT);
+        if (ui_button(_L("Save as..."), UI_BUTTON_DEFAULT))
+            pick = MXD_PICK_SAVE_AS;
+        if (it->file_changed)
+        {
+            ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+            if (ui_button(_L("Overwrite the file"), UI_BUTTON_DANGER))
+                pick = MXD_PICK_OVERWRITE;
+        };
         ImGui::PopID();
     };
     if (i == s_scroll_item)
@@ -620,7 +635,7 @@ static bool mxd_draw_item(int i, const char *const *labels)
         ImGui::SetScrollHereY(1.0f);
         s_scroll_item = -1;
     };
-    return save_as;
+    return pick;
 }
 
 
@@ -698,7 +713,7 @@ static void mxd_draw_wait(const char *text)
     else if (do_retry && g_atomic_int_get(&g_replay_mode) == REPLAY_MODE_PLAYING)
         mxd_stop_replay();
     else if (do_retry)
-        mxd_request();
+        mxd_request(NULL);
 }
 
 
@@ -733,7 +748,7 @@ static void mxd_wait_replay(void)
 {
     if (g_atomic_int_get(&g_replay_mode) != REPLAY_MODE_PLAYING)
     {
-        mxd_request();
+        mxd_request(NULL);
         /* otevřený modál kreslit dál (jinak by do příštího snímku zmizel) */
         if (s_state == MXD_WAIT_REPORT && s_wait_open)
             mxd_draw_wait(_("Saving disk images..."));
@@ -796,6 +811,7 @@ static void mxd_draw_dialog(void)
 
     const char *labels[5] = {_("File"), _("Error"), _("Data"), _("Recovery copy"), _("Saved as")};
     int save_as_item = -1;
+    int overwrite_item = -1;
     /* Položky v podokně s výškou omezenou na výšku hlavního okna bez úvodu
      * a patičky: víc médií s dlouhými cestami by jinak dialog protáhlo přes
      * okraj okna (titulek a tlačítka mimo obraz); přebytek se posouvá. */
@@ -809,8 +825,13 @@ static void mxd_draw_dialog(void)
         if (ui_form_begin("media_exit", labels, 5))
         {
             for (int i = 0; i < s_report.count; i++)
-                if (mxd_draw_item(i, labels))
+            {
+                const int item_pick = mxd_draw_item(i, labels);
+                if (item_pick == MXD_PICK_SAVE_AS)
                     save_as_item = i;
+                else if (item_pick == MXD_PICK_OVERWRITE)
+                    overwrite_item = i;
+            };
             ui_form_end();
         };
     };
@@ -894,6 +915,9 @@ static void mxd_draw_dialog(void)
         do_quit = true;
     else if (pick == MXD_PICK_SAVE_AS && pick_item >= 0 && pick_item < s_report.count)
         save_as_item = pick_item;
+    else if (pick == MXD_PICK_OVERWRITE && pick_item >= 0 && pick_item < s_report.count
+             && s_report.item[pick_item].file_changed)
+        overwrite_item = pick_item;
 
     bool close = true;
     if (do_cancel)
@@ -901,7 +925,9 @@ static void mxd_draw_dialog(void)
     else if (do_quit)
         mxd_quit_anyway();
     else if (do_retry)
-        mxd_request();
+        mxd_request(NULL);
+    else if (overwrite_item >= 0)
+        mxd_request(&s_report.item[overwrite_item]);
     else if (save_as_item >= 0 && pick_path)
         mxd_submit_save_as(save_as_item, pick_path);
     else if (save_as_item >= 0)

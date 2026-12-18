@@ -110,6 +110,9 @@ extern "C"
 #ifdef __cplusplus
 }
 
+#include <string>
+#include <vector>
+
 #include "cmt_view.h"
 #include "libs/imgui/imgui.h"
 
@@ -348,7 +351,8 @@ union SDL_Event;
  * viewportem ImGui, se ignoruje. Soubory sebrané do SDL_EVENT_DROP_COMPLETE
  * vyhodnotí nejbližší imgui_cmt_window_draw(): nad tabulkou bloků import
  * na místo pod kurzorem, nad jinou částí okna otevření prvního souboru
- * obvyklým postupem, jinde nic. Během tažení (SDL_EVENT_DROP_POSITION) okno
+ * obvyklým postupem, jinde je předá
+ * imgui_cmt_window_os_drop_take_unclaimed(). Během tažení (SDL_EVENT_DROP_POSITION) okno
  * ukazuje nad tabulkou čáru místa vložení.
  *
  * @param event Událost SDL (nesmí být NULL).
@@ -357,10 +361,21 @@ union SDL_Event;
  */
 void imgui_cmt_window_os_drop_event(const union SDL_Event *event);
 
+/**
+ * @brief Vyzvedne soubory puštěné na hlavní okno emulátoru mimo okno kazety.
+ *
+ * Volat v každém snímku po kreslení okna kazety (imgui_cmt_window_draw()),
+ * které o puštění rozhoduje; zavřené okno se kreslit nemusí. Puštění na samostatné okno nástroje (jiný viewport)
+ * se nepředává.
+ *
+ * @param[out] files Soubory v pořadí od systému (UTF-8); předchozí obsah se zahodí.
+ * @return true = nějaké soubory čekaly.
+ * @pre UI vlákno.
+ */
+bool imgui_cmt_window_os_drop_take_unclaimed(std::vector<std::string> *files);
+
 #ifdef MZTEST_HEADLESS
 #include "libs/mztape/mztape.h"
-#include <string>
-#include <vector>
 
 /**
  * @brief Jen testy: obdélník jednoho prvku okna z posledního snímku.

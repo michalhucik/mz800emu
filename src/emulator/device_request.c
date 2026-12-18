@@ -100,14 +100,14 @@ bool device_request_args_set_str(st_DEVICE_REQ_ARGS *args, const char *str)
  * @param rec_ok true = provést i za záznamu vstupů.
  * @param host true = zásah jen nad soubory hostitele (i při replay, není akcí
  *        uživatele nad strojem, bez revize stavu a řezu osy).
- * @param discard true = výslovné zahození neuložitelných změn
- *        (device_request_submit_discard()); jinak se seznam `discard` argumentů
- *        vždy vyprázdní, takže ho volající nenastaví omylem.
+ * @param consent true = argumenty nesou souhlas uživatele (zahození
+ *        neuložitelných změn, přepsání změněného souboru); jinak se seznamy
+ *        `discard` a `overwrite` vždy vyprázdní, takže je volající nenastaví omylem.
  * @return Pořadové číslo zásahu (od 1).
  */
 static uint32_t device_request_enqueue(const char *name, device_request_fn_t fn,
                                        const st_DEVICE_REQ_ARGS *args, bool ui_data, bool rec_ok,
-                                       bool host, bool discard)
+                                       bool host, bool consent)
 {
     st_DEVICE_REQ *r = g_new0(st_DEVICE_REQ, 1);
     const char *kind = name ? name : "";
@@ -120,7 +120,10 @@ static uint32_t device_request_enqueue(const char *name, device_request_fn_t fn,
         r->args = *args;
         r->args.str[sizeof(r->args.str) - 1] = '\0';
     }
-    if (!discard) memset(&r->args.discard, 0, sizeof(r->args.discard));
+    if (!consent) {
+        memset(&r->args.discard, 0, sizeof(r->args.discard));
+        memset(&r->args.overwrite, 0, sizeof(r->args.overwrite));
+    }
 
     g_mutex_lock(&s_lock);
     r->seq = ++s_seq;
@@ -175,6 +178,17 @@ uint32_t device_request_submit_host(const char *name, device_request_fn_t fn,
 }
 
 
+uint32_t device_request_submit_host_overwrite(const char *name, device_request_fn_t fn,
+                                              const st_MEDIA_UNSAVED_ALLOW *overwrite)
+{
+    if (!fn) return 0;
+    st_DEVICE_REQ_ARGS a;
+    memset(&a, 0, sizeof(a));
+    if (overwrite) a.overwrite = *overwrite;
+    return device_request_enqueue(name, fn, &a, false, false, true, true);
+}
+
+
 void device_request_poll(void)
 {
     if (!g_atomic_int_get(&s_pending_count)) return;
@@ -199,11 +213,15 @@ void device_request_poll(void)
         int stale_index = 0;
         if (!r->host && replay_is_active() && !(r->rec_ok && g_atomic_int_get(&g_replay_mode) == REPLAY_MODE_RECORDING)) {
             res->status = DEVICE_REQ_REJECTED_REPLAY;
-        } else if (!media_unsaved_allow_current(&r->args.discard, &stale_kind, &stale_index)) {
-            /* Souhlas se zahozením patří vložení, které dialog ukázal; médium
+        } else if (!media_unsaved_allow_current(&r->args.discard, &stale_kind, &stale_index)
+                   || (!r->host && !media_unsaved_allow_current(&r->args.overwrite, &stale_kind, &stale_index))) {
+            /* Souhlas (zahození, přepsání) patří vložení, které dialog ukázal; médium
              * se mezitím vyměnilo (jiný zásah GUI, MCP, snapshot, replay).
              * Kontrola pod s_state_lock těsně před funkcí: žádná operace nad
-             * žádnou mechanikou, revize stavu ani řez osy (nic se nezměnilo). */
+             * žádnou mechanikou, revize stavu ani řez osy (nic se nezměnilo).
+             * Zásah hostitele proběhne i tak: prošlý souhlas s přepsáním
+             * neplatí (media_unsaved_overwrite_allowed()) a dialog ukončení
+             * čeká na výsledek. */
             char mname[32];
             media_unsaved_kind_name(stale_kind, stale_index, mname, sizeof(mname));
             fprintf(stderr, "Device request '%s' not done: %s changed after the unsaved changes dialog, nothing was discarded\n",
@@ -220,7 +238,9 @@ void device_request_poll(void)
             media_unsaved_note_clear();
             const bool discarding = media_unsaved_allow_any(&r->args.discard);
             if (discarding) media_unsaved_discard_begin(&r->args.discard);
+            media_unsaved_overwrite_begin(&r->args.overwrite);
             res->rc = r->fn(&r->args);
+            media_unsaved_overwrite_end();
             /* volba změněná zásahem je volba uživatele, i když ji příští
              * zásah vrátí na hodnotu ze snapshotu */
             snapshot_config_note_user_change();
@@ -317,6 +337,16 @@ uint32_t device_request_submit_discard(const st_DEVICE_REQ_UNSAVED *u)
      * (args.discard odmítnutého zásahu) a médium tohoto odmítnutí */
     st_DEVICE_REQ_ARGS a = u->args;
     media_unsaved_allow_add(&a.discard, u->error.kind, u->error.index, u->generation);
+    return device_request_enqueue(u->name, u->fn, &a, false, false, false, true);
+}
+
+
+uint32_t device_request_submit_overwrite(const st_DEVICE_REQ_UNSAVED *u)
+{
+    if (!u || !u->fn || !u->error.valid || !u->error.file_changed) return 0;
+    if (u->error.kind == MEDIA_UNSAVED_KIND_NONE) return 0;
+    st_DEVICE_REQ_ARGS a = u->args;
+    media_unsaved_allow_add(&a.overwrite, u->error.kind, u->error.index, u->generation);
     return device_request_enqueue(u->name, u->fn, &a, false, false, false, true);
 }
 

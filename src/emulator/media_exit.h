@@ -112,6 +112,7 @@ extern "C"
         char                  reason[MEDIA_UNSAVED_REASON_MAX]; /**< Anglický důvod (media_unsaved_last() po pokusu). */
         char                  rescue[MEDIA_UNSAVED_PATH_MAX];   /**< Obnovovací kopie ("" = žádná). */
         en_MEDIA_EXIT_DATA    data;                             /**< Kde leží data. */
+        bool                  file_changed;                     /**< true = soubor mezitím změnil jiný program, proto se nepřepsal (st_MEDIA_UNSAVED_ERROR); souhlas dá media_exit_request_overwrite(). */
         bool                  discarded;                        /**< true = neukládalo se podle konečného rozhodnutí (media_exit_set_final(): uživatel médium v dialogu viděl a zvolil konec bez uložení). */
     } st_MEDIA_EXIT_ITEM;
 
@@ -236,6 +237,20 @@ extern "C"
      * @note Libovolné vlákno (typicky UI). Nečeká na provedení.
      */
     uint32_t media_exit_request(void);
+
+    /**
+     * @brief Jako media_exit_request(), ale jedno médium smí přepsat soubor změněný jiným programem.
+     *
+     * Souhlas platí jen pro tuto přípravu a vložení @p generation; když se
+     * médium mezitím vyměnilo, příprava proběhne bez souhlasu.
+     *
+     * @param kind       Médium položky s `file_changed`.
+     * @param index      Číslo média.
+     * @param generation Generace z položky dialogu.
+     * @return Pořadové číslo zásahu, shodné s `seq` výsledku.
+     * @note Libovolné vlákno. Nečeká na provedení.
+     */
+    uint32_t media_exit_request_overwrite(en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generation);
 
     /**
      * @brief Vyzvedne výsledek poslední přípravy z media_exit_request().

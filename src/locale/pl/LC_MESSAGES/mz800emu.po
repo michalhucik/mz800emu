@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 19:01+0100\n"
+"POT-Creation-Date: 2026-12-18 13:56+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Polski\n"
@@ -67,7 +67,7 @@ msgstr ""
 "Adres = 0x%04x\n"
 "Instrukcja = '%s'\n"
 
-#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:143
 msgid "PAUSED"
 msgstr "WSTRZYMANY"
 
@@ -101,8 +101,8 @@ msgstr ""
 "Dysk w FDD %d nie został zapisany: stacja wskazuje teraz inny plik obrazu "
 "niż ten, z którego został wczytany. Włóż obraz ponownie, aby kontynuować."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1218
-#: src/emulator/hw-generic/qdisk/qdisk.c:3807
+#: src/emulator/hw-generic/fdc/fdc.c:1243
+#: src/emulator/hw-generic/qdisk/qdisk.c:3822
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -110,7 +110,7 @@ msgstr ""
 "Obraz nie został zapisany: trzyma go karta Unicard, która go nie zapisuje z "
 "powrotem (karta SD tylko do odczytu)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1229
+#: src/emulator/hw-generic/fdc/fdc.c:1254
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -119,12 +119,12 @@ msgstr ""
 "Dysk w FDD %d nie został zapisany: obraz jest włożony także do FDD %d, która "
 "może do niego zapisywać."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1240
-#: src/emulator/hw-generic/qdisk/qdisk.c:3817
+#: src/emulator/hw-generic/fdc/fdc.c:1265
+#: src/emulator/hw-generic/qdisk/qdisk.c:3832
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz nie został zapisany: do jego pliku zapisuje inny nośnik."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2106
+#: src/emulator/hw-generic/fdc/fdc.c:2134
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Wybierz plik obrazu DSK dla FDC%u napęd FD%d"
@@ -140,7 +140,9 @@ msgstr ""
 msgid ""
 "Another medium already writes to this image file. It was inserted write-"
 "protected here to keep the image file safe."
-msgstr "Inny nośnik zapisuje już do tego pliku obrazu. Tutaj został włożony z ochroną przed zapisem, aby chronić plik obrazu."
+msgstr ""
+"Inny nośnik zapisuje już do tego pliku obrazu. Tutaj został włożony z "
+"ochroną przed zapisem, aby chronić plik obrazu."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:124
 #, c-format
@@ -254,15 +256,15 @@ msgstr ""
 "IDE8 HDD%d: obraz dysku '%s' nie istnieje. Dysk pozostaje odłączony; podłącz "
 "go w menu HW i urządzenia > IDE8, aby utworzyć nowy pusty obraz."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1578
+#: src/emulator/hw-generic/qdisk/qdisk.c:1570
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Wybierz istniejący plik .MZQ lub .QDF albo utwórz nowy obraz QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1581
+#: src/emulator/hw-generic/qdisk/qdisk.c:1573
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Wybierz katalog do zamontowania jako wirtualny Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3639
+#: src/emulator/hw-generic/qdisk/qdisk.c:3632
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -329,7 +331,7 @@ msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr ""
 "Dysk RAM nie został zmieniony: nie można odczytać pliku kopii zapasowej."
 
-#: src/emulator/hw-generic/unicard/unicard.c:1113
+#: src/emulator/hw-generic/unicard/unicard.c:1114
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -341,18 +343,18 @@ msgstr ""
 "zapis do jego pliku (lub wysuń go bez zapisywania) i zresetuj MZ; karta "
 "włoży wtedy swój obraz Quick Disku."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2823
+#: src/emulator/hw-generic/unicard/unicard.c:2824
 msgid "Select SD root directory for Unicard"
 msgstr "Wybierz katalog główny SD dla Unicard"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:42
-#: src/ui-imgui/overlay/overlay_view.cpp:826
-#: src/ui-imgui/overlay/overlay_view.cpp:927
+#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:931
 msgid "Standard Sharp MZ-800 ROM"
 msgstr "Standardowy Sharp MZ-800 ROM"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:43
-#: src/ui-imgui/overlay/overlay_view.cpp:827
+#: src/ui-imgui/overlay/overlay_view.cpp:831
 msgid "JSS ROMs"
 msgstr "JSS ROM"
 
@@ -365,44 +367,49 @@ msgid "JSS v1.03 - for Pezik (devel)"
 msgstr "JSS v1.03 - for Pezik (devel)"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:47
-#: src/ui-imgui/overlay/overlay_view.cpp:828
+#: src/ui-imgui/overlay/overlay_view.cpp:832
 msgid "JSS v1.08C - for MZ-1R18"
 msgstr "JSS v1.08C - for MZ-1R18"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:48
-#: src/ui-imgui/overlay/overlay_view.cpp:829
+#: src/ui-imgui/overlay/overlay_view.cpp:833
 msgid "JSS v1.06A - for Pezik"
 msgstr "JSS v1.06A - for Pezik"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:49
-#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:834
 msgid "Willy ROMs"
 msgstr "Willy ROM"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:50
-#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:835
 msgid "Willy - English"
 msgstr "Willy - angielski"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:51
-#: src/ui-imgui/overlay/overlay_view.cpp:832
+#: src/ui-imgui/overlay/overlay_view.cpp:836
 msgid "Willy - German"
 msgstr "Willy - niemiecki"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:52
-#: src/ui-imgui/overlay/overlay_view.cpp:833
+#: src/ui-imgui/overlay/overlay_view.cpp:837
 msgid "Willy - Japanese"
 msgstr "Willy - japoński"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:53
-#: src/ui-imgui/overlay/overlay_view.cpp:834
+#: src/ui-imgui/overlay/overlay_view.cpp:838
 msgid "User"
 msgstr "Użytkownik"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:54
-#: src/ui-imgui/overlay/overlay_view.cpp:835
+#: src/ui-imgui/overlay/overlay_view.cpp:839
 msgid "User Defined ROM"
 msgstr "ROM zdefiniowany przez użytkownika"
+
+#: src/emulator/mzarch/mzarch_request.c:117
+#, c-format
+msgid "The file %s is not a complete MZF program."
+msgstr "Plik %s nie jest kompletnym programem MZF."
 
 #: src/emulator/replay.c:1920
 #, c-format
@@ -414,7 +421,7 @@ msgstr ""
 "będzie potrzebny dokładnie w obecnym stanie: skopiuj plik, zanim program coś "
 "w nim zapisze."
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:110
+#: src/emulator/snapshot/handlers/snap_fdc.c:112
 #: src/emulator/snapshot/handlers/snap_gide.c:379
 #: src/emulator/snapshot/handlers/snap_ide8.c:273
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
@@ -424,7 +431,7 @@ msgstr ""
 msgid "empty"
 msgstr "pusta"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:112
+#: src/emulator/snapshot/handlers/snap_fdc.c:114
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (teraz: %s)"
@@ -496,7 +503,7 @@ msgid "Custom pulses..."
 msgstr "Własne impulsy..."
 
 #: src/ui/cmt/UiCmt.cpp:36 src/ui-imgui/cmt/cmt_view.cpp:159
-#: src/ui-imgui/cmt/cmt_window.cpp:1216
+#: src/ui-imgui/cmt/cmt_window.cpp:1220
 msgid "Custom pulses"
 msgstr "Własne impulsy"
 
@@ -726,7 +733,7 @@ msgid "Audio Mixer"
 msgstr "Mikser audio"
 
 #: src/ui-imgui/audio_window.cpp:209
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:311
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:310
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:192
 msgid "Output"
 msgstr "Wyjście"
@@ -782,7 +789,7 @@ msgstr ""
 "Wyłączony = poprzedni, jaśniejszy dźwięk."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:83
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2976
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2978
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:178
 #: src/ui-imgui/videorec/videorec_menu.cpp:424
 #, c-format
@@ -790,25 +797,25 @@ msgid "Cannot open folder: %s"
 msgstr "Nie można otworzyć folderu: %s"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:84
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:103
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:158
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:102
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:157
 msgid "Audio Capture Error"
 msgstr "Błąd przechwytywania dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:102
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:101
 #, c-format
 msgid "Cannot start the audio capture: %s"
 msgstr "Nie można uruchomić przechwytywania dźwięku: %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:111
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:110
 msgid "Audio Capture"
 msgstr "Przechwytywanie dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:114
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:113
 msgid "Record Audio Capture"
 msgstr "Przechwyć dźwięk"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:118
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:117
 msgid ""
 "Records what the sound hardware does into a new folder until you stop it:\n"
 "changes of the channel levels, PSG writes, the exact sound (reference.wav)\n"
@@ -819,124 +826,124 @@ msgstr ""
 "zmiany poziomów kanałów, zapisy do PSG, dokładny dźwięk (reference.wav)\n"
 "i dźwięk, który słyszysz (sdl.wav). Do szukania błędów dźwięku."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:123
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:122
 msgid "Audio Capture Control..."
 msgstr "Sterowanie przechwytywaniem dźwięku..."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:127
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:126
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:342
 #: src/ui-imgui/overlay/overlay_actions.cpp:1306
 #: src/ui-imgui/overlay/overlay_actions.cpp:1311
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:126
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:132
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:215
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
-#: src/ui-imgui/videorec/videorec_menu.cpp:464
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:214
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/videorec/videorec_menu.cpp:463
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Settings..."
 msgstr "Ustawienia..."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:130
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:129
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/overlay/overlay_actions.cpp:1305
 #: src/ui-imgui/overlay/overlay_actions.cpp:1310
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:124
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:130
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:218
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
-#: src/ui-imgui/videorec/videorec_menu.cpp:468
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:217
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/videorec/videorec_menu.cpp:467
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Open Output Folder"
 msgstr "Otwórz folder wyjściowy"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:157
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:156
 #, c-format
 msgid "Audio capture stopped after %.1f s: %s"
 msgstr "Przechwytywanie dźwięku zatrzymane po %.1f s: %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:162
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:161
 #, c-format
 msgid "Audio capture ended (%s): %.1f s saved to %s"
 msgstr "Przechwytywanie dźwięku zakończone (%s): %.1f s zapisano w %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:167
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:166
 #, c-format
 msgid "Audio capture saved: %.1f s to %s"
 msgstr "Przechwytywanie dźwięku zapisane: %.1f s w %s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:182
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:181
 #, c-format
 msgid "AUDIO %.1f s"
 msgstr "DŹWIĘK %.1f s"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:184
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:183
 msgid "AUDIO starting"
 msgstr "DŹWIĘK start"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:233
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:232
 msgid "Changes of the channel levels"
 msgstr "Zmiany poziomów kanałów"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:234
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:233
 msgid "PSG writes, decoded"
 msgstr "Zapisy do PSG, zdekodowane"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:235
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:234
 msgid "Exact sound in emulated time"
 msgstr "Dokładny dźwięk w czasie emulowanym"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:236
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:235
 msgid "Sound of the audio output (what you hear)"
 msgstr "Dźwięk wyjścia audio (to, co słyszysz)"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:238
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:494
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:612
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:237
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:493
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:611
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:457
 msgid "Output folder"
 msgstr "Folder wyjściowy"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:239
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:238
 msgid "Default (audio_captures folder)"
 msgstr "Domyślny (folder audio_captures)"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:270
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:269
 msgid "Audio Capture Settings"
 msgstr "Ustawienia przechwytywania dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:278
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:277
 msgid "Files to write"
 msgstr "Pliki do zapisu"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:322
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:452
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:321
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:451
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:85
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:214
 msgid "Select Directory"
 msgstr "Wybierz katalog"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:325
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:506
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:324
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:505
 msgid "Each capture creates a new folder in the output folder."
 msgstr "Każde przechwycenie tworzy nowy folder w folderze wyjściowym."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:331
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:330
 msgid "Record Audio Capture starts and stops the capture."
 msgstr "Przechwyć dźwięk uruchamia i zatrzymuje przechwytywanie."
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:335
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:334
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2341
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:611
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1192
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1207
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1271
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1198
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1213
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1277
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
-#: src/ui-imgui/cmt/cmt_window.cpp:3739 src/ui-imgui/cmt/ImGuiCmt.cpp:209
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:184
+#: src/ui-imgui/cmt/cmt_window.cpp:3743 src/ui-imgui/cmt/ImGuiCmt.cpp:209
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:200
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
 #: src/ui-imgui/joy/joy_setup_window.cpp:788
@@ -949,7 +956,7 @@ msgstr "Przechwyć dźwięk uruchamia i zatrzymuje przechwytywanie."
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1358
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:471
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:470
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:130
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
@@ -961,7 +968,7 @@ msgstr "Przechwyć dźwięk uruchamia i zatrzymuje przechwytywanie."
 msgid "Cancel"
 msgstr "Anuluj"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:335
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:334
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:959
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:706
 #: src/ui-imgui/cmt/cmt_view.cpp:173 src/ui-imgui/cmt/ImGuiCmt.cpp:210
@@ -973,7 +980,7 @@ msgstr "Anuluj"
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:245
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:471
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:470
 #: src/ui-imgui/snapshot/snapshot_notification.cpp:118
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:187
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:386
@@ -981,11 +988,11 @@ msgstr "Anuluj"
 msgid "OK"
 msgstr "OK"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:432
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:431
 msgid "Audio Capture Control"
 msgstr "Sterowanie przechwytywaniem dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:448
 #: src/ui-imgui/debugger/dbgapi_helpers.cpp:395
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
@@ -1000,68 +1007,68 @@ msgstr "Sterowanie przechwytywaniem dźwięku"
 #: src/ui-imgui/topmenu/menu_replay.cpp:185
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
-#: src/ui-imgui/videorec/videorec_menu.cpp:98
+#: src/ui-imgui/videorec/videorec_menu.cpp:99
 msgid "Off"
 msgstr "Wył"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:452
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:451
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3294
 msgid "Capturing"
 msgstr "Przechwytywanie"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:455
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:454
 msgid "Starting"
 msgstr "Uruchamianie"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:467
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:466
 msgid "Last length"
 msgstr "Ostatnia długość"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:470
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:472
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3154
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:469
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:471
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3155
 msgid "Folder"
 msgstr "Folder"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:474
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:473
 #, c-format
 msgid "%llu level changes, %llu PSG writes"
 msgstr "%llu zmian poziomu, %llu zapisów PSG"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:476
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:475
 msgid "Recorded"
 msgstr "Zapisano"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:478
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:480
 #: src/ui-imgui/topmenu/replay_window.cpp:554
 msgid "Last result"
 msgstr "Ostatni wynik"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:489
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:488
 #: src/ui-imgui/debugger/qdisk_window.cpp:430
 msgid "Files"
 msgstr "Pliki"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:497
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:650
 #: src/ui-imgui/topmenu/replay_window.cpp:568
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Sterowanie"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
 msgid "Start Audio Capture"
 msgstr "Rozpocznij przechwytywanie dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
 msgid "Stop Audio Capture"
 msgstr "Zatrzymaj przechwytywanie dźwięku"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:672
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
 #: src/ui-imgui/topmenu/replay_window.cpp:642
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
@@ -1177,7 +1184,7 @@ msgstr "Nieznany sygnał"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:942
 #: src/ui-imgui/cmt/cmt_check_window.cpp:263
-#: src/ui-imgui/cmt/cmt_window.cpp:824 src/ui-imgui/cmt/cmt_window.cpp:830
+#: src/ui-imgui/cmt/cmt_window.cpp:828 src/ui-imgui/cmt/cmt_window.cpp:834
 msgid "(no name)"
 msgstr "(bez nazwy)"
 
@@ -1194,10 +1201,10 @@ msgid "Body error"
 msgstr "Błąd danych"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:972
-#: src/ui-imgui/cmt/cmt_window.cpp:2697
+#: src/ui-imgui/cmt/cmt_window.cpp:2701
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1698
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1378
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1371
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
@@ -1216,12 +1223,12 @@ msgid "Name"
 msgstr "Nazwa"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:973
-#: src/ui-imgui/cmt/cmt_window.cpp:2698 src/ui-imgui/cmt/cmt_window.cpp:4285
-#: src/ui-imgui/cmt/cmt_window.cpp:4304 src/ui-imgui/cmt/cmt_window.cpp:4311
-#: src/ui-imgui/cmt/cmt_window.cpp:4319
+#: src/ui-imgui/cmt/cmt_window.cpp:2702 src/ui-imgui/cmt/cmt_window.cpp:4308
+#: src/ui-imgui/cmt/cmt_window.cpp:4327 src/ui-imgui/cmt/cmt_window.cpp:4334
+#: src/ui-imgui/cmt/cmt_window.cpp:4342
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:664
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1284
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1594
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2374
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2380
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
@@ -1250,7 +1257,7 @@ msgid "Start"
 msgstr "Początek"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:977
-#: src/ui-imgui/cmt/cmt_window.cpp:2699 src/ui-imgui/cmt/cmt_window.cpp:4286
+#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4309
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
@@ -1312,7 +1319,7 @@ msgstr ""
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:1345
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:356
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2181
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2187
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:456
 msgid "The tape cannot be edited while an input replay is recorded or played."
 msgstr "Nie można edytować taśmy podczas nagrywania lub odtwarzania replaya."
@@ -1321,17 +1328,17 @@ msgstr "Nie można edytować taśmy podczas nagrywania lub odtwarzania replaya."
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:360
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:788
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:948
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1536
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1963
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2098
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2187
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2396
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2498
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2536
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1542
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1969
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2104
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2193
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2402
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2504
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:486
-#: src/ui-imgui/cmt/cmt_window.cpp:3010 src/ui-imgui/cmt/cmt_window.cpp:3418
-#: src/ui-imgui/cmt/cmt_window.cpp:3527 src/ui-imgui/cmt/cmt_window.cpp:3705
-#: src/ui-imgui/cmt/cmt_window.cpp:4033 src/ui-imgui/cmt/cmt_window.cpp:4590
+#: src/ui-imgui/cmt/cmt_window.cpp:3014 src/ui-imgui/cmt/cmt_window.cpp:3422
+#: src/ui-imgui/cmt/cmt_window.cpp:3531 src/ui-imgui/cmt/cmt_window.cpp:3709
+#: src/ui-imgui/cmt/cmt_window.cpp:4056 src/ui-imgui/cmt/cmt_window.cpp:4613
 msgid "The tape changed; the action was cancelled."
 msgstr "Taśma się zmieniła; akcja została anulowana."
 
@@ -1339,7 +1346,7 @@ msgstr "Taśma się zmieniła; akcja została anulowana."
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2687
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:365
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:667
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2193
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2199
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:461
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:771
 msgid "The tape could not be edited."
@@ -1544,8 +1551,8 @@ msgid "(current)"
 msgstr "(bieżący)"
 
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:551
-#: src/ui-imgui/cmt/cmt_window.cpp:2702 src/ui-imgui/cmt/cmt_window.cpp:4292
-#: src/ui-imgui/cmt/cmt_window.cpp:4320
+#: src/ui-imgui/cmt/cmt_window.cpp:2706 src/ui-imgui/cmt/cmt_window.cpp:4315
+#: src/ui-imgui/cmt/cmt_window.cpp:4343
 #: src/ui-imgui/overlay/overlay_actions.cpp:1223
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:269
 #: src/ui-imgui/topmenu/menu_speed.cpp:27
@@ -1588,74 +1595,75 @@ msgstr ""
 "%s.mzf."
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:269
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:276
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:275
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:281
 #, c-format
 msgid "The truncated MZF file could not be saved to %s: %s"
 msgstr "Nie udało się zapisać skróconego pliku MZF do %s: %s"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:282
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:291
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:287
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:296
 #, c-format
 msgid "The truncated MZF file could not be saved: cannot read %s (%s)."
 msgstr ""
 "Nie udało się zapisać skróconego pliku MZF: nie można odczytać %s (%s)."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:302
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:307
 #, c-format
 msgid "Truncated copy of the MZF file saved as %s."
 msgstr "Skrócona kopia pliku MZF zapisana jako %s."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:368
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:524
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:373
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:529
 #, c-format
 msgid "MZF file %s was truncated by %d bytes to the size in its header."
 msgstr "Plik MZF %s został skrócony o %d bajtów do rozmiaru z nagłówka."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:378
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:535
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:383
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:540
 #, c-format
 msgid "The MZF file could not be truncated: %s"
 msgstr "Nie udało się skrócić pliku MZF: %s"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:389
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:394
 msgid "MZF Size Warning"
 msgstr "Ostrzeżenie o rozmiarze MZF"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:407
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 #: src/ui-imgui/debugger/qdisk_window.cpp:437
 msgid "MZF file"
 msgstr "Plik MZF"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:407
 msgid "Exceeded bytes"
 msgstr "Nadmiarowe bajty"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:422
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:427
 msgid "This MZF file is bigger than the size in its header."
 msgstr "Ten plik MZF jest większy niż rozmiar podany w jego nagłówku."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:424
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:429
 msgid "This can happen, for example, when the MZF file is exported from CP/M."
 msgstr "Może się to zdarzyć np. gdy plik MZF jest wyeksportowany z CP/M."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:425
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:430
 msgid "You can ignore it or truncate the original file."
 msgstr "Możesz to zignorować lub obciąć oryginalny plik."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:426
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:431
 msgid "Save as... is recommended: it creates a truncated copy of this file."
 msgstr "Zalecane jest Zapisz jako...: tworzy obciętą kopię tego pliku."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:432
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:437
 msgid "MZF size check enabled"
 msgstr "Kontrola rozmiaru MZF włączona"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:440
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:445
 msgid "Fix automatically next time"
 msgstr "Następnym razem popraw automatycznie"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:447
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:565
 msgid ""
 "An MZF file longer than its header says is truncated\n"
@@ -1664,26 +1672,26 @@ msgstr ""
 "Plik MZF dłuższy, niż podaje jego nagłówek, jest bez pytania\n"
 "skracany do właściwego rozmiaru."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:457
 msgid "Ignore"
 msgstr "Ignoruj"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:453
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:517
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:458
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:522
 msgid "Truncate"
 msgstr "Obetnij"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:454
-#: src/ui-imgui/cmt/cmt_window.cpp:4749
-#: src/ui-imgui/devices/media_exit_dialog.cpp:614
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:459
+#: src/ui-imgui/cmt/cmt_window.cpp:4772
+#: src/ui-imgui/devices/media_exit_dialog.cpp:622
 msgid "Save as..."
 msgstr "Zapisz jako..."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:501
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:506
 msgid "Save MZF file as"
 msgstr "Zapisz plik MZF jako"
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:514
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:519
 #, c-format
 msgid ""
 "Truncate %s by %d bytes to the size in its header? The original file is "
@@ -1692,7 +1700,7 @@ msgstr ""
 "Skrócić %s o %d bajtów do rozmiaru z nagłówka? Oryginalny plik zostanie "
 "zmieniony, a odciętych bajtów nie da się odzyskać."
 
-#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:517
+#: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:522
 msgid "Truncate MZF File"
 msgstr "Skróć plik MZF"
 
@@ -1703,9 +1711,9 @@ msgstr "Blok %d"
 
 #: src/ui-imgui/cmt/cmt_check_window.cpp:333
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:316
-#: src/ui-imgui/cmt/cmt_window.cpp:867 src/ui-imgui/cmt/cmt_window.cpp:1766
-#: src/ui-imgui/cmt/cmt_window.cpp:1785 src/ui-imgui/cmt/cmt_window.cpp:1991
-#: src/ui-imgui/cmt/cmt_window.cpp:2217
+#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1770
+#: src/ui-imgui/cmt/cmt_window.cpp:1789 src/ui-imgui/cmt/cmt_window.cpp:1995
+#: src/ui-imgui/cmt/cmt_window.cpp:2221
 #: src/ui-imgui/overlay/overlay_actions.cpp:277
 #: src/ui-imgui/overlay/overlay_actions.cpp:298
 #: src/ui-imgui/overlay/overlay_actions.cpp:312
@@ -1794,66 +1802,66 @@ msgstr "Eksportuj blok jako MZF"
 msgid "Select CMT file to open"
 msgstr "Wybierz plik CMT do otwarcia"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1156
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1162
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_view.cpp:392 src/ui-imgui/cmt/cmt_view.cpp:401
-#: src/ui-imgui/cmt/cmt_window.cpp:2055 src/ui-imgui/cmt/cmt_window.cpp:4257
-#: src/ui-imgui/cmt/cmt_window.cpp:4661
+#: src/ui-imgui/cmt/cmt_window.cpp:2059 src/ui-imgui/cmt/cmt_window.cpp:4280
+#: src/ui-imgui/cmt/cmt_window.cpp:4684
 msgid "(new tape)"
 msgstr "(nowa taśma)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1191
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1197
 msgid "Stopping the recording..."
 msgstr "Zatrzymywanie nagrywania..."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1205
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1211
 msgid "A recording is in progress. Stop and keep it, discard it, or cancel?"
 msgstr ""
 "Trwa nagrywanie. Zatrzymać i zachować nagranie, odrzucić je czy anulować?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1208
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1214
 msgid "Discard recording"
 msgstr "Odrzuć nagranie"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
-#: src/ui-imgui/cmt/cmt_window.cpp:2400
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1215
+#: src/ui-imgui/cmt/cmt_window.cpp:2404
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "Zatrzymaj nagrywanie"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1265
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1271
 msgid "The tape has changes that are not saved to a file."
 msgstr "Taśma ma zmiany, które nie są zapisane w pliku."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1266
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1272
 msgid "Save them before you continue?"
 msgstr "Zapisać je przed kontynuowaniem?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1272
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1278
 msgid "Discard changes"
 msgstr "Odrzuć zmiany"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1273
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1279
 msgid "Save tape"
 msgstr "Zapisz taśmę"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1281
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1287
 msgid "The tape cannot be saved while input recording is active."
 msgstr "Nie można zapisać taśmy podczas nagrywania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1388
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1376
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1394
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1412
 msgid "Recording in progress"
 msgstr "Trwa nagrywanie"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1376
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1412
 msgid "Unsaved tape changes"
 msgstr "Niezapisane zmiany taśmy"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1467
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1531
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1473
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1537
 msgid ""
 "The loading mode cannot be changed while an input replay is recorded or "
 "played."
@@ -1861,118 +1869,118 @@ msgstr ""
 "Trybu wczytywania nie można zmienić podczas nagrywania lub odtwarzania "
 "replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1477
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1483
 msgid "Stop the tape to switch to or from Direct mode."
 msgstr "Zatrzymaj taśmę, aby włączyć lub wyłączyć tryb Bezpośrednio."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1494
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1500
 msgid ""
 "Direct Save cannot be changed while an input replay is recorded or played."
 msgstr ""
 "Zapisu bezpośredniego nie można zmienić podczas nagrywania lub odtwarzania "
 "replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1499
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1505
 msgid "Stop the tape to switch Direct Save on or off."
 msgstr "Zatrzymaj taśmę, aby włączyć lub wyłączyć zapis bezpośredni."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1502
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1508
 msgid "Direct Save: on (a ROM SAVE without Record goes straight to the tape)"
 msgstr ""
 "Zapis bezpośredni: włączony (SAVE z ROM bez Nagrywaj trafia prosto na taśmę)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1503
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1509
 msgid "Direct Save: off (a ROM SAVE needs Record)"
 msgstr "Zapis bezpośredni: wyłączony (SAVE z ROM wymaga Nagrywaj)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1541
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2103 src/ui-imgui/cmt/cmt_view.cpp:681
-#: src/ui-imgui/cmt/cmt_window.cpp:3779
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1547
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:681
+#: src/ui-imgui/cmt/cmt_window.cpp:3783
 msgid "The tape state changed; the action was cancelled."
 msgstr "Stan taśmy się zmienił; akcja została anulowana."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1567
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1573
 msgid ""
 "Another tape cannot be opened while an input replay is recorded or played."
 msgstr ""
 "Podczas nagrywania lub odtwarzania replaya nie można otworzyć innej taśmy."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1701
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1707
 msgid "Too many separate blocks selected."
 msgstr "Wybrano zbyt wiele oddzielnych bloków."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1778
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1784
 msgid "The remaining files were not imported."
 msgstr "Pozostałe pliki nie zostały zaimportowane."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1806
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1812
 msgid "The file could not be imported: the file path is too long."
 msgstr "Nie można zaimportować pliku: ścieżka pliku jest za długa."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1846
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2319
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1852
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2325
 msgid "The import could not be completed."
 msgstr "Nie udało się dokończyć importu."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1856
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1862
 msgid "Another import is still in progress."
 msgstr "Inny import jest jeszcze w toku."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1904
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1943
-#: src/ui-imgui/cmt/cmt_window.cpp:1735 src/ui-imgui/cmt/cmt_window.cpp:2922
-#: src/ui-imgui/cmt/cmt_window.cpp:2938
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1910
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1949
+#: src/ui-imgui/cmt/cmt_window.cpp:1739 src/ui-imgui/cmt/cmt_window.cpp:2926
+#: src/ui-imgui/cmt/cmt_window.cpp:2942
 msgid "Not available while an input replay is played."
 msgstr "Niedostępne podczas odtwarzania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2042
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2048
 msgid "Import file"
 msgstr "Importuj plik"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2108
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2114
 msgid "The tape could not be exported: the file path is too long."
 msgstr "Nie można wyeksportować taśmy: ścieżka pliku jest za długa."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2153
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2159
 msgid "Export tape as WAV"
 msgstr "Eksportuj taśmę jako WAV"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2236
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2242
 #, c-format
 msgid "Deleted block %d."
 msgstr "Usunięto blok %d."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2238
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2244
 #, c-format
 msgid "Deleted %d blocks."
 msgstr "Usunięto bloki: %d."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2390
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2396
 msgid ""
 "The tape cannot be exported while an input replay is recorded or played."
 msgstr ""
 "Nie można wyeksportować taśmy podczas nagrywania lub odtwarzania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2419
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2425
 msgid "The tape was exported."
 msgstr "Taśma została wyeksportowana."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2421
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2427
 msgid "The tape could not be exported."
 msgstr "Nie udało się wyeksportować taśmy."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2496
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2502
 msgid ""
 "The speed of a block cannot be changed while an input replay is recorded or "
 "played."
 msgstr ""
 "Prędkości bloku nie można zmienić podczas nagrywania lub odtwarzania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2500
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2506
 msgid "The speed of the block could not be changed."
 msgstr "Nie udało się zmienić prędkości bloku."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2507
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2513
 msgid ""
 "The signal speed cannot be changed while an input replay is recorded or "
 "played."
@@ -1980,32 +1988,32 @@ msgstr ""
 "Prędkości sygnału nie można zmienić podczas nagrywania lub odtwarzania "
 "replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2509
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2515
 msgid "The signal speed could not be changed."
 msgstr "Nie udało się zmienić prędkości sygnału."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2541
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2547
 msgid "The tape cannot be saved while an input replay is recorded or played."
 msgstr "Nie można zapisać taśmy podczas nagrywania lub odtwarzania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2548
 msgid "A block cannot be exported while an input replay is recorded or played."
 msgstr ""
 "Nie można wyeksportować bloku podczas nagrywania lub odtwarzania replaya."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2563
 msgid "The tape was saved."
 msgstr "Taśma została zapisana."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2563
 msgid "The tape could not be saved."
 msgstr "Nie udało się zapisać taśmy."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2565
 msgid "The block was exported."
 msgstr "Blok został wyeksportowany."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2565
 msgid "The block could not be exported."
 msgstr "Nie udało się wyeksportować bloku."
 
@@ -2134,7 +2142,7 @@ msgstr "dane BASIC"
 msgid "CP/M file"
 msgstr "plik CP/M"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Not decoded"
 msgstr "Niezdekodowany"
 
@@ -2142,12 +2150,12 @@ msgstr "Niezdekodowany"
 msgid "Unsaved"
 msgstr "Niezapisany"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Cannot play"
 msgstr "Nie do odtworzenia"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:819
-#: src/ui-imgui/cmt/cmt_window.cpp:826
+#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:823
+#: src/ui-imgui/cmt/cmt_window.cpp:830
 msgid "Control block"
 msgstr "Blok sterujący"
 
@@ -2204,7 +2212,7 @@ msgid "ROM SAVE stored \"%s\" (%u bytes) as tape block %d."
 msgstr "SAVE z ROM zapisał \"%s\" (%u bajtów) jako blok taśmy %d."
 
 #: src/ui-imgui/cmt/cmt_view.cpp:726 src/ui-imgui/cmt/cmt_view.cpp:1399
-#: src/ui-imgui/cmt/cmt_window.cpp:2757
+#: src/ui-imgui/cmt/cmt_window.cpp:2761
 #, c-format
 msgid "Loop start x%u"
 msgstr "Początek pętli x%u"
@@ -2227,7 +2235,7 @@ msgid "Jump"
 msgstr "Skok"
 
 #: src/ui-imgui/cmt/cmt_view.cpp:737 src/ui-imgui/cmt/cmt_view.cpp:738
-#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2758
+#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2762
 msgid "Stop the tape"
 msgstr "Zatrzymanie taśmy"
 
@@ -2251,34 +2259,34 @@ msgstr "Nagranie WAV"
 msgid "Raw recording"
 msgstr "Surowe nagranie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:753 src/ui-imgui/cmt/cmt_window.cpp:1203
-#: src/ui-imgui/cmt/cmt_window.cpp:2081 src/ui-imgui/cmt/cmt_window.cpp:4256
+#: src/ui-imgui/cmt/cmt_window.cpp:757 src/ui-imgui/cmt/cmt_window.cpp:1207
+#: src/ui-imgui/cmt/cmt_window.cpp:2085 src/ui-imgui/cmt/cmt_window.cpp:4279
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "Brak taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:754
+#: src/ui-imgui/cmt/cmt_window.cpp:758
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 msgid "Stopped"
 msgstr "Zatrzymano"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:755
+#: src/ui-imgui/cmt/cmt_window.cpp:759
 #: src/ui-imgui/topmenu/replay_window.cpp:471
 msgid "Playing"
 msgstr "Odtwarzanie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:756
+#: src/ui-imgui/cmt/cmt_window.cpp:760
 msgid "Waiting for motor"
 msgstr "Czeka na silnik"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:757
+#: src/ui-imgui/cmt/cmt_window.cpp:761
 #: src/ui-imgui/debugger/debugger_window.cpp:336
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
 msgstr "Wstrzymano"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:758
+#: src/ui-imgui/cmt/cmt_window.cpp:762
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:608
@@ -2286,40 +2294,40 @@ msgstr "Wstrzymano"
 msgid "Recording"
 msgstr "Nagrywanie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:760
+#: src/ui-imgui/cmt/cmt_window.cpp:764
 msgid "Direct load"
 msgstr "Wczytywanie bezpośrednie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:825
+#: src/ui-imgui/cmt/cmt_window.cpp:829
 msgid "ZX header"
 msgstr "Nagłówek ZX"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:865 src/ui-imgui/cmt/cmt_window.cpp:886
-#: src/ui-imgui/cmt/cmt_window.cpp:892 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:869 src/ui-imgui/cmt/cmt_window.cpp:890
+#: src/ui-imgui/cmt/cmt_window.cpp:896 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Elapsed"
 msgstr "Upłynęło"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:867 src/ui-imgui/cmt/cmt_window.cpp:1217
-#: src/ui-imgui/cmt/cmt_window.cpp:2216 src/ui-imgui/cmt/cmt_window.cpp:2539
-#: src/ui-imgui/cmt/cmt_window.cpp:2924
+#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1221
+#: src/ui-imgui/cmt/cmt_window.cpp:2220 src/ui-imgui/cmt/cmt_window.cpp:2543
+#: src/ui-imgui/cmt/cmt_window.cpp:2928
 #: src/ui-imgui/overlay/overlay_actions.cpp:297
 #: src/ui-imgui/overlay/overlay_actions.cpp:311
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "Not used in Direct mode"
 msgstr "Nieużywane w trybie Bezpośrednio"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:872 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:876 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Recording time"
 msgstr "Czas nagrywania"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:873 src/ui-imgui/cmt/cmt_window.cpp:2219
-#: src/ui-imgui/cmt/cmt_window.cpp:2925 src/ui-imgui/cmt/cmt_window.cpp:2940
+#: src/ui-imgui/cmt/cmt_window.cpp:877 src/ui-imgui/cmt/cmt_window.cpp:2223
+#: src/ui-imgui/cmt/cmt_window.cpp:2929 src/ui-imgui/cmt/cmt_window.cpp:2944
 #: src/ui-imgui/overlay/overlay_actions.cpp:279
 #: src/ui-imgui/overlay/overlay_actions.cpp:299
 msgid "Not available while recording."
 msgstr "Niedostępne podczas nagrywania."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:879
+#: src/ui-imgui/cmt/cmt_window.cpp:883
 msgid ""
 "The remaining time is shown once the lengths of all blocks are known. They "
 "are computed while the tape is stopped."
@@ -2327,59 +2335,59 @@ msgstr ""
 "Pozostały czas pojawi się, gdy będą znane długości wszystkich bloków. Są "
 "obliczane przy zatrzymanej taśmie."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:883 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:887 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Remaining"
 msgstr "Pozostało"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:889 src/ui-imgui/cmt/cmt_window.cpp:1167
+#: src/ui-imgui/cmt/cmt_window.cpp:893 src/ui-imgui/cmt/cmt_window.cpp:1171
 msgid "Block time"
 msgstr "Czas bloku"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:911 src/ui-imgui/cmt/cmt_window.cpp:913
-#: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:1263
+#: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:917
+#: src/ui-imgui/cmt/cmt_window.cpp:919 src/ui-imgui/cmt/cmt_window.cpp:1267
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "Blok %d / %d"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:918 src/ui-imgui/cmt/cmt_window.cpp:1181
+#: src/ui-imgui/cmt/cmt_window.cpp:922 src/ui-imgui/cmt/cmt_window.cpp:1185
 msgid "No block"
 msgstr "Brak bloku"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1179 src/ui-imgui/cmt/cmt_window.cpp:2172
+#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
 msgid "Motor on"
 msgstr "Silnik pracuje"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1179 src/ui-imgui/cmt/cmt_window.cpp:2172
+#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
 msgid "Motor off"
 msgstr "Silnik stoi"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2134
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2138
 msgid "New recording"
 msgstr "Nowe nagranie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2153
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2157
 msgid "Next LOAD takes this block"
 msgstr "Następny LOAD weźmie ten blok"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1181 src/ui-imgui/cmt/cmt_window.cpp:2154
+#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2158
 msgid "This block cannot be loaded directly"
 msgstr "Tego bloku nie można wczytać bezpośrednio"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1189 src/ui-imgui/cmt/cmt_window.cpp:2148
+#: src/ui-imgui/cmt/cmt_window.cpp:1193 src/ui-imgui/cmt/cmt_window.cpp:2152
 #, c-format
 msgid "%s pulses"
 msgstr "%s impulsów"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1201 src/ui-imgui/cmt/cmt_window.cpp:2040
-#: src/ui-imgui/cmt/cmt_window.cpp:4746
+#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2044
+#: src/ui-imgui/cmt/cmt_window.cpp:4769
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:111
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:114
 msgid "Open..."
 msgstr "Otwórz..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1201 src/ui-imgui/cmt/cmt_window.cpp:2039
-#: src/ui-imgui/cmt/cmt_window.cpp:4773
+#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2043
+#: src/ui-imgui/cmt/cmt_window.cpp:4796
 #: src/ui-imgui/overlay/overlay_actions.cpp:1235
 #: src/ui-imgui/overlay/overlay_actions.cpp:1236
 #: src/ui-imgui/overlay/overlay_actions.cpp:1237
@@ -2389,257 +2397,257 @@ msgstr "Otwórz..."
 msgid "Eject"
 msgstr "Wysuń"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2069
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2073
 msgid "Open tape..."
 msgstr "Otwórz taśmę..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1202 src/ui-imgui/cmt/cmt_window.cpp:2068
-#: src/ui-imgui/cmt/cmt_window.cpp:4745
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2072
+#: src/ui-imgui/cmt/cmt_window.cpp:4768
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "Nowa taśma"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1203 src/ui-imgui/cmt/cmt_window.cpp:2056
+#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2060
 msgid "Modified"
 msgstr "Zmieniona"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2412
-#: src/ui-imgui/cmt/cmt_window.cpp:4265
+#: src/ui-imgui/cmt/cmt_window.cpp:1211 src/ui-imgui/cmt/cmt_window.cpp:2416
+#: src/ui-imgui/cmt/cmt_window.cpp:4288
 msgid "Blocks"
 msgstr "Bloki"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1208 src/ui-imgui/cmt/cmt_window.cpp:2420
+#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2424
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:538
 msgid "Echo"
 msgstr "Echo"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2535
+#: src/ui-imgui/cmt/cmt_window.cpp:1216 src/ui-imgui/cmt/cmt_window.cpp:2539
 msgid "Signal speed"
 msgstr "Prędkość sygnału"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1216 src/ui-imgui/cmt/cmt_window.cpp:2541
-#: src/ui-imgui/cmt/cmt_window.cpp:2543 src/ui-imgui/cmt/cmt_window.cpp:4292
+#: src/ui-imgui/cmt/cmt_window.cpp:1220 src/ui-imgui/cmt/cmt_window.cpp:2545
+#: src/ui-imgui/cmt/cmt_window.cpp:2547 src/ui-imgui/cmt/cmt_window.cpp:4315
 msgid "(set in file)"
 msgstr "(ustalona w pliku)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1217 src/ui-imgui/cmt/cmt_window.cpp:2543
+#: src/ui-imgui/cmt/cmt_window.cpp:1221 src/ui-imgui/cmt/cmt_window.cpp:2547
 msgid "(recorded signal)"
 msgstr "(nagrany sygnał)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1222 src/ui-imgui/cmt/cmt_window.cpp:2596
+#: src/ui-imgui/cmt/cmt_window.cpp:1226 src/ui-imgui/cmt/cmt_window.cpp:2600
 msgid "Loading"
 msgstr "Wczytywanie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2620
-#: src/ui-imgui/cmt/cmt_window.cpp:4742
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2624
+#: src/ui-imgui/cmt/cmt_window.cpp:4765
 #: src/ui-imgui/overlay/overlay_actions.cpp:1253
 msgid "Tape"
 msgstr "Taśma"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2621
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2625
 #: src/ui-imgui/overlay/overlay_actions.cpp:1254
 msgid "Boost"
 msgstr "Boost"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1223 src/ui-imgui/cmt/cmt_window.cpp:2622
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2626
 #: src/ui-imgui/overlay/overlay_actions.cpp:1255
 msgid "Direct"
 msgstr "Bezpośrednio"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1750 src/ui-imgui/cmt/cmt_window.cpp:1784
-#: src/ui-imgui/cmt/cmt_window.cpp:1801 src/ui-imgui/cmt/cmt_window.cpp:2220
-#: src/ui-imgui/cmt/cmt_window.cpp:2557 src/ui-imgui/cmt/cmt_window.cpp:2601
-#: src/ui-imgui/cmt/cmt_window.cpp:3015
+#: src/ui-imgui/cmt/cmt_window.cpp:1754 src/ui-imgui/cmt/cmt_window.cpp:1788
+#: src/ui-imgui/cmt/cmt_window.cpp:1805 src/ui-imgui/cmt/cmt_window.cpp:2224
+#: src/ui-imgui/cmt/cmt_window.cpp:2561 src/ui-imgui/cmt/cmt_window.cpp:2605
+#: src/ui-imgui/cmt/cmt_window.cpp:3019
 msgid "Not available while an input replay is recorded."
 msgstr "Niedostępne podczas nagrywania replaya."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1751 src/ui-imgui/cmt/cmt_window.cpp:1767
-#: src/ui-imgui/cmt/cmt_window.cpp:2255 src/ui-imgui/cmt/cmt_window.cpp:2603
+#: src/ui-imgui/cmt/cmt_window.cpp:1755 src/ui-imgui/cmt/cmt_window.cpp:1771
+#: src/ui-imgui/cmt/cmt_window.cpp:2259 src/ui-imgui/cmt/cmt_window.cpp:2607
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 #: src/ui-imgui/overlay/overlay_actions.cpp:364
 msgid "Stop the recording first."
 msgstr "Najpierw zatrzymaj nagrywanie."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1786 src/ui-imgui/cmt/cmt_window.cpp:1802
-#: src/ui-imgui/cmt/cmt_window.cpp:2249 src/ui-imgui/cmt/cmt_window.cpp:2255
-#: src/ui-imgui/cmt/cmt_window.cpp:2266 src/ui-imgui/cmt/cmt_window.cpp:2604
-#: src/ui-imgui/cmt/cmt_window.cpp:3016
+#: src/ui-imgui/cmt/cmt_window.cpp:1790 src/ui-imgui/cmt/cmt_window.cpp:1806
+#: src/ui-imgui/cmt/cmt_window.cpp:2253 src/ui-imgui/cmt/cmt_window.cpp:2259
+#: src/ui-imgui/cmt/cmt_window.cpp:2270 src/ui-imgui/cmt/cmt_window.cpp:2608
+#: src/ui-imgui/cmt/cmt_window.cpp:3020
 #: src/ui-imgui/overlay/overlay_actions.cpp:335
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 msgid "Stop the tape first."
 msgstr "Najpierw zatrzymaj taśmę."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1934
+#: src/ui-imgui/cmt/cmt_window.cpp:1938
 msgid "Select a single block to move it."
 msgstr "Wybierz jeden blok, aby go przenieść."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1935
+#: src/ui-imgui/cmt/cmt_window.cpp:1939
 msgid "This is the first block."
 msgstr "To jest pierwszy blok."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1936
+#: src/ui-imgui/cmt/cmt_window.cpp:1940
 msgid "This is the last block."
 msgstr "To jest ostatni blok."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1955
+#: src/ui-imgui/cmt/cmt_window.cpp:1959
 msgid "Select one raw recording in the list of blocks."
 msgstr "Wybierz jedno surowe nagranie na liście bloków."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1956
+#: src/ui-imgui/cmt/cmt_window.cpp:1960
 msgid "Only a raw recording can be analyzed."
 msgstr "Analizować można tylko surowe nagranie."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1975
+#: src/ui-imgui/cmt/cmt_window.cpp:1979
 msgid "Select a single block to convert it."
 msgstr "Wybierz jeden blok, aby go przekonwertować."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1976
+#: src/ui-imgui/cmt/cmt_window.cpp:1980
 msgid "This block cannot be converted to another profile."
 msgstr "Tego bloku nie można przekonwertować na inny profil."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2045 src/ui-imgui/cmt/cmt_window.cpp:2074
+#: src/ui-imgui/cmt/cmt_window.cpp:2049 src/ui-imgui/cmt/cmt_window.cpp:2078
 msgid "Open a tape file"
 msgstr "Otwórz plik taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2049
+#: src/ui-imgui/cmt/cmt_window.cpp:2053
 msgid "Eject the tape"
 msgstr "Wysuń taśmę"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2065
+#: src/ui-imgui/cmt/cmt_window.cpp:2069
 msgid "The tape has unsaved changes."
 msgstr "Taśma ma niezapisane zmiany."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2077
+#: src/ui-imgui/cmt/cmt_window.cpp:2081
 msgid "Insert a new empty tape"
 msgstr "Włóż nową pustą taśmę"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2105
+#: src/ui-imgui/cmt/cmt_window.cpp:2109
 msgid "Click to show the time from the start of the tape"
 msgstr "Kliknij, aby pokazać czas od początku taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2106
+#: src/ui-imgui/cmt/cmt_window.cpp:2110
 msgid "Click to show the time to the end of the tape"
 msgstr "Kliknij, aby pokazać czas do końca taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2218
+#: src/ui-imgui/cmt/cmt_window.cpp:2222
 #: src/ui-imgui/overlay/overlay_actions.cpp:278
 #: src/ui-imgui/overlay/overlay_actions.cpp:300
 msgid "The tape is empty."
 msgstr "Taśma jest pusta."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2230
+#: src/ui-imgui/cmt/cmt_window.cpp:2234
 #: src/ui-imgui/overlay/overlay_actions.cpp:280
 msgid "The tape has no playable block."
 msgstr "Na taśmie nie ma bloku do odtworzenia."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2231
+#: src/ui-imgui/cmt/cmt_window.cpp:2235
 msgid "There is no playable block before this one."
 msgstr "Przed tym blokiem nie ma bloku do odtworzenia."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2232
+#: src/ui-imgui/cmt/cmt_window.cpp:2236
 msgid "There is no playable block after this one."
 msgstr "Za tym blokiem nie ma bloku do odtworzenia."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2245
+#: src/ui-imgui/cmt/cmt_window.cpp:2249
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "The tape is already stopped."
 msgstr "Taśma jest już zatrzymana."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2259
+#: src/ui-imgui/cmt/cmt_window.cpp:2263
 msgid "No block is selected on the tape."
 msgstr "Na taśmie nie wybrano żadnego bloku."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2261 src/ui-imgui/cmt/cmt_window.cpp:2612
+#: src/ui-imgui/cmt/cmt_window.cpp:2265 src/ui-imgui/cmt/cmt_window.cpp:2616
 #: src/ui-imgui/overlay/overlay_actions.cpp:355
 msgid "The current block does not contain an MZF file."
 msgstr "Bieżący blok nie zawiera pliku MZF."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2375
+#: src/ui-imgui/cmt/cmt_window.cpp:2379
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:232
 msgctxt "cmt"
 msgid "Rewind"
 msgstr "Przewiń do początku"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2379
+#: src/ui-imgui/cmt/cmt_window.cpp:2383
 msgid "Previous block"
 msgstr "Poprzedni blok"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2384
+#: src/ui-imgui/cmt/cmt_window.cpp:2388
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "Pauza"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2384
+#: src/ui-imgui/cmt/cmt_window.cpp:2388
 #: src/ui-imgui/overlay/overlay_actions.cpp:1249
 msgid "Play"
 msgstr "Odtwórz"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2388
+#: src/ui-imgui/cmt/cmt_window.cpp:2392
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
 #: src/ui-imgui/overlay/overlay_actions.cpp:1251
 msgid "Stop"
 msgstr "Zatrzymaj"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2392
+#: src/ui-imgui/cmt/cmt_window.cpp:2396
 msgid "Next block"
 msgstr "Następny blok"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2400
+#: src/ui-imgui/cmt/cmt_window.cpp:2404
 #: src/ui-imgui/overlay/overlay_actions.cpp:1252
 msgid "Record"
 msgstr "Nagrywaj"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2410
+#: src/ui-imgui/cmt/cmt_window.cpp:2414
 msgid "Open or create a tape to see its blocks."
 msgstr "Otwórz lub utwórz taśmę, aby zobaczyć jej bloki."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2413
+#: src/ui-imgui/cmt/cmt_window.cpp:2417
 msgid "Show only the deck"
 msgstr "Pokaż tylko magnetofon"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2413
+#: src/ui-imgui/cmt/cmt_window.cpp:2417
 msgid "Show the list of blocks"
 msgstr "Pokaż listę bloków"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2421
+#: src/ui-imgui/cmt/cmt_window.cpp:2425
 msgid "Play the tape signal through the speaker"
 msgstr "Odtwarzaj sygnał taśmy przez głośnik"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2558
+#: src/ui-imgui/cmt/cmt_window.cpp:2562
 msgid "Stop the tape to change the speed."
 msgstr "Zatrzymaj taśmę, aby zmienić prędkość."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2586
+#: src/ui-imgui/cmt/cmt_window.cpp:2590
 msgid "Speed of the tape signal for blocks without their own speed"
 msgstr "Prędkość sygnału taśmy dla bloków bez własnej prędkości"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2620
+#: src/ui-imgui/cmt/cmt_window.cpp:2624
 msgid "Play the signal in real time"
 msgstr "Odtwarzaj sygnał w czasie rzeczywistym"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2621
+#: src/ui-imgui/cmt/cmt_window.cpp:2625
 msgid "Run at maximum speed while the motor is on"
 msgstr "Pracuj z maksymalną prędkością, dopóki działa silnik"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2622 src/ui-imgui/cmt/cmt_window.cpp:3039
+#: src/ui-imgui/cmt/cmt_window.cpp:2626 src/ui-imgui/cmt/cmt_window.cpp:3043
 msgid "Copy the program into memory without playing the signal"
 msgstr "Skopiuj program do pamięci bez odtwarzania sygnału"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2700
+#: src/ui-imgui/cmt/cmt_window.cpp:2704
 msgctxt "cmt column"
 msgid "Load"
 msgstr "Wczytanie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2701
+#: src/ui-imgui/cmt/cmt_window.cpp:2705
 msgctxt "cmt column"
 msgid "Exec"
 msgstr "Start"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4299
-#: src/ui-imgui/cmt/cmt_window.cpp:4305 src/ui-imgui/cmt/cmt_window.cpp:4321
+#: src/ui-imgui/cmt/cmt_window.cpp:2707 src/ui-imgui/cmt/cmt_window.cpp:4322
+#: src/ui-imgui/cmt/cmt_window.cpp:4328 src/ui-imgui/cmt/cmt_window.cpp:4344
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
@@ -2648,102 +2656,102 @@ msgstr "Start"
 msgid "Length"
 msgstr "Długość"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2705 src/ui-imgui/cmt/cmt_window.cpp:4325
+#: src/ui-imgui/cmt/cmt_window.cpp:2709 src/ui-imgui/cmt/cmt_window.cpp:4348
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1289
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1375
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Status"
 msgstr "Stan"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2764 src/ui-imgui/cmt/cmt_window.cpp:3380
+#: src/ui-imgui/cmt/cmt_window.cpp:2768 src/ui-imgui/cmt/cmt_window.cpp:3384
 msgid "Recording..."
 msgstr "Nagrywanie..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2923 src/ui-imgui/cmt/cmt_window.cpp:2939
-#: src/ui-imgui/cmt/cmt_window.cpp:3052
+#: src/ui-imgui/cmt/cmt_window.cpp:2927 src/ui-imgui/cmt/cmt_window.cpp:2943
+#: src/ui-imgui/cmt/cmt_window.cpp:3056
 msgid "This block cannot be played."
 msgstr "Tego bloku nie można odtworzyć."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3017
+#: src/ui-imgui/cmt/cmt_window.cpp:3021
 msgid "This block does not contain an MZF file."
 msgstr "Ten blok nie zawiera pliku MZF."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3020
+#: src/ui-imgui/cmt/cmt_window.cpp:3024
 msgid "Play from here"
 msgstr "Odtwórz stąd"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3028
+#: src/ui-imgui/cmt/cmt_window.cpp:3032
 msgid "Go to this block"
 msgstr "Przejdź do tego bloku"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3029
+#: src/ui-imgui/cmt/cmt_window.cpp:3033
 msgid ""
 "Move the tape to the start of this block; playback state does not change"
 msgstr ""
 "Przesuwa taśmę na początek tego bloku; stan odtwarzania się nie zmienia"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3038
+#: src/ui-imgui/cmt/cmt_window.cpp:3042
 msgid "Load directly"
 msgstr "Wczytaj bezpośrednio"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3047
+#: src/ui-imgui/cmt/cmt_window.cpp:3051
 msgid "Export as MZF..."
 msgstr "Eksportuj jako MZF..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3053
+#: src/ui-imgui/cmt/cmt_window.cpp:3057
 msgid "Export as WAV..."
 msgstr "Eksportuj jako WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3061
+#: src/ui-imgui/cmt/cmt_window.cpp:3065
 msgid "The speed of this block is given by the file."
 msgstr "Prędkość tego bloku jest określona przez plik."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3063
+#: src/ui-imgui/cmt/cmt_window.cpp:3067
 msgid "Set speed"
 msgstr "Ustaw prędkość"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3096
+#: src/ui-imgui/cmt/cmt_window.cpp:3100
 msgid "Analyze..."
 msgstr "Analizuj..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3098
+#: src/ui-imgui/cmt/cmt_window.cpp:3102
 msgid "Convert to profile..."
 msgstr "Konwertuj na profil..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3106
+#: src/ui-imgui/cmt/cmt_window.cpp:3110
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:491
 msgid "Move up"
 msgstr "Przenieś w górę"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3107
+#: src/ui-imgui/cmt/cmt_window.cpp:3111
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:496
 msgid "Move down"
 msgstr "Przenieś w dół"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3109
+#: src/ui-imgui/cmt/cmt_window.cpp:3113
 msgid "Import file here..."
 msgstr "Importuj plik tutaj..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3114
+#: src/ui-imgui/cmt/cmt_window.cpp:3118
 #, c-format
 msgid "Delete %d blocks"
 msgstr "Usuń bloki (%d)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3117
+#: src/ui-imgui/cmt/cmt_window.cpp:3121
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1356
 #: src/ui-imgui/topmenu/replay_window.cpp:305
 msgid "Delete"
 msgstr "Usuń"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3124
+#: src/ui-imgui/cmt/cmt_window.cpp:3128
 msgid "Properties"
 msgstr "Właściwości"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3713 src/ui-imgui/cmt/cmt_window.cpp:3738
+#: src/ui-imgui/cmt/cmt_window.cpp:3717 src/ui-imgui/cmt/cmt_window.cpp:3742
 msgid "Delete blocks"
 msgstr "Usuń bloki"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3725
+#: src/ui-imgui/cmt/cmt_window.cpp:3729
 #, c-format
 msgid ""
 "Delete blocks: %d. Unsaved: %d. Data of the unsaved blocks is not stored "
@@ -2752,53 +2760,53 @@ msgstr ""
 "Bloki do usunięcia: %d. Niezapisane: %d. Dane niezapisanych bloków nie są "
 "zapisane nigdzie indziej."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3728
+#: src/ui-imgui/cmt/cmt_window.cpp:3732
 msgid "Delete this unsaved block? Its data is not stored anywhere else."
 msgstr ""
 "Usunąć ten niezapisany blok? Jego dane nie są zapisane nigdzie indziej."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3730
+#: src/ui-imgui/cmt/cmt_window.cpp:3734
 #, c-format
 msgid "Delete %d unsaved blocks? Their data is not stored anywhere else."
 msgstr ""
 "Usunąć niezapisane bloki (%d)? Ich dane nie są zapisane nigdzie indziej."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3826 src/ui-imgui/cmt/cmt_window.cpp:3852
+#: src/ui-imgui/cmt/cmt_window.cpp:3844 src/ui-imgui/cmt/cmt_window.cpp:3875
 msgid "Finish the open dialog first."
 msgstr "Najpierw zakończ otwarte okno dialogowe."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3906
+#: src/ui-imgui/cmt/cmt_window.cpp:3929
 msgid "This tape is empty."
 msgstr "Ta taśma jest pusta."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3906
+#: src/ui-imgui/cmt/cmt_window.cpp:3929
 msgid "Press Record to save a program from the computer, or open a tape file."
 msgstr ""
 "Naciśnij Nagrywaj, aby zapisać program z komputera, lub otwórz plik taśmy."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4227
+#: src/ui-imgui/cmt/cmt_window.cpp:4250
 msgid "Imported from MZF"
 msgstr "Zaimportowano z MZF"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4228
+#: src/ui-imgui/cmt/cmt_window.cpp:4251
 msgctxt "cmt"
 msgid "Recorded"
 msgstr "Nagrano"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4229
+#: src/ui-imgui/cmt/cmt_window.cpp:4252
 msgctxt "cmt"
 msgid "Imported"
 msgstr "Zaimportowano"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4231
+#: src/ui-imgui/cmt/cmt_window.cpp:4254
 msgid "From tape file"
 msgstr "Z pliku taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4255
+#: src/ui-imgui/cmt/cmt_window.cpp:4278
 msgid "Tape properties"
 msgstr "Właściwości taśmy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4260
+#: src/ui-imgui/cmt/cmt_window.cpp:4283
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:429
 #: src/ui-imgui/debugger/ide8_window.cpp:194
@@ -2806,8 +2814,8 @@ msgstr "Właściwości taśmy"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:351
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
@@ -2816,11 +2824,11 @@ msgstr "Właściwości taśmy"
 msgid "File"
 msgstr "Plik"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4266
+#: src/ui-imgui/cmt/cmt_window.cpp:4289
 msgid "Total length"
 msgstr "Całkowity czas"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4274
+#: src/ui-imgui/cmt/cmt_window.cpp:4297
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -2830,28 +2838,28 @@ msgstr "Całkowity czas"
 msgid "Format"
 msgstr "Format"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4277
+#: src/ui-imgui/cmt/cmt_window.cpp:4300
 msgid "Block properties"
 msgstr "Właściwości bloku"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4289
+#: src/ui-imgui/cmt/cmt_window.cpp:4312
 msgid "Load address"
 msgstr "Adres wczytania"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4291
+#: src/ui-imgui/cmt/cmt_window.cpp:4314
 msgid "Exec address"
 msgstr "Adres uruchomienia"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4295
+#: src/ui-imgui/cmt/cmt_window.cpp:4318
 msgid "Long pulse (µs)"
 msgstr "Długi impuls (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4297
+#: src/ui-imgui/cmt/cmt_window.cpp:4320
 msgid "Short pulse (µs)"
 msgstr "Krótki impuls (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4300 src/ui-imgui/cmt/cmt_window.cpp:4306
-#: src/ui-imgui/cmt/cmt_window.cpp:4313 src/ui-imgui/cmt/cmt_window.cpp:4322
+#: src/ui-imgui/cmt/cmt_window.cpp:4323 src/ui-imgui/cmt/cmt_window.cpp:4329
+#: src/ui-imgui/cmt/cmt_window.cpp:4336 src/ui-imgui/cmt/cmt_window.cpp:4345
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
@@ -2860,15 +2868,15 @@ msgstr "Krótki impuls (µs)"
 msgid "Source"
 msgstr "Źródło"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4307
+#: src/ui-imgui/cmt/cmt_window.cpp:4330
 msgid "Sample rate"
 msgstr "Częstotliwość próbkowania"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4308
+#: src/ui-imgui/cmt/cmt_window.cpp:4331
 msgid "Pulse count"
 msgstr "Liczba impulsów"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4312
+#: src/ui-imgui/cmt/cmt_window.cpp:4335
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2384
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2524
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:199
@@ -2876,62 +2884,62 @@ msgstr "Liczba impulsów"
 msgid "Description"
 msgstr "Opis"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4402
+#: src/ui-imgui/cmt/cmt_window.cpp:4425
 msgid "Hide the properties"
 msgstr "Ukryj właściwości"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4402
+#: src/ui-imgui/cmt/cmt_window.cpp:4425
 msgid "Show the properties"
 msgstr "Pokaż właściwości"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4534
+#: src/ui-imgui/cmt/cmt_window.cpp:4557
 msgid "Columns"
 msgstr "Kolumny"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4535 src/ui-imgui/cmt/cmt_window.cpp:4798
+#: src/ui-imgui/cmt/cmt_window.cpp:4558 src/ui-imgui/cmt/cmt_window.cpp:4821
 msgid "The list of blocks is shown in the Full layout."
 msgstr "Lista bloków jest widoczna w układzie Pełny."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4542
+#: src/ui-imgui/cmt/cmt_window.cpp:4565
 msgid "Show all"
 msgstr "Pokaż wszystkie"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4658
+#: src/ui-imgui/cmt/cmt_window.cpp:4681
 msgid "Virtual CMT"
 msgstr "Wirtualny CMT"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4747
+#: src/ui-imgui/cmt/cmt_window.cpp:4770
 msgid "Import file..."
 msgstr "Importuj plik..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4748
+#: src/ui-imgui/cmt/cmt_window.cpp:4771
 #: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
 msgid "Save"
 msgstr "Zapisz"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4751
+#: src/ui-imgui/cmt/cmt_window.cpp:4774
 msgid "Export block as MZF..."
 msgstr "Eksportuj blok jako MZF..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4753
+#: src/ui-imgui/cmt/cmt_window.cpp:4776
 msgid "Export block as WAV..."
 msgstr "Eksportuj blok jako WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4755
+#: src/ui-imgui/cmt/cmt_window.cpp:4778
 msgid "Export tape as WAV..."
 msgstr "Eksportuj taśmę jako WAV..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4762
+#: src/ui-imgui/cmt/cmt_window.cpp:4785
 msgid "Analyze recording..."
 msgstr "Analizuj nagranie..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4766
+#: src/ui-imgui/cmt/cmt_window.cpp:4789
 msgid "Find files while playing"
 msgstr "Szukaj plików podczas odtwarzania"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4767
+#: src/ui-imgui/cmt/cmt_window.cpp:4790
 msgid ""
 "While a raw recording plays, the files in it are looked for in the "
 "background and reported when it stops."
@@ -2939,32 +2947,32 @@ msgstr ""
 "Gdy odtwarzane jest surowe nagranie, pliki w nim są wyszukiwane w tle i "
 "zgłaszane po zatrzymaniu."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4770
+#: src/ui-imgui/cmt/cmt_window.cpp:4793
 msgid "Tape information..."
 msgstr "Informacje o taśmie..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4771
+#: src/ui-imgui/cmt/cmt_window.cpp:4794
 msgid "Check tape"
 msgstr "Sprawdź taśmę"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4788
+#: src/ui-imgui/cmt/cmt_window.cpp:4811
 #: src/ui-imgui/debugger/ppi_window.cpp:353
 msgid "View"
 msgstr "Widok"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4792
+#: src/ui-imgui/cmt/cmt_window.cpp:4815
 msgid "Compact"
 msgstr "Kompaktowy"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4793
+#: src/ui-imgui/cmt/cmt_window.cpp:4816
 msgid "Full"
 msgstr "Pełny"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4797
+#: src/ui-imgui/cmt/cmt_window.cpp:4820
 msgid "Reset column widths"
 msgstr "Resetuj szerokości kolumn"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5079
+#: src/ui-imgui/cmt/cmt_window.cpp:5103
 #, c-format
 msgid "%d blocks selected"
 msgstr "Wybrane bloki: %d"
@@ -3027,7 +3035,7 @@ msgid "Could not change the bookmark."
 msgstr "Nie udało się zmienić zakładki."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:580
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
@@ -3045,8 +3053,11 @@ msgid "(default)"
 msgstr "(domyślny)"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:376
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:117
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:576
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:312
 #: src/ui-imgui/debugger/watch/watch_window.cpp:863
+#: src/ui-imgui/memext/memext_save_dialog.cpp:282
 msgid "Save failed (I/O error)"
 msgstr "Zapis nie powiódł się (błąd we/wy)"
 
@@ -3247,7 +3258,7 @@ msgid "Own##bm_col_owner"
 msgstr "Wł.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1279
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
@@ -3266,7 +3277,7 @@ msgstr "Etykieta"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
@@ -3445,7 +3456,7 @@ msgid "Falling"
 msgstr "Opadające"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:217
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:792
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:798
 msgid "Changed"
 msgstr "Zmienione"
 
@@ -3634,7 +3645,7 @@ msgstr "Pojedynczy"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3221
 msgid "Range"
 msgstr "Zakres"
 
@@ -4221,7 +4232,7 @@ msgid "(action empty - BP halts the emulator)"
 msgstr "(akcja pusta - BP zatrzymuje emulator)"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1285
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1278
 msgid "Group"
 msgstr "Grupa"
 
@@ -4237,15 +4248,15 @@ msgstr "Kolor tła"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1561
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1568
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1606
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1599
 msgid "(root)"
 msgstr "(korzeń)"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1576
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:340
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1336
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1402
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1578
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:339
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1329
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1395
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1571
 msgid "(unnamed)"
 msgstr "(bez nazwy)"
 
@@ -4267,7 +4278,7 @@ msgid "Reset###bpt_hits"
 msgstr "Reset###bpt_hits"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1625
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1289
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1282
 msgid "Hits"
 msgstr "Trafienia"
 
@@ -4364,293 +4375,293 @@ msgstr "Anuluj##bpt_panel_btn"
 msgid "OK##bpt_panel_btn"
 msgstr "OK##bpt_panel_btn"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:347
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:346
 msgid "(condition-based)"
 msgstr "(na podstawie warunku)"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:547
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:546
 msgid "Delete failed: the emulator did not respond in time."
 msgstr "Usuwanie nie powiodło się: emulator nie odpowiedział na czas."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:552
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:551
 msgid "All breakpoints, groups and variables deleted."
 msgstr "Usunięto wszystkie breakpointy, grupy i zmienne."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:579
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:576
 msgid "Save failed: no default file is set."
 msgstr "Zapis nie powiódł się: nie ustawiono domyślnego pliku."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:588
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:581
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:606
 #: src/ui-imgui/debugger/vars/vars_window.cpp:476
 #, c-format
 msgid "Save failed: %s"
 msgstr "Zapis nie powiódł się: %s"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:608
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:601
 msgid "Load failed: the emulator did not respond in time."
 msgstr "Wczytywanie nie powiodło się: emulator nie odpowiedział na czas."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:614
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:607
 #, c-format
 msgid "Load failed: file not found (%s). The list is now empty."
 msgstr ""
 "Wczytywanie nie powiodło się: nie znaleziono pliku (%s). Lista jest teraz "
 "pusta."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:615
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:608
 #, c-format
 msgid "Loaded %u breakpoints from %s"
 msgstr "Wczytano %u breakpointów z %s"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:643
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:636
 msgid "Add failed: the emulator did not respond in time."
 msgstr "Dodawanie nie powiodło się: emulator nie odpowiedział na czas."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:699
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:692
 msgid "Expand All##bpt"
 msgstr "Rozwiń wszystko##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:700
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:693
 msgid "Collapse All##bpt"
 msgstr "Zwiń wszystko##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:702
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:695
 msgid "Add Breakpoint Event...##bpt"
 msgstr "Dodaj zdarzenie breakpoint...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:703
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:696
 msgid "Add Group...##bpt"
 msgstr "Dodaj grupę...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:707
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:700
 msgid "Edit row...##bpt"
 msgstr "Edytuj wiersz...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:708
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:701
 msgid "Unparent##bpt"
 msgstr "Odłącz od rodzica##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:710
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:703
 msgid "Delete Row##bpt"
 msgstr "Usuń wiersz##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:711
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:704
 msgid "Delete All##bpt"
 msgstr "Usuń wszystko##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:721
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:714
 msgid "Add Breakpoint Event...##bptf"
 msgstr "Dodaj zdarzenie breakpoint...##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:725
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:718
 msgid "Edit row...##bptf"
 msgstr "Edytuj wiersz...##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:726
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:719
 msgid "Unparent##bptf"
 msgstr "Odłącz od rodzica##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:728
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:721
 msgid "Delete Row##bptf"
 msgstr "Usuń wiersz##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:729
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:722
 msgid "Delete All##bptf"
 msgstr "Usuń wszystko##bptf"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:739
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:732
 msgid "Add Group...##bptg"
 msgstr "Dodaj grupę...##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:743
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:736
 msgid "Edit row...##bptg"
 msgstr "Edytuj wiersz...##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:744
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:737
 msgid "Unparent##bptg"
 msgstr "Odłącz od rodzica##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:746
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:739
 msgid "Delete Group##bptg"
 msgstr "Usuń grupę##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:747
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:740
 msgid "Delete All##bptg"
 msgstr "Usuń wszystko##bptg"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1080
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1257
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1073
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1250
 msgid "No breakpoints yet"
 msgstr "Jeszcze brak breakpointów"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1080
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1259
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1073
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1252
 msgid ""
 "Type an address above, or right-click an instruction in the disassembly."
 msgstr ""
 "Wpisz adres powyżej lub kliknij prawym przyciskiem instrukcję w deasemblacji."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1081
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1260
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1074
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1253
 msgid "New Breakpoint##bpt_empty_new"
 msgstr "Nowy breakpoint##bpt_empty_new"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1258
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1251
 msgid "No breakpoints in this group."
 msgstr "Brak breakpointów w tej grupie."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1258
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1251
 msgid "No breakpoints of this type."
 msgstr "Brak breakpointów tego typu."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1263
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1256
 msgid "No breakpoints match the filter."
 msgstr "Filtrowi nie odpowiadają żadne breakpointy."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1263
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1256
 msgid "Clear Filter##bpt_empty_clear"
 msgstr "Wyczyść filtr##bpt_empty_clear"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1273
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1377
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1266
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1370
 msgid "ID"
 msgstr "ID"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1283
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1270
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1276
 msgid "Own"
 msgstr "Wł."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1287
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1280
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:362
 msgid "Target"
 msgstr "Cel"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1288
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1281
 msgid "Condition"
 msgstr "Warunek"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1365
 msgid "No groups defined."
 msgstr "Nie zdefiniowano grup."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1365
 msgid "Groups switch several breakpoints on and off at once."
 msgstr "Grupy włączają i wyłączają kilka breakpointów naraz."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1373
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1366
 msgid "New Group##bpt_empty_newgrp"
 msgstr "Nowa grupa##bpt_empty_newgrp"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1379
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1372
 msgid "Parent"
 msgstr "Rodzic"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1373
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
 #: src/ui-imgui/topmenu/menu_debugger.cpp:112
 #: src/ui-imgui/topmenu/menu_debugger.cpp:324
 msgid "Breakpoints"
 msgstr "Punkty przerwania"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1438
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1431
 msgid "File##bpt"
 msgstr "Plik##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1432
 msgid "Load Default##bpt"
 msgstr "Wczytaj domyślny##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1440
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1433
 msgid "Replace all breakpoints with the content of the default file."
 msgstr "Zastępuje wszystkie breakpointy zawartością domyślnego pliku."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1441
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1434
 msgid "Save##bpt"
 msgstr "Zapisz##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1442
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1435
 msgid "Save breakpoints to file (an empty state overwrites the file too)."
 msgstr "Zapisz pułapki do pliku (pusty stan również nadpisuje plik)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1444
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1437
 msgid "Load...##bpt"
 msgstr "Wczytaj...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1444
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1437
 msgid "Load Breakpoints From..."
 msgstr "Wczytaj breakpointy z..."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1445
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1438
 msgid "Replace all breakpoints with the content of a chosen file."
 msgstr "Zastępuje wszystkie breakpointy zawartością wybranego pliku."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
 msgid "Save As...##bpt"
 msgstr "Zapisz jako...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1439
 msgid "Save Breakpoints As..."
 msgstr "Zapisz breakpointy jako..."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1448
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1441
 msgid "Hide##bpt"
 msgstr "Ukryj##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1452
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1445
 msgid "Settings##bpt"
 msgstr "Ustawienia##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1453
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1446
 msgid "Auto Load##bpt"
 msgstr "Automatyczne wczytywanie##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1454
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1447
 msgid "Auto Save##bpt"
 msgstr "Automatyczny zapis##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1456
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1449
 msgid "Default BPT file...##bpt"
 msgstr "Domyślny plik BPT...##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1457
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1450
 msgid "Select Default BPT File"
 msgstr "Wybierz domyślny plik BPT"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1467
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1460
 msgid "Groups First##bpt"
 msgstr "Grupy najpierw##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1488
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1481
 msgid "address"
 msgstr "adres"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1528
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1521
 msgid "Address of a new execution breakpoint (hex). Enter adds it."
 msgstr "Adres nowego breakpointu wykonania (hex). Enter go dodaje."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1531
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1524
 msgid "Add##bpt"
 msgstr "Dodaj##bpt"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1531
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1524
 msgid "Add an execution breakpoint (PC_EXEC) at this address."
 msgstr "Dodaje breakpoint wykonania (PC_EXEC) pod tym adresem."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1534
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1527
 msgid "New...##bpt_new"
 msgstr "Nowy...##bpt_new"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1534
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1527
 msgid "Open the editor of a new breakpoint (any type, condition, action)."
 msgstr "Otwiera edytor nowego breakpointu (dowolny typ, warunek, akcja)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1545
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1538
 msgid "Filter by label, condition or target"
 msgstr "Filtruj po etykiecie, warunku lub celu"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1547
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1540
 msgid ""
 "Filter matches the label, the condition and the target (case-insensitive "
 "substring)."
@@ -4658,7 +4669,7 @@ msgstr ""
 "Filtr dopasowuje etykietę, warunek i cel (podciąg, bez uwzględniania "
 "wielkości liter)."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1548
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1541
 msgid ""
 "The filter works in the type lists and in a group. The All tree and the "
 "Groups table show everything."
@@ -4666,51 +4677,51 @@ msgstr ""
 "Filtr działa na listach typów i w grupie. Drzewo Wszystko i tabela Grupy "
 "pokazują wszystko."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1551
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1544
 msgid "Enabled only##bpt_filter_enbo"
 msgstr "Tylko włączone##bpt_filter_enbo"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1553
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1546
 msgid "Show only enabled breakpoints."
 msgstr "Pokaż tylko włączone breakpointy."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1411
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1063
 msgid "All"
 msgstr "Wszystko"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/memext/memext_map_window.cpp:207
 #: src/ui-imgui/topmenu/replay_window.cpp:366
 #: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Memory"
 msgstr "Pamięć"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 #: src/ui-imgui/topmenu/menu_debugger.cpp:548
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "Zdarzenia"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
 msgid "Misc"
 msgstr "Różne"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1605
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1598
 msgid "Groups"
 msgstr "Grupy"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1628
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1621
 #, c-format
 msgid "%zu breakpoints, %zu groups"
 msgstr "Breakpointy: %zu, grupy: %zu"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1637
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1630
 #, c-format
 msgid ""
 "Delete all %u breakpoints and %u groups?\n"
@@ -4719,15 +4730,15 @@ msgstr ""
 "Usunąć wszystkie breakpointy (%u) i grupy (%u)?\n"
 "Zmienne breakpointów też zostaną usunięte. Tej operacji nie można cofnąć."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1632
 msgid "Delete All Breakpoints?"
 msgstr "Usunąć wszystkie breakpointy?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1632
 msgid "Delete All##bpt_confirm_delall_yes"
 msgstr "Usuń wszystko##bpt_confirm_delall_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1645
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1638
 #, c-format
 msgid ""
 "Delete the group \"%s\"?\n"
@@ -4736,29 +4747,29 @@ msgstr ""
 "Usunąć grupę \"%s\"?\n"
 "Jej breakpointy i podgrupy zostaną i przejdą do korzenia."
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
 msgid "Delete Group?"
 msgstr "Usunąć grupę?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1639
 msgid "Delete##bpt_confirm_delgrp_yes"
 msgstr "Usuń##bpt_confirm_delgrp_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1650
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1643
 msgid ""
 "Replace all current breakpoints, groups and variables with the content of:"
 msgstr ""
 "Zastąpić wszystkie bieżące breakpointy, grupy i zmienne zawartością pliku:"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1653
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
 msgid "Replace All Breakpoints?"
 msgstr "Zastąpić wszystkie breakpointy?"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1653
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1646
 msgid "Replace##bpt_confirm_load_yes"
 msgstr "Zastąp##bpt_confirm_load_yes"
 
-#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1723
+#: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1716
 msgid "Breakpoints##bpt_main"
 msgstr "Breakpointy##bpt_main"
 
@@ -5379,8 +5390,8 @@ msgid "on"
 msgstr "włączone"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1787
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
@@ -5473,7 +5484,7 @@ msgid "Display code"
 msgstr "Kod wyświetlania"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1587
 msgid "ASCII"
 msgstr "ASCII"
 
@@ -6094,8 +6105,8 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:684
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2790
 #: src/ui-imgui/plotter/plotter_window.cpp:494
 #, c-format
 msgid "File: %s"
@@ -6103,8 +6114,8 @@ msgstr "Plik: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:686
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2792
 #: src/ui-imgui/plotter/plotter_window.cpp:496
 #, c-format
 msgid "System error: %s"
@@ -6112,21 +6123,21 @@ msgstr "Błąd systemu: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2788
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Nie można otworzyć pliku do zapisu."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2785
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Zapis do pliku nie powiódł się; plik może być niekompletny."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr ""
@@ -6203,8 +6214,8 @@ msgstr "Kolejność bitów"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2299
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:608
 msgid "Scale"
 msgstr "Skala"
 
@@ -6433,8 +6444,8 @@ msgid "Load Characters"
 msgstr "Wczytaj znaki"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:996
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:737
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
 #, c-format
 msgid "%u B"
 msgstr "%u B"
@@ -7107,7 +7118,7 @@ msgstr "Puste: %u    Różne: %u    Zmienione: %u"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
 msgid "Live"
 msgstr "Na żywo"
@@ -12351,40 +12362,40 @@ msgstr "Przegląd##io_tab_ov"
 msgid "History##io_tab_hist"
 msgstr "Historia##io_tab_hist"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:148
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:160
 msgid "Edit Annotation"
 msgstr "Edytuj adnotację"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:148
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:160
 msgid "Add Annotation"
 msgstr "Dodaj adnotację"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 msgid "Text"
 msgstr "Tekst"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 msgid "Color tag"
 msgstr "Znacznik koloru"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:179
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:191
 msgid ""
 "Shown in a tooltip over the byte and in the status line when the cursor is "
 "on it."
 msgstr ""
 "Wyświetlane w dymku nad bajtem i w wierszu stanu, gdy kursor jest na nim."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:185
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:197
 msgid "Delete##mb_annot_delete"
 msgstr "Usuń##mb_annot_delete"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:186
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:198
 msgid "Cancel##mb_annot_cancel"
 msgstr "Anuluj##mb_annot_cancel"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:187
+#: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:199
 msgid "Save##mb_annot_save"
 msgstr "Zapisz##mb_annot_save"
 
@@ -12414,40 +12425,40 @@ msgstr ""
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:550
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:293
-#: src/ui-imgui/memext/memext_save_dialog.cpp:282
+#: src/ui-imgui/memext/memext_save_dialog.cpp:284
 msgid "Cannot open file for writing"
 msgstr "Nie można otworzyć pliku do zapisu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:575
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:581
 #, c-format
 msgid "Exported %llu lines to %s"
 msgstr "Wyeksportowano %llu wierszy do %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:593
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:599
 #: src/ui-imgui/debugger/sections/dbg_profiler.cpp:1068
 #: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:541
 msgid "Export Error"
 msgstr "Błąd eksportu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:668
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:674
 msgid "Memory region of this source."
 msgstr "Region pamięci tego źródła."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:702
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:708
 msgid "Source B: the right half of each row."
 msgstr "Źródło B: prawa połowa każdego wiersza."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:702
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:708
 msgid "Source A: the left half of each row."
 msgstr "Źródło A: lewa połowa każdego wiersza."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:441
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:123
 msgid "Snapshot"
 msgstr "Zrzut stanu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:716
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:722
 msgid ""
 "Live compares the current content of the region; Snapshot compares the "
 "content captured by Take Snapshot."
@@ -12455,43 +12466,43 @@ msgstr ""
 "Na żywo porównuje bieżącą zawartość regionu; Zrzut stanu porównuje zawartość "
 "przechwyconą przyciskiem Wykonaj zrzut stanu."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:719
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:725
 msgid "Take Snapshot##mb_diff_snap_b"
 msgstr "Wykonaj zrzut stanu##mb_diff_snap_b"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:719
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:725
 msgid "Take Snapshot##mb_diff_snap_a"
 msgstr "Wykonaj zrzut stanu##mb_diff_snap_a"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:720
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:726
 msgid "Capture current region content as snapshot"
 msgstr "Przechwyć bieżącą zawartość regionu jako migawkę"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:721
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:727
 msgid "Capture current region content as snapshot (only in the Snapshot mode)"
 msgstr ""
 "Przechwyć bieżącą zawartość regionu jako zrzut stanu (tylko w trybie Zrzut "
 "stanu)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:729
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1016
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:735
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1022
 msgid "live"
 msgstr "na żywo"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:734
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1018
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1024
 msgid "no snapshot"
 msgstr "brak zrzutu stanu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:746
 msgid "Snapshot B at pause"
 msgstr "Zrzut stanu B przy pauzie"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:740
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:746
 msgid "Snapshot A at pause"
 msgstr "Zrzut stanu A przy pauzie"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:742
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:748
 msgid ""
 "Take a fresh snapshot of B whenever the emulation pauses (in the Snapshot "
 "mode)."
@@ -12499,7 +12510,7 @@ msgstr ""
 "Wykonuje nowy zrzut stanu B przy każdym wstrzymaniu emulacji (w trybie Zrzut "
 "stanu)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:743
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:749
 msgid ""
 "Take a fresh snapshot of A whenever the emulation pauses (in the Snapshot "
 "mode)."
@@ -12507,11 +12518,11 @@ msgstr ""
 "Wykonuje nowy zrzut stanu A przy każdym wstrzymaniu emulacji (w trybie Zrzut "
 "stanu)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:747
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:753
 msgid "Refresh##mb_diff_refresh"
 msgstr "Odśwież##mb_diff_refresh"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:748
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:754
 msgid ""
 "Take a fresh snapshot of every source in the Snapshot mode (Live sources "
 "refresh by themselves)."
@@ -12519,29 +12530,29 @@ msgstr ""
 "Wykonuje nowy zrzut stanu każdego źródła w trybie Zrzut stanu (źródła w "
 "trybie Na żywo odświeżają się same)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:755
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:761
 msgid "Export...##mb_diff_export"
 msgstr "Eksportuj...##mb_diff_export"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:756
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:762
 msgid "Export diff as text file (addr: AA -> BB per line)"
 msgstr "Eksportuj różnice jako plik tekstowy (adres: AA -> BB na linię)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:801
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:807
 #, c-format
 msgid "%llu of %llu bytes (%.2f %%)"
 msgstr "%llu z %llu bajtów (%.2f %%)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:814
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:820
 #, c-format
 msgid "sizes differ: A %llu, B %llu bytes"
 msgstr "rozmiary się różnią: A %llu, B %llu bajtów"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:823
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:829
 msgid "Only changed rows##mb_diff_only"
 msgstr "Tylko zmienione wiersze##mb_diff_only"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:827
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:833
 msgid ""
 "Hide the rows without a difference; each block of hidden rows becomes one "
 "line with their count."
@@ -12549,15 +12560,15 @@ msgstr ""
 "Ukrywa wiersze bez różnic; każdy blok ukrytych wierszy staje się jednym "
 "wierszem z ich liczbą."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:855
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:861
 msgid "No snapshot of A yet"
 msgstr "Brak jeszcze zrzutu stanu A"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:855
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:861
 msgid "No snapshot of B yet"
 msgstr "Brak jeszcze zrzutu stanu B"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:856
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:862
 msgid ""
 "Take a snapshot, let the program run and compare. Snapshot at pause takes it "
 "again whenever the emulation pauses."
@@ -12565,65 +12576,65 @@ msgstr ""
 "Wykonaj zrzut stanu, pozwól programowi działać i porównaj. Zrzut stanu przy "
 "pauzie wykonuje go ponownie przy każdym wstrzymaniu emulacji."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:858
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:864
 msgid "Source A has no data"
 msgstr "Źródło A nie ma danych"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:858
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:864
 msgid "Source B has no data"
 msgstr "Źródło B nie ma danych"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:859
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:865
 msgid "The region is not connected or cannot be read. Choose another region."
 msgstr ""
 "Region nie jest podłączony lub nie można go odczytać. Wybierz inny region."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:862
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:868
 msgid "Take Snapshot##mb_diff_empty_snap"
 msgstr "Wykonaj zrzut stanu##mb_diff_empty_snap"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:877
 msgid "No changed bytes"
 msgstr "Brak zmienionych bajtów"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:877
 msgid "A and B are the same. Only changed rows hides every row."
 msgstr "A i B są identyczne. Tylko zmienione wiersze ukrywa wszystkie wiersze."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:872
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:878
 msgid "Show All Rows##mb_diff_show_all"
 msgstr "Pokaż wszystkie wiersze##mb_diff_show_all"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:946
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:952
 #, c-format
 msgid "%u unchanged rows hidden"
 msgstr "Ukryte niezmienione wiersze: %u"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1017
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1023
 msgid "snapshot"
 msgstr "zrzut stanu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1020
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1026
 #, c-format
 msgid "A: %s, %s    B: %s, %s"
 msgstr "A: %s, %s    B: %s, %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1028
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1034
 #, c-format
 msgid "%u of %llu rows"
 msgstr "%u z %llu wierszy"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1030
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1036
 #, c-format
 msgid "%llu rows"
 msgstr "Wiersze: %llu"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1033
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1039
 #, c-format
 msgid "   Snapshots at pause: %d"
 msgstr "   Zrzuty stanu przy pauzie: %d"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1048
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1054
 #: src/ui-imgui/topmenu/menu_debugger.cpp:423
 msgid "Memory Diff"
 msgstr "Różnica pamięci"
@@ -12991,88 +13002,88 @@ msgstr "Błąd edycji"
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr "0x%0*X to pamięć tylko do odczytu, bajt się nie zmienił"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1549
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1554
 msgid "Backend not ready"
 msgstr "Backend nie jest gotowy"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1555
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1560
 msgid "Region empty or disconnected"
 msgstr "Region pusty lub odłączony"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1736
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1741
 msgid "Add Bookmark##mb_row_bm"
 msgstr "Dodaj zakładkę##mb_row_bm"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1747
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1752
 msgid "Show in Memory Map"
 msgstr "Pokaż w mapie pamięci"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1769
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1774
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr "Odmroź bajt##mb_edit_unfreeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1776
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1781
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "Zamroź bajt (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1788
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1793
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:560
 msgid "Freeze does not support the CG-ROM."
 msgstr "Freeze nie obsługuje CG-ROM."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1799
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:811
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1804
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:812
 msgid "Insert Character...##mb_edit_charins"
 msgstr "Wstaw znak...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1810
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1815
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr "Pokaż w PCG Editor##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1820
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1825
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:562
 msgid "Who wrote this byte?"
 msgstr "Kto zapisał ten bajt?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1834
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1839
 msgid "Find Last Write in History##mb_lw_find"
 msgstr "Znajdź ostatni zapis w historii##mb_lw_find"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1842
 msgid "Go to Last Write##mb_lw_go"
 msgstr "Przejdź do ostatniego zapisu##mb_lw_go"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1848
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1853
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "Edytuj adnotację...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1849
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1854
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "Dodaj adnotację...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1856
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1861
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:807
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "Usuń adnotację##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1874
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "Wypełnij od kursora...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1881
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1886
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "Cofnij (poziomy: %d)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1882
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1887
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -13092,8 +13103,8 @@ msgstr "Bufor wzorca wyszukiwania"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:210
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2339
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2341
 #: src/ui-imgui/topmenu/menu_debugger.cpp:123
 #: src/ui-imgui/topmenu/menu_debugger.cpp:365
 msgid "Memory Browser"
@@ -13607,7 +13618,7 @@ msgid "Regions##mb_regions_toggle"
 msgstr "Regiony##mb_regions_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:678
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:888
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
 msgid "Toggle Regions sidebar (hierarchical region tree)"
 msgstr "Przełącz pasek boczny Regiony (hierarchiczne drzewo regionów)"
 
@@ -13616,7 +13627,7 @@ msgid "Layers##mb_layers_toggle"
 msgstr "Warstwy##mb_layers_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:685
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:891
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:892
 msgid "Toggle Layers side panel (color overlays, snapshot, freeze)"
 msgstr "Przełącz panel boczny Warstwy (nakładki kolorów, migawka, zamrożenie)"
 
@@ -13675,134 +13686,134 @@ msgstr ""
 "Utrzymuje bajt pod kursorem na tej wartości (emulator zapisuje go z powrotem "
 "w każdej klatce)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:814
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:815
 msgid "Open the Char Inserter: a click on a character writes it at the cursor."
 msgstr ""
 "Otwiera okno Wstawianie znaków: kliknięcie znaku zapisuje go pod kursorem."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:831
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:832
 msgid "View##mb_menu_view"
 msgstr "Widok##mb_menu_view"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:836
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:837
 msgid "Encoding##mb_view_enc"
 msgstr "Kodowanie##mb_view_enc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:852
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1574
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:853
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1575
 msgid "ASCII column encoding"
 msgstr "Kodowanie kolumny ASCII"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:854
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:855
 msgid "Bytes per Row##mb_view_bpr"
 msgstr "Bajty na wiersz##mb_view_bpr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:872
 msgid "Bytes per row (8/16/32)"
 msgstr "Bajty na wiersz (8/16/32)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:873
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:874
 msgid "ASCII Column##mb_view_ascii"
 msgstr "Kolumna ASCII##mb_view_ascii"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:875
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:876
 msgid "Show or hide ASCII decoded column"
 msgstr "Pokaż lub ukryj zdekodowaną kolumnę ASCII"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:877
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
 msgid "Only in the Logical Z80 region."
 msgstr "Tylko w regionie Logiczny Z80."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
 msgid "PC Row##mb_view_pc"
 msgstr "Wiersz PC##mb_view_pc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
 msgid "Highlight row containing Z80 PC"
 msgstr "Podświetl wiersz zawierający Z80 PC"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
 msgid "SP Row##mb_view_sp"
 msgstr "Wiersz SP##mb_view_sp"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:882
 msgid "Highlight row containing Z80 SP"
 msgstr "Podświetl wiersz zawierający Z80 SP"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:882
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:883
 msgid "Origin Labels##mb_view_origin"
 msgstr "Etykiety pochodzenia##mb_view_origin"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:883
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:884
 msgid "Show per-row physical origin label (banking-aware)"
 msgstr ""
 "Pokaż etykietę fizycznego pochodzenia na wiersz (uwzględniając banking)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:886
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:887
 msgid "Regions Panel##mb_view_regions"
 msgstr "Panel regionów##mb_view_regions"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:890
 msgid "Layers Panel##mb_view_layers"
 msgstr "Panel warstw##mb_view_layers"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:894
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:895
 msgid "Search##mb_view_search"
 msgstr "Szukaj##mb_view_search"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:936
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
 msgid "Bytes (HEX + ASCII)"
 msgstr "Bajty (HEX + ASCII)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
 msgid "Byte sequence (hex)"
 msgstr "Sekwencja bajtów (hex)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
 msgid "ASCII (current encoding)"
 msgstr "ASCII (bieżące kodowanie)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
 msgid "Word LE (16-bit)"
 msgstr "Słowo LE (16-bit)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
 msgid "Word BE (16-bit)"
 msgstr "Słowo BE (16-bit)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:942
 msgid "Masked (AA ?? BB)"
 msgstr "Z maską (AA ?? BB)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:942
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:943
 msgid "Regex (POSIX ERE)"
 msgstr "Regex (POSIX ERE)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:943
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:944
 msgid "Expression (per byte)"
 msgstr "Wyrażenie (na bajt)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:955
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:956
 msgid "Current region"
 msgstr "Bieżący region"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:956
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:957
 msgid "All regions (current arch)"
 msgstr "Wszystkie regiony (bieżąca arch)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1203
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1204
 msgid "Address##mb_res_addr"
 msgstr "Adres##mb_res_addr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1204
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1205
 msgid "Region##mb_res_region"
 msgstr "Region##mb_res_region"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1205
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1206
 msgid "Preview (hex)##mb_res_prev"
 msgstr "Podgląd (hex)##mb_res_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1309
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1310
 msgid ""
 "What the pattern means: bytes in hex and text, a 16-bit word, bytes with "
 "wildcards (AA ?? BB), a regular expression or an expression evaluated for "
@@ -13812,11 +13823,11 @@ msgstr ""
 "wieloznacznymi (AA ?? BB), wyrażenie regularne lub wyrażenie obliczane dla "
 "każdego bajtu."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1318
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1319
 msgid "HEX bytes: AA BB CC (spaces optional)"
 msgstr "Bajty HEX: AA BB CC (spacje opcjonalne)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1327
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1328
 msgid ""
 "Text in the encoding of the ASCII column. Typing updates the HEX field; "
 "special characters come from the Char Inserter (+)."
@@ -13824,227 +13835,227 @@ msgstr ""
 "Tekst w kodowaniu kolumny ASCII. Pisanie aktualizuje pole HEX; znaki "
 "specjalne pochodzą z okna Wstawianie znaków (+)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1334
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1335
 msgid "Insert special character via Char Inserter (palette of MZ/KOI8 glyphs)"
 msgstr "Wstaw znak specjalny przez Wstawianie znaków (paleta glifów MZ/KOI8)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1336
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1337
 msgid "Search pattern"
 msgstr "Wzorzec wyszukiwania"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1348
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1349
 msgid "Recent patterns"
 msgstr "Ostatnie wzorce"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1368
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1369
 msgid "Find Next##mb_search_next"
 msgstr "Znajdź następny##mb_search_next"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1369
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1370
 msgid "Find the next match after the cursor (Enter in the pattern, F3)."
 msgstr "Znajduje następne dopasowanie za kursorem (Enter we wzorcu, F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1373
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
 msgid "Previous##mb_search_prev"
 msgstr "Poprzednia##mb_search_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1375
 msgid "Find the previous match before the cursor (Shift+F3)."
 msgstr "Znajduje poprzednie dopasowanie przed kursorem (Shift+F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1376
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1377
 msgid "Find All##mb_search_all"
 msgstr "Znajdź wszystko##mb_search_all"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1377
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1378
 msgid "List all matches in the table below (at most 256)."
 msgstr "Wyświetla wszystkie dopasowania w tabeli poniżej (najwyżej 256)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1390
 msgid "Cancel##mb_search_cancel"
 msgstr "Anuluj##mb_search_cancel"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1390
 msgid "Stop the running search (Esc)."
 msgstr "Zatrzymuje trwające wyszukiwanie (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1396
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1397
 msgid "Close the search panel (Esc)."
 msgstr "Zamyka panel wyszukiwania (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1404
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1405
 msgid "Scope"
 msgstr "Zakres"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1416
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1417
 msgid "Match Case##mb_search_case"
 msgstr "Uwzględniaj wielkość liter##mb_search_case"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1418
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1419
 msgid ""
 "Upper and lower case letters differ (text and regular expression patterns)."
 msgstr ""
 "Wielkie i małe litery są rozróżniane (wzorce tekstowe i wyrażenia regularne)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1426
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1427
 #, c-format
 msgid "Searching: %.0f %%"
 msgstr "Wyszukiwanie: %.0f %%"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1429
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1430
 #, c-format
 msgid "Error: %s"
 msgstr "Błąd: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1432
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1433
 msgid "Canceled"
 msgstr "Anulowano"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1434
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1435
 #, c-format
 msgid "Match at 0x%0*X"
 msgstr "Dopasowanie pod 0x%0*X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1441
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1442
 #, c-format
 msgid "Hits: %d"
 msgstr "Trafienia: %d"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1443
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1444
 msgid "Clear Results##mb_search_results_clear"
 msgstr "Wyczyść wyniki##mb_search_results_clear"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1444
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1445
 msgid "Remove the list of matches."
 msgstr "Usuwa listę dopasowań."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "R/W"
 msgstr "R/W"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "R/O"
 msgstr "R/O"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1565
 msgid "mapped"
 msgstr "zmapowany"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1565
 msgid "not mapped"
 msgstr "niezmapowany"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1566
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1567
 #, c-format
 msgid "Z80 base 0x%04X"
 msgstr "Baza Z80 0x%04X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1569
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1570
 #, c-format
 msgid "PEZIK port %s, bank %d, byte order native"
 msgstr "PEZIK port %s, bank %d, natywna kolejność bajtów"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1577
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1578
 #, c-format
 msgid "Cursor 0x%0*X = 0x%02X '%s'"
 msgstr "Kursor 0x%0*X = 0x%02X '%s'"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1580
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1581
 #, c-format
 msgid "Cursor 0x%0*X (no data)"
 msgstr "Kursor 0x%0*X (brak danych)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1584
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1585
 msgid "Edit Mode is on: hex digits or characters write into the region."
 msgstr ""
 "Tryb edycji jest włączony: cyfry hex lub znaki są zapisywane do regionu."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1585
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
 #, c-format
 msgid "Mode: %s (Tab to switch)"
 msgstr "Tryb: %s (Tab, aby przełączyć)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1587
 msgid "HEX"
 msgstr "HEX"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1589
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1590
 msgid "Region disconnected - falling back to Logical"
 msgstr "Region odłączony - powrót do trybu logicznego"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1595
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1596
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0x1A"
 msgstr ""
 "Tryb zabroniony aktywny (OUT E5) - odczyty 0xE000-0xFFFF zwracają cień 0x1A"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1596
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1617
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1597
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1618
 msgid "[PROHIBITED]"
 msgstr "[ZABRONIONY]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1599
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1600
 msgid ""
 "640px wide screen mode active (DMD bit 2) - VRAM II mapped to 0xA000-0xBFFF"
 msgstr ""
 "Tryb szerokiego ekranu 640px aktywny (DMD bit 2) - VRAM II zmapowany do "
 "0xA000-0xBFFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1600
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1601
 msgid "[SCRW640]"
 msgstr "[SCRW640]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
 msgid "16-color mode active (DMD bit 1) - 4-plane VRAM addressing"
 msgstr "Tryb 16-kolorowy aktywny (DMD bit 1) - 4-planowe adresowanie VRAM"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
 msgid "[HICOLOR]"
 msgstr "[HICOLOR]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1607
 msgid "Display bank toggled (DMD bit 5)"
 msgstr "Bank wyświetlania przełączony (DMD bit 5)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1607
 msgid "[VBANK]"
 msgstr "[VBANK]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1608
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1609
 msgid "Display Mode Descriptor - GDG register, bit 3 = MZ-700 compat mode"
 msgstr "Display Mode Descriptor - rejestr GDG, bit 3 = tryb kompat. MZ-700"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1613
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1614
 #, c-format
 msgid "DMD 0x%02X"
 msgstr "DMD 0x%02X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1616
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1617
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0xFF"
 msgstr ""
 "Tryb zabroniony aktywny (OUT E5) - odczyty 0xE000-0xFFFF zwracają cień 0xFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1633
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1634
 #, c-format
 msgid "Annotation: %s"
 msgstr "Adnotacja: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1637
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1638
 #, c-format
 msgid "KOI8-CS table not loaded - showing identity mapping%s"
 msgstr ""
 "Tabela KOI8-CS nie załadowana - pokazywanie mapowania tożsamościowego%s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1638
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1639
 msgid " (current encoding affected)"
 msgstr " (bieżące kodowanie zmienione)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1894
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1895
 msgid "Regions"
 msgstr "Regiony"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2429
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2439
 msgid "No region available"
 msgstr "Brak dostępnego regionu"
 
@@ -16618,164 +16629,164 @@ msgstr "Według PC###profiler_tab_pc"
 msgid "Coverage###profiler_tab_cov"
 msgstr "Pokrycie###profiler_tab_cov"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:687
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:688
 msgid "Cannot create the log file; the log was turned off."
 msgstr "Nie można utworzyć pliku logu; logowanie zostało wyłączone."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1441
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1442
 #: src/ui-imgui/debugger/psg_wave_draw.cpp:81
 msgid "no data"
 msgstr "brak danych"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #, c-format
 msgid "Channel %u (%s)"
 msgstr "Kanał %u (%s)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #: src/ui-imgui/debugger/psg_window.cpp:86
 msgid "NOISE"
 msgstr "SZUM"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1519
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1520
 #: src/ui-imgui/debugger/psg_window.cpp:85
 msgid "TONE"
 msgstr "TON"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1673
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1674
 msgid "No notes recorded yet. Play some audio to populate the piano roll."
 msgstr "Brak nagranych nut. Odtwórz audio, aby zapełnić piano roll."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1685
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1686
 msgctxt "piano roll"
 msgid "NS"
 msgstr "NS"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1831
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1832
 #, c-format
 msgid "Channel %u, chip %u"
 msgstr "Kanał %u, chip %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1834
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1835
 msgid "Pitch: Noise"
 msgstr "Wysokość: szum"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1840
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1841
 #, c-format
 msgid "Pitch: %s (MIDI %d), %+d cents"
 msgstr "Wysokość: %s (MIDI %d), %+d centów"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1844
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1845
 #, c-format
 msgid "Duration: %.3f s"
 msgstr "Czas trwania: %.3f s"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1845
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1846
 #, c-format
 msgid "Velocity: %u"
 msgstr "Velocity: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1854
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1855
 #, c-format
 msgid "Volume changes: %u (attenuation %u to %u)"
 msgstr "Zmiany głośności: %u (tłumienie od %u do %u)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1858
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1859
 msgid "overflowed"
 msgstr "przepełniony"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1860
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:1861
 msgid "active"
 msgstr "aktywny"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2717
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2718
 msgid "Export PSG notes as CSV"
 msgstr "Eksportuj nuty PSG jako CSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2745
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2746
 msgid "Export PSG notes as MIDI"
 msgstr "Eksportuj nuty PSG jako MIDI"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2778
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2779
 #, c-format
 msgid "Exported to %s, notes: %u"
 msgstr "Wyeksportowano do %s, nut: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3060
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3061
 msgid "Logs"
 msgstr "Logi"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log samples"
 msgstr "Loguj próbki"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log events"
 msgstr "Loguj zdarzenia"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3063
 msgid "Log writes"
 msgstr "Loguj zapisy"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3066
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
 msgid "Write per-frame sample log to TSV file"
 msgstr "Zapisz log próbek na klatkę do pliku TSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3068
 msgid "Write state machine event log to TSV file"
 msgstr "Zapisz log zdarzeń automatu stanowego do pliku TSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3068
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3069
 msgid "Log every PSG register write to file (1:1 reconstruction)"
 msgstr "Loguj każdy zapis do rejestru PSG do pliku (rekonstrukcja 1:1)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3085
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
-#: src/ui-imgui/videorec/videorec_menu.cpp:138
-#: src/ui-imgui/videorec/videorec_menu.cpp:205
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
+#: src/ui-imgui/videorec/videorec_menu.cpp:139
+#: src/ui-imgui/videorec/videorec_menu.cpp:206
 msgid "REC"
 msgstr "REC"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3088
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 msgid "waiting"
 msgstr "oczekuje"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3120
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3121
 #, c-format
 msgid "%u rows"
 msgstr "Wiersze: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3165
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3166
 msgid "Open the folder with the logs in the file manager"
 msgstr "Otwórz folder z logami w menedżerze plików"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3190
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
 msgid "Export MIDI...###PSGScopeExportMidiBtn"
 msgstr "Eksportuj MIDI...###PSGScopeExportMidiBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3192
 msgid "Save the recorded notes as a MIDI file"
 msgstr "Zapisz nagrane nuty jako plik MIDI"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3192
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3196
 msgid "No notes recorded yet"
 msgstr "Brak nagranych nut"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3194
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
 msgid "Export CSV...###PSGScopeExportCsvBtn"
 msgstr "Eksportuj CSV...###PSGScopeExportCsvBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3196
 msgid "Save the recorded notes as a CSV table"
 msgstr "Zapisz nagrane nuty jako tabelę CSV"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3200
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3201
 msgid "Tempo BPM"
 msgstr "Tempo BPM"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3204
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3205
 msgid ""
 "Tempo written into the MIDI file (40 to 300 BPM); the timing of the notes "
 "does not change"
@@ -16783,64 +16794,64 @@ msgstr ""
 "Tempo zapisywane w pliku MIDI (od 40 do 300 BPM); położenie nut w czasie się "
 "nie zmienia"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3209
 msgid "Clear...###PSGScopeClearBtn"
 msgstr "Wyczyść...###PSGScopeClearBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3209
 msgid "Reset scope sample buffer and recorded notes"
 msgstr "Resetuj bufor próbek scope i nagrane nuty"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 msgid "Last 10s"
 msgstr "Ostatnie 10s"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 msgid "Last 30s"
 msgstr "Ostatnie 30s"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3231
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3232
 #, c-format
 msgid "CH%u"
 msgstr "CH%u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3232
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3233
 msgid "CH3 (Noise)"
 msgstr "CH3 (szum)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3244
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3245
 msgid ""
 "Stereo: the left half of a swatch is the left chip, the right half the right "
 "chip"
 msgstr ""
 "Stereo: lewa połowa próbki koloru to lewy chip, prawa połowa to prawy chip"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3286
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3287
 msgid "Time"
 msgstr "Czas"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3288
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3289
 #, c-format
 msgid "Notes: %u"
 msgstr "Nuty: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3294
 msgid "Emulation paused, nothing is captured"
 msgstr "Emulacja wstrzymana, nic nie jest przechwytywane"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3302
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3303
 msgid "Emulated time recorded by the scope since it started or since Clear"
 msgstr "Emulowany czas zarejestrowany przez okno od początku lub od Clear"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3339
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3340
 msgid "Export error"
 msgstr "Błąd eksportu"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3340
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3341
 msgid "Log error"
 msgstr "Błąd logu"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3344
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3345
 #, c-format
 msgid ""
 "The %u recorded notes and the history of the strips are deleted. Logs and "
@@ -16849,31 +16860,31 @@ msgstr ""
 "Nagrane nuty (%u) i historia pasków zostaną usunięte. Logi i wyeksportowane "
 "pliki pozostaną."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3346
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3347
 msgid "Clear Recorded Notes?"
 msgstr "Wyczyścić nagrane nuty?"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3347
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3348
 msgid "Clear###PSGScopeClearConfirm"
 msgstr "Wyczyść###PSGScopeClearConfirm"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3404
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3405
 msgid "PSG Audio Scope###PSGAudioScope"
 msgstr "PSG Audio Scope###PSGAudioScope"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG (chip 0)"
 msgstr "PSG (chip 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG Left (chip 0)"
 msgstr "PSG lewy (chip 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3436
 msgid "PSG Right (chip 1)"
 msgstr "PSG prawy (chip 1)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3441
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3442
 msgid "Piano roll"
 msgstr "Piano roll"
 
@@ -17157,7 +17168,7 @@ msgid "1 = a write into the buffer has happened"
 msgstr "1 = nastąpił zapis do bufora"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:414
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:147
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:705
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:876
@@ -21413,36 +21424,44 @@ msgstr ""
 "nie zostało wykonane i żadne zmiany nie zostały odrzucone. W razie potrzeby "
 "powtórz operację."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:269
+#: src/ui-imgui/devices/media_exit_dialog.cpp:274
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:271
+#: src/ui-imgui/devices/media_exit_dialog.cpp:276
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
 msgid "Floppy drive FDD %d"
 msgstr "Napęd dyskietek FDD %d"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:443
+#: src/ui-imgui/devices/media_exit_dialog.cpp:448
 msgid "Save the image as"
 msgstr "Zapisz obraz jako"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:576
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
+#: src/ui-imgui/devices/media_exit_dialog.cpp:581
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:182
 msgid "Unknown error"
 msgstr "Nieznany błąd"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:579
+#: src/ui-imgui/devices/media_exit_dialog.cpp:584
 msgid ""
 "The current image was saved to the file below. Open this file next time."
 msgstr ""
 "Bieżący obraz został zapisany w pliku poniżej. Następnym razem otwórz ten "
 "plik."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:588
+#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+msgid ""
+"The current image is complete in the recovery copy below. The original file "
+"holds what was written to it in the meantime."
+msgstr ""
+"Bieżący obraz jest w całości w kopii odzyskiwania poniżej. Oryginalny plik "
+"zawiera to, co w międzyczasie do niego zapisano."
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:596
 msgid ""
 "The current image is complete in the recovery copy below. Open the copy next "
 "time: the original file may be incomplete."
@@ -21450,7 +21469,7 @@ msgstr ""
 "Bieżący obraz jest kompletny w kopii odzyskiwania poniżej. Następnym razem "
 "otwórz kopię: oryginalny plik może być niekompletny."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:592
+#: src/ui-imgui/devices/media_exit_dialog.cpp:600
 msgid ""
 "The current data could not be saved anywhere. The recovery copy below holds "
 "an older state from an earlier failed save."
@@ -21458,27 +21477,32 @@ msgstr ""
 "Bieżących danych nie udało się nigdzie zapisać. Kopia odzyskiwania poniżej "
 "zawiera starszy stan z wcześniejszego nieudanego zapisu."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:597
+#: src/ui-imgui/devices/media_exit_dialog.cpp:605
 msgid "The current data could not be saved anywhere and no copy exists."
 msgstr ""
 "Bieżących danych nie udało się nigdzie zapisać i nie istnieje żadna kopia."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:607
+#: src/ui-imgui/devices/media_exit_dialog.cpp:615
 #, c-format
 msgid "Save as failed: %s"
 msgstr "Zapisywanie jako nie powiodło się: %s"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:644
-#: src/ui-imgui/devices/media_exit_dialog.cpp:712
+#: src/ui-imgui/devices/media_exit_dialog.cpp:627
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:202
+msgid "Overwrite the file"
+msgstr "Nadpisz plik"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:659
+#: src/ui-imgui/devices/media_exit_dialog.cpp:727
 msgid "Quitting"
 msgstr "Zamykanie"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:655
-#: src/ui-imgui/devices/media_exit_dialog.cpp:845
+#: src/ui-imgui/devices/media_exit_dialog.cpp:670
+#: src/ui-imgui/devices/media_exit_dialog.cpp:866
 msgid "Cancel quit"
 msgstr "Anuluj zamykanie"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:659
+#: src/ui-imgui/devices/media_exit_dialog.cpp:674
 msgid ""
 "The replay playback could not be stopped, so the emulator cannot save the "
 "disk images and quit yet."
@@ -21486,25 +21510,25 @@ msgstr ""
 "Nie udało się zatrzymać odtwarzania replayu, dlatego emulator nie może "
 "jeszcze zapisać obrazów dysków i zakończyć pracy."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:663
-#: src/ui-imgui/devices/media_exit_dialog.cpp:849
+#: src/ui-imgui/devices/media_exit_dialog.cpp:678
+#: src/ui-imgui/devices/media_exit_dialog.cpp:870
 msgid "Retry"
 msgstr "Ponów"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:739
-#: src/ui-imgui/devices/media_exit_dialog.cpp:980
+#: src/ui-imgui/devices/media_exit_dialog.cpp:754
+#: src/ui-imgui/devices/media_exit_dialog.cpp:1006
 msgid "Saving disk images..."
 msgstr "Zapisywanie obrazów dysków..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:764
+#: src/ui-imgui/devices/media_exit_dialog.cpp:779
 msgid "Stopping replay playback..."
 msgstr "Zatrzymywanie odtwarzania replayu..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:777
+#: src/ui-imgui/devices/media_exit_dialog.cpp:792
 msgid "Disk images not saved"
 msgstr "Obrazy dysków nie zostały zapisane"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:791
+#: src/ui-imgui/devices/media_exit_dialog.cpp:806
 msgid ""
 "The emulator could not save these disk images to their files. Choose what to "
 "do before it quits."
@@ -21512,35 +21536,35 @@ msgstr ""
 "Emulator nie mógł zapisać tych obrazów dysków do ich plików. Wybierz, co "
 "zrobić przed zamknięciem."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/message/message_window.cpp:199
 msgid "Error"
 msgstr "Błąd"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Data"
 msgstr "Dane"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Recovery copy"
 msgstr "Kopia odzyskiwania"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:797
+#: src/ui-imgui/devices/media_exit_dialog.cpp:812
 msgid "Saved as"
 msgstr "Zapisano jako"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:828
+#: src/ui-imgui/devices/media_exit_dialog.cpp:849
 msgid "All images are saved in other files. Open those files next time."
 msgstr ""
 "Wszystkie obrazy są zapisane w innych plikach. Następnym razem otwórz te "
 "pliki."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:833
+#: src/ui-imgui/devices/media_exit_dialog.cpp:854
 msgid "Quit anyway loses the changes that have no complete copy."
 msgstr "Zamknij mimo to traci zmiany, które nie mają kompletnej kopii."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:838
+#: src/ui-imgui/devices/media_exit_dialog.cpp:859
 msgid ""
 "Quit anyway keeps the recovery copies: open them next time instead of the "
 "original files."
@@ -21548,15 +21572,15 @@ msgstr ""
 "Zamknij mimo to zachowuje kopie odzyskiwania: następnym razem otwórz je "
 "zamiast oryginalnych plików."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:848
+#: src/ui-imgui/devices/media_exit_dialog.cpp:869
 msgid "Quit anyway"
 msgstr "Zamknij mimo to"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:863
+#: src/ui-imgui/devices/media_exit_dialog.cpp:884
 msgid "Quit"
 msgstr "Zamknij"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:952
+#: src/ui-imgui/devices/media_exit_dialog.cpp:978
 msgid "Saving the disk image..."
 msgstr "Zapisywanie obrazu dysku..."
 
@@ -21592,19 +21616,29 @@ msgstr "Odłącz bez zapisywania"
 msgid "Change without saving"
 msgstr "Zmień bez zapisywania"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:151
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:162
 msgid "The changes could not be saved, so nothing was changed."
 msgstr "Nie udało się zapisać zmian, dlatego nic nie zostało zmienione."
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 msgid "Medium"
 msgstr "Nośnik"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:161
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:172
 msgid "Unknown medium"
 msgstr "Nieznany nośnik"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:178
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:191
+msgid ""
+"Overwriting the file discards what was written to it in the meantime. "
+"Continuing without saving keeps the file as it is now; the unsaved changes "
+"of this medium then stay only in the copy."
+msgstr ""
+"Nadpisanie pliku usunie to, co w międzyczasie do niego zapisano. Kontynuacja "
+"bez zapisywania pozostawi plik w obecnym stanie; niezapisane zmiany tego "
+"nośnika zostaną wtedy tylko w kopii."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:194
 msgid ""
 "You can fix the cause (for example make the file writable) and try again, or "
 "continue without saving: the unsaved changes of this medium are then lost."
@@ -21849,7 +21883,7 @@ msgstr "Ustawienia joysticka"
 msgid "Apply"
 msgstr "Zastosuj"
 
-#: src/ui-imgui/main_window.cpp:133
+#: src/ui-imgui/main_window.cpp:134
 msgid "No audio device - running without sound"
 msgstr "Brak urządzenia audio - praca bez dźwięku"
 
@@ -22678,6 +22712,65 @@ msgstr ""
 "Port 0xF2 jest nadal używany jako mono PSG (kanał lewy + prawy).\n"
 "Port 0xF3 to tylko PSG0 (lewy), a port 0xF9 to tylko PSG1 (prawy)."
 
+#: src/ui-imgui/open_files_ui.cpp:63
+#, c-format
+msgid ""
+"The disk image %s was not inserted: FD controller FDC0 is not connected."
+msgstr ""
+"Obraz dysku %s nie został włożony: kontroler dyskietek FDC0 nie jest "
+"podłączony."
+
+#: src/ui-imgui/open_files_ui.cpp:65
+#, c-format
+msgid "The disk image %s was not inserted: there are only 4 floppy drives."
+msgstr "Obraz dysku %s nie został włożony: są tylko 4 stacje dyskietek."
+
+#: src/ui-imgui/open_files_ui.cpp:67 src/ui-imgui/open_files_ui.cpp:102
+#: src/ui-imgui/open_files_ui.cpp:133
+#, c-format
+msgid "The file path is too long: %s"
+msgstr "Ścieżka pliku jest za długa: %s"
+
+#: src/ui-imgui/open_files_ui.cpp:70
+#, c-format
+msgid ""
+"The disk image %s was not inserted: this computer has no floppy disk "
+"controller."
+msgstr ""
+"Obraz dysku %s nie został włożony: ten komputer nie ma kontrolera dyskietek."
+
+#: src/ui-imgui/open_files_ui.cpp:94
+#, c-format
+msgid ""
+"The disk image %s was not inserted: Quick Disk is controlled by Unicard."
+msgstr ""
+"Obraz dysku %s nie został włożony: Quick Disk jest sterowany przez Unicard."
+
+#: src/ui-imgui/open_files_ui.cpp:104
+#, c-format
+msgid "The disk image %s was not inserted: this computer has no Quick Disk."
+msgstr "Obraz dysku %s nie został włożony: ten komputer nie ma Quick Disk."
+
+#: src/ui-imgui/open_files_ui.cpp:120
+#, c-format
+msgid "File not found: %s"
+msgstr "Nie znaleziono pliku: %s"
+
+#: src/ui-imgui/open_files_ui.cpp:141
+#, c-format
+msgid ""
+"The emulator cannot open this file: %s\n"
+"\n"
+"Supported "
+"files: .dsk, .mzq, .qdf, .mzf, .tmz, .tzx, .mzt, .m12, .tap, .wav, .mzs "
+"and .mzr."
+msgstr ""
+"Emulator nie może otworzyć tego pliku: %s\n"
+"\n"
+"Obsługiwane "
+"pliki: .dsk, .mzq, .qdf, .mzf, .tmz, .tzx, .mzt, .m12, .tap, .wav, .mzs "
+"i .mzr."
+
 #: src/ui-imgui/overlay/overlay.cpp:119
 msgid "Media"
 msgstr "Nośniki"
@@ -22838,7 +22931,7 @@ msgstr "Szybki odczyt"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1226
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:154
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:195
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:194
 msgid "Screenshot"
 msgstr "Zrzut ekranu"
 
@@ -23036,36 +23129,36 @@ msgstr "Ustawienia joysticka..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1303
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:163
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:199
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:659
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:198
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:658
 msgid "Save Screenshot As..."
 msgstr "Zapisz zrzut ekranu jako..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1304
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:166
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:204
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:203
 msgid "Record Changed Frames"
 msgstr "Nagrywaj zmienione klatki"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1307
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
-#: src/ui-imgui/videorec/videorec_menu.cpp:115
+#: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Start Recording"
 msgstr "Rozpocznij nagrywanie"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1308
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:195
-#: src/ui-imgui/videorec/videorec_menu.cpp:135
-#: src/ui-imgui/videorec/videorec_menu.cpp:442
+#: src/ui-imgui/videorec/videorec_menu.cpp:136
+#: src/ui-imgui/videorec/videorec_menu.cpp:441
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Pause Recording"
 msgstr "Wstrzymaj nagrywanie"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1309
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:199
-#: src/ui-imgui/videorec/videorec_menu.cpp:453
+#: src/ui-imgui/videorec/videorec_menu.cpp:452
 msgid "Record in Real Time"
 msgstr "Nagrywaj w czasie rzeczywistym"
 
@@ -23290,20 +23383,20 @@ msgid "Insert selected"
 msgstr "Włóż wybrany"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:159
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:164
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:196
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:657
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:165
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:195
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:656
 msgid "Save Screenshot"
 msgstr "Zapisz zrzut ekranu"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:183
-#: src/ui-imgui/videorec/videorec_menu.cpp:434
+#: src/ui-imgui/videorec/videorec_menu.cpp:433
 msgid "Video Recording"
 msgstr "Nagrywanie wideo"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
-#: src/ui-imgui/videorec/videorec_menu.cpp:115
+#: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Stop Recording"
 msgstr "Zatrzymaj nagrywanie"
@@ -23805,28 +23898,28 @@ msgstr "ROM patcha CMT Hack"
 msgid "Used only when CMT hack patch is set to Custom ROM."
 msgstr "Używane tylko, gdy CMT Hack patch ma wartość Własny ROM."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:88
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:89
 msgid "The emulator screen is not available"
 msgstr "Ekran emulatora jest niedostępny"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:129
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:130
 #, c-format
 msgid "Screenshot saved (%u x %u): %s"
 msgstr "Zrzut ekranu zapisany (%u x %u): %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:133
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:134
 #, c-format
 msgid "Cannot save screenshot to '%s': %s"
 msgstr "Nie można zapisać zrzutu ekranu do '%s': %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:134
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:135
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:179
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:263
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:277
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:262
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:276
 msgid "Screenshot Error"
 msgstr "Błąd zrzutu ekranu"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:208
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:207
 msgid ""
 "Saves a PNG of every emulated frame that differs from the previous one (area "
 "and scale from Settings) until you stop it."
@@ -23834,100 +23927,100 @@ msgstr ""
 "Zapisuje PNG każdej emulowanej klatki, która różni się od poprzedniej "
 "(obszar i skala z ustawień), dopóki tego nie zatrzymasz."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:212
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:211
 msgid "Screenshot Control..."
 msgstr "Sterowanie zrzutami ekranu..."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:262
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:261
 #, c-format
 msgid "Cannot start the frame series: %s"
 msgstr "Nie można uruchomić serii klatek: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:276
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:275
 #, c-format
 msgid "Frame series stopped after %u files: %s"
 msgstr "Seria klatek zatrzymana po %u plikach: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:280
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:279
 #, c-format
 msgid "Frame series saved: %u files of %u frames to %s"
 msgstr "Seria klatek zapisana: %u plików z %u klatek do %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:295
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:294
 #, c-format
 msgid "FRAMES %u / %u"
 msgstr "KLATKI %u / %u"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:337
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:336
 msgid "Native (computer dots, 320 or 640 wide)"
 msgstr "Natywna (punkty komputera, szerokość 320 lub 640)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:338
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:337
 msgid "1x"
 msgstr "1x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:339
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:338
 msgid "2x (window at 100 %)"
 msgstr "2x (okno w 100 %)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:340
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:339
 msgid "3x"
 msgstr "3x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:341
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:340
 msgid "4x"
 msgstr "4x"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:356
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:355
 #, c-format
 msgid "Image size: %u x %u or %u x %u (640-dot modes)"
 msgstr "Rozmiar obrazu: %u x %u lub %u x %u (tryby 640 punktów)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:359
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:358
 #, c-format
 msgid "Image size: %u x %u"
 msgstr "Rozmiar obrazu: %u x %u"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
 msgid "Area"
 msgstr "Obszar"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:630
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:633
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:637
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:641
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:374
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:629
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:640
 msgid "Frame series"
 msgstr "Seria klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:605
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:376
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
 msgid "Whole frame with border"
 msgstr "Cały obraz z ramką"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:376
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
 msgid "Picture without border"
 msgstr "Obraz bez ramki"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:380
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:379
 msgid "Default (screenshots folder)"
 msgstr "Domyślny (folder screenshots)"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:390
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:389
 msgid "Screenshot Settings"
 msgstr "Ustawienia zrzutu ekranu"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:422
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:421
 msgid "1x drops every second column in the 640-dot modes."
 msgstr "1x w trybach 640 punktów pomija co drugą kolumnę."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:458
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:457
 msgid "Only changed frames"
 msgstr "Tylko zmienione klatki"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:459
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:458
 msgid ""
 "Checked: Record Changed Frames saves only frames that differ from the last "
 "saved one. Unchecked: every emulated frame."
@@ -23935,75 +24028,75 @@ msgstr ""
 "Zaznaczone: Nagrywaj zmienione klatki zapisuje tylko klatki różne od "
 "ostatnio zapisanej. Niezaznaczone: każda emulowana klatka."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:467
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:466
 msgid "Save Screenshot saves the picture shown in the window."
 msgstr "Zapisz zrzut ekranu zapisuje obraz wyświetlany w oknie."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:468
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:467
 msgid "Record Changed Frames saves emulated frames into a new folder."
 msgstr "Nagrywaj zmienione klatki zapisuje emulowane klatki do nowego folderu."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:568
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:567
 msgid "Screenshot Control"
 msgstr "Sterowanie zrzutami ekranu"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:585
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:584
 msgid "Frame series off"
 msgstr "Seria klatek wył."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:588
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:587
 msgid "Frame series recording"
 msgstr "Trwa seria klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:591
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:590
 msgid "Frame series writing"
 msgstr "Zapisywanie serii klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:594
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:593
 msgid "Frame series failed"
 msgstr "Seria klatek nieudana"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:615
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:617
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:622
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:614
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:616
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:621
 msgid "Last screenshot"
 msgstr "Ostatni zrzut ekranu"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:628
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:627
 #, c-format
 msgid "Recording: %u files of %u frames"
 msgstr "Nagrywanie: %u plików z %u klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:631
 #, c-format
 msgid "Writing: %u files"
 msgstr "Zapisywanie: %u plików"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:635
 #, c-format
 msgid "Stopped after %u files: %s"
 msgstr "Zatrzymano po %u plikach: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:639
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:638
 #, c-format
 msgid "Last: %u files of %u frames"
 msgstr "Ostatnia: %u plików z %u klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:645
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:644
 msgid "Series folder"
 msgstr "Folder serii"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
 msgid "Start Frame Series"
 msgstr "Rozpocznij serię klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:653
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
 msgid "Stop Frame Series"
 msgstr "Zatrzymaj serię klatek"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:666
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:665
 msgid ""
 "The frame series saves a PNG of every changed emulated frame into a new "
 "folder."
@@ -26676,139 +26769,139 @@ msgstr "Data kompilacji"
 msgid "Setup"
 msgstr "Ustawienia"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:43
+#: src/ui-imgui/videorec/videorec_menu.cpp:44
 msgid "Video recording is not initialized"
 msgstr "Nagrywanie wideo nie zostało zainicjowane"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:44
+#: src/ui-imgui/videorec/videorec_menu.cpp:45
 msgid "Video recording is already running"
 msgstr "Nagrywanie wideo już trwa"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:45
+#: src/ui-imgui/videorec/videorec_menu.cpp:46
 msgid "Video encoder error"
 msgstr "Błąd kodera wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:46
+#: src/ui-imgui/videorec/videorec_menu.cpp:47
 msgid "Cannot create video encoder"
 msgstr "Nie można utworzyć kodera wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:47
+#: src/ui-imgui/videorec/videorec_menu.cpp:48
 msgid "Video file write error"
 msgstr "Błąd zapisu pliku wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:48
+#: src/ui-imgui/videorec/videorec_menu.cpp:49
 msgid "Video file write error (disk full?)"
 msgstr "Błąd zapisu pliku wideo (pełny dysk?)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:49
+#: src/ui-imgui/videorec/videorec_menu.cpp:50
 msgid "Video file truncate error"
 msgstr "Błąd przycinania pliku wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:50
+#: src/ui-imgui/videorec/videorec_menu.cpp:51
 msgid "Cannot finalize the video file"
 msgstr "Nie można sfinalizować pliku wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:51
+#: src/ui-imgui/videorec/videorec_menu.cpp:52
 msgid "Cannot write the cuts file (.cuts.json)"
 msgstr "Nie można zapisać pliku cięć (.cuts.json)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:99
+#: src/ui-imgui/videorec/videorec_menu.cpp:100
 msgid "Discard frames (seamless)"
 msgstr "Odrzuć klatki (płynnie)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:100
+#: src/ui-imgui/videorec/videorec_menu.cpp:101
 msgid "Keep as cut with transition"
 msgstr "Zachowaj jako cięcie z przejściem"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:135
+#: src/ui-imgui/videorec/videorec_menu.cpp:136
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Resume Recording"
 msgstr "Wznów nagrywanie"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:146
+#: src/ui-imgui/videorec/videorec_menu.cpp:147
 msgid "STARTING"
 msgstr "URUCHAMIANIE"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:146
+#: src/ui-imgui/videorec/videorec_menu.cpp:147
 msgid "IDLE"
 msgstr "BEZCZYNNY"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:174
-#: src/ui-imgui/videorec/videorec_menu.cpp:191
+#: src/ui-imgui/videorec/videorec_menu.cpp:175
+#: src/ui-imgui/videorec/videorec_menu.cpp:192
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:334
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:425
 msgid "Real time"
 msgstr "Czas rzeczywisty"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:174
-#: src/ui-imgui/videorec/videorec_menu.cpp:196
+#: src/ui-imgui/videorec/videorec_menu.cpp:175
+#: src/ui-imgui/videorec/videorec_menu.cpp:197
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:334
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:425
 msgid "Emulated time"
 msgstr "Czas emulowany"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:183
+#: src/ui-imgui/videorec/videorec_menu.cpp:184
 msgid "Real time (live)"
 msgstr "Czas rzeczywisty (na żywo)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:185
+#: src/ui-imgui/videorec/videorec_menu.cpp:186
 msgid "Real time (frozen picture)"
 msgstr "Czas rzeczywisty (zamrożony obraz)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:187
+#: src/ui-imgui/videorec/videorec_menu.cpp:188
 msgid "Real time (not writing)"
 msgstr "Czas rzeczywisty (bez zapisu)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:195
+#: src/ui-imgui/videorec/videorec_menu.cpp:196
 msgid "Emulated time (real time requested)"
 msgstr "Czas emulowany (żądany czas rzeczywisty)"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:203
+#: src/ui-imgui/videorec/videorec_menu.cpp:204
 msgid "real-time"
 msgstr "czas rzeczywisty"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:203
+#: src/ui-imgui/videorec/videorec_menu.cpp:204
 msgid "emulated"
 msgstr "czas emulowany"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:205
+#: src/ui-imgui/videorec/videorec_menu.cpp:206
 msgid "PAUSE"
 msgstr "PAUZA"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:210
+#: src/ui-imgui/videorec/videorec_menu.cpp:211
 msgid "Gameplay showcase"
 msgstr "Prezentacja rozgrywki"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:211
+#: src/ui-imgui/videorec/videorec_menu.cpp:212
 msgid "Live / tutorial"
 msgstr "Na żywo / poradnik"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:291
+#: src/ui-imgui/videorec/videorec_menu.cpp:292
 #, c-format
 msgid "Recording failed: %s"
 msgstr "Nagrywanie nie powiodło się: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:292
+#: src/ui-imgui/videorec/videorec_menu.cpp:293
 #: src/ui-imgui/videorec/videorec_menu.cpp:425
 msgid "Video Recording Error"
 msgstr "Błąd nagrywania wideo"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:320
+#: src/ui-imgui/videorec/videorec_menu.cpp:321
 msgid "Recording will start when emulation resumes"
 msgstr "Nagrywanie rozpocznie się po wznowieniu emulacji"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:356
+#: src/ui-imgui/videorec/videorec_menu.cpp:357
 #, c-format
 msgid "Recording time base: %s"
 msgstr "Podstawa czasu nagrania: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:446
+#: src/ui-imgui/videorec/videorec_menu.cpp:445
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:265
 msgid "Add Marker"
 msgstr "Dodaj znacznik"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:458
+#: src/ui-imgui/videorec/videorec_menu.cpp:457
 msgid ""
 "Checked: the recording follows real time (what was on the screen and in the "
 "speakers). Unchecked: emulated time (one emulated frame = one video frame)."
@@ -26817,25 +26910,25 @@ msgstr ""
 "w głośnikach). Niezaznaczone: czas emulowany (jedna emulowana klatka = jedna "
 "klatka wideo)."
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:472
+#: src/ui-imgui/videorec/videorec_menu.cpp:471
 msgid "Remote Control..."
 msgstr "Zdalne sterowanie..."
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:543
+#: src/ui-imgui/videorec/videorec_menu.cpp:542
 msgid "Recording started"
 msgstr "Nagrywanie rozpoczęte"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:546
+#: src/ui-imgui/videorec/videorec_menu.cpp:545
 #, c-format
 msgid "Recording saved: %s"
 msgstr "Nagranie zapisane: %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:555
+#: src/ui-imgui/videorec/videorec_menu.cpp:554
 #, c-format
 msgid "Retake: rewound to %s"
 msgstr "Powtórka ujęcia: przewinięto do %s"
 
-#: src/ui-imgui/videorec/videorec_menu.cpp:558
+#: src/ui-imgui/videorec/videorec_menu.cpp:557
 msgid "Recording seam (snapshot loaded)"
 msgstr "Szew w nagraniu (wczytano zrzut stanu)"
 

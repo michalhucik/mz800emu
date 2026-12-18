@@ -378,6 +378,8 @@ typedef struct st_CW_EDIT {
     std::vector<std::string> os_files; /**< soubory přetažení v pořadí od SDL */
     ImVec2 os_file_pos;             /**< poloha puštění (poslední soubor přetažení) */
     bool os_ready;                  /**< přetažení skončilo (SDL_EVENT_DROP_COMPLETE): soubory vyhodnotí kreslení okna */
+    std::vector<std::string> os_unclaimed; /**< soubory puštěné na hlavní okno mimo okno kazety (imgui_cmt_window_os_drop_take_unclaimed()) */
+    bool os_file_main;              /**< puštění proběhlo v hlavním okně emulátoru (ne v samostatném okně nástroje) */
     int os_ready_frame;             /**< ImGui::GetFrameCount() při os_ready (starší než 2 snímky se zahodí) */
 } st_CW_EDIT;
 
@@ -3787,6 +3789,18 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
 }
 
 /**
+ * @brief Předá puštěné soubory, které okno kazety nevyužilo, k vyzvednutí (jen z hlavního okna emulátoru).
+ * @param files Soubory; při předání se vyprázdní.
+ */
+static void cw_os_drop_release ( std::vector<std::string> *files )
+{
+    if ( !s_cw4.os_file_main ) return;
+    for ( std::string &f : *files ) s_cw4.os_unclaimed.push_back ( std::move ( f ) );
+    files->clear ( );
+}
+
+
+/**
  * @brief Vyhodnotí soubory přetažené z OS (po SDL_EVENT_DROP_COMPLETE) podle místa puštění.
  *
  * Nad tělem nebo plochou tabulky bloků (rozvržení Full): import všech
@@ -3802,7 +3816,9 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
  * first.";
  * zakázaný import / otevření (nahrávání, záznam a přehrávání vstupů) =
  * varování s důvodem. Puštění mimo okno kazety (jiné okno nad kurzorem)
- * nic. Přetažení starší než 2 snímky (okno se mezitím nekreslilo) se zahodí.
+ * se tu nevyřizuje: v hlavním okně emulátoru zůstane pro
+ * imgui_cmt_window_os_drop_take_unclaimed(). Přetažení starší než 2 snímky
+ * (okno se mezitím nekreslilo) se zahodí.
  *
  * @param v Kopie.
  * @pre Uvnitř okna kazety po kreslení tabulky (geometrie tohoto snímku).
@@ -3826,9 +3842,14 @@ static void cw_os_drop_process ( const st_CMT_VIEW *v )
         if ( !popup ) popup = g.OpenPopupStack.back ( ).Window; /* NULL = popup ještě bez okna */
         if ( ImGui::GetCurrentWindow ( )->Rect ( ).Contains ( p ) || ( popup && popup->Rect ( ).Contains ( p ) ) )
             cmt_view_post ( _ ( "Finish the open dialog first." ), CMT_VIEW_MSG_WARNING );
+        else
+            cw_os_drop_release ( &files );
         return;
     }
-    if ( !ImGui::IsWindowHovered ( ImGuiHoveredFlags_RootAndChildWindows ) ) return;
+    if ( !ImGui::IsWindowHovered ( ImGuiHoveredFlags_RootAndChildWindows ) ) {
+        cw_os_drop_release ( &files );
+        return;
+    }
     bool over_table = ( s_cw.layout == CMT_WINDOW_LAYOUT_FULL ) && ( s_cw4.table_frame == ImGui::GetFrameCount ( ) )
         && s_cw4.table_area.Contains ( p );
     if ( over_table ) {
@@ -4851,6 +4872,7 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
         /* zavřené okno: potvrzení mazání ani přetažený soubor nečekají na příští otevření */
         s_cw4.del_pending = s_cw4.del_open = false;
         s_cw4.del_ids.clear ( );
+        if ( s_cw4.os_ready ) cw_os_drop_release ( &s_cw4.os_files );
         s_cw4.os_ready = false;
         s_cw4.os_files.clear ( );
         /* dialog analýzy se zavřeným oknem: opustit (běžící analýza doběhne a uvolní se sama) */
@@ -5614,6 +5636,7 @@ static void cw_os_drop_add ( const SDL_DropEvent *e, const char *path )
     if ( e->x == 0.0f && e->y == 0.0f && s_cw4.os_last_window != 0 && s_cw4.os_last_window == e->windowID ) pos = s_cw4.os_last_pos;
     s_cw4.os_files.push_back ( path );
     s_cw4.os_file_pos = pos;
+    s_cw4.os_file_main = ( vp == ImGui::GetMainViewport ( ) );
     ImGui::GetIO ( ).AddMouseViewportEvent ( vp->ID );
     ImGui::GetIO ( ).AddMousePosEvent ( pos.x, pos.y );
 }
@@ -5669,6 +5692,20 @@ void imgui_cmt_window_os_drop_event ( const union SDL_Event *event )
         default:
             break;
     }
+}
+
+
+bool imgui_cmt_window_os_drop_take_unclaimed ( std::vector<std::string> *files )
+{
+    /* zavřené okno se nekreslí vůbec: puštění nikdo nevyhodnotil */
+    if ( s_cw4.os_ready ) {
+        s_cw4.os_ready = false;
+        cw_os_drop_release ( &s_cw4.os_files );
+        s_cw4.os_files.clear ( );
+    }
+    files->clear ( );
+    files->swap ( s_cw4.os_unclaimed );
+    return !files->empty ( );
 }
 
 
@@ -5799,6 +5836,7 @@ void imgui_cmt_window_test_reset ( void )
     s_cw4.move_queued = 0;
     s_cw4.move_idle_frame = -1;
     s_cw4.os_active = s_cw4.os_pos_valid = s_cw4.os_ready = false;
+    s_cw4.os_unclaimed.clear ( );
     s_cw4.os_files.clear ( );
     {
         int dummy;

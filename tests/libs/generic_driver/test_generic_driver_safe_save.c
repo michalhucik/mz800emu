@@ -861,6 +861,34 @@ void test_safe_save_create_missing ( void ) {
 }
 
 
+/** @brief RESCUE_ONLY: vznikne úplná kopie, originál se nezmění a uložení hlásí ORIG_OPEN / ECANCELED; běžné uložení pak kopii smaže. */
+void test_safe_save_rescue_only ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+    char *orig = make_file ( "keep.mzq", 8000, 61 );
+    gchar *before = NULL;
+    gsize before_len = 0;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( orig, &before, &before_len, NULL ) );
+    st_HANDLER h;
+    st_GENERIC_DRIVER_RESCUE r;
+    memset ( &r, 0, sizeof ( r ) );
+    open_image ( &h, 8000, 62 );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE,
+                            generic_driver_save_memory_safe ( &h, orig, NULL, GENERIC_DRIVER_SAVE_RESCUE_ONLY, &r ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN, r.fail_phase );
+    TEST_ASSERT_EQUAL_INT ( ECANCELED, r.fail_errno );
+    check_file ( r.path, h.spec.memspec.ptr, 8000, "rescue copy" );
+    check_file ( orig, before, before_len, "the untouched original" );
+    TEST_ASSERT_EQUAL_INT ( 2, dir_count () );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS,
+                            generic_driver_save_memory_safe ( &h, orig, NULL, GENERIC_DRIVER_SAVE_FLAGS_NONE, &r ) );
+    check_file ( orig, h.spec.memspec.ptr, 8000, "the original after a normal save" );
+    TEST_ASSERT_EQUAL_INT ( 1, dir_count () );
+    generic_driver_close ( &h );
+    g_free ( before );
+    g_free ( orig );
+}
+
+
 /**
  * @brief Chybí i adresář originálu: kopie vedle nejde, vznikne v náhradním adresáři a zůstane (originál nejde vytvořit).
  */
@@ -1059,6 +1087,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_safe_save_fallback_both_fail );
     RUN_TEST ( test_safe_save_fallback_dir_unusable );
     RUN_TEST ( test_safe_save_create_missing );
+    RUN_TEST ( test_safe_save_rescue_only );
     RUN_TEST ( test_safe_save_create_missing_dir_gone );
     RUN_TEST ( test_safe_save_sync_unsupported );
     RUN_TEST ( test_safe_save_invalid );

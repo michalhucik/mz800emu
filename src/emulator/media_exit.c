@@ -206,6 +206,7 @@ static void media_exit_add(st_MEDIA_EXIT_REPORT *out, en_MEDIA_UNSAVED_KIND kind
     if (!reason && media_unsaved_last(&e) && e.kind == kind && e.index == index) {
         g_strlcpy(it->path, e.path[0] ? e.path : (path ? path : ""), sizeof(it->path));
         g_strlcpy(it->reason, e.reason, sizeof(it->reason));
+        it->file_changed = e.file_changed;
     } else {
         g_strlcpy(it->path, path ? path : "", sizeof(it->path));
         g_strlcpy(it->reason, reason ? reason : "the changes could not be saved", sizeof(it->reason));
@@ -416,6 +417,15 @@ static int media_exit_request_exec(const st_DEVICE_REQ_ARGS *a)
 uint32_t media_exit_request(void)
 {
     return device_request_submit_host("media_exit_prepare", media_exit_request_exec, NULL);
+}
+
+
+uint32_t media_exit_request_overwrite(en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generation)
+{
+    st_MEDIA_UNSAVED_ALLOW allow;
+    memset(&allow, 0, sizeof(allow));
+    media_unsaved_allow_add(&allow, kind, index, generation);
+    return device_request_submit_host_overwrite("media_exit_prepare", media_exit_request_exec, &allow);
 }
 
 

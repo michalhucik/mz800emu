@@ -37,6 +37,8 @@ echo $?            # 0 pass, 1 fail, 2 timeout, 3 error, 5 disk image not saved
 
 Floppy disks (`--fdd N=file`), a tape (`--cmt file`) and a Quick Disk
 (`--qd file|dir`) can be inserted at start, also with `--mcp-pipe`.
+Always use the options: a file without one (`mz800emu --headless game.mzf`)
+is only reported on stderr and not used.
 A Quick Disk recipe:
 
 ```

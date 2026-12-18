@@ -371,6 +371,42 @@ void test_cancel_then_close_again(void)
 }
 
 /**
+ * @brief Soubory změněné jiným programem: "Overwrite the file" uloží jen vybrané médium, po obou aplikace skončí.
+ */
+void test_overwrite_changed_files(void)
+{
+    insert_both_dirty();
+    size_t flen = 0, qlen = 0;
+    guint8 *fimg = mem_copy(fdd_h(), &flen);
+    guint8 *qimg = mem_copy(qd_h(), &qlen);
+    /* jiný program přepíše oba soubory */
+    gchar *foreign = (gchar *)g_malloc(QD_LEN);
+    memset(foreign, 0x77, QD_LEN);
+    TEST_ASSERT_TRUE(g_file_set_contents(s_fdd, foreign, 5000, NULL));
+    TEST_ASSERT_TRUE(g_file_set_contents(s_qd, foreign, QD_LEN, NULL));
+    close_until_dialog();
+    check_same(s_fdd, foreign, 5000, "FDD file untouched");
+    check_same(s_qd, foreign, QD_LEN, "QD file untouched");
+
+    imgui_media_exit_test_pick(MEDIA_EXIT_TEST_PICK_OVERWRITE, 0);
+    frame();
+    poll_and_frames();
+    check_same(s_fdd, fimg, flen, "FDD overwritten");
+    check_same(s_qd, foreign, QD_LEN, "QD file still untouched");
+    TEST_ASSERT_TRUE(imgui_media_exit_test_dialog_shown());
+    TEST_ASSERT_EQUAL_INT(1, imgui_media_exit_test_item_count());
+
+    imgui_media_exit_test_pick(MEDIA_EXIT_TEST_PICK_OVERWRITE, 0);
+    frame();
+    poll_and_frames();
+    check_same(s_qd, qimg, qlen, "QD overwritten");
+    TEST_ASSERT_EQUAL_INT(1, imgui_media_exit_test_quit_count());
+    g_free(foreign);
+    g_free(fimg);
+    g_free(qimg);
+}
+
+/**
  * @brief Save as obou médií, kolize ohlášená u položky, "Quit"; úklid pak nic nepřepíše.
  */
 void test_save_as_both_then_quit(void)
@@ -609,6 +645,7 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_nothing_unsaved_quits_now);
     RUN_TEST(test_cancel_then_close_again);
+    RUN_TEST(test_overwrite_changed_files);
     RUN_TEST(test_save_as_both_then_quit);
     RUN_TEST(test_quit_anyway);
     RUN_TEST(test_retry_after_fix);

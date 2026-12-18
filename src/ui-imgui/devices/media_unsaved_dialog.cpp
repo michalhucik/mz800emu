@@ -103,17 +103,28 @@ static const char *media_unsaved_dialog_discard_label(en_MEDIA_UNSAVED_ACTION ac
 }
 
 
+/** @brief Volba uživatele v dialogu. */
+typedef enum en_MEDIA_UNSAVED_CHOICE {
+    MEDIA_UNSAVED_CHOICE_NONE = 0,  /**< Nic, dialog zůstává. */
+    MEDIA_UNSAVED_CHOICE_CANCEL,    /**< Nic neměnit. */
+    MEDIA_UNSAVED_CHOICE_DISCARD,   /**< Zásah znovu s výslovným zahozením. */
+    MEDIA_UNSAVED_CHOICE_OVERWRITE  /**< Zásah znovu se souhlasem přepsat změněný soubor. */
+} en_MEDIA_UNSAVED_CHOICE;
+
+
 /**
  * @brief Zavře dialog a zapomene odmítnutý zásah.
- * @param discard true = zásah zařadit znovu s výslovným zahozením.
+ * @param choice Volba uživatele (NONE jako CANCEL).
  * @pre Uvnitř BeginPopupModal() dialogu.
  */
-static void media_unsaved_dialog_close(bool discard)
+static void media_unsaved_dialog_close(en_MEDIA_UNSAVED_CHOICE choice)
 {
     ImGui::CloseCurrentPopup();
     ui_modal_consume_keys();
-    if (discard)
+    if (choice == MEDIA_UNSAVED_CHOICE_DISCARD)
         (void)device_request_submit_discard(&s_unsaved);
+    else if (choice == MEDIA_UNSAVED_CHOICE_OVERWRITE)
+        (void)device_request_submit_overwrite(&s_unsaved);
     s_pending = false;
     s_open = false;
 }
@@ -175,16 +186,22 @@ void imgui_media_unsaved_dialog(void)
 
     ui_divider();
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + text_w);
-    ImGui::TextUnformatted(_("You can fix the cause (for example make the file writable) and try again, "
-                             "or continue without saving: the unsaved changes of this medium are then lost."));
+    const bool file_changed = e->valid && e->file_changed;
+    ImGui::TextUnformatted(file_changed
+                               ? _("Overwriting the file discards what was written to it in the meantime. "
+                                   "Continuing without saving keeps the file as it is now; the unsaved changes of this medium "
+                                   "then stay only in the copy.")
+                               : _("You can fix the cause (for example make the file writable) and try again, "
+                                   "or continue without saving: the unsaved changes of this medium are then lost."));
     ImGui::PopTextWrapPos();
 
     /* patička (DESIGN 5.4): Cancel vlevo a výchozí (Enter, Esc, počáteční fokus navigace),
      * nevratné "... without saving" vpravo červeně bez Enteru (vzor Delete blocks okna kazety) */
     const char *l_cancel = _L("Cancel");
     const char *l_discard = media_unsaved_dialog_discard_label(s_unsaved.action);
-    const char *footer[2] = {l_cancel, l_discard};
-    ui_dialog_footer_begin(NULL, footer, 2);
+    const char *l_overwrite = _L("Overwrite the file");
+    const char *footer[3] = {l_cancel, l_discard, l_overwrite};
+    ui_dialog_footer_begin(NULL, footer, file_changed ? 3 : 2);
     bool do_cancel = ui_dialog_footer_button(l_cancel, UI_BUTTON_DEFAULT);
     ui_test_mark("media_unsaved.cancel");
     ImGui::SetItemDefaultFocus();
@@ -193,35 +210,47 @@ void imgui_media_unsaved_dialog(void)
     bool do_discard = ui_dialog_footer_button_ex(l_discard, UI_BUTTON_DANGER, false);
     ImGuiID discard_id = ImGui::GetItemID();
     ui_test_mark("media_unsaved.discard");
+    bool do_overwrite = false;
+    ImGuiID overwrite_id = discard_id;
+    if (file_changed)
+    {
+        do_overwrite = ui_dialog_footer_button_ex(l_overwrite, UI_BUTTON_DANGER, false);
+        overwrite_id = ImGui::GetItemID();
+        ui_test_mark("media_unsaved.overwrite");
+    };
     ui_dialog_footer_end();
 
-    /* Escape = Cancel; Enter = Cancel, pokud fokus navigace nestojí na tlačítku zahození
+    /* Escape = Cancel; Enter = Cancel, pokud fokus navigace nestojí na červeném tlačítku
      * (Enter ze snímku otevření se nepočítá) */
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         do_cancel = true;
     if (!appearing && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
-        && ImGui::GetFocusID() != discard_id)
+        && ImGui::GetFocusID() != discard_id && ImGui::GetFocusID() != overwrite_id)
         do_cancel = true;
 #ifdef MZTEST_HEADLESS
     s_test_discard_label = l_discard;
     if (s_test_pick == 1) do_cancel = true;
     if (s_test_pick == 2) do_discard = true;
+    if (s_test_pick == 3 && file_changed) do_overwrite = true;
     s_test_pick = 0;
 #endif
     if (do_cancel)
-        media_unsaved_dialog_close(false);
+        media_unsaved_dialog_close(MEDIA_UNSAVED_CHOICE_CANCEL);
     else if (do_discard)
-        media_unsaved_dialog_close(true);
+        media_unsaved_dialog_close(MEDIA_UNSAVED_CHOICE_DISCARD);
+    else if (do_overwrite)
+        media_unsaved_dialog_close(MEDIA_UNSAVED_CHOICE_OVERWRITE);
     ImGui::EndPopup();
 }
 
 
-#ifdef MZTEST_HEADLESS
 bool imgui_media_unsaved_dialog_pending(void)
 {
     return s_pending;
 }
 
+
+#ifdef MZTEST_HEADLESS
 
 const char *imgui_media_unsaved_dialog_discard_label(void)
 {
@@ -232,5 +261,11 @@ const char *imgui_media_unsaved_dialog_discard_label(void)
 void imgui_media_unsaved_dialog_test_pick(bool discard)
 {
     s_test_pick = discard ? 2 : 1;
+}
+
+
+void imgui_media_unsaved_dialog_test_pick_overwrite(void)
+{
+    s_test_pick = 3;
 }
 #endif

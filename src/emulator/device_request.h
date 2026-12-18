@@ -76,6 +76,10 @@ typedef struct st_DEVICE_REQ_ARGS {
                                         *   media_unsaved_discard_begin() a _end(), jen když všechny
                                         *   generace platí. Plní jen device_request_submit_discard(),
                                         *   jinak prázdný. */
+    st_MEDIA_UNSAVED_ALLOW overwrite;  /**< Média, jejichž soubor změněný jiným programem smí zásah
+                                        *   přepsat (volba "Overwrite the file"); generace a platnost
+                                        *   jako u `discard`. Plní jen device_request_submit_overwrite()
+                                        *   a ukončení (device_request_submit_host_overwrite()). */
 } st_DEVICE_REQ_ARGS;
 
 /**
@@ -315,6 +319,34 @@ bool device_request_take_unsaved(st_DEVICE_REQ_UNSAVED *out);
  * @note Libovolné vlákno (typicky UI po volbě "... without saving").
  */
 uint32_t device_request_submit_discard(const st_DEVICE_REQ_UNSAVED *u);
+
+/**
+ * @brief Zařadí odmítnutý zásah znovu se souhlasem přepsat soubor změněný jiným programem.
+ *
+ * Jako device_request_submit_discard(), ale médium z odmítnutí přibude do
+ * `args.overwrite`: jeho změny se uloží přes cizí změnu souboru
+ * (media_unsaved_overwrite_begin()), nic se nezahodí. Souhlasy z dřívějších
+ * dialogů téhož zásahu zůstávají.
+ *
+ * @param u Odmítnutý zásah s `error.file_changed`.
+ * @return Pořadové číslo nového zásahu; 0 = @p u bez funkce, bez známého
+ *         média nebo s jinou chybou než změněný soubor (nic se nezařadí).
+ * @note Libovolné vlákno.
+ */
+uint32_t device_request_submit_overwrite(const st_DEVICE_REQ_UNSAVED *u);
+
+/**
+ * @brief Zásah hostitele (device_request_submit_host()) se souhlasem přepsat změněné soubory.
+ *
+ * @param name      Název zásahu (statický řetězec).
+ * @param fn        Funkce zásahu (NULL = odmítnout).
+ * @param overwrite Média s generací, kterou uživatel viděl (NULL = žádná). Souhlas pro médium,
+ *                  které se mezitím vyměnilo, se jen neuplatní; zásah se provede.
+ * @return Pořadové číslo, 0 = odmítnuto.
+ * @note Libovolné vlákno.
+ */
+uint32_t device_request_submit_host_overwrite(const char *name, device_request_fn_t fn,
+                                              const st_MEDIA_UNSAVED_ALLOW *overwrite);
 
 /**
  * @brief Vyzvedne nejstarší výsledek vyřízeného zásahu.

@@ -51,6 +51,19 @@ uint32_t mzarch_request_exvram(bool installed);
 #endif
 
 /**
+ * @brief Zařadí reset a spuštění programu MZF (mzarch_main_reset_and_run_mzf()).
+ *
+ * Totéž co volba `--run-mzf` při startu; zařízení v BC určuje nastavení
+ * `[CMT] run_mzf_device`. Emu vlákno soubor ověří ještě před resetem (celá
+ * hlavička a tělo podle její délky): při chybě ukáže zprávu a program
+ * v emulátoru běží dál. Pozastavená emulace zůstane pozastavená.
+ *
+ * @param path Soubor MZF (UTF-8, zkopíruje se).
+ * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (prázdná nebo příliš dlouhá cesta).
+ */
+uint32_t mzarch_request_run_mzf(const char *path);
+
+/**
  * @brief Reset vyžádaný uživatelem v GUI (F12, menu Reset, F11 pod
  *        debuggerem Windows).
  *

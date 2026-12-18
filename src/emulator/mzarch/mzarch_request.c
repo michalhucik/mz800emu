@@ -5,9 +5,16 @@
  * Argumenty zásahu (st_DEVICE_REQ_ARGS): i[0] = hodnota volby.
  */
 
+#include <stdio.h>
+#include <glib.h>
+#include <glib/gstdio.h>
+
 #include "mzarch_request.h"
 #include "mzarch.h"
 #include "device_request.h"
+#include "baseui/baseui.h"
+#include "i18n.h"
+#include "libs/mzf/mzf.h"
 #include "mzarch_platform_functions.h"
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "../debugger/dbgapi_cmdrq.h"
@@ -74,6 +81,54 @@ uint32_t mzarch_request_exvram(bool installed)
     return device_request_submit("exvram", mzarch_request_exec_exvram, &a);
 }
 #endif /* MZARCH == 800 */
+
+
+/**
+ * @brief Je v souboru celý program MZF (hlavička a tělo podle délky v ní)?
+ * @param path Soubor (UTF-8).
+ * @return true = ano; false = soubor nejde číst nebo je kratší.
+ */
+static bool mzarch_request_mzf_complete(const char *path)
+{
+    uint8_t hdr[sizeof(st_MZF_HEADER)];
+    FILE *fp = g_fopen(path, "rb");
+    if (!fp) return false;
+    bool ok = fread(hdr, 1, sizeof(hdr), fp) == sizeof(hdr);
+    if (ok)
+    {
+        /* délka těla je v hlavičce little-endian */
+        const size_t at = offsetof(st_MZF_HEADER, fsize);
+        const long need = (long)sizeof(hdr) + (hdr[at] | (hdr[at + 1] << 8));
+        ok = fseek(fp, 0, SEEK_END) == 0 && ftell(fp) >= need;
+    }
+    fclose(fp);
+    return ok;
+}
+
+
+/**
+ * @brief Zásah: reset a spuštění MZF (str cesta).
+ * @return 0 = spuštěno; -1 = soubor není celý program MZF, nic se nezměnilo.
+ */
+static int mzarch_request_exec_run_mzf(const st_DEVICE_REQ_ARGS *a)
+{
+    if (!mzarch_request_mzf_complete(a->str))
+    {
+        baseui_show_message_tr(true, N_("The file %s is not a complete MZF program."), a->str);
+        return -1;
+    }
+    mzarch_main_reset_and_run_mzf(a->str, NULL);
+    return 0;
+}
+
+
+uint32_t mzarch_request_run_mzf(const char *path)
+{
+    if (!path || !path[0]) return 0;
+    st_DEVICE_REQ_ARGS a;
+    if (!device_request_args_set_str(&a, path)) return 0;
+    return device_request_submit("run_mzf", mzarch_request_exec_run_mzf, &a);
+}
 
 
 void mzarch_request_user_reset(void)

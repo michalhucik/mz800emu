@@ -555,6 +555,24 @@ static void test_validate_file_ok ( void ) {
 
 
 /*
+ * Soubor bez terminátoru jména: mzf_file_validate() ho přijme (čtení hlavičky
+ * bajt 11h nastaví na 0Dh), pozná ho mzf_header_test_fname_terminator().
+ */
+static void test_validate_file_no_terminator ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER *h = create_test_mzf_in_memory ( 64 );
+    TEST_ASSERT_NOT_NULL ( h );
+    uint8_t name[MZF_FNAME_FULL_LENGTH];
+    memset ( name, 'A', sizeof ( name ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_write ( h, 1, name, sizeof ( name ) ) );
+
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, mzf_header_test_fname_terminator ( h ) );
+    TEST_ASSERT_EQUAL_INT ( MZF_OK, mzf_file_validate ( h ) );
+}
+
+
+/*
  * MZF soubor s nesouhlasnou velikostí — vrátí MZF_ERROR_SIZE_MISMATCH
  */
 static void test_validate_file_size_mismatch ( void ) {
@@ -795,6 +813,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_validate_header_no_terminator );
     RUN_TEST ( test_validate_header_null );
     RUN_TEST ( test_validate_file_ok );
+    RUN_TEST ( test_validate_file_no_terminator );
     RUN_TEST ( test_validate_file_size_mismatch );
     RUN_TEST ( test_validate_file_handler_size );
 
