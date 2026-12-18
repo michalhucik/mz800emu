@@ -172,10 +172,9 @@ bool instance_link_send ( const char *config_dir, const char *program, const voi
 
 void instance_link_poll ( st_INSTANCE_LINK *link )
 {
-    if ( !link ) return;
-    /* zprávy od jiných procesů se doručí uvnitř výběru */
-    MSG msg;
-    while ( PeekMessageW ( &msg, link->window, 0, 0, PM_REMOVE ) ) DispatchMessageW ( &msg );
+    /* WM_COPYDATA doručí smyčka zpráv programu (SDL). Vlastní výběr PeekMessageW() jen pro skryté okno sem nepatří:
+     * po několika sekundách nečinnosti by Windows označily i viditelná okna vlákna za neodpovídající. */
+    (void) link;
 }
 
 

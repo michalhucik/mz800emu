@@ -50,7 +50,7 @@ typedef enum en_INSTANCE_LINK_ROLE {
 /**
  * @brief Příjem zprávy ve vedoucím procesu.
  *
- * Volá se z instance_link_poll(), na Windows i při výběru zpráv okna, vždy
+ * Na POSIX se volá z instance_link_poll(), na Windows při výběru zpráv oken, vždy
  * ve vlákně, které spojení založilo. Nesmí otevírat dialog ani čekat:
  * odesílatel na návrat čeká.
  *
@@ -94,6 +94,8 @@ extern bool instance_link_send ( const char *config_dir, const char *program, co
 /**
  * @brief Vyřídí čekající zprávy; volá se každý průchod hlavní smyčkou.
  * @param link Spojení; NULL = nic.
+ * @pre Na Windows vlákno vybírá zprávy všech svých oken (SDL_PumpEvents(), SDL_PollEvent()); zprávy doručí tento
+ *      výběr a funkce sama nic nedělá.
  * @note Na POSIX vyřídí nejvýš jedno spojení a na zprávu, kterou odesílatel nedopoví, čeká nejvýš 0,25 s.
  */
 extern void instance_link_poll ( st_INSTANCE_LINK *link );

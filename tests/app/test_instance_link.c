@@ -15,6 +15,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <SDL3/SDL.h>
 #else
 #include <poll.h>
 #include <sys/socket.h>
@@ -153,7 +154,71 @@ static void test_instance_message ( void )
 }
 
 
-#ifndef _WIN32
+#ifdef _WIN32
+/**
+ * @brief Windows: poll() nevybírá zprávy skrytého okna, to dělá smyčka zpráv programu.
+ *
+ * Výběr PeekMessageW() jen pro skryté okno vede k tomu, že Windows po několika sekundách nečinnosti označí i viditelná
+ * okna vlákna za neodpovídající. Samotný projev test neměří (potřebuje viditelné okno).
+ */
+static void test_instance_poll_leaves_messages ( void )
+{
+    const char *a = mztest_tmpdir_make ( "inst_poll_XXXXXX" );
+    TEST_ASSERT_NOT_NULL ( a );
+    st_RECEIVED r = { 0 };
+    st_INSTANCE_LINK *l = NULL;
+    EQ_INT ( instance_link_open ( a, PROG, receive, &r, &l ), INSTANCE_LINK_LEADER );
+
+    /* okno tohoto procesu, ne běžícího emulátoru */
+    HWND window = NULL;
+    while ( ( window = FindWindowExW ( HWND_MESSAGE, window, L"mz800emu-instance", NULL ) ) != NULL ) {
+        DWORD pid = 0;
+        (void) GetWindowThreadProcessId ( window, &pid );
+        if ( pid == GetCurrentProcessId () ) break;
+    }
+    TEST_ASSERT_TRUE_MESSAGE ( window != NULL, "hidden window of this process" );
+    TEST_ASSERT_TRUE_MESSAGE ( PostMessageW ( window, WM_APP, 1, 2 ), "post" );
+    instance_link_poll ( l );
+    MSG msg;
+    TEST_ASSERT_TRUE_MESSAGE ( PeekMessageW ( &msg, NULL, WM_APP, WM_APP, PM_REMOVE ), "the message is left to the message loop" );
+    TEST_ASSERT_TRUE_MESSAGE ( msg.hwnd == window && msg.wParam == 1 && msg.lParam == 2, "the same message" );
+    instance_link_close ( l );
+}
+
+
+/** @brief Odesílatel v jiném vlákně: zprávu pak musí doručit výběr zpráv příjemce. @param dir Adresář. @return 1 = přijato. */
+static DWORD WINAPI sender_thread ( LPVOID dir )
+{
+    return instance_link_send ( dir, PROG, "hello", 6, 5000 ) ? 1 : 0;
+}
+
+
+/** @brief Windows: zprávu z jiného vlákna doručí samotná SDL_PumpEvents(), bez instance_link_poll() a bez okna SDL. */
+static void test_instance_message_by_sdl_loop ( void )
+{
+    const char *a = mztest_tmpdir_make ( "inst_sdl_XXXXXX" );
+    TEST_ASSERT_NOT_NULL ( a );
+    SDL_SetHint ( SDL_HINT_VIDEO_DRIVER, "windows" );
+    TEST_ASSERT_TRUE_MESSAGE ( SDL_Init ( SDL_INIT_VIDEO ), SDL_GetError () );
+    st_RECEIVED r = { 0 };
+    r.accept = true;
+    st_INSTANCE_LINK *l = NULL;
+    EQ_INT ( instance_link_open ( a, PROG, receive, &r, &l ), INSTANCE_LINK_LEADER );
+
+    HANDLE t = CreateThread ( NULL, 0, sender_thread, (LPVOID) a, 0, NULL );
+    TEST_ASSERT_NOT_NULL ( t );
+    for ( int i = 0; i < 700 && WaitForSingleObject ( t, 10 ) == WAIT_TIMEOUT; i++ ) SDL_PumpEvents ();
+    DWORD accepted = 0;
+    TEST_ASSERT_TRUE ( GetExitCodeThread ( t, &accepted ) );
+    CloseHandle ( t );
+    EQ_INT ( accepted, 1 );
+    EQ_INT ( r.count, 1 );
+    TEST_ASSERT_TRUE_MESSAGE ( r.size == 6 && memcmp ( r.data, "hello", 6 ) == 0, "content" );
+    instance_link_close ( l );
+    free ( r.data );
+    SDL_Quit ();
+}
+#else
 /** @brief POSIX: po pádu vedoucího (bez zavření) vede další proces; odesílatel bez dat příjem nezastaví. */
 static void test_instance_crash_and_silent_client ( void )
 {
@@ -189,7 +254,10 @@ int main ( void )
     UNITY_BEGIN ();
     RUN_TEST ( test_instance_roles );
     RUN_TEST ( test_instance_message );
-#ifndef _WIN32
+#ifdef _WIN32
+    RUN_TEST ( test_instance_poll_leaves_messages );
+    RUN_TEST ( test_instance_message_by_sdl_loop );
+#else
     RUN_TEST ( test_instance_crash_and_silent_client );
 #endif
     return mztest_tmpdir_finish ( UNITY_END () );

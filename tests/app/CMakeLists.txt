@@ -15,7 +15,7 @@ mz_add_test(app-instance-link
     TYPE     STANDALONE
     SOURCES  test_instance_link.c
              ${CMAKE_SOURCE_DIR}/src/app/instance_link.c
-    LIBS     mz::glib mz::platform
+    LIBS     mz::sdl3 mz::glib mz::platform
     LABELS   "standalone;app"
 )
 

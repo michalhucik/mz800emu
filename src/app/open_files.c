@@ -258,7 +258,7 @@ bool open_files_startup(void)
 
 
 /**
- * @brief Časovač hlavního vlákna: příjem zpráv a zvednutí hlavního okna po přijetí souborů.
+ * @brief Časovač hlavního vlákna: příjem zpráv (na Windows je doručí smyčka SDL) a zvednutí hlavního okna po přijetí souborů.
  *
  * Časovač, ne snímek GUI: zminimalizované okno snímky kreslit nemusí.
  * @param timer_id Nepoužito. @param user_data Nepoužito.
