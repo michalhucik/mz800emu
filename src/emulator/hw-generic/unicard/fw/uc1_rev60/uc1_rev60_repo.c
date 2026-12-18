@@ -312,13 +312,14 @@ typedef enum en_READDIR_MODE {
 /**
  * @brief Otevřený adresář pro READDIR a FILELIST.
  *
- * Invariant: dh == NULL <=> adresář není otevřený; pak je dirpath NULL.
- * Vlastnictví: dirpath (baseui_tools_mem) a sfn_ctx patří struktuře,
- * uvolní je repo_dir_close().
+ * Invariant: names == NULL <=> adresář není otevřený; pak je dirpath NULL.
+ * Vlastnictví: dirpath (baseui_tools_mem), names (g_strfreev()) a sfn_ctx
+ * patří struktuře, uvolní je repo_dir_close().
  */
 typedef struct st_UC1_REV60_DIR {
     char *dirpath;  /**< Cesta adresáře relativně ke kořeni SD (začíná '/'). */
-    GDir *dh;       /**< Otevřený adresář hostitele. */
+    char **names;   /**< Jména položek v pořadí výpisu (unicard_hostfs_dir_names()), načtená při otevření. */
+    unsigned next;  /**< Index dalšího jména v names. */
     int position;   /**< Pořadí čtené položky; 0 = ještě nic (v podadresáři se vydá syntetická ".."). */
 
     /* Kolizní kontext pro FatFS ~N číslování 8.3 aliasů (offset 9).
@@ -416,16 +417,17 @@ static int8_t unimgr_input_params ( en_UNIMGR_CMDSTATE phase, uint8_t data ) {
 
 
 static void repo_dir_init ( st_UC1_REV60_DIR *dir ) {
-    dir->dh = NULL;
+    dir->names = NULL;
+    dir->next = 0;
     dir->dirpath = NULL;
     dir->sfn_ctx.assigned = NULL;  /* bezpečný clear před prvním open */
 }
 
 
 static FRESULT repo_dir_close ( st_UC1_REV60_DIR *dir ) {
-    if ( dir->dh != NULL ) {
-        g_dir_close ( dir->dh );
-        dir->dh = NULL;
+    if ( dir->names != NULL ) {
+        g_strfreev ( dir->names );
+        dir->names = NULL;
         baseui_tools_mem_free ( dir->dirpath );
         dir->dirpath = NULL;
     };
@@ -434,9 +436,17 @@ static FRESULT repo_dir_close ( st_UC1_REV60_DIR *dir ) {
 }
 
 
+/** @brief Další jméno otevřeného adresáře; NULL = konec výpisu. */
+static const char *repo_dir_next_name ( st_UC1_REV60_DIR *dir ) {
+    const char *name = dir->names[dir->next];
+    if ( name != NULL ) dir->next++;
+    return name;
+}
+
+
 static FRESULT repo_dir_open ( st_UC1_REV60_DIR *dir, char *dirpath ) {
 
-    if ( dir->dh != NULL ) repo_dir_close ( dir );
+    if ( dir->names != NULL ) repo_dir_close ( dir );
 
     char *naked_dirpath = NULL;
     char *full_dirpath = unicard_jail_resolve_with_naked ( dirpath, &naked_dirpath );
@@ -453,7 +463,8 @@ static FRESULT repo_dir_open ( st_UC1_REV60_DIR *dir, char *dirpath ) {
     };
 
     GError* err = NULL;
-    dir->dh = g_dir_open ( full_dirpath, 0, &err );
+    dir->names = unicard_hostfs_dir_names ( full_dirpath, &err );
+    dir->next = 0;
 
     if ( err != NULL ) {
         fprintf ( stderr, "%s():%d - Error: %s\n", __func__, __LINE__, err->message );
@@ -480,12 +491,12 @@ static FRESULT repo_dir_open ( st_UC1_REV60_DIR *dir, char *dirpath ) {
 
 static FRESULT repo_dir_read_filelist ( st_UC1_REV60_DIR *dir, char *buff, int buff_size ) {
 
-    if ( dir->dh == NULL ) return FR_DISK_ERR;
+    if ( dir->names == NULL ) return FR_DISK_ERR;
 
     /* Synteticky pridana ".." polozka jako prvni radek non-root listu.
      *
      * Na realne unicard (FatFS) f_readdir vraci ".." automaticky.
-     * Host filesystem pres GLib g_dir_read_name tuto polozku NEvraci -
+     * Host filesystem (unicard_hostfs_dir_names) tuto polozku NEvraci -
      * kompenzujeme synteticky. Manager V2.4 ocekava ".." prislou od FW,
      * bez ni nema Back. */
     if ( ( dir->position == 0 ) &&
@@ -499,7 +510,7 @@ static FRESULT repo_dir_read_filelist ( st_UC1_REV60_DIR *dir, char *buff, int b
     int length;
 
     do {
-        filename = g_dir_read_name ( dir->dh );
+        filename = repo_dir_next_name ( dir );
 
         if ( filename == NULL ) {
             buff[0] = 0x00;
@@ -574,7 +585,7 @@ static FRESULT repo_dir_read_filinfo ( st_UC1_REV60_DIR *dir, st_UNICARD_FILINFO
     *eof = 0;
     memset ( finfo, 0, sizeof ( *finfo ) );
 
-    if ( dir->dh == NULL ) return FR_DISK_ERR;
+    if ( dir->names == NULL ) return FR_DISK_ERR;
 
     const gchar *filename;
     int length;
@@ -593,7 +604,7 @@ static FRESULT repo_dir_read_filinfo ( st_UC1_REV60_DIR *dir, st_UNICARD_FILINFO
 
     /* Skip příliš dlouhých LFN. */
     do {
-        filename = g_dir_read_name ( dir->dh );
+        filename = repo_dir_next_name ( dir );
         if ( filename == NULL ) {
             *eof = 1;
             return FR_OK;
@@ -630,7 +641,7 @@ static FRESULT repo_dir_read_filinfo ( st_UC1_REV60_DIR *dir, st_UNICARD_FILINFO
 
 
 static int repo_dir_is_open ( st_UC1_REV60_DIR *dir ) {
-    if ( dir->dh == NULL ) return EXIT_FAILURE;
+    if ( dir->names == NULL ) return EXIT_FAILURE;
     return EXIT_SUCCESS;
 }
 
@@ -1867,7 +1878,7 @@ void uc1_rev60_repo_state_save ( GByteArray *out ) {
     unicard_file_state_save ( &g_unimgr.file, out );
     unicard_state_put_u8 ( out, g_unimgr.file_mode );
     unicard_state_put_u8 ( out, (uint8_t) g_unimgr.readdir_mode );
-    int dir_open = ( g_unimgr.dir.dh != NULL ) ? 1 : 0;
+    int dir_open = ( g_unimgr.dir.names != NULL ) ? 1 : 0;
     unicard_state_put_u8 ( out, (uint8_t) dir_open );
     if ( dir_open ) {
         unicard_state_put_str ( out, g_unimgr.dir.dirpath );

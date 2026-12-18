@@ -73,15 +73,10 @@ void dbgapi_destroy(st_DBGAPI_CMDRQ_QUEUE *queue);
  * - Za běhu: jednou za snímek (≈20ms)
  * - V pause: ~1ms cyklus s APP_COND_WAIT_TIMEOUT_MS na queue_cond
  *
- * Typický vzor:
- *   while (dbgapi_emu_has_pending(queue))
- *   {
- *       st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(queue);
- *       dbgapi_emu_dispatch(rq);
- *       bool blocking = (rq->cmd & DBGAPI_CMDFLAG_BLOCKING) != 0;
- *       dbgapi_emu_complete(rq);
- *       if (!blocking) break;
- *   }
+ * Za jedno volání se vykonají jen příkazy, které čekaly na jeho začátku
+ * (za běhu mzarch_main_dbgapi_drain(), v pauze po jednom
+ * dbgapi_emu_drain_paused()). Smyčka "dokud fronta není prázdná" je chyba:
+ * další příkaz synchronního klienta by předběhl následky předchozího.
  * ============================================================================ */
 
 /*
@@ -90,6 +85,18 @@ void dbgapi_destroy(st_DBGAPI_CMDRQ_QUEUE *queue);
  * Vrací true pokud fronta není prázdná.
  */
 bool dbgapi_emu_has_pending(st_DBGAPI_CMDRQ_QUEUE *queue);
+
+/**
+ * @brief Počet příkazů, které ve frontě čekají na vykonání.
+ *
+ * Sloty zrušené odesílatelem a vykonané mimo pořadí nepočítá (stejná
+ * pravidla jako dbgapi_emu_dequeue()).
+ *
+ * @param queue Fronta.
+ * @return Počet čekajících příkazů v okamžiku volání.
+ * @note Thread-safe (zamyká queue_mutex).
+ */
+unsigned dbgapi_emu_pending_count(st_DBGAPI_CMDRQ_QUEUE *queue);
 
 /*
  * Vyjme příkaz z fronty (posune head).
@@ -142,25 +149,23 @@ st_DBGAPI_CMDRQ *dbgapi_emu_dequeue_matching(st_DBGAPI_CMDRQ_QUEUE *queue,
 void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq);
 
 /**
- * @brief Drain fronty v paused smyčce: skončí po příkazu, který vyžádal krok.
+ * @brief Výběr fronty v paused smyčce: vykoná nejvýš jeden příkaz.
  *
- * Vyzvedává a vykonává příkazy, dokud je fronta neprázdná a není vyžádaný
- * krok (TEST_DEBUGGER_STEP_CALL). Jakmile příkaz krok vyžádá (STEP_INTO,
- * step over bez CALL), další příkazy nechá ve frontě na dobu po kroku.
- * Bez toho by se příkaz, který klient poslal hned po dokončení kroku a který
- * dorazil ještě před koncem drainu, zpracoval před provedením kroku: druhý
- * STEP_INTO by se ztratil (debugger_step_call(1) při nastaveném kroku nic
- * neudělá) a čtení by vidělo stav před krokem. Okno je jen mezi dokončením
- * příkazu kroku a další kontrolou fronty (ze zdroje, neměřeno). Stejnou
- * ztrátu na hranici snímku (změřeno) řeší vynechání drainu konce snímku
- * během kroku (mzarch.c).
+ * Následky příkazu se dokončují až za tímto voláním: krok a rozběh po
+ * opuštění paused smyčky, řez historie kroku zpět po resetu ve zbytku její
+ * iterace (replay_on_paused()). Příkaz, který klient pošle po odpovědi na
+ * předchozí, je musí vidět dokončené, proto se vykoná až v další iteraci.
+ * Dřív výběr pokračoval, dokud fronta nebyla prázdná: pod zátěží, kdy emu
+ * vlákno po dokončení příkazu přišlo o procesor, se druhý STEP_INTO ztratil
+ * a záložky historie byly po resetu ještě platné.
+ *
+ * Při vyžádaném kroku (TEST_DEBUGGER_STEP_CALL) nevykoná nic.
  *
  * @param queue Fronta.
- * @param dispatch_fn Provede jeden vyzvednutý příkaz (dispatch a úklid
+ * @param dispatch_fn Provede vyzvednutý příkaz (dispatch a úklid
  *        platformy); NULL = dbgapi_emu_dispatch(). Dokončení dělá tato funkce.
- * @return Počet vykonaných příkazů.
+ * @return 1 = příkaz vykonán, 0 = fronta prázdná nebo vyžádaný krok.
  * @pre EMU vlákno, paused smyčka (bod mezi instrukcemi).
- * @post Fronta je prázdná, nebo je vyžádaný krok.
  */
 unsigned dbgapi_emu_drain_paused(st_DBGAPI_CMDRQ_QUEUE *queue,
                                  void (*dispatch_fn)(st_DBGAPI_CMDRQ *rq));

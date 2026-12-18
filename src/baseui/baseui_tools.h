@@ -99,6 +99,24 @@ extern "C" {
 
     extern const char* baseui_tools_ditem_get_name ( BASEUI_TOOLS_DIR_ITEM *ditem );
 
+    /**
+     * @brief Porovná dvě jména souborů (UTF-8) bez ohledu na velikost písmen.
+     *
+     * Podle kódů velkých písmen, nezávisle na jazyku systému. Čísla ve jménech
+     * se neporovnávají hodnotou ("a10" je před "a2").
+     * @return Pod 0, 0, nad 0 (jako strcmp()).
+     */
+    extern int baseui_tools_name_casecmp ( const char *a, const char *b );
+
+    /**
+     * @brief Řazení pole jmen (g_ptr_array_sort()): baseui_tools_name_casecmp(), shodná podle bajtů.
+     *
+     * Pořadí, v jakém adresář vrátí systém, je v Linuxu prakticky náhodné. Kdo
+     * výpis adresáře ukazuje emulovanému stroji, musí ho seřadit.
+     * @param a, b Ukazatele na prvky pole (char **).
+     */
+    extern gint baseui_tools_name_sort ( gconstpointer a, gconstpointer b );
+
 
 #define baseui_tools_build_filepath( path, filename ) baseui_tools_ditem_get_filepath ( path, filename )
 #define baseui_tools_free_filepath( filepath ) baseui_tools_mem_free ( (void *) filepath )

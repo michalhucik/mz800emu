@@ -79,7 +79,7 @@ def fixture(work, size, fw, fill):
     ini = work / "test.ini"
     ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n"
                    "[SNAPSHOT]\ninclude_ramdisk = 1\n"
-                   f"[UNICARD]\nconnected = 1\nfirmware = {fw}\n"
+                   f"[UNICARD]\nsd_min_free_mb = 0\nconnected = 1\nfirmware = {fw}\n"
                    f"sd_root = {card.parent.as_posix()}\n"
                    "runtime_check_on_connect = 0\nnet_cable = 0\n", encoding="utf-8")
     return ini, disk

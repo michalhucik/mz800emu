@@ -3677,6 +3677,25 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_busy_stall "
                    "(Python ${Python3_VERSION})")
 
+    # Příkaz poslaný hned za pause (krok, zápis při záznamu vstupů) vidí
+    # emulaci zastavenou a dvě čtení za běhu leží v různých snímcích (drain
+    # vykoná jen příkazy, které čekaly na jeho začátku; háček
+    # MZ800EMU_TEST_DRAIN_LINGER_MS). Pipe, žádný TCP port.
+    add_test(
+        NAME    mcp_cmd_after_pause
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmd_after_pause.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cmd_after_pause PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cmd_after_pause "
+                   "(Python ${Python3_VERSION})")
+
     # run s frames poslaný hned po resetu za běhu doběhne (reset čekající
     # na provedení zastaví drain dbgapi; háček MZ800EMU_TEST_DRAIN_LINGER_MS
     # dostane oba příkazy do jednoho drainu). Pipe, žádný TCP port.

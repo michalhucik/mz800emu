@@ -7,7 +7,7 @@
  * stav QD změní až v device_request_poll() (emu vlákno), že se při
  * aktivním replay neprovedou a že neplatné argumenty se nezařadí:
  *  - způsob připojení, ochrana proti zápisu,
- *  - mount adresáře virtuálního QD a umount,
+ *  - mount adresáře virtuálního QD a umount, pořadí jeho souborů,
  *  - vytvoření obrazu .MZQ a jeho mount, vytvoření obrazu daného druhu,
  *  - mount neexistujícího souboru .qdf vytvoří prázdnou stopu QDF (E4b),
  *  - uložení kopie obrazu (qdisk_request_save_as()),
@@ -396,6 +396,70 @@ void test_unicard_disconnect_inserts_cfg_image(void)
 }
 
 
+/** @brief Porovná seznam souborů virtuálního QD s očekávaným (jména oddělená mezerou). */
+static void check_virt_list(const char *dir, const char *saved, const char *want)
+{
+    unsigned count = 99;
+    char **names = qdisk_virt_list_files(dir, saved, &count);
+    TEST_ASSERT_NOT_NULL(names);
+    char *got = g_strjoinv(" ", names);
+    TEST_ASSERT_EQUAL_STRING(want, got);
+    TEST_ASSERT_EQUAL_UINT(g_strv_length(names), count);
+    g_free(got);
+    g_strfreev(names);
+}
+
+
+/**
+ * @brief Soubory virtuálního QD jdou podle jména bez ohledu na velikost
+ *        písmen, ne v pořadí, v jakém je vrátí systém; právě uložený je poslední.
+ */
+void test_virtual_files_sorted_by_name(void)
+{
+    static const char *const files[] = { "hra2.mzf", "ZX.MZF", "a_b.mzf", "hra10.mzf", "Abc.mzf",
+                                         "\xC4\x8C" "aj.mzf", "\xC4\x8D" "ab.mzf", ".mzf", "x", "readme.txt" };
+    char *dir = g_dir_make_tmp("qdisk_virt_XXXXXX", NULL);
+    TEST_ASSERT_NOT_NULL(dir);
+    for (unsigned i = 0; i < G_N_ELEMENTS(files); i++)
+    {
+        char *p = g_build_filename(dir, files[i], NULL);
+        TEST_ASSERT_TRUE(g_file_set_contents(p, "", 0, NULL));
+        g_free(p);
+    };
+    char *sub = g_build_filename(dir, "dir.mzf", NULL);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir(sub, 0755));
+
+    /* Podtržítko (5Fh) je za velkými písmeny, Č a č je totéž písmeno. */
+    check_virt_list(dir, NULL, "Abc.mzf a_b.mzf hra10.mzf hra2.mzf ZX.MZF \xC4\x8D" "ab.mzf \xC4\x8C" "aj.mzf");
+    check_virt_list(dir, "", "Abc.mzf a_b.mzf hra10.mzf hra2.mzf ZX.MZF \xC4\x8D" "ab.mzf \xC4\x8C" "aj.mzf");
+    /* Uložený soubor na konec, i když systém nechal jinou velikost písmen. */
+    check_virt_list(dir, "a_b.mzf", "Abc.mzf hra10.mzf hra2.mzf ZX.MZF \xC4\x8D" "ab.mzf \xC4\x8C" "aj.mzf a_b.mzf");
+    check_virt_list(dir, "ABC.mzf", "a_b.mzf hra10.mzf hra2.mzf ZX.MZF \xC4\x8D" "ab.mzf \xC4\x8C" "aj.mzf Abc.mzf");
+    check_virt_list(dir, "none.mzf", "Abc.mzf a_b.mzf hra10.mzf hra2.mzf ZX.MZF \xC4\x8D" "ab.mzf \xC4\x8C" "aj.mzf");
+
+    /* Nad mezí 127 souborů zůstane uložený soubor v seznamu. */
+    for (int i = 0; i < 130; i++)
+    {
+        char *n = g_strdup_printf("%s%cb%03d.mzf", dir, G_DIR_SEPARATOR, i);
+        TEST_ASSERT_TRUE(g_file_set_contents(n, "", 0, NULL));
+        g_free(n);
+    };
+    unsigned count = 0;
+    char **names = qdisk_virt_list_files(dir, "ZX.MZF", &count);
+    TEST_ASSERT_EQUAL_UINT(QDISK_VIRT_MAX_FILES, count);
+    TEST_ASSERT_EQUAL_STRING("Abc.mzf", names[0]);
+    TEST_ASSERT_EQUAL_STRING("b123.mzf", names[QDISK_VIRT_MAX_FILES - 2]);
+    TEST_ASSERT_EQUAL_STRING("ZX.MZF", names[QDISK_VIRT_MAX_FILES - 1]);
+    g_strfreev(names);
+
+    g_free(sub);
+    rmtree(dir);
+    TEST_ASSERT_NULL(qdisk_virt_list_files(dir, NULL, &count));
+    TEST_ASSERT_EQUAL_UINT(0, count);
+    g_free(dir);
+}
+
+
 /**
  * @brief Při aktivním replay se zásah neprovede.
  */
@@ -427,6 +491,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_switch_from_unicard_loader_inserts_cfg_image);
     RUN_TEST(test_switch_from_unicard_loader_to_virtual_keeps_cfg_path);
     RUN_TEST(test_unicard_disconnect_inserts_cfg_image);
+    RUN_TEST(test_virtual_files_sorted_by_name);
     RUN_TEST(test_rejected_while_replay_active);
     int result = UNITY_END();
 

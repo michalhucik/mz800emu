@@ -402,6 +402,11 @@ static void test_create_keeps_mode_and_link(void)
     GStatBuf st;
     TEST_ASSERT_EQUAL_INT(0, g_stat(real, &st));
     TEST_ASSERT_EQUAL_HEX32(0640, st.st_mode & 07777);
+    /* úklid konce testu maže jen soubory přímo v dočasném adresáři */
+    g_remove(link);
+    g_remove(real);
+    g_rmdir(sub);
+    g_rmdir(dir);
     g_free(link);
     g_free(real);
     g_free(sub);

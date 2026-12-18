@@ -193,6 +193,7 @@ void setUp ( void ) {
     g_mzarch_platform_numeric = 800;
     unicard_set_readonly ( 0 );
     unicard_set_sd_root_dirpath ( s_root );
+    unicard_set_sd_min_free_mb ( 0 );       /* zápis na SD nesmí záviset na zaplnění disku hostitele */
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     unicard_set_net_cable ( 1 );
     test_net_loopback ( 1 );
@@ -206,6 +207,7 @@ void setUp ( void ) {
 
 
 void tearDown ( void ) {
+    unicard_set_sd_min_free_mb ( UNICARD_SD_MIN_FREE_MB_DEFAULT );
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     unicard_net_host_on_frame_boundary ( );
     unicard_set_net_cable ( 1 );

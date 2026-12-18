@@ -101,12 +101,24 @@ def load(emu, prog, extra=None):
     emu.call("set_register", {"reg": "PC", "value": PROG})
 
 
+def run_to(emu, addr):
+    """Rozběhne emulaci na adresu a počká, až tam zastaví.
+
+    ``run_until_addr`` odpoví hned po rozběhu; ``pause`` poslaná za ním by
+    pod zátěží běh přerušila dřív, než k cíli dojde.
+    """
+    run = emu.call("run_until_addr", {"addr": addr})["run_seq"]
+    w = emu.call("wait_stop", {"run_seq": run, "timeout_ms": 20000}, timeout=30.0)
+    rec = w.get("record") or {}
+    if not w.get("done") or rec.get("reason") != "run_to" or rec.get("pc") != addr:
+        raise TestFailure(f"run to {addr:04X}h did not stop there ({w})")
+
+
 def run_branch_prog(emu, start):
     """Spustí program PROG_BRANCH se zadaným coverage_start a zastaví na JR $."""
     load(emu, PROG_BRANCH, {0x5000: DATA_5000})
     emu.call("coverage_start", start)
-    emu.call("run_until_addr", {"addr": 0x3042})
-    emu.call("pause")
+    run_to(emu, 0x3042)
 
 
 def read_all(emu, columns=None, flt=None, limit=5000):
@@ -181,8 +193,7 @@ def case_prefix_chain(emu):
     load(emu, PROG_CHAIN)
     emu.call("mem_write", {"addr": 0x5005, "data_hex": "00"})
     emu.call("coverage_start", {"level": "detail", "reset": True})
-    emu.call("run_until_addr", {"addr": 0x3049})
-    emu.call("pause")
+    run_to(emu, 0x3049)
     st = emu.call("coverage_status")
     # Záznam fetch drží jen DEBUGGER_MAX_INSTR_BYTES (4) bajty: úsek 65 prefixů
     # dočte zbytek z paměti (fetch_fallback 1), pokračování na 3046h ne.
@@ -237,8 +248,7 @@ def case_paging(emu):
     # Program stojí před 3042h (run_until_addr instrukci na cíli nevykoná):
     # NOP na 3042h je první nová adresa po značce, JR $ na 3043h se už nevykoná.
     emu.call("mem_write", {"addr": 0x3042, "data_hex": "00" "18FE"})
-    emu.call("run_until_addr", {"addr": 0x3043})
-    emu.call("pause")
+    run_to(emu, 0x3043)
     new, _ = read_all(emu, ["pc", "first_epoch"], {"new_since_epoch": 1})
     check(new == [[0x3042, 1]], f"new_since_epoch 1: only 3042h ({new})")
 
@@ -360,8 +370,7 @@ def case_platform(name, tmp):
     try:
         load(emu, PROG_700)
         emu.call("coverage_start", {"level": "detail", "reset": True})
-        emu.call("run_until_addr", {"addr": 0x3004})
-        emu.call("pause")
+        run_to(emu, 0x3004)
         rows, _ = read_all(emu, ["pc", "space", "state"], {"state": "decision"})
         check(len(rows) == 1 and rows[0][0] == 0x3002 and rows[0][1] in ("ram", "memext")
               and rows[0][2] == "not_taken_only", f"{name}: JR NZ in RAM, not taken ({rows})")

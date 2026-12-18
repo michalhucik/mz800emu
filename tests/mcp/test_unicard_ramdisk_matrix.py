@@ -152,7 +152,7 @@ class Matrix:
         self.ini = base / "test.ini"
         self.ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n"
                             f"[SNAPSHOT]\ninclude_ramdisk = {1 if include else 0}\n"
-                            f"[UNICARD]\nconnected = 1\nfirmware = {fw}\n"
+                            f"[UNICARD]\nsd_min_free_mb = 0\nconnected = 1\nfirmware = {fw}\n"
                             f"sd_root = {sd.as_posix()}\n"
                             "runtime_check_on_connect = 0\nnet_cable = 0\n"
                             f"[RAMDISK]\nmr1r18_pluged = 1\nmr1r18_type = {user_type}\nmr1r18_size = {user_size}\n"

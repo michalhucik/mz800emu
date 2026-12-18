@@ -410,19 +410,6 @@ static void mzarch_main_dbgapi_dispatch_one(st_DBGAPI_CMDRQ *rq)
     cpu->op_tstate = saved_op_tstate;
 }
 
-/**
- * @brief Drain fronty dbgapi běžící emulace (per-frame bod hlavní smyčky).
- *
- * Každý příkaz provede mzarch_main_dbgapi_dispatch_one() (dispatch + úklid
- * účtů insideop, viz výše) a dokončí ho. Během operace kroku zpět
- * (timetravel_busy(), K7) vybere jen PAUSE a FORCE_PAUSE, které operaci
- * zruší; ostatní příkazy zůstanou ve frontě do konce operace.
- *
- * @pre Viz mzarch_main_dbgapi_dispatch_one().
- * @post Fronta byla v okamžiku kontroly prázdná, nebo čeká reset stroje
- *       (zbylé příkazy vybere drain příštího snímku, až po resetu). Příkaz
- *       zařazený během drainu se jinak vykoná ještě v tomto volání.
- */
 /** @brief Příkazy, které drain běžící emulace vybere i během operace kroku zpět (K7). */
 static bool mzarch_main_tt_cmd_allowed(en_DBGAPI_CMD cmd)
 {
@@ -453,8 +440,9 @@ static bool mzarch_main_reset_pending(void)
  * Proměnná prostředí MZ800EMU_TEST_DRAIN_LINGER_MS (čte se jednou) nese
  * dobu čekání v ms. Další příkaz synchronního klienta pak dorazí do fronty
  * ještě během téhož drainu, což se jinak stává jen pod zátěží (emu vlákno
- * po probuzení klienta přijde o procesor). Slouží regresnímu testu
- * tests/mcp/test_run_after_reset.py; bez proměnné jedno čtení na příkaz.
+ * po probuzení klienta přijde o procesor). Slouží regresním testům
+ * tests/mcp/test_run_after_reset.py a test_cmd_after_pause.py; bez
+ * proměnné jedno čtení na příkaz.
  * Zkompiluje se jen s volbou MZ_TEST_HOOKS, distribuční build ho nemá.
  */
 static void mzarch_main_test_drain_linger(void)
@@ -471,6 +459,27 @@ static void mzarch_main_test_drain_linger(void)
 }
 #endif
 
+/**
+ * @brief Drain fronty dbgapi běžící emulace (per-frame bod hlavní smyčky).
+ *
+ * Každý příkaz provede mzarch_main_dbgapi_dispatch_one() (dispatch + úklid
+ * účtů insideop, viz výše) a dokončí ho. Vybere jen příkazy, které ve frontě
+ * čekaly na začátku volání: následky příkazu (pauza, reset, zásah do záznamu
+ * vstupů) se dokončují až za drainem a příkaz, který klient pošle po odpovědi
+ * na předchozí, je musí vidět. Synchronní klient tak také nezdrží emulaci
+ * tím, že frontu drží neprázdnou. Pod zátěží, kdy emu vlákno po dokončení
+ * příkazu přijde o procesor, by jinak další příkaz stihl tentýž drain
+ * (`step_into` po `pause` se ztratil, `run` po `reset` a `pause` neskončil).
+ *
+ * Během operace kroku zpět (timetravel_busy(), K7) vybere jen PAUSE
+ * a FORCE_PAUSE, které operaci zruší; ostatní příkazy zůstanou ve frontě do
+ * konce operace.
+ *
+ * @pre Viz mzarch_main_dbgapi_dispatch_one().
+ * @post Příkazy z okamžiku volání jsou vykonané; když některý emulaci
+ *       pozastavil nebo čeká reset stroje, další zůstaly ve frontě (vybere je
+ *       paused smyčka, nebo drain příštího snímku po resetu).
+ */
 static void mzarch_main_dbgapi_drain(void)
 {
     if (timetravel_busy())
@@ -485,16 +494,12 @@ static void mzarch_main_dbgapi_drain(void)
         };
         return;
     };
-    while (dbgapi_emu_has_pending(&g_dbgapi_cmdrq_queue))
+    for (unsigned n = dbgapi_emu_pending_count(&g_dbgapi_cmdrq_queue); n > 0; n--)
     {
-        /* Čeká-li reset (příkaz `reset` z tohoto drainu, GUI), další příkazy
-         * počkají ve frontě do drainu příštího snímku: reset se provede až
-         * za drainem a příkaz přijatý po něm by ho jinak předběhl. Reset pak
-         * zrušil běh `run` s `frames` spuštěný až po něm (emulace běžela
-         * dál a klient čekal do limitu 120 s); stejně by přepsal registry
-         * nastavené po něm. Stávalo se pod zátěží: emu vlákno po dokončení příkazu
-         * přišlo o procesor a další příkaz klienta stihl tentýž drain. */
-        if (mzarch_main_reset_pending()) break;
+        /* Pauza a reset se dokončí až za drainem: co ve frontě čekalo za
+         * nimi (jiné vlákno), počká. Příkaz vykonaný před resetem by o svůj
+         * výsledek přišel (registry, běh `run` s `frames`). */
+        if (EMULATOR_TEST_PAUSED || mzarch_main_reset_pending()) break;
         st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(&g_dbgapi_cmdrq_queue);
         if (rq)
         {
@@ -1614,11 +1619,11 @@ static inline void mzzarch_main_do_emulator_paused(void)
 
         /* dbgapi CMDRQ drain v paused stavu. Bez tohoto by UI Step/Run/
          * Reset přes dbgapi_ui_submit_cmd_sync zatuhly (= EMU vlákno by
-         * frontu nikdy nedrainovalo). Tady jen non-blocking has_pending
-         * check; na nový příkaz smyčka čeká na konci iterace přes
-         * dbgapi_emu_wait_for_cmd() (nejvýš 20 ms). Na rozdíl od drainu
-         * běžící emulace skončí po příkazu, který vyžádal krok (zbytek fronty
-         * se zpracuje až po kroku). */
+         * frontu nikdy nedrainovalo). Nejvýš jeden příkaz za iteraci:
+         * zbytek iterace dokončí jeho následky (řez historie po resetu,
+         * krok, rozběh) dřív, než se vykoná další. Na nový příkaz smyčka
+         * čeká na konci iterace přes dbgapi_emu_wait_for_cmd() (nejvýš
+         * 20 ms); když už ve frontě čeká, vrátí se hned. */
         (void)dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, mzarch_main_dbgapi_dispatch_one);
 
         /* Přemapování MemExt vyžádané z UI i během pauzy (do ~20 ms). */

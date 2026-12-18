@@ -1,3 +1,9 @@
+	- BUGFIX: MCP - na vytíženém počítači se příkaz poslaný hned po odpovědi na pause, run nebo reset mohl provést dřív, než se předchozí projevil (i ve verzi 2.0.8): krok po pause se neprovedl, zápis do paměti při záznamu vstupů byl odmítnutý a run s počtem snímků neodpověděl. Nově každý příkaz vidí dokončený výsledek předchozího. Za běhu se tak každý příkaz poslaný až po odpovědi na předchozí provede v jiném snímku; data z jednoho okamžiku dává dál emu_state_observe.
+	
+	- BUGFIX: Quick Disk - virtuální disk (Mount Directory..., --qd <adresář>) měl soubory v pořadí, v jakém je vrátil systém, v Linuxu tedy prakticky náhodném (i ve verzi 2.0.8). Nově jsou seřazené podle jména bez ohledu na velikost písmen. Viz devices/qdisk.md.
+	
+	- BUGFIX: Unicard - s firmwarem uc1 měl výpis adresáře pořadí, v jakém ho vrátil systém, v Linuxu tedy prakticky náhodné, a podle něj se přidělovala i krátká jména ~1, ~2 (i ve verzi 2.0.8). Nově je podle jména bez ohledu na velikost písmen. Viz devices/unicard.md.
+	
 	- BUGFIX: Hlavní okno - v Linuxu okno při tahu za hranu nebo roh skákalo a samo se zvětšovalo, když byl zapnutý zámek poměru stran (Lock Window Aspect Ratio, výchozí stav; i ve verzi 2.0.8). Poměr stran nově drží okenní systém už během tahu. Při tahu za jednu hranu se okno může souměrně měnit i v druhém směru. Zapnutí zámku nově hned srovná okno, které má jiný poměr stran. Viz overlay-menu.md.
 	
 	- BUGFIX: Quick Disk - blok, jehož bajty dají při součtu XOR nulu, zapsal emulátor do obrazu MZQ bez koncového textu CRC, (i ve verzi 2.0.8). U hlavičky souboru skončilo uložení v monitoru ROM chybou QD:Unformat err, u dat souboru monitor ohlásil OK a vadný konec zůstal v obrazu. Nově se konec bloku zapíše vždy. Starší obraz opravíte tak, že soubor v emulátoru načtete a uložíte na nový disk; takové bloky vypíše emu_qd_dir. Viz devices/qdisk.md.

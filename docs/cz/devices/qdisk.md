@@ -22,6 +22,13 @@ se odstraní a emulátor to ohlásí. Hned po otevření podnabídky může klik
 skončit zprávou "Still checking whether the file exists. Try again in a
 moment", než emulátor na pozadí zjistí, zda soubory existují.
 
+Virtuální Quick Disk nese soubory `.mzf` z adresáře (bez podadresářů)
+v pořadí podle jména bez ohledu na velikost písmen (`hra10.mzf` je před
+`hra2.mzf`), nejvýš prvních 127. Na pořadí adresáře v systému nezáleží,
+disk je proto ve Windows i v Linuxu stejný. Při kontrolním čtení, které
+monitor ROM dělá po uložení souboru, je uložený soubor poslední; další
+čtení disku ho vrátí na místo podle jména.
+
 ## Obrazy MZQ a QDF
 
 Režim IMAGE bere dva formáty obrazu. Dialog Mount Image... nabízí obě

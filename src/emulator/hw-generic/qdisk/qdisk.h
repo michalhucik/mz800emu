@@ -130,6 +130,8 @@ typedef enum en_QDISK_NEW_IMAGE
 #endif
 
 #define QDISK_VIRT_TEMP_FNAME "qd_temp.tmp"
+/** @brief Nejvyšší počet souborů virtuálního Quick Disku (254 bloků). */
+#define QDISK_VIRT_MAX_FILES 127
 
 #define QDISK_MZF_FILENAME_LENGTH 17
 
@@ -527,6 +529,25 @@ extern "C"
      *      uprostřed přístupu na QD.
      */
     int qdisk_mount_path(const char *path, int is_dir);
+
+    /**
+     * @brief Soubory MZF adresáře v pořadí, v jakém je nese virtuální Quick Disk.
+     *
+     * Pořadí je podle jména bez ohledu na velikost písmen (shodná jména
+     * rozhodnou bajty), nezávisle na tom, v jakém pořadí adresář vrátí
+     * systém: ve Windows na NTFS je to pořadí adresáře, v Linuxu by bylo
+     * prakticky náhodné. Přípona `.mzf` v libovolné velikosti písmen, jen
+     * běžné soubory, nejvýš prvních QDISK_VIRT_MAX_FILES.
+     *
+     * @param dirpath Adresář.
+     * @param saved   Jméno právě uloženého souboru, přesune se na konec (čte ho
+     *                kontrolní čtení po uložení); NULL nebo "" = bez přesunu.
+     *                Jméno, které v adresáři není, pořadí nemění.
+     * @param[out] count Počet jmen (při chybě 0).
+     * @return Pole jmen ukončené NULL (g_strfreev()); NULL, když adresář
+     *         nejde otevřít (FS_LAYER_GET_ERROR_MESSAGE()).
+     */
+    char **qdisk_virt_list_files(const char *dirpath, const char *saved, unsigned *count);
 
     /**
      * @brief Vloží existující obraz MZ-1F11 bez zápisu do nastavení (INI).

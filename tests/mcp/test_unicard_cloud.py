@@ -143,7 +143,7 @@ def start(exe, tmp, name, netcfg=None, readonly=False, files=None):
         (sd / n).write_bytes(d)
     ini = cfg / "test.ini"
     ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n"
-                   "[UNICARD]\nconnected = 1\nfirmware = uc3-0.37\n"
+                   "[UNICARD]\nsd_min_free_mb = 0\nconnected = 1\nfirmware = uc3-0.37\n"
                    f"sd_root = {sd}\nruntime_check_on_connect = 0\n"
                    f"readonly = {1 if readonly else 0}\n"
                    "net_cable = 1\nnet_allow_loopback = 1\n", encoding="utf-8")

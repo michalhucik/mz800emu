@@ -7,8 +7,10 @@ Rozsah (``addr_match_mode`` RANGE, ``addr_end``) a maska (MASK,
 smyčce hledají v mapě adres (bptmap), takže změna rozsahu, masky i zapnutí
 musí mapu přestavět; jinak breakpoint zastaví nejvýš na ``addr``.
 
-Test po 100 snímcích vezme PC ve smyčce monitoru ROM (``pc``) a kontroluje
-``run(frames=3)``:
+Test běží v krátké smyčce v RAM (``DI; NOP; JR``), aby adresy mimo ni
+určitě neprocházel: ve smyčce monitoru ROM to záviselo na tom, na které
+instrukci se emulace zrovna zastavila (pod zátěží jinde). ``pc`` je NOP
+smyčky, kontroluje se ``run(frames=3)``:
 
   1. RANGE pc-10h..pc+10h vytvořený přes bp_create_with_init zastaví,
   2. vypnutý (bp_enable false) nezastaví, znovu zapnutý zastaví,
@@ -25,7 +27,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid procesů
@@ -36,6 +37,11 @@ _EXE_CANDIDATES = [_REPO_ROOT / "mz800emu.exe", _REPO_ROOT / "mz800emu"]
 
 #: Typ breakpointu PC_EXEC (en_BPT_TYPE).
 BPT_TYPE_PC_EXEC = 0
+
+#: Program v RAM: DI; NOP (_LOOP); JR _LOOP.
+_PROG = 0x3000
+_PROG_HEX = "F30018FD"
+_LOOP = _PROG + 1
 
 
 class TestFailure(Exception):
@@ -104,12 +110,10 @@ def main():
     pipe = None
     try:
         pipe = Pipe(exe, work)
-        time.sleep(1.0)
         pipe.call("pause")
-        # Monitor ROM po 100 snímcích čeká ve smyčce na klávesu; PC v ní je
-        # adresa, kterou emulace prochází stále dokola.
-        pipe.call("run", {"frames": 100})
-        pc = pipe.call("get_registers")["PC"]
+        pipe.call("mem_write", {"addr": _PROG, "data_hex": _PROG_HEX})
+        pipe.call("set_register", {"reg": "PC", "value": _PROG})
+        pc = _LOOP
         check(pipe.stopped_by() == "frames", f"no breakpoint: run(frames=3) ends by frames (loop PC {pc:04X}h)")
 
         # 1. RANGE při vytvoření.

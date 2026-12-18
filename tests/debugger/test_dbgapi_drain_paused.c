@@ -1,20 +1,19 @@
 /**
  * @file test_dbgapi_drain_paused.c
- * @brief Drain fronty v pauze nezpracuje příkaz za krokem dřív, než se krok provede.
+ * @brief Výběr fronty v pauze vykoná nejvýš jeden příkaz za volání.
  *
  * Paused smyčka emulátoru vybírá frontu dbgapi (dbgapi_emu_drain_paused()).
- * Když klient pošle krok (STEP_INTO) a hned po jeho dokončení další příkaz,
- * může druhý příkaz dorazit, ještě než drain skončí. Drain bez kontroly
- * kroku by ho zpracoval ve stejném průchodu, tedy PŘED provedením kroku:
- * druhý krok by se ztratil (debugger_step_call(1) při nastaveném kroku nic
- * neudělá) a čtení by vidělo stav před krokem. Okno je krátké (ze zdroje,
- * v e2e neměřeno); změřenou ztrátu kroku na hranici snímku pokrývá
- * tests/mcp/test_step_frame_boundary.py.
+ * Následky příkazu (krok, rozběh, řez historie po resetu) se dokončují až za
+ * tímto voláním. Když klient po dokončení příkazu hned pošle další, může
+ * dorazit, ještě než výběr skončí; vykonaný v témže volání by předchozí
+ * příkaz předběhl: druhý krok by se ztratil (debugger_step_call(1) při
+ * nastaveném kroku nic neudělá), čtení by vidělo stav před krokem a záložky
+ * historie by po resetu byly ještě platné. Za běhu totéž ověřuje
+ * tests/mcp/test_cmd_after_pause.py.
  *
- * Test to modeluje deterministicky: dvě vlákna zařadí STEP_INTO a NONE,
- * hlavní vlákno (v roli emu vlákna v pauze) zavolá drain. Drain musí po
- * STEP_INTO skončit a NONE nechat ve frontě; po "provedení kroku" ho
- * zpracuje další drain.
+ * Test to modeluje deterministicky: dvě vlákna zařadí příkazy, hlavní
+ * vlákno (v roli emu vlákna v pauze) volá výběr. Každé volání musí vykonat
+ * jeden příkaz a při vyžádaném kroku žádný.
  *
  * Licence: GPLv3
  */
@@ -88,7 +87,7 @@ void tearDown(void)
 
 
 /**
- * @brief Po STEP_INTO drain skončí, další příkaz počká na dobu po kroku.
+ * @brief Po STEP_INTO další příkaz počká na dobu po kroku.
  */
 void test_drain_stops_after_step_request(void)
 {
@@ -106,6 +105,10 @@ void test_drain_stops_after_step_request(void)
     TEST_ASSERT_TRUE(dbgapi_emu_has_pending(&g_dbgapi_cmdrq_queue));
     TEST_ASSERT_EQUAL_INT(0, g_atomic_int_get(&ping.done));
 
+    /* Vyžádaný krok ještě neproběhl: nevykoná se nic. */
+    TEST_ASSERT_EQUAL_UINT(0, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
+    TEST_ASSERT_EQUAL_INT(0, g_atomic_int_get(&ping.done));
+
     /* Krok proveden (paused smyčka po kroku shodí příznak). */
     debugger_step_call(0);
     TEST_ASSERT_EQUAL_UINT(1, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
@@ -119,9 +122,9 @@ void test_drain_stops_after_step_request(void)
 
 
 /**
- * @brief Bez vyžádaného kroku drain vybere celou frontu.
+ * @brief I bez vyžádaného kroku vykoná jedno volání jeden příkaz.
  */
-void test_drain_without_step_takes_all(void)
+void test_drain_takes_one_command(void)
 {
     st_SUBMITTER a = { DBGAPI_CMD_NONE, 0, 0 };
     st_SUBMITTER b = { DBGAPI_CMD_NONE, 0, 0 };
@@ -130,8 +133,13 @@ void test_drain_without_step_takes_all(void)
     GThread *tb = g_thread_new("b", submitter_thread, &b);
     TEST_ASSERT_TRUE(wait_pending(2));
 
-    TEST_ASSERT_EQUAL_UINT(2, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
-    TEST_ASSERT_FALSE(dbgapi_emu_has_pending(&g_dbgapi_cmdrq_queue));
+    TEST_ASSERT_EQUAL_UINT(2, dbgapi_emu_pending_count(&g_dbgapi_cmdrq_queue));
+    TEST_ASSERT_EQUAL_UINT(1, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
+    TEST_ASSERT_EQUAL_UINT(1, dbgapi_emu_pending_count(&g_dbgapi_cmdrq_queue));
+    TEST_ASSERT_EQUAL_INT(0, g_atomic_int_get(&b.done));
+    TEST_ASSERT_EQUAL_UINT(1, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
+    TEST_ASSERT_EQUAL_UINT(0, dbgapi_emu_pending_count(&g_dbgapi_cmdrq_queue));
+    TEST_ASSERT_EQUAL_UINT(0, dbgapi_emu_drain_paused(&g_dbgapi_cmdrq_queue, NULL));
 
     g_thread_join(ta);
     g_thread_join(tb);
@@ -148,7 +156,7 @@ int main(int argc, char *argv[])
     UNITY_BEGIN();
 
     RUN_TEST(test_drain_stops_after_step_request);
-    RUN_TEST(test_drain_without_step_takes_all);
+    RUN_TEST(test_drain_takes_one_command);
 
     int result = UNITY_END();
 

@@ -255,6 +255,49 @@ static void qd_track_setup ( st_QDISK *q ) {
 #endif
 
 
+char** qdisk_virt_list_files ( const char *dirpath, const char *saved, unsigned *count ) {
+
+    *count = 0;
+
+    FS_LAYER_DIR_HANDLE *dh = FS_LAYER_DIR_OPEN ( (char*) dirpath );
+    if ( dh == NULL ) return NULL;
+
+    GPtrArray *names = g_ptr_array_new_with_free_func ( g_free );
+    FS_LAYER_DIR_ITEM *ditem;
+    while ( ( ditem = FS_LAYER_DIR_READ ( dh ) ) != NULL ) {
+        const char *fname = FS_LAYER_DITEM_GET_NAME ( ditem );
+        size_t len = strlen ( fname );
+        if ( ( len > 4 ) && ( 0 == strcasecmp ( &fname [ len - 4 ], ".mzf" ) ) && FS_LAYER_DITEM_IS_FILE ( (char*) dirpath, ditem ) ) {
+            g_ptr_array_add ( names, g_strdup ( fname ) );
+        };
+    };
+    FS_LAYER_DIR_CLOSE ( dh );
+    g_ptr_array_sort ( names, baseui_tools_name_sort );
+
+    /* Právě uložený soubor na konec; systém bez rozlišení velikosti písmen
+     * mohl ponechat jméno v podobě, v jaké tam už bylo. */
+    char *last = NULL;
+    for ( int exact = 1; ( exact >= 0 ) && saved && saved[0] && !last; exact-- ) {
+        for ( guint i = 0; i < names->len; i++ ) {
+            const char *n = (const char*) g_ptr_array_index ( names, i );
+            if ( 0 == ( exact ? strcmp ( n, saved ) : baseui_tools_name_casecmp ( n, saved ) ) ) {
+                last = g_strdup ( n );
+                g_ptr_array_remove_index ( names, i );
+                break;
+            };
+        };
+    };
+
+    guint max = QDISK_VIRT_MAX_FILES - ( last ? 1 : 0 );
+    if ( names->len > max ) g_ptr_array_set_size ( names, (gint) max );
+    if ( last ) g_ptr_array_add ( names, last );
+
+    *count = names->len;
+    g_ptr_array_add ( names, NULL );
+    return (char**) g_ptr_array_free ( names, FALSE );
+}
+
+
 uint8_t qdisk_virt_scan_directory ( void ) {
 
     char *dirpath = cfgelement_get_text_value ( g_elm_virt_fp );
@@ -263,37 +306,15 @@ uint8_t qdisk_virt_scan_directory ( void ) {
         return 0x00;
     };
 
-    FS_LAYER_DIR_HANDLE *dh = NULL;
-    FS_LAYER_DIR_ITEM *ditem;
-    unsigned mzf_files_count = 0;
-
-
-    dh = FS_LAYER_DIR_OPEN ( dirpath );
-    if ( dh == NULL ) {
-#ifdef COMPILE_FOR_EMULATOR
+    unsigned count;
+    char **names = qdisk_virt_list_files ( dirpath, NULL, &count );
+    if ( names == NULL ) {
         baseui_error ( "Can't open dir '%s': %s", dirpath, FS_LAYER_GET_ERROR_MESSAGE ( ) );
-#endif
         return 0x00;
     };
+    g_strfreev ( names );
 
-    while ( ( ditem = FS_LAYER_DIR_READ ( dh ) ) != NULL ) {
-        if ( FS_LAYER_DITEM_IS_FILE ( dirpath, ditem ) ) {
-
-            const char *fname = FS_LAYER_DITEM_GET_NAME ( ditem );
-            unsigned len = strlen ( fname );
-
-            if ( len > 4 ) {
-                if ( 0 == strcasecmp ( &fname [ len - 4 ], ".mzf" ) ) {
-                    //printf ( "QDISK VIRT FOUND: %d. [%s]\n", mzf_files_count, fname );
-                    mzf_files_count++;
-                    if ( mzf_files_count == 127 ) break; /* max pocet souboru (254 bloku) */
-                };
-            };
-        };
-    };
-    FS_LAYER_DIR_CLOSE ( dh );
-
-    return mzf_files_count;
+    return (uint8_t) count;
 }
 
 
@@ -389,49 +410,16 @@ void qdisk_virt_prepare_mzf_head ( void ) {
 
     char *dirpath = cfgelement_get_text_value ( g_elm_virt_fp );
 
-    FS_LAYER_DIR_HANDLE *dh = NULL;
-    FS_LAYER_DIR_ITEM *ditem;
-    unsigned mzf_files_count = 0;
-
-    dh = FS_LAYER_DIR_OPEN ( dirpath );
-    if ( dh == NULL ) {
-#ifdef COMPILE_FOR_EMULATOR
+    /* Po uložení souboru následuje kontrolní čtení: uložený soubor musí být
+     * přečtený jako poslední, ať je v pořadí jmen kdekoli. */
+    unsigned count;
+    char **names = qdisk_virt_list_files ( dirpath, g_qdisk.virt_saved_filename, &count );
+    if ( names == NULL ) {
         baseui_error ( "Can't open dir '%s': %s", dirpath, FS_LAYER_GET_ERROR_MESSAGE ( ) );
-#endif
         return;
     };
-
-    while ( ( ditem = FS_LAYER_DIR_READ ( dh ) ) != NULL ) {
-        if ( FS_LAYER_DITEM_IS_FILE ( dirpath, ditem ) ) {
-
-            const char *fname = FS_LAYER_DITEM_GET_NAME ( ditem );
-            unsigned len = strlen ( fname );
-
-            if ( 0 == strcasecmp ( &fname [ len - 4 ], ".mzf" ) ) {
-
-                if ( g_qdisk.virt_saved_filename[0] == 0x00 ) {
-
-                    if ( mzf_files_count == g_qdisk.virt_file_num ) {
-                        qdisk_virt_open_mzf_for_read ( (const char*) dirpath, FS_LAYER_DITEM_GET_NAME ( ditem ) );
-                        break;
-                    };
-
-                } else if ( mzf_files_count == ( g_qdisk.virt_files_count - 1 ) ) {
-                    /* po tom co jsme zapsali soubor, provadime kontrolu ctenim - zapsany soubor tedy potrebujeme cist jako posledni */
-                    qdisk_virt_open_mzf_for_read ( (const char*) dirpath, g_qdisk.virt_saved_filename );
-                    break;
-
-                } else if ( mzf_files_count == g_qdisk.virt_file_num ) {
-                    qdisk_virt_open_mzf_for_read ( (const char*) dirpath, FS_LAYER_DITEM_GET_NAME ( ditem ) );
-                    break;
-                };
-
-                mzf_files_count++;
-                if ( mzf_files_count == 127 ) break; /* max pocet souboru (254 bloku) */
-            };
-        };
-    };
-    FS_LAYER_DIR_CLOSE ( dh );
+    if ( g_qdisk.virt_file_num < count ) qdisk_virt_open_mzf_for_read ( dirpath, names[g_qdisk.virt_file_num] );
+    g_strfreev ( names );
 
     if ( g_qdisk.mzf_fp == NULL ) {
 #ifdef COMPILE_FOR_EMULATOR

@@ -676,6 +676,21 @@ bool dbgapi_emu_has_pending(st_DBGAPI_CMDRQ_QUEUE *queue)
     return result;
 }
 
+unsigned dbgapi_emu_pending_count(st_DBGAPI_CMDRQ_QUEUE *queue)
+{
+    unsigned n = 0;
+    APP_MUTEX_LOCK(queue->queue_mutex);
+    for (int i = queue->head; i != queue->tail; i = (i + 1) % DBGAPI_CMDRQ_QUEUE_SIZE)
+    {
+        /* Stejná pravidla jako dbgapi_emu_dequeue(): vykonané mimo pořadí a zrušené přeskočí. */
+        const st_DBGAPI_CMDRQ *slot = &queue->cmdrq[i];
+        if (!slot->done_early && slot->cmd_state != DBGAPI_CMDSTATE_CANCELLED) n++;
+    };
+    APP_MUTEX_UNLOCK(queue->queue_mutex);
+    return n;
+}
+
+
 st_DBGAPI_CMDRQ *dbgapi_emu_dequeue(st_DBGAPI_CMDRQ_QUEUE *queue)
 {
     APP_MUTEX_LOCK(queue->queue_mutex);
@@ -12402,20 +12417,15 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 unsigned dbgapi_emu_drain_paused(st_DBGAPI_CMDRQ_QUEUE *queue,
                                  void (*dispatch_fn)(st_DBGAPI_CMDRQ *rq))
 {
-    unsigned n = 0;
-    while (!TEST_DEBUGGER_STEP_CALL && dbgapi_emu_has_pending(queue))
-    {
-        st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(queue);
-        if (!rq)
-            continue;
-        if (dispatch_fn)
-            dispatch_fn(rq);
-        else
-            dbgapi_emu_dispatch(rq);
-        dbgapi_emu_complete(rq);
-        n++;
-    };
-    return n;
+    if (TEST_DEBUGGER_STEP_CALL) return 0;
+    st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(queue);
+    if (!rq) return 0;
+    if (dispatch_fn)
+        dispatch_fn(rq);
+    else
+        dbgapi_emu_dispatch(rq);
+    dbgapi_emu_complete(rq);
+    return 1;
 }
 
 void dbgapi_emu_complete(st_DBGAPI_CMDRQ *rq)

@@ -24,6 +24,14 @@ reports it. Right after the submenu opens, a click may end with the
 message "Still checking whether the file exists. Try again in a moment"
 until the emulator finds out in the background whether the files exist.
 
+A virtual Quick Disk holds the `.mzf` files of the directory (without
+subdirectories) ordered by name regardless of letter case (`game10.mzf`
+comes before `game2.mzf`), at most the first 127. The order of the
+directory in the system does not matter, so the disk is the same on
+Windows and on Linux. During the check read the ROM monitor makes after
+saving a file, the saved file is the last one; the next read of the disk
+puts it back to its place by name.
+
 ## MZQ and QDF images
 
 IMAGE mode takes two image formats. The Mount Image... dialog offers both

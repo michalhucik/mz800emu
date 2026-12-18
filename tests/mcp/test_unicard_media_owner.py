@@ -128,7 +128,7 @@ class Owner:
                             f"[FDC]\n{fdc}"
                             f"[QDISK]\nmz1f11_connected = 1\nmz1f11_type = STANDARD\n"
                             f"mz1f11_std_filepath = {self.p('UQ').as_posix()}\n"
-                            f"[UNICARD]\nconnected = 1\nfirmware = {fw}\nsd_root = {self.sd.as_posix()}\n"
+                            f"[UNICARD]\nsd_min_free_mb = 0\nconnected = 1\nfirmware = {fw}\nsd_root = {self.sd.as_posix()}\n"
                             f"runtime_check_on_connect = 0\nnet_cable = 0\nboot_srom = {boot_srom}\n"
                             "managed_fdc = 1\nreadonly = 0\n[REPLAY]\nhistory = ALWAYS\n", encoding="utf-8")
         # model: uživatelská volba (INI) a obsah mechanik

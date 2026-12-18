@@ -84,7 +84,7 @@ def main():
             net = "net_cable = 1\nnet_allow_loopback = 1\n"
             env = {"MZ800EMU_UNICARD_NET": "offline", "MZ800EMU_UNICARD_NET_HOSTS": "github.com=127.0.0.1"}
         ini = td / "emu.ini"
-        ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[UNICARD]\n"
+        ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[UNICARD]\nsd_min_free_mb = 0\n"
                        f"connected = 1\nfirmware = uc3-0.37\nsd_root = {sd}\n"
                        "runtime_check_on_connect = 0\n" + net, encoding="utf-8")
         result = sd / "UCTEST" / "RESULT.TXT"

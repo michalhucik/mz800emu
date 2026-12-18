@@ -471,6 +471,21 @@ extern "C" {
     extern void unicard_hostfs_time_to_fat ( time_t t, uint16_t *fdate, uint16_t *ftime );
 
     /**
+     * @brief Jména položek adresáře hostitele seřazená bez ohledu na velikost písmen.
+     *
+     * Skutečná karta vrací položky v pořadí, v jakém leží v adresáři FAT. To
+     * adresář hostitele nezná a pořadí, v jakém ho vrátí systém, je v Linuxu
+     * prakticky náhodné; podle jména je stálé a všude stejné
+     * (baseui_tools_name_sort()). Adresáře a soubory jsou mezi sebou,
+     * "." a ".." seznam nemá.
+     *
+     * @param dir_full Hostitelská cesta k adresáři (UTF-8).
+     * @param[out] err Chyba otevření; NULL = nezajímá.
+     * @return Pole jmen ukončené NULL (g_strfreev()); NULL = adresář nejde otevřít.
+     */
+    extern char **unicard_hostfs_dir_names ( const char *dir_full, GError **err );
+
+    /**
      * @brief Spočítá FatFS 8.3 alias souboru @p basename v adresáři @p dir_full.
      *
      * Projde hostitelský adresář @p dir_full ve stejném pořadí jako výpis

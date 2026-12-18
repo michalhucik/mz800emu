@@ -132,6 +132,9 @@ void setUp(void)
      *
      * Vždy nejdřív disconnect, pak connect = guarantee re-init. */
     unicard_set_sd_root_dirpath(s_test_sd_root);
+    /* bez rezervy volného místa: zápis na SD nesmí záviset na zaplnění disku,
+     * na kterém test běží; rezervu zkoušejí testy s injektovaným měřením */
+    unicard_set_sd_min_free_mb(0);
     unicard_set_connected(UNICARD_CONNECTION_DISCONNECTED);
     /* Deterministický FW pro testy = uc3 (nezávisle na per-platform defaultu
      * prvního spuštění, který je na MZ-800 uc1). uc1-specifické testy si FW
@@ -2937,6 +2940,86 @@ void test_unicard_cmdREADDIR_uc1_lfn_conditional(void)
     TEST_ASSERT_TRUE_MESSAGE(seen_bomber, "READDIR musí vidět Bomber.mzf");
 }
 
+/* Integrace uc1: oba výpisy (READDIR i FILELIST) mají položky podle jména bez
+ * ohledu na velikost písmen, adresáře mezi soubory, a aliasy ~N přidělené
+ * v tomto pořadí; STAT vrátí tentýž alias. Pořadí, v jakém adresář vrátí
+ * systém (v Linuxu prakticky náhodné), se neprojeví. */
+void test_unicard_uc1_list_sorted_by_name(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    if (!TEST_HAVE_UC1) {
+        TEST_IGNORE_MESSAGE("uc1 firmware jen na MZ-800 (a modul uc1-rev60 v sestavení)");
+        return;
+    }
+    static const struct { const char *name, *sfn; } exp[] = {
+        { "..", ".." },
+        { "a1.mzf", "a1.mzf" },
+        { "a10.mzf", "a10.mzf" },
+        { "A2.MZF", "A2.MZF" },
+        { "b.mzf", "b.mzf" },
+        { "GAMES", "GAMES" },
+        { "Long name 1.mzf", "LONGNA~1.MZF" },
+        { "long name 2.mzf", "LONGNA~2.MZF" },
+        { "Long name 3.mzf", "LONGNA~3.MZF" },
+        { "zeta.mzf", "zeta.mzf" },
+        { "\xC5\xA1.mzf", NULL },     /* š: za písmeny ASCII, alias závisí na kódové stránce */
+    };
+    const unsigned count = G_N_ELEMENTS(exp);
+
+    const st_UNICARD_FW_DESC *saved_fw = unicard_get_fw();
+    test_set_fw(TEST_FW_UC1);
+    char *sub = g_build_filename(s_test_sd_root, "uc1sort", "GAMES", NULL);
+    g_mkdir_with_parents(sub, 0777);
+    g_free(sub);
+    for (unsigned i = count; i-- > 1; ) {       /* zakládat v opačném pořadí */
+        char *rel = g_strconcat("uc1sort/", exp[i].name, NULL);
+        if (strcmp(exp[i].name, "GAMES") != 0) create_test_file(rel, 10 + i);
+        g_free(rel);
+    }
+
+    /* READDIR: velikost určuje soubor, S je alias */
+    uint32_t fsize[16] = { 0 };
+    char sfn[16][14] = { { 0 } };
+    unsigned n = 0;
+    uint8_t attr;
+    uc_send_cmd(cmdRESET);
+    uc_send_cmd(cmdREADDIR);
+    uc_send_str("/uc1sort");
+    while (n < 16 && uc_read_dir_filinfo(&fsize[n], &attr, sfn[n], sizeof(sfn[n]))) n++;
+
+    /* FILELIST: jméno CR velikost CR; adresář končí lomítkem */
+    GString *list = g_string_new(NULL);
+    uc_send_cmd(cmdFILELIST);
+    uc_send_str("/uc1sort");
+    while (list->len < 1000 && (uc_master_status() & UNICARD_STS_READDIR)) g_string_append_c(list, (char)uc_recv_data());
+
+    /* STAT: alias stejný jako ve výpisu */
+    char stat_sfn[16][14] = { { 0 } };
+    for (unsigned i = 1; i < count; i++) {
+        char *path = g_strconcat("/uc1sort/", exp[i].name, NULL);
+        uc_send_cmd(cmdSTAT);
+        uc_send_str(path);
+        g_free(path);
+        for (int k = 0; k < 9; k++) (void)uc_recv_data();
+        for (int k = 0; k < 13; k++) stat_sfn[i][k] = (char)uc_recv_data();
+        for (int k = 0; k < 1 + _MAX_LFN; k++) (void)uc_recv_data();
+    }
+    test_set_fw(saved_fw);
+
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(count, n, "READDIR: number of entries");
+    GString *want = g_string_new("../\r0\r");
+    for (unsigned i = 0; i < count; i++) {
+        int is_dir = !strcmp(exp[i].name, "GAMES");
+        if (i > 0 && !is_dir) TEST_ASSERT_EQUAL_UINT_MESSAGE(10 + i, fsize[i], exp[i].name);
+        if (exp[i].sfn) TEST_ASSERT_EQUAL_STRING_MESSAGE(exp[i].sfn, sfn[i], "READDIR: 8.3 name");
+        if (i > 0) TEST_ASSERT_EQUAL_STRING_MESSAGE(sfn[i], stat_sfn[i], "STAT: 8.3 name same as in READDIR");
+        if (i > 0) g_string_append_printf(want, "%s%s\r%u\r", exp[i].name, is_dir ? "/" : "", is_dir ? 0u : 10u + i);
+    }
+    TEST_ASSERT_EQUAL_STRING_LEN_MESSAGE(want->str, list->str, want->len, "FILELIST: order");
+    g_string_free(want, TRUE);
+    g_string_free(list, TRUE);
+}
+
 /* Integrace uc1: v podadresáři posílá ".." jako první položku; pole S má
  * 8.3 s case, L jen pro jména s LFN. Přepíná FW na uc1 (save/restore). */
 void test_unicard_cmdREADDIR_uc1_dotdot(void)
@@ -3964,6 +4047,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_unicard_cmdREADDIR_uc3_lfn_always);
     RUN_TEST(test_unicard_cmdREADDIR_uc1_lfn_conditional);
     RUN_TEST(test_unicard_cmdREADDIR_uc1_dotdot);
+    RUN_TEST(test_unicard_uc1_list_sorted_by_name);
 
     /* SD jail (directory traversal protection). */
     RUN_TEST(test_unicard_jail_basic_paths);

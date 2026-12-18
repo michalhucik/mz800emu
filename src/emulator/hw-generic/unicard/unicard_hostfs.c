@@ -694,6 +694,19 @@ void unicard_hostfs_time_to_fat ( time_t t, uint16_t *fdate, uint16_t *ftime ) {
 }
 
 
+char **unicard_hostfs_dir_names ( const char *dir_full, GError **err ) {
+    GDir *dh = g_dir_open ( dir_full, 0, err );
+    if ( dh == NULL ) return NULL;
+    GPtrArray *names = g_ptr_array_new ();
+    const gchar *name;
+    while ( ( name = g_dir_read_name ( dh ) ) != NULL ) g_ptr_array_add ( names, g_strdup ( name ) );
+    g_dir_close ( dh );
+    g_ptr_array_sort ( names, baseui_tools_name_sort );
+    g_ptr_array_add ( names, NULL );
+    return (char**) g_ptr_array_free ( names, FALSE );
+}
+
+
 /* Kontrakt (parametry, pre a post) v unicard_hostfs.h. Pořadí průchodu je
  * stejné jako u cmdREADDIR, takže číslo ~N aliasu sedí s výpisem adresáře. */
 void unicard_hostfs_sfn_in_dir ( const char *dir_full, const char *basename,
@@ -705,25 +718,20 @@ void unicard_hostfs_sfn_in_dir ( const char *dir_full, const char *basename,
     st_UNICARD_SFN_CTX ctx;
     unicard_sfn_ctx_init ( &ctx );
 
-    GError *err = NULL;
-    GDir *dh = g_dir_open ( dir_full, 0, &err );
-    if ( dh != NULL ) {
-        const gchar *name;
-        while ( ( name = g_dir_read_name ( dh ) ) != NULL ) {
-            char tmp[13];
-            gboolean hl = FALSE;
-            unicard_sfn_make ( name, style, &ctx, tmp, &hl );
-            if ( 0 == strcmp ( name, basename ) ) {
-                memcpy ( out, tmp, sizeof ( tmp ) );
-                if ( out_has_lfn ) *out_has_lfn = hl;
-                g_dir_close ( dh );
-                unicard_sfn_ctx_clear ( &ctx );
-                return;
-            }
+    char **names = unicard_hostfs_dir_names ( dir_full, NULL );
+    for ( char **name = names; name && *name; name++ ) {
+        char tmp[13];
+        gboolean hl = FALSE;
+        unicard_sfn_make ( *name, style, &ctx, tmp, &hl );
+        if ( 0 == strcmp ( *name, basename ) ) {
+            memcpy ( out, tmp, sizeof ( tmp ) );
+            if ( out_has_lfn ) *out_has_lfn = hl;
+            g_strfreev ( names );
+            unicard_sfn_ctx_clear ( &ctx );
+            return;
         }
-        g_dir_close ( dh );
     }
-    if ( err != NULL ) g_error_free ( err );
+    g_strfreev ( names );
     unicard_sfn_ctx_clear ( &ctx );
 
     /* Fallback: alias bez kolizního kontextu. */

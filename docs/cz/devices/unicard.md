@@ -573,6 +573,9 @@ změny):
 
 Všechny firmwary:
 
+- Pořadí výpisu adresáře je dané emulátorem, ne pořadím položek na FAT: podle
+  jména bez ohledu na velikost písmen, u uc3 navíc adresáře první. Aliasy
+  `~1` se přidělují v tomto pořadí.
 - Příkazy karty (OPEN, CLOSE, SEEK, zápis bajtu, který zaplní stránku na SD,
   MOUNT, UNLINK, ...) jsou hotové hned; čekací stavy se modelují jen
   u jednoho přístupu na port (viz Čekací stavy karty). Skutečná karta drží
@@ -588,8 +591,6 @@ Všechny firmwary:
 
 Firmware uc3 (0.37 a 0.26):
 
-- Pořadí výpisu adresáře je dané emulátorem (adresáře první, pak jména), ne
-  pořadím položek na FAT; aliasy `~1` se přidělují v tomto pořadí.
 - Jména, která na FAT být nemohou (neplatné znaky, dvě jména lišící se jen
   velikostí písmen, jméno končící tečkou nebo mezerou), ve výpisu chybí.
   Soubor se jménem dlouhým přesně 32 znaků jde najít jen přes alias 8.3.

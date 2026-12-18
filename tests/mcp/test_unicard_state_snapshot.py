@@ -161,7 +161,7 @@ def ini(tmp, name, fw, sd, history):
     path = cfg / "test.ini"
     path.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n"
                     f"[REPLAY]\nhistory = {history}\n"
-                    "[UNICARD]\n"
+                    "[UNICARD]\nsd_min_free_mb = 0\n"
                     f"connected = 1\nfirmware = {fw}\nsd_root = {sd}\n"
                     "runtime_check_on_connect = 0\n", encoding="utf-8")
     return cfg, path

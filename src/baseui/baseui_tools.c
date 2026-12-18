@@ -259,6 +259,46 @@ int baseui_tools_file_rename(char *path, char *oldname, char *newname)
  *
  */
 
+/**
+ * @brief Další znak jména pro porovnání bez ohledu na velikost písmen.
+ *
+ * Bajt, který není platné UTF-8 (jméno souboru v Linuxu může být libovolné),
+ * dostane hodnotu nad rozsahem Unicode, pořadí tak zůstane úplné.
+ * @param[in,out] p Ukazatel do jména (ne na konec), posune se za znak.
+ * @return Velké písmeno znaku.
+ */
+static gunichar baseui_tools_name_next(const char **p)
+{
+    gunichar c = g_utf8_get_char_validated(*p, -1);
+    if ((c == (gunichar)-1) || (c == (gunichar)-2))
+    {
+        c = 0x110000u + (uint8_t)**p;
+        (*p)++;
+        return c;
+    };
+    *p = g_utf8_next_char(*p);
+    return g_unichar_toupper(c);
+}
+
+int baseui_tools_name_casecmp(const char *a, const char *b)
+{
+    while (*a && *b)
+    {
+        gunichar ca = baseui_tools_name_next(&a);
+        gunichar cb = baseui_tools_name_next(&b);
+        if (ca != cb) return (ca < cb) ? -1 : 1;
+    };
+    return (*a != 0) - (*b != 0);
+}
+
+gint baseui_tools_name_sort(gconstpointer a, gconstpointer b)
+{
+    const char *na = *(const char *const *)a;
+    const char *nb = *(const char *const *)b;
+    int r = baseui_tools_name_casecmp(na, nb);
+    return r ? r : strcmp(na, nb);
+}
+
 BASEUI_TOOLS_DIR_HANDLE *baseui_tools_dir_open(char *path)
 {
     return g_dir_open(path, 0, &g_baseui_tools_error);

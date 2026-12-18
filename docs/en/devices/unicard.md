@@ -640,6 +640,9 @@ other ports):
 
 All firmware:
 
+- The order of a directory listing comes from the emulator, not from the
+  order of the entries on the FAT: by name regardless of letter case, with
+  uc3 also directories first. `~1` aliases are assigned in this order.
 - Card commands (OPEN, CLOSE, SEEK, writing the byte that fills a page on
   the SD, MOUNT, UNLINK, ...) finish at once; wait states are modelled only
   for a single port access (see Wait states of the card). The real card
@@ -656,9 +659,6 @@ All firmware:
 
 Firmware uc3 (0.37 and 0.26):
 
-- The order of a directory listing comes from the emulator (directories
-  first, then names), not from the order of the entries on the FAT; `~1`
-  aliases are given in this order.
 - Names that cannot be on a FAT (invalid characters, two names that differ
   only in letter case, a name ending with a dot or a space) are missing from
   the listing. A file whose name is exactly 32 characters long can only be

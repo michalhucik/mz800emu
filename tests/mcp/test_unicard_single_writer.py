@@ -324,7 +324,7 @@ def case_n13(exe, base, choice, card_on=False):
                    f"[QDISK]\nmz1f11_connected = {active}\nmz1f11_type = {kind}\n"
                    f"mz1f11_std_filepath = {user_qd.as_posix()}\n"
                    f"mz1f11_virtual_filepath = {folder.as_posix()}\n"
-                   f"[UNICARD]\nconnected = 0\nfirmware = uc3-0.37\nsd_root = {sd.as_posix()}\n"
+                   f"[UNICARD]\nsd_min_free_mb = 0\nconnected = 0\nfirmware = uc3-0.37\nsd_root = {sd.as_posix()}\n"
                    "runtime_check_on_connect = 0\nnet_cable = 0\nboot_srom = 1\n", encoding="utf-8")
 
     def qd(emu):
