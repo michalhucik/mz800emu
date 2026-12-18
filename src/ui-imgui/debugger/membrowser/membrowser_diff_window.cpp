@@ -533,7 +533,7 @@ static const char *export_blocked_reason ( void )
  * @param path Cesta (UTF-8, otevře se g_fopen()).
  * @return true = soubor zapsán; false = některá strana nemá data
  *         (export_blocked_reason(), soubor se neotevře) nebo soubor nejde
- *         otevřít (modál Export Error).
+ *         otevřít či zapsat (modál Export Error).
  */
 static bool export_write ( const char *path )
 {
@@ -570,7 +570,13 @@ static bool export_write ( const char *path )
         std::fprintf ( fp, "#\n# (tail mismatch: size_a=%llu vs size_b=%llu)\n", ( unsigned long long ) s_diff.stats.size_a,
                        ( unsigned long long ) s_diff.stats.size_b );
     }
-    std::fclose ( fp );
+    bool ok = std::ferror ( fp ) == 0;
+    if ( std::fclose ( fp ) != 0 ) ok = false; /* data z vyrovnávací paměti CRT jdou na disk až tady */
+    if ( !ok ) {
+        std::snprintf ( s_diff.export_error, sizeof ( s_diff.export_error ), "%s", _ ( "Save failed (I/O error)" ) );
+        s_diff.export_error_open = true;
+        return false;
+    }
     gchar *base = g_path_get_basename ( path );
     std::snprintf ( s_diff.message, sizeof ( s_diff.message ), _ ( "Exported %llu lines to %s" ),
                     ( unsigned long long ) ctx.emitted, base ? base : path );

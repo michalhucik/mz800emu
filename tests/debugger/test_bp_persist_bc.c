@@ -250,7 +250,7 @@ void test_bc_v1_to_v1_5_round_trip ( void ) {
     TEST_ASSERT_EQUAL_INT ( 2, (int) breakpoints_count ( ) );
 
     /* Phase 2: save (= dostane V1.5 schema). */
-    breakpoints_save_to_filepath ( resolved );
+    TEST_ASSERT_TRUE ( breakpoints_save_to_filepath ( resolved ) );
 
     /* Phase 3: wipe + load - musí matchovat. */
     breakpoints_clear_all ( );
@@ -329,7 +329,7 @@ void test_bc_groups_cycle_idempotent_after_save_reload ( void ) {
     breakpoints_load_from_filepath ( resolved );
 
     /* Save (= dostane sanitized state). */
-    breakpoints_save_to_filepath ( resolved );
+    TEST_ASSERT_TRUE ( breakpoints_save_to_filepath ( resolved ) );
 
     /* Wipe + load znovu - cykly už nebudou. */
     breakpoints_clear_all ( );
@@ -435,7 +435,7 @@ void test_bc_origin_field_roundtrip ( void ) {
                                                  "test_bp_origin_rt.bpt" );
     TEST_ASSERT_NOT_NULL ( resolved );
 
-    breakpoints_save_to_filepath ( resolved );
+    TEST_ASSERT_TRUE ( breakpoints_save_to_filepath ( resolved ) );
 
     breakpoints_clear_all ( );
     g_breakpoints.next_id = 1;
@@ -460,6 +460,18 @@ void test_bc_origin_field_roundtrip ( void ) {
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení breakpointů hlásí chybu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+void test_save_disk_full ( void ) {
+    TEST_ASSERT_FALSE ( breakpoints_save_to_filepath ( "/dev/full" ) );
+}
+#endif
+
+
 int main ( int argc, char *argv[] ) {
     mztest_parse_args ( argc, argv );
     mztest_init ( );
@@ -480,6 +492,9 @@ int main ( int argc, char *argv[] ) {
 
     /* V1.D.2.C - cmd_origin field persist */
     RUN_TEST ( test_bc_origin_field_roundtrip );
+#ifdef __linux__
+    RUN_TEST ( test_save_disk_full );
+#endif
 
     int result = UNITY_END ( );
 

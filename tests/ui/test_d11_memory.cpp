@@ -776,6 +776,128 @@ static void test_nav_keys_ignored_in_text_field(void)
 }
 
 /**
+ * @brief Navigační klávesy hex pohledu patří jen jemu: kurzor navigace ImGui nepřejde na prvek lišty a Enter ho nestiskne.
+ *
+ * Prvek lišty, na který se naposledy kliklo, zůstává vybraný pro navigaci ImGui. Šipka, kterou si okno
+ * nepřivlastní, posune kurzor hex pohledu a zároveň tuto navigaci.
+ */
+static void test_nav_keys_do_not_move_imgui_nav(void)
+{
+    membrowser_window_show_at(REGION_KIND_LOGICAL, 0, 0x8000);
+    mt_frames(3);
+    st_MEMBROWSER_STATE *st = membrowser_window_test_state(0);
+    mt_click_mark("mb.page_next");
+    mt_frames(2);
+    const uint32_t start = mt_cursor(0);
+    ImGuiID nav = GImGui->NavId;
+
+    const ImGuiKey keys[] = { ImGuiKey_RightArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_UpArrow,
+                              ImGuiKey_PageDown, ImGuiKey_PageUp };
+    uint32_t last = start;
+    for (ImGuiKey k : keys) {
+        mt_key(k, false);
+        mt_frames(2);
+        TEST_ASSERT_TRUE_MESSAGE(mt_cursor(0) != last, ImGui::GetKeyName(k));
+        last = mt_cursor(0);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(nav, GImGui->NavId, ImGui::GetKeyName(k));
+        TEST_ASSERT_FALSE_MESSAGE(GImGui->NavCursorVisible, ImGui::GetKeyName(k));
+    }
+    TEST_ASSERT_EQUAL_HEX32(start, last);
+
+    /* v nabídkové liště (po stisku samotného Alt) patří šipky jí, ne hex pohledu */
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Alt, true);
+    io.AddKeyEvent(ImGuiKey_LeftAlt, true);
+    mt_frames(2);
+    io.AddKeyEvent(ImGuiMod_Alt, false);
+    io.AddKeyEvent(ImGuiKey_LeftAlt, false);
+    mt_frames(2);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(ImGuiNavLayer_Menu, GImGui->NavLayer, "Alt moves the navigation to the menu bar");
+    const ImGuiID menu = GImGui->NavId;
+    mt_key(ImGuiKey_RightArrow, false);
+    mt_frames(2);
+    TEST_ASSERT_TRUE_MESSAGE(menu != GImGui->NavId, "the arrow moves along the menu bar");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(start, mt_cursor(0), "the hex cursor stays");
+    mt_key(ImGuiKey_Escape, false);
+    mt_frames(2);
+    TEST_ASSERT_EQUAL_INT(ImGuiNavLayer_Main, GImGui->NavLayer);
+    ImGui::SetNavCursorVisible(false);
+    nav = GImGui->NavId;
+
+    /* v editaci přepíná Tab sloupec a navigaci ImGui také nehýbe */
+    st->edit_enabled = true;
+    st->edit_mode = MEMBROWSER_EDIT_HEX;
+    mt_frames(2);
+    mt_key(ImGuiKey_Tab, false);
+    mt_frames(2);
+    TEST_ASSERT_EQUAL_INT(MEMBROWSER_EDIT_ASCII, st->edit_mode);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(nav, GImGui->NavId, "Tab in Edit must not move the ImGui navigation");
+    TEST_ASSERT_FALSE(GImGui->NavCursorVisible);
+    st->edit_mode = MEMBROWSER_EDIT_HEX;
+    st->edit_enabled = false;
+    mt_frames(1);
+}
+
+/**
+ * @brief Stiskne kombinaci modifikátorů se znakem ve frontě (dva snímky).
+ * @param ctrl   true = Ctrl.
+ * @param alt    true = Alt.
+ * @param ralt   true = navíc klávesa pravý Alt.
+ * @param c      Znak, který systém pošle jako text.
+ */
+static void mt_char_with_mods(bool ctrl, bool alt, bool ralt, unsigned c)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    if (alt) io.AddKeyEvent(ImGuiMod_Alt, true);
+    if (ralt) io.AddKeyEvent(ImGuiKey_RightAlt, true);
+    mt_frame();
+    io.AddInputCharacter(c);
+    mt_frame();
+    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    if (alt) io.AddKeyEvent(ImGuiMod_Alt, false);
+    if (ralt) io.AddKeyEvent(ImGuiKey_RightAlt, false);
+    mt_frames(2);
+}
+
+static void mt_main_ready(uint32_t addr, bool edit);
+
+/**
+ * @brief Editace ASCII zapíše znak psaný přes AltGr (ve Windows Ctrl + Alt, jinde pravý Alt); samotné Ctrl a Alt ne.
+ */
+static void test_ascii_edit_altgr(void)
+{
+    mt_main_ready(0x8000, true);
+    st_MEMBROWSER_STATE *st = membrowser_window_test_state(0);
+    st->edit_mode = MEMBROWSER_EDIT_ASCII;
+    mt_frames(2);
+
+    const struct { bool ctrl, alt, ralt; unsigned c; bool writes; } cases[] = {
+        { true, true, false, '@', true },   { true, true, true, '{', true },  { false, true, true, '#', true },
+        { true, false, false, 'f', false }, { false, true, false, 'e', false },
+    };
+    for (const auto &t : cases) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "ctrl %d alt %d right alt %d char %c", t.ctrl, t.alt, t.ralt, (int)t.c);
+        const uint32_t at = mt_cursor(0);
+        const uint8_t before = mt_peek(at);
+        mt_char_with_mods(t.ctrl, t.alt, t.ralt, t.c);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(t.writes ? (uint8_t)t.c : before, mt_peek(at), msg);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(t.writes ? at + 1 : at, mt_cursor(0), msg);
+    }
+
+    /* ve sloupci hex znak přes AltGr nic nezapíše */
+    st->edit_mode = MEMBROWSER_EDIT_HEX;
+    mt_frames(1);
+    const uint32_t at = mt_cursor(0);
+    const uint8_t before = mt_peek(at);
+    mt_char_with_mods(true, true, false, 'a');
+    TEST_ASSERT_EQUAL_HEX8(before, mt_peek(at));
+    st->edit_enabled = false;
+    mt_frames(1);
+}
+
+/**
  * @brief Klikne pravým tlačítkem do bodu (čtyři snímky); myš zůstane na místě.
  * @param x Vodorovně v px obrazovky.
  * @param y Svisle v px obrazovky.
@@ -2277,6 +2399,14 @@ static void test_mb_search_panel(void)
     TEST_ASSERT_TRUE_MESSAGE(rows > 0 && rows < 40, "the results table must draw only the visible rows");
     mt_click_mark("mb.search_result1");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x1010, mt_cursor(0), "a click on a result moves the cursor");
+    /* klik těsně u společné hrany řádků vybere řádek pod myší, ne sousední */
+    const float edge = ui_px(UI_TOOL_ROW_H);
+    const ImVec4 r0 = ui_test_rect("mb.search_result0");
+    const float x = (r0.x + r0.z) * 0.5f, boundary = (r0.y + r0.w) * 0.5f + edge * 0.5f;
+    mt_click_at(x, boundary - 2.0f);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x1000, mt_cursor(0), "a click just above the edge belongs to the upper row");
+    mt_click_at(x, boundary + 2.0f);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x1010, mt_cursor(0), "a click just below the edge belongs to the lower row");
     st->search_results_count = 0;
     st->search_results_visible = 0;
     st->search_panel_open = false;
@@ -3750,6 +3880,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_file_dialog_ctrl_a_single);
     RUN_TEST(test_scroll_kept_with_two_instances);
     RUN_TEST(test_nav_keys_ignored_in_text_field);
+    RUN_TEST(test_nav_keys_do_not_move_imgui_nav);
+    RUN_TEST(test_ascii_edit_altgr);
     RUN_TEST(test_click_in_menu_keeps_cursor);
     RUN_TEST(test_keys_under_modal_and_combo);
     RUN_TEST(test_click_last_byte_of_row);

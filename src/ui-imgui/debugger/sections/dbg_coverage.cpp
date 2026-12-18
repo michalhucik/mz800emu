@@ -429,7 +429,7 @@ void render_row(const st_COVERAGE_SNAPSHOT *s, size_t ri, const st_COVERAGE_ROW 
     ImGui::PushID((int)ri);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-    if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+    if (ImGui::Selectable("##row", selected, UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap,
                           ImVec2(0.0f, ui_px(UI_TOOL_ROW_H)))) {
         g_cv.has_sel = true;
         g_cv.sel_pc = r->pc;

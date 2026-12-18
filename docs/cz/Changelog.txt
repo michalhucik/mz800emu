@@ -1,3 +1,17 @@
+	- BUGFIX: Ukládání souborů - když se při ukládání zaplnil disk, emulátor mohl ohlásit úspěch, ačkoli soubor nebyl celý (i ve verzi 2.0.8). Týkalo se to breakpointů, záložek, watchů, symbolů, poznámek a výřezů z Memory Browseru, exportu porovnání pamětí, obsahu MemExt, zkrácených souborů MZF, Memory Heatmap a trace. Nově se ohlásí chyba.
+	
+	- BUGFIX: Memory Browser - šipky, Page Up, Page Down, Home, End a v editaci Tab hýbaly kromě kurzoru i výběrem prvků okna a Enter pak mohl stisknout tlačítko v liště (i ve verzi 2.0.8). Nově patří jen hex pohledu. V editaci ASCII jde nově psát i znaky přes AltGr (@, #, {, } a další). Viz debugger/memory-browser/edit-tools.md.
+	
+	- BUGFIX: Tabulky nástrojů - klik těsně nad spodní hranou řádku vybral řádek pod ním (i ve verzi 2.0.8). Týkalo se to oken Breakpoints, Disassembler, Event Viewer, I/O Ports, Memory Search, Stack Regions a Profiler, pokrytí kódu, zásobníku volání a výsledků hledání v Memory Browseru. Nově se vybere řádek pod myší.
+	
+	- BUGFIX: Souborový dialog - po odebrání upravované záložky v panelu Places se úprava přesunula na sousední záložku, pole ale drželo jméno odebrané a sousední se jím mohla přejmenovat (i ve verzi 2.0.8). Nově úprava odebráním skončí.
+	
+	- BUGFIX: Virtual CMT - v Linuxu pod X11 okno nepřijalo soubor přetažený z programu, který ho předá jako text s cestou (i ve verzi 2.0.8). Nově ho přijme stejně jako jiný přetažený soubor. Viz devices/cmt.md.
+	
+	- BUGFIX: Okna nástrojů - v Linuxu pod X11 mohla po zavření dialogu klávesou nebo po otevření zkratkou zůstat pro okna nástrojů klávesa nebo Ctrl jako držené, klik do neaktivního okna nebral držený Ctrl a Shift a v okně, které správce oken posunul jinam, šly kliky vedle (i ve verzi 2.0.8).
+	
+	- BUGFIX: Open Output Folder - ve Windows se složka snímků, videa, zvuku ani logů PSG neotevřela, když její cesta obsahovala písmena s diakritikou nebo jiná mimo ASCII (i ve verzi 2.0.8). Nově se otevře.
+	
 	- BUGFIX: MCP - na vytíženém počítači se příkaz poslaný hned po odpovědi na pause, run nebo reset mohl provést dřív, než se předchozí projevil (i ve verzi 2.0.8): krok po pause se neprovedl, zápis do paměti při záznamu vstupů byl odmítnutý a run s počtem snímků neodpověděl. Nově každý příkaz vidí dokončený výsledek předchozího. Za běhu se tak každý příkaz poslaný až po odpovědi na předchozí provede v jiném snímku; data z jednoho okamžiku dává dál emu_state_observe.
 	
 	- BUGFIX: Quick Disk - virtuální disk (Mount Directory..., --qd <adresář>) měl soubory v pořadí, v jakém je vrátil systém, v Linuxu tedy prakticky náhodném (i ve verzi 2.0.8). Nově jsou seřazené podle jména bez ohledu na velikost písmen. Viz devices/qdisk.md.

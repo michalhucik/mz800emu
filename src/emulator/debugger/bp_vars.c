@@ -433,7 +433,11 @@ bool bp_vars_save_to_filepath ( const char *path, char *errbuf, size_t errbuf_si
                               resolved, wrote, (size_t) len );
             ok = false;
         };
-        fclose ( fp );
+        /* data z vyrovnávací paměti CRT jdou na disk až tady (plný disk) */
+        if ( fclose ( fp ) != 0 && ok ) {
+            bp_vars_set_err ( errbuf, errbuf_size, "cannot finish writing '%s'", resolved );
+            ok = false;
+        };
     };
 
     g_free ( out );

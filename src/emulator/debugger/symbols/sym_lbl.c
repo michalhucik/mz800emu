@@ -183,7 +183,7 @@ int sym_db_save_lbl ( const char *path ) {
     };
 
     int err = ferror ( fp );
-    fclose ( fp );
+    if ( fclose ( fp ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     if ( err ) return -1;
     (void) written;  /* informativní, neexponujeme */
     return 0;

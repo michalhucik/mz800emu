@@ -663,7 +663,7 @@ static void ms_table(void) {
             /* položka přes celý řádek nese výběr a kontextové menu; texty buněk se kreslí přes ni */
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-            if (ImGui::Selectable("##row", sel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+            if (ImGui::Selectable("##row", sel, UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap,
                                   ImVec2(0.0f, row_h))) {
                 s_sel_valid = true;
                 s_sel = off;

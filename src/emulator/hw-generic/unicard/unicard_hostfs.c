@@ -371,7 +371,9 @@ FRESULT unicard_file_open ( st_UNICARD_FILE *file, char *filepath, uint8_t fa_mo
             /* Cesta k DSK se čte z FDC spravovaného Unicard API; NONE -> NULL. */
             const char *dsk_filepath = unicard_managed_fdc_dsk_filepath ( drive_id );
             FILE *fh = g_fopen ( full_filepath, "wb" );
-            if ( ( dsk_filepath ) && dsk_filepath[0] != 0x00 ) {
+            if ( !fh ) {
+                fprintf ( stderr, "%s():%d - Can't create file '%s'\n", __func__, __LINE__, full_filepath );
+            } else if ( ( dsk_filepath ) && dsk_filepath[0] != 0x00 ) {
                 int len = strlen ( unicard_get_sd_root_dirpath ( ) );
                 if ( 0 == strncmp ( dsk_filepath, unicard_get_sd_root_dirpath ( ), len ) ) {
                     fprintf ( fh, "%s\n", &dsk_filepath[len] );
@@ -381,7 +383,7 @@ FRESULT unicard_file_open ( st_UNICARD_FILE *file, char *filepath, uint8_t fa_mo
                     baseui_tools_mem_free ( basename );
                 };
             };
-            fclose ( fh );
+            if ( fh ) fclose ( fh );
         };
     };
 

@@ -254,7 +254,7 @@ static int do_flush_chunk ( st_TLOG_WRITER *w,
 
     size_t wrote = fwrite ( w->buffer, 1, w->buffer_used, fp );
     int err = ferror ( fp );
-    fclose ( fp );
+    if ( fclose ( fp ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
 
     if ( wrote != w->buffer_used || err ) {
         fprintf ( stderr, "[trace-suite] %s: short write to '%s' (%zu/%zu)\n",
@@ -448,7 +448,7 @@ int tlog_writer_update_meta ( st_TLOG_WRITER *w, const char *header_extra )
         size_t wrote = fwrite ( out, 1, len, fp );
         if ( wrote != len ) rc = -1;
         if ( ferror ( fp ) ) rc = -1;
-        fclose ( fp );
+        if ( fclose ( fp ) != 0 ) rc = -1;
         /* 0019 v3: manifest <name>.json reálně zapsán -> kumulativní disk čítač. */
         if ( rc == 0 ) tlog_common_disk_bytes_add ( (uint64_t) wrote );
     }

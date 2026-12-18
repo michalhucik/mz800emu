@@ -546,8 +546,9 @@ int unicard_init_sd_file ( const char *filepath, const uint8_t *src, uint32_t si
 
         uint32_t write_len = 0;
         int ret = fs_layer_fwrite ( &fh, (uint8_t*) src, size, &write_len );
-        fclose ( fh );
-        if ( ( ret != FS_LAYER_FR_OK ) || ( write_len != size ) ) {
+        /* data z vyrovnávací paměti CRT jdou na disk až při zavření (plný disk) */
+        const bool closed = ( fclose ( fh ) == 0 );
+        if ( ( ret != FS_LAYER_FR_OK ) || ( write_len != size ) || !closed ) {
             fprintf ( stderr, "%s():%d - Can't write file '%s'\n", __func__, __LINE__, filepath_locale );
             g_free ( filepath_locale );
             return EXIT_FAILURE;

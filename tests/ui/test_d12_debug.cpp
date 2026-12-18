@@ -1106,6 +1106,64 @@ static void test_igfd_places_group_child_id(void)
 }
 
 /**
+ * @brief Odebrání upravované záložky souborového dialogu úpravu ukončí a sousední záložku nepřejmenuje.
+ *
+ * Dřív se úprava přesunula na sousední záložku, ale pole dál drželo jméno odebrané.
+ */
+static void test_igfd_remove_place_ends_edit(void)
+{
+    ImGuiContext *ctx = dt_context_create();
+    {
+        IGFD::FileDialog dlg;
+        static const char *k_group = "Places edit";
+        TEST_ASSERT_TRUE(dlg.AddPlacesGroup(k_group, 1, true, true));
+        auto *group = dlg.GetPlacesGroupPtr(k_group);
+        TEST_ASSERT_NOT_NULL(group);
+        TEST_ASSERT_TRUE(group->AddPlace("first", ".", true));
+        TEST_ASSERT_TRUE(group->AddPlace("second", "..", true));
+        dlg.SetPlacesPaneShown(true);
+        IGFD::FileDialogConfig cfg;
+        cfg.path = ".";
+        dlg.OpenDialog("dt_places_edit", "Places edit test", ".txt", cfg);
+        auto frames = [&](int n) {
+            for (int i = 0; i < n; i++) {
+                ImGui::NewFrame();
+                ImGui::SetNextWindowPos(ImVec2(50.0f, 50.0f));
+                ImGui::SetNextWindowSize(ImVec2(900.0f, 600.0f));
+                (void)dlg.Display("dt_places_edit");
+                ImGui::EndFrame();
+            }
+        };
+        frames(3);
+        group->selectedPlaceForEdition = 0;
+        snprintf(group->editBuffer, sizeof(group->editBuffer), "%s", "first");
+        frames(2);
+        ImGuiWindow *child = NULL;
+        for (ImGuiWindow *w : GImGui->Windows) {
+            if (strstr(w->Name, "Places edit##group_child")) child = w;
+        }
+        TEST_ASSERT_NOT_NULL(child);
+        /* druhé tlačítko prvního řádku skupiny (za "+") */
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float btn_w = ImGui::CalcTextSize(ICON_IGFD_REMOVE).x + style.FramePadding.x * 2.0f;
+        ImGuiIO &io = ImGui::GetIO();
+        io.AddMousePosEvent(child->Pos.x + btn_w * 1.5f + style.ItemSpacing.x, child->Pos.y + ImGui::GetFrameHeight() * 0.5f);
+        frames(2);
+        io.AddMouseButtonEvent(0, true);
+        frames(1);
+        io.AddMouseButtonEvent(0, false);
+        frames(3);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, (int)group->places.size(), "the edited place is removed");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, group->selectedPlaceForEdition, "the removal ends the edit");
+        TEST_ASSERT_EQUAL_STRING("second", group->places[0].name.c_str());
+        dlg.Close();
+        ImGui::NewFrame();
+        ImGui::EndFrame();
+    }
+    dt_context_destroy(ctx);
+}
+
+/**
  * @brief S7 Z7: najetí na pravý text stavového řádku PSG Audio Scope (Time, Notes) ukáže jeho bublinu.
  *
  * Okno volalo ui_tooltip(), který čeká na hover posledního prvku; tím je
@@ -2455,6 +2513,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_psg_scope_channel3_noise_label);
     RUN_TEST(test_psg_scope_status_right_tooltip);
     RUN_TEST(test_igfd_places_group_child_id);
+    RUN_TEST(test_igfd_remove_place_ends_edit);
     RUN_TEST(test_psg_scope_logs_section);
     RUN_TEST(test_psg_scope_tooltip_only_over_window);
     RUN_TEST(test_psg_scope_roll_visible_on_open);

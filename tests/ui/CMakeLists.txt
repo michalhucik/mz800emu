@@ -23,6 +23,15 @@ mz_add_test(ui-x11-mouse-fix
     LABELS   "ui"
 )
 
+# Otevření složky ve správci souborů: adresa file:// s písmeny mimo ASCII (ve Windows napřímo).
+mz_add_test(ui-open-folder
+    TYPE     UI
+    SOURCES  test_open_folder.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/open_folder.cpp
+    LIBS     mzlib_imgui
+    LABELS   "ui"
+)
+
 # Rozmístění oken nástrojů na monitoru hlavního okna (sdl-fixes): výběr monitoru.
 mz_add_test(ui-auto-layout-monitor
     TYPE     UI
@@ -183,6 +192,7 @@ mz_add_test(ui-functional
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_menu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/open_folder.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_setup_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_remote_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/menu_replay.cpp
@@ -1464,6 +1474,7 @@ mz_add_test(ui-d12-debug
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/vkbd_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui/vkbd/ui_vkbd.c
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/psg_audio_scope_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/open_folder.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/psg_wave_draw.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/plotter/plotter_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/devices/menu_printer.cpp

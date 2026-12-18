@@ -706,6 +706,19 @@ void test_filter_addr_hex_match ( void ) {
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení symbolů hlásí chybu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+void test_save_lbl_disk_full ( void ) {
+    sym_db_add_user_label ( 0x4000, "main_loop", NULL );
+    TEST_ASSERT_EQUAL_INT ( -1, sym_db_save_lbl ( "/dev/full" ) );
+}
+#endif
+
+
 /* ========================================================================= */
 /*  MAIN                                                                     */
 /* ========================================================================= */
@@ -743,6 +756,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_bulk_delete_iteration );
     RUN_TEST ( test_add_user_label_overwrites_to_lbl );
     RUN_TEST ( test_filter_addr_hex_match );
+#ifdef __linux__
+    RUN_TEST ( test_save_lbl_disk_full );
+#endif
 
     int result = UNITY_END ( );
 

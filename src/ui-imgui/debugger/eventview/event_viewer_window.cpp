@@ -2915,7 +2915,7 @@ static void evw_render_log_row ( const st_EVENTLOG_EVENT *e, uint64_t seq, unsig
     const ImVec2 pos = ImGui::GetCursorScreenPos ( );
     ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
     if ( ImGui::Selectable ( "##row", selected,
-                             ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap
+                             UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap
                              | ImGuiSelectableFlags_AllowDoubleClick,
                              ImVec2 ( 0.0f, row_h ) ) ) {
         s_state.selected_seq = seq;

@@ -3256,9 +3256,9 @@ bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogIntern
                         ImGui::SameLine();
                         if (IMGUI_BUTTON(removePlaceButtonString "##ImGuiFileDialogRemovePlace")) {
                             group_ptr->places.erase(group_ptr->places.begin() + group_ptr->selectedPlaceForEdition);
-                            if (group_ptr->selectedPlaceForEdition == (int)group_ptr->places.size()) {
-                                --group_ptr->selectedPlaceForEdition;
-                            }
+                            /* mz800emu: odebráním úprava končí. Původně se přesunula na sousední záložku, ale
+                             * editBuffer dál držel jméno odebrané: potvrzení nebo psaní by sousední přejmenovalo. */
+                            group_ptr->selectedPlaceForEdition = -1;
                         }
                         if (group_ptr->selectedPlaceForEdition >= 0 && group_ptr->selectedPlaceForEdition < (int)group_ptr->places.size()) {
                             ImGui::SameLine();

@@ -484,7 +484,17 @@ void myimgui_event_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_data)
     };
 
     ImGui::SetCurrentContext(ctx);
-    ImGui_ImplSDL3_ProcessEvent(event);
+    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP)
+    {
+        /* opravy puštění klávesy pod X11 jen v kopii: emulovaná klávesnice dostane původní událost */
+        SDL_Event key_event = *event;
+        x11_key_fix_event(&key_event, win->sdl_window);
+        ImGui_ImplSDL3_ProcessEvent(&key_event);
+    }
+    else
+    {
+        ImGui_ImplSDL3_ProcessEvent(event);
+    }
     x11_mouse_fix_event(event);
     // ImGuiIO &io = ImGui::GetIO();
     // (void)io;
@@ -505,6 +515,7 @@ void myimgui_event_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_data)
         case SDL_EVENT_DROP_BEGIN:
         case SDL_EVENT_DROP_POSITION:
         case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_TEXT:
         case SDL_EVENT_DROP_COMPLETE:
             imgui_cmt_window_os_drop_event(event);
             break;
@@ -617,6 +628,8 @@ void myimgui_render_cb(SdlAppWindow *win, gpointer user_data)
     /* X11: poloha myši a puštění tlačítek z globálního stavu, dokud je tlačítko stisknuté
      * (jinak se tah okna nástroje zasekne, když kurzor vyjede z okna). */
     x11_mouse_fix_new_frame(win->sdl_window);
+    /* X11: okno nástroje, které správce oken posunul jinam, než ImGui počítá */
+    x11_viewport_pos_fix_new_frame();
     /* Změna ručního měřítka UI (menu, konfigurace) se přenáší sem: mimo
      * snímek, tedy i mimo kreslení overlay menu. */
     ui_scale_apply_pending();

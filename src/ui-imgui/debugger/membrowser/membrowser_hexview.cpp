@@ -1318,8 +1318,13 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
     ImGuiIO &io = ImGui::GetIO ( );
     /* Ignoruj edit data klávesy pokud Ctrl/Alt/Super modifier - kolize
      * s globální shortcut (Ctrl+F search, Alt+E toggle, atd.). Shift OK
-     * (kapitalizace ASCII chars přes InputQueueCharacters). */
-    if ( io.KeyCtrl || io.KeyAlt || io.KeySuper ) return;
+     * (kapitalizace ASCII chars přes InputQueueCharacters). Výjimka: AltGr
+     * ve sloupci ASCII (znaky @ # { } [ ] \ na české klávesnici). Ve Windows
+     * ho systém hlásí jako Ctrl + Alt, jinde jako pravý Alt; znak samotný
+     * přijde znakovou frontou. */
+    const bool altgr = io.KeyAlt && ( io.KeyCtrl || ImGui::IsKeyDown ( ImGuiKey_RightAlt ) );
+    if ( io.KeySuper ) return;
+    if ( ( io.KeyCtrl || io.KeyAlt ) && !( altgr && st->edit_mode == MEMBROWSER_EDIT_ASCII ) ) return;
 
     uint64_t pos = ( uint64_t ) st->cursor_addr;
     if ( pos >= total ) return;
@@ -1854,7 +1859,7 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
         }
         if ( ex_annot ) {
             if ( ImGui::MenuItem ( _L ( "Delete Annotation##mb_edit_annot_del" ) ) ) {
-                membrowser_annot_dialog_delete_at ( extras->region_kind,
+                membrowser_annot_dialog_delete_at ( st->instance_idx, extras->region_kind,
                                                   extras->sub_id,
                                                   ( uint32_t ) target );
             }

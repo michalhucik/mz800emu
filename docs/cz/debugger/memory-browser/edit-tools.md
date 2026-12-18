@@ -411,7 +411,9 @@ Detailní popis: [search](search.md).
 ## 9. ASCII edit
 
 V Edit mode + ASCII sub-mode hex view přijímá raw printable 7-bit ASCII
-(0x20..0x7E) přímo z klávesnice. Pro českou diakritiku a extended
+(0x20..0x7E) přímo z klávesnice, i znaky psané přes AltGr (na české
+klávesnici například `@`, `#`, `{`, `}`). Klávesy s Ctrl nebo levým Alt
+se do paměti nezapisují. Pro českou diakritiku a extended
 znaky je input silent skip - pro tyto znaky použij Char Inserter.
 
 

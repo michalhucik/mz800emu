@@ -62,7 +62,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <glib/gstdio.h>
 
 #include "libs/imgui/imgui.h"
 #include "libs/imgui/imgui_internal.h"
@@ -565,9 +564,7 @@ static char *bpt_default_filepath(void)
 /**
  * @brief Uloží breakpointy do souboru a výsledek napíše do stavového řádku.
  *
- * Funkce jádra výsledek nevracejí (chybu píší jen na stderr); úspěch se
- * proto posuzuje podle souboru: musí po uložení existovat a mít čas změny
- * z doby uložení. Neúplný zápis (plný disk) tím poznat nejde.
+ * Chybou je i neúplný zápis (plný disk); důvod píše jádro na stderr.
  *
  * @param path Cesta; NULL = výchozí soubor.
  */
@@ -579,12 +576,8 @@ static void bpt_action_save(const char *path)
         bpt_status(true, "%s", _("Save failed: no default file is set."));
         return;
     }
-    const gint64 before = g_get_real_time() / G_USEC_PER_SEC;
-    if (path) breakpoints_save_to_filepath(path);
-    else breakpoints_save_to_file();
-    GStatBuf st;
-    /* 2 s vůle na zrnitost času změny souborového systému */
-    if (g_stat(target, &st) == 0 && (gint64)st.st_mtime >= before - 2) bpt_status(false, _("Saved to %s"), target);
+    const bool ok = path ? breakpoints_save_to_filepath(path) : breakpoints_save_to_file();
+    if (ok) bpt_status(false, _("Saved to %s"), target);
     else bpt_status(true, _("Save failed: %s"), target);
     g_free(def);
 }
@@ -1197,7 +1190,7 @@ static bool bpt_row_begin(bool *enabled, void (*row_item)(void *), void *ctx)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::SetNextItemAllowOverlap();
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-    ImGui::Selectable("##row", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0.0f, ui_px(UI_TOOL_ROW_H)));
+    ImGui::Selectable("##row", false, UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0.0f, ui_px(UI_TOOL_ROW_H)));
     ImGui::PopStyleColor();
     ui_test_mark("bpt.row"); /* naposledy kreslený řádek tabulky */
     if (row_item) row_item(ctx);

@@ -422,8 +422,10 @@ Detailed description: [search](search.md).
 ## 9. ASCII edit
 
 In Edit mode + ASCII sub-mode the hex view accepts raw printable 7-bit
-ASCII (0x20..0x7E) directly from the keyboard. For Czech diacritics
-and extended characters the input is silent skip - for those characters
+ASCII (0x20..0x7E) directly from the keyboard, including characters
+typed with AltGr (on a Czech keyboard for example `@`, `#`, `{`, `}`).
+Keys with Ctrl or the left Alt are not written to memory. For Czech
+diacritics and extended characters the input is silent skip - for those characters
 use the Char Inserter.
 
 

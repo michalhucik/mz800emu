@@ -373,8 +373,10 @@ typedef struct st_CW_EDIT {
     bool os_pos_valid;              /**< os_pos je známá poloha během přetažení */
     ImVec2 os_pos;                  /**< poslední poloha přetažení (souřadnice ImGui) */
     double os_pos_time;             /**< ImGui::GetTime() poslední polohy (bez další polohy se čára po 1 s skryje) */
+    Uint32 os_last_window;          /**< okno poslední polohy tažení (SDL_WindowID; 0 = žádná); přežije prázdné puštění */
+    ImVec2 os_last_pos;             /**< poslední poloha tažení v okně os_last_window (souřadnice ImGui) */
     std::vector<std::string> os_files; /**< soubory přetažení v pořadí od SDL */
-    ImVec2 os_file_pos;             /**< poloha puštění (poslední SDL_EVENT_DROP_FILE) */
+    ImVec2 os_file_pos;             /**< poloha puštění (poslední soubor přetažení) */
     bool os_ready;                  /**< přetažení skončilo (SDL_EVENT_DROP_COMPLETE): soubory vyhodnotí kreslení okna */
     int os_ready_frame;             /**< ImGui::GetFrameCount() při os_ready (starší než 2 snímky se zahodí) */
 } st_CW_EDIT;
@@ -5569,6 +5571,54 @@ static bool cw_os_drop_pos ( const SDL_DropEvent *e, ImVec2 *pos, ImGuiViewport 
 }
 
 
+/**
+ * @brief Cesta k souboru z řádku přetaženého textu.
+ *
+ * @param line Řádek textu (UTF-8), okrajové bílé znaky se ignorují.
+ * @return Absolutní cesta k existujícímu souboru, nebo "" (adresa jiného stroje, jiné schéma,
+ *         relativní cesta, soubor neexistuje, obyčejný text).
+ */
+static std::string cw_os_drop_text_path ( const std::string &line )
+{
+    char *text = g_strstrip ( g_strdup ( line.c_str ( ) ) );
+    char *path = NULL;
+    if ( g_ascii_strncasecmp ( text, "file:", 5 ) == 0 ) {
+        char *host = NULL;
+        path = g_filename_from_uri ( text, &host, NULL );
+        if ( host && g_ascii_strcasecmp ( host, "localhost" ) != 0 ) g_clear_pointer ( &path, g_free );
+        g_free ( host );
+    } else if ( g_path_is_absolute ( text ) ) {
+        path = g_strdup ( text );
+    }
+    std::string out;
+    if ( path && g_file_test ( path, G_FILE_TEST_IS_REGULAR ) ) out = path;
+    g_free ( path );
+    g_free ( text );
+    return out;
+}
+
+
+/**
+ * @brief Přidá soubor do probíhajícího přetažení a zapíše polohu puštění.
+ *
+ * Chybějící polohu (0, 0) nahradí poslední polohou tažení v témž okně. Soubor nad
+ * cizím oknem (ne viewport ImGui) se ignoruje.
+ *
+ * @param e Událost puštění. @param path Cesta k souboru (neprázdná).
+ */
+static void cw_os_drop_add ( const SDL_DropEvent *e, const char *path )
+{
+    ImVec2 pos;
+    ImGuiViewport *vp = NULL;
+    if ( !cw_os_drop_pos ( e, &pos, &vp ) ) return;
+    if ( e->x == 0.0f && e->y == 0.0f && s_cw4.os_last_window != 0 && s_cw4.os_last_window == e->windowID ) pos = s_cw4.os_last_pos;
+    s_cw4.os_files.push_back ( path );
+    s_cw4.os_file_pos = pos;
+    ImGui::GetIO ( ).AddMouseViewportEvent ( vp->ID );
+    ImGui::GetIO ( ).AddMousePosEvent ( pos.x, pos.y );
+}
+
+
 void imgui_cmt_window_os_drop_event ( const union SDL_Event *event )
 {
     if ( !event || !ImGui::GetCurrentContext ( ) ) return;
@@ -5587,24 +5637,33 @@ void imgui_cmt_window_os_drop_event ( const union SDL_Event *event )
             s_cw4.os_active = true;
             s_cw4.os_pos_valid = true;
             s_cw4.os_pos = pos;
+            s_cw4.os_last_window = e->windowID;
+            s_cw4.os_last_pos = pos;
             s_cw4.os_pos_time = ImGui::GetTime ( );
             /* o okně pod kurzorem rozhodne ImGui (během tažení OS jinak polohu myši nedostává) */
             ImGui::GetIO ( ).AddMouseViewportEvent ( vp->ID );
             ImGui::GetIO ( ).AddMousePosEvent ( pos.x, pos.y );
             break;
         case SDL_EVENT_DROP_FILE:
-            if ( !e->data || !e->data[0] || !cw_os_drop_pos ( e, &pos, &vp ) ) break;
-            s_cw4.os_files.push_back ( e->data );
-            s_cw4.os_file_pos = pos;
-            ImGui::GetIO ( ).AddMouseViewportEvent ( vp->ID );
-            ImGui::GetIO ( ).AddMousePosEvent ( pos.x, pos.y );
+            if ( e->data && e->data[0] ) cw_os_drop_add ( e, e->data );
             break;
+        case SDL_EVENT_DROP_TEXT: {
+            /* ovladač x11 posílá text po řádcích, jiné celý: řádky se proto dělí i tady */
+            char **lines = g_strsplit_set ( e->data ? e->data : "", "\r\n", -1 );
+            for ( char **l = lines; *l; l++ ) {
+                const std::string path = cw_os_drop_text_path ( *l );
+                if ( !path.empty ( ) ) cw_os_drop_add ( e, path.c_str ( ) );
+            }
+            g_strfreev ( lines );
+            break;
+        }
         case SDL_EVENT_DROP_COMPLETE:
             s_cw4.os_active = false;
             s_cw4.os_pos_valid = false;
             if ( !s_cw4.os_files.empty ( ) ) {
                 s_cw4.os_ready = true;
                 s_cw4.os_ready_frame = ImGui::GetFrameCount ( );
+                s_cw4.os_last_window = 0; /* poloha patřila k tomuto puštění; prázdné ji nechá dalšímu */
             }
             break;
         default:

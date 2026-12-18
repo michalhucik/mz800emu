@@ -445,6 +445,18 @@ void test_default_filepath ( void ) {
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení záložek hlásí chybu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+void test_save_disk_full ( void ) {
+    TEST_ASSERT_FALSE ( bookmarks_save ( "/dev/full" ) );
+}
+#endif
+
+
 /* ========================================================================= */
 /*  Main                                                                     */
 /* ========================================================================= */
@@ -484,6 +496,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_merge_skip_duplicate );
     RUN_TEST ( test_save_load_origin_roundtrip );  /* V1.D.2.C */
     RUN_TEST ( test_default_filepath );
+#ifdef __linux__
+    RUN_TEST ( test_save_disk_full );
+#endif
 
     int result = UNITY_END ( );
 

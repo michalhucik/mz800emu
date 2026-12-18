@@ -28,6 +28,7 @@
 
 #include "membrowser_annot_dialog.h"
 #include "membrowser_annotations.h"
+#include "membrowser_status.h"
 
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
@@ -106,11 +107,22 @@ extern "C" void membrowser_annot_dialog_instance_closed ( int instance_idx )
 }
 
 
-extern "C" void membrowser_annot_dialog_delete_at ( int region_kind, int region_sub_id, uint32_t addr )
+/**
+ * @brief Uloží soubor poznámek; chybu zápisu (plný disk) ohlásí ve stavovém řádku okna.
+ * @param instance_idx Instance okna.
+ */
+static void annot_save ( int instance_idx )
+{
+    if ( membrowser_annotations_save_to_file ( s_persist_filename ) == 0 ) return;
+    membrowser_status_set ( instance_idx, MB_STATUS_SRC_FILE, UI_STATUS_ERROR, _ ( "Save failed (I/O error)" ) );
+}
+
+
+extern "C" void membrowser_annot_dialog_delete_at ( int instance_idx, int region_kind, int region_sub_id, uint32_t addr )
 {
     membrowser_annotations_remove ( region_kind, region_sub_id, addr );
     /* hned do souboru jako Save a Delete v modálu (dřív smazání z nabídky čekalo na konec programu) */
-    membrowser_annotations_save_to_file ( s_persist_filename );
+    annot_save ( instance_idx );
 }
 
 
@@ -202,10 +214,10 @@ extern "C" void membrowser_annot_dialog_render ( int instance_idx, int addr_digi
         membrowser_annotations_set ( s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr, s_dialog_text,
                                      rgba_f4_to_u32 ( s_dialog_color ) );
         /* hned do souboru, ať poznámka přežije pád */
-        membrowser_annotations_save_to_file ( s_persist_filename );
+        annot_save ( instance_idx );
         close = true;
     } else if ( del && !close ) {
-        membrowser_annot_dialog_delete_at ( s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr );
+        membrowser_annot_dialog_delete_at ( instance_idx, s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr );
         close = true;
     }
     if ( !close && ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;

@@ -52,6 +52,18 @@
 
 /** @brief Výška řádku tabulky nástroje (ui_tool_table_row()). */
 #define UI_TOOL_ROW_H 28.0f
+
+/**
+ * @brief Příznaky položky ImGui::Selectable() přes celý řádek tabulky nástroje (výška UI_TOOL_ROW_H).
+ *
+ * ImGui položku jinak svisle rozšíří o polovinu rozestupu prvků na každou
+ * stranu. Řádky tabulky nástroje na sebe přímo navazují (svislý okraj buněk je
+ * 0), takže by se sousední položky překryly a klik těsně nad společnou hranou
+ * by vybral řádek pod ní. Další příznaky se přidávají operátorem |.
+ *
+ * @note Vyžaduje imgui_internal.h (ImGuiSelectableFlags_NoPadWithHalfSpacing).
+ */
+#define UI_TOOL_ROW_SELECTABLE_FLAGS (ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_NoPadWithHalfSpacing)
 /** @brief Vodorovný vnitřní okraj buňky tabulky nástroje. */
 #define UI_TOOL_CELL_PAD_X 8.0f
 /** @brief Výška stavového řádku včetně linky nad ním. */
@@ -951,7 +963,7 @@ bool ui_notice_bar(const char *id, const char *text, const char *action, const c
  *
  * Na rozdíl od ui_tool_cell_text() buňka není položkou s chováním tlačítka,
  * takže klik projde na položku přes celý řádek (výběr řádku přes
- * ImGui::Selectable() se ImGuiSelectableFlags_SpanAllColumns), kterou okno
+ * ImGui::Selectable() s UI_TOOL_ROW_SELECTABLE_FLAGS), kterou okno
  * kreslí před buňkami. Text zarovnaný vlevo se při přetečení zkrátí
  * výpustkou.
  *

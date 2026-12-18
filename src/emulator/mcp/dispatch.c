@@ -10316,9 +10316,9 @@ static bool _b64_to_tempfile(const char *b64, char **out_path) {
         return false;
     }
     size_t written = fwrite(decoded, 1, decoded_len, fp);
-    fclose(fp);
+    const bool closed = (fclose(fp) == 0); /* data z vyrovnávací paměti CRT jdou na disk až tady */
     g_free(decoded);
-    if (written != decoded_len) {
+    if (written != decoded_len || !closed) {
         g_unlink(tmp_path);
         g_free(tmp_path);
         return false;

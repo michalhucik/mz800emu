@@ -97,9 +97,10 @@ en_MEMEXT_FILE_SAVE memext_file_save(const char *path, const st_MEMEXT_MZF_HEADE
     if (written) *written = 0;
     FILE *fp = path ? g_fopen(path, "wb") : NULL;
     if (!fp) return MEMEXT_FILE_SAVE_OPEN_FAILED;
-    if (hdr) fwrite(hdr, 1, MEMEXT_FILE_MZF_HEADER_SIZE, fp);
+    bool ok = !hdr || fwrite(hdr, 1, MEMEXT_FILE_MZF_HEADER_SIZE, fp) == MEMEXT_FILE_MZF_HEADER_SIZE;
     const size_t w = fwrite(data, 1, size, fp);
-    fclose(fp);
+    if (fclose(fp) != 0) ok = false; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     if (written) *written = (uint32_t)w;
-    return (w == size) ? MEMEXT_FILE_SAVE_OK : MEMEXT_FILE_SAVE_SHORT_WRITE;
+    if (w != size) return MEMEXT_FILE_SAVE_SHORT_WRITE;
+    return ok ? MEMEXT_FILE_SAVE_OK : MEMEXT_FILE_SAVE_IO_ERROR;
 }

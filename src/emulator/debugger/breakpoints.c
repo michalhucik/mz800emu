@@ -857,8 +857,8 @@ static void breakpoints_json_emit_bpt ( JsonBuilder *b, const st_BPT *bpt ) {
 }
 
 
-void breakpoints_save_to_filepath ( const char *filepath ) {
-    if ( !filepath || !filepath[0] ) return;
+bool breakpoints_save_to_filepath ( const char *filepath ) {
+    if ( !filepath || !filepath[0] ) return false;
 
     printf ( "BREAKPOINTS: save_to_filepath('%s')\n", filepath );
 
@@ -955,31 +955,39 @@ void breakpoints_save_to_filepath ( const char *filepath ) {
      * s UTF-8 cestami) generujeme do paměti a zapisujeme binárně. */
     gsize len = 0;
     gchar *out = json_generator_to_data ( gen, &len );
+    bool ok = false;
     FILE *fp = g_fopen ( filepath, "wb" );
     if ( !fp ) {
         fprintf ( stderr, "BREAKPOINTS: cannot open '%s' for writing\n", filepath );
     } else {
         size_t wrote = fwrite ( out, 1, len, fp );
+        ok = ( wrote == len );
         if ( wrote != len ) {
             fprintf ( stderr, "BREAKPOINTS: short write to '%s' (%zu of %zu)\n",
                       filepath, wrote, (size_t) len );
         };
-        fclose ( fp );
+        /* data z vyrovnávací paměti CRT jdou na disk až tady (plný disk) */
+        if ( fclose ( fp ) != 0 && ok ) {
+            fprintf ( stderr, "BREAKPOINTS: cannot finish writing '%s'\n", filepath );
+            ok = false;
+        };
     };
     g_free ( out );
     g_object_unref ( gen );
     if ( root ) json_node_unref ( root );
     g_object_unref ( b );
+    return ok;
 }
 
 
-void breakpoints_save_to_file ( void ) {
+bool breakpoints_save_to_file ( void ) {
     /* default_file je z cfg (default "breakpoints.bpt", JSON formát od
      * fáze D.1) - relativní cesty resolveme proti cfg_dir, absolutní
      * pass through. */
     char *resolved = sdlapp_paths_resolve_cfg ( g_sdlapp->paths, g_breakpoints.default_file );
-    breakpoints_save_to_filepath ( resolved );
+    const bool ok = breakpoints_save_to_filepath ( resolved );
     g_free ( resolved );
+    return ok;
 }
 
 

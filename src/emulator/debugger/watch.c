@@ -1247,7 +1247,7 @@ bool watch_save_to_filepath ( const char *path ) {
     } else {
         size_t wrote = fwrite ( out, 1, len, fp );
         if ( wrote != len ) ok = false;
-        fclose ( fp );
+        if ( fclose ( fp ) != 0 ) ok = false; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     };
 
     g_free ( out );

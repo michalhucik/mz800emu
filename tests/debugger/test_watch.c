@@ -1578,6 +1578,18 @@ void test_watch_cache_string_change ( void ) {
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení watchů hlásí chybu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+void test_watch_save_disk_full ( void ) {
+    TEST_ASSERT_FALSE ( watch_save_to_filepath ( "/dev/full" ) );
+}
+#endif
+
+
 /* ========================================================================= */
 /*  MAIN                                                                     */
 /* ========================================================================= */
@@ -1664,6 +1676,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_watch_snapshot_capture_restore );
     RUN_TEST ( test_watch_snapshot_remove );
     RUN_TEST ( test_watch_cache_string_change );
+#ifdef __linux__
+    RUN_TEST ( test_watch_save_disk_full );
+#endif
 
     int result = UNITY_END ( );
 

@@ -306,7 +306,7 @@ extern "C" bool membrowser_fileio_save_bytes ( int instance_idx, int region_id, 
         if ( w != ( size_t ) got ) { ok = false; break; }
         off += ( uint64_t ) got;
     }
-    std::fclose ( fp );
+    if ( std::fclose ( fp ) != 0 ) ok = false; /* data z vyrovnávací paměti CRT jdou na disk až tady */
 
     if ( !ok ) {
         set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Save failed (I/O error)" ) );

@@ -202,7 +202,7 @@ static void regions_render_body(void)
         /* položka přes celý řádek nese výběr; tlačítka akcí ji překrývají (AllowOverlap) */
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        if (ImGui::Selectable("##row", is_sel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, row_h))) {
+        if (ImGui::Selectable("##row", is_sel, UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, row_h))) {
             dbg_stack_panel_set_selected(i);
             if (g_gui && !g_gui->showStackWindow) g_gui->showStackWindow = true;
         }

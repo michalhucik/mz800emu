@@ -237,6 +237,8 @@ int membrowser_annotations_save_to_file ( const char *filename )
                   escaped );
         saved++;
     }
-    fclose ( f );
-    return 0;
+    int err = ferror ( f );
+    if ( fclose ( f ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
+    ( void ) saved;
+    return err ? -1 : 0;
 }

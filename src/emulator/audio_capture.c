@@ -625,7 +625,9 @@ static void ac_write_json(void)
     fprintf(fp, ",\n  \"last_error\": ");
     ac_json_str(fp, s_ac.last_error);
     fprintf(fp, "\n}\n");
-    fclose(fp);
+    bool ok = !ferror(fp);
+    if (fclose(fp) != 0) ok = false;
+    if (!ok) g_strlcpy(s_ac.last_error, "Cannot write capture.json", sizeof(s_ac.last_error));
 }
 
 

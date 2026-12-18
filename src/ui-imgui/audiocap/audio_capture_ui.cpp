@@ -27,6 +27,7 @@
 #include "gdg/video.h"
 #include "hw-generic/gdg/gdgclk.h"
 #include "ui-imgui/audiocap/audio_capture_ui.h"
+#include "ui-imgui/open_folder.h"
 #include "ui-imgui/uikit/ui_window.h"
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
@@ -78,13 +79,11 @@ static void ac_ui_open_output_folder(void)
     char dir[AUDIO_CAPTURE_PATH_MAX];
     audio_capture_resolve_output_dir(dir, sizeof(dir));
     char *abs = g_canonicalize_filename(dir, NULL);
-    char *uri = g_filename_to_uri(abs, NULL, NULL);
-    if (!uri || !SDL_OpenURL(uri)) {
+    if (!open_folder_in_file_manager(abs)) {
         char *msg = g_strdup_printf(_("Cannot open folder: %s"), abs);
         snapshot_notification_show_ex(msg, true, _("Audio Capture Error"));
         g_free(msg);
     }
-    g_free(uri);
     g_free(abs);
 }
 

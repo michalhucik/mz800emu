@@ -456,7 +456,7 @@ S jedním vybraným souborem **Open...** soubor
 otevře jako dosud. **Fast Open CMT File & Play...** v menu HW & Devices >
 CMT bere vždy jeden soubor.
 
-Soubor přetažený z Průzkumníka Windows nad jinou část okna Virtual CMT
+Soubor přetažený ze správce souborů (ve Windows Průzkumník) nad jinou část okna Virtual CMT
 než seznam bloků (kazetofon, menu, vlastnosti, stavový řádek; v rozvržení
 Compact celé okno) se otevře jako páska, stejně jako přes **Open...**,
 včetně dotazu na neuložené změny; platí to i pro sbalené okno. Když soubor

@@ -64,6 +64,7 @@
 #include "mzarch/mzarch_config.h"
 
 #include "ui-imgui/debugger/psg_audio_scope_window.h"
+#include "ui-imgui/open_folder.h"
 
 #if HAVE_PSG >= 1
 
@@ -2953,7 +2954,7 @@ static void psg_scope_log_view_update ( void )
 }
 
 /**
- * @brief Otevře složku logů (pracovní adresář) ve správci souborů systému (SDL_OpenURL() s URI file://).
+ * @brief Otevře složku logů (pracovní adresář) ve správci souborů systému (open_folder_in_file_manager()).
  *
  * Stejný postup jako otevření výstupní složky snímků obrazovky a záznamu
  * videa. Nepovede-li se, ukáže modál chyby logů s cestou.
@@ -2964,19 +2965,19 @@ static void psg_scope_open_log_folder ( void )
 {
     gchar *cwd = g_get_current_dir ( );
     char *abs = g_canonicalize_filename ( cwd ? cwd : ".", NULL );
-    char *uri = g_filename_to_uri ( abs, NULL, NULL );
 #ifdef MZTEST_HEADLESS
+    char *uri = open_folder_uri ( abs );
     g_strlcpy ( s_test_open_uri, uri ? uri : "", sizeof ( s_test_open_uri ) );
     const bool ok = ( uri != NULL );
+    g_free ( uri );
 #else
-    const bool ok = ( uri != NULL ) && SDL_OpenURL ( uri );
+    const bool ok = open_folder_in_file_manager ( abs );
 #endif
     if ( !ok )
     {
         snprintf ( g_psg_log.error_text, sizeof ( g_psg_log.error_text ), _( "Cannot open folder: %s" ), abs );
         g_psg_log.error_open = true;
     }
-    g_free ( uri );
     g_free ( abs );
     g_free ( cwd );
 }

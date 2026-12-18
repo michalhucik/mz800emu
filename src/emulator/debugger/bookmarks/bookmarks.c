@@ -684,7 +684,11 @@ bool bookmarks_save ( const char *filepath ) {
                              resolved, wrote, (size_t) len );
             ok = false;
         };
-        fclose ( fp );
+        /* data z vyrovnávací paměti CRT jdou na disk až tady (plný disk) */
+        if ( fclose ( fp ) != 0 && ok ) {
+            bookmarks_warn ( "cannot finish writing '%s'", resolved );
+            ok = false;
+        };
     };
 
     g_free ( out );

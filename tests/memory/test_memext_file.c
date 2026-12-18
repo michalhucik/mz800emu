@@ -227,6 +227,23 @@ void test_memext_file_missing(void)
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení s hlavičkou i bez ní hlásí chybu zápisu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+void test_memext_file_save_disk_full(void)
+{
+    st_MEMEXT_MZF_HEADER hdr;
+    memset(&hdr, 0, sizeof(hdr));
+    const uint8_t data[40] = { 0 };
+    TEST_ASSERT_EQUAL_INT(MEMEXT_FILE_SAVE_IO_ERROR, memext_file_save("/dev/full", NULL, data, sizeof(data), NULL));
+    TEST_ASSERT_EQUAL_INT(MEMEXT_FILE_SAVE_IO_ERROR, memext_file_save("/dev/full", &hdr, data, sizeof(data), NULL));
+}
+#endif
+
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -234,5 +251,8 @@ int main(void)
     RUN_TEST(test_memext_file_mzf_header_name_sharpmz);
     RUN_TEST(test_memext_file_save_probe_utf8_path);
     RUN_TEST(test_memext_file_missing);
+#ifdef __linux__
+    RUN_TEST(test_memext_file_save_disk_full);
+#endif
     return UNITY_END();
 }

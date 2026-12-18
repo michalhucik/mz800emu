@@ -278,6 +278,8 @@ extern "C" void imgui_memext_save_dialog(void) {
                     } else if (res == MEMEXT_FILE_SAVE_SHORT_WRITE) {
                         snprintf(s_save_error, sizeof(s_save_error),
                                  _("Written only %u of %u bytes"), (unsigned)written, s_save_mem_size);
+                    } else if (res == MEMEXT_FILE_SAVE_IO_ERROR) {
+                        snprintf(s_save_error, sizeof(s_save_error), "%s", _("Save failed (I/O error)"));
                     } else {
                         snprintf(s_save_error, sizeof(s_save_error), "%s", _("Cannot open file for writing"));
                     }

@@ -488,7 +488,7 @@ files (for example about the CPU clock) stays in it in parentheses.
 With one selected file **Open...** opens it as before. **Fast Open CMT
 File & Play...** in the menu HW & Devices > CMT always takes one file.
 
-A file dropped from Windows Explorer on a part of the Virtual CMT window
+A file dropped from a file manager (Windows Explorer) on a part of the Virtual CMT window
 other than the block list (the deck, the menu, the properties, the
 status line; in the Compact layout the whole window) is opened as a
 tape, the same as with **Open...**, including the question about unsaved

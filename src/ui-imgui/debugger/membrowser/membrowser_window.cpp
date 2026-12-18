@@ -804,7 +804,8 @@ static void render_menu_edit ( MembrowserView *v, MbFrame *f )
     }
     ui_test_mark ( "mb.edit_annot" );
     if ( annot ) {
-        if ( ImGui::MenuItem ( _L ( "Delete Annotation##mb_edit_annot_del" ) ) ) membrowser_annot_dialog_delete_at ( kind, sub, cur );
+        if ( ImGui::MenuItem ( _L ( "Delete Annotation##mb_edit_annot_del" ) ) )
+            membrowser_annot_dialog_delete_at ( st->instance_idx, kind, sub, cur );
         ui_test_mark ( "mb.edit_annot_del" );
     }
     ImGui::Separator ( );
@@ -1216,7 +1217,7 @@ static void render_results_table ( MembrowserView *v )
                     ImGui::PushID ( i );
                     const ImVec2 pos = ImGui::GetCursorScreenPos ( );
                     ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
-                    if ( ImGui::Selectable ( "##hit", sel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                    if ( ImGui::Selectable ( "##hit", sel, UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap,
                                              ImVec2 ( 0.0f, row_h ) ) ) {
                         /* jiný region výsledku (hledání ve všech regionech): přepnout, pak kurzor na výsledek */
                         if ( hit->region_kind != st->current_key.kind || hit->region_sub_id != st->current_key.sub_id ) {
@@ -1948,7 +1949,10 @@ static void render_main_layout ( MembrowserView *self,
  * Navigace funguje nezávisle na edit režimu - šipky, PgUp, PgDn, Home a End
  * posouvají cursor, ale jen když nemá fokus textové pole (HEX:, DEC:, vzor
  * hledání): tam patří klávesy poli (V173). Ctrl+F otevře panel hledání
- * a dá fokus do pole vzoru. Edit klávesy (0-9, A-F, ASCII chars) jsou
+ * a dá fokus do pole vzoru. Navigační klávesy a v editaci Tab si okno
+ * přivlastní (SetKeyOwner()): navigace ImGui by jimi jinak zároveň přešla na
+ * prvek lišty a Enter by ho pak stiskl. V nabídkové liště (po stisku Alt)
+ * patří klávesy jí a kurzor stojí. Edit klávesy (0-9, A-F, ASCII chars) jsou
  * dispatchované v hexview_handle_edit_input. Tab přepíná HEX/ASCII mode
  * (v edit dispatch); Esc obsluhuje jen handle_escape(). F3 a Shift+F3
  * hledají dál a zpět (jen s otevřeným panelem hledání). Tady NEřešíme
@@ -1982,8 +1986,14 @@ static void handle_navigation_keys ( MembrowserView *v )
     uint32_t cur = st->cursor_addr;
 
     /* Navigace kurzoru jen bez aktivního textového pole; zkratky hledání
-     * níže platí i z pole. */
-    if ( !text_field_active ) {
+     * níže platí i z pole. V nabídkové vrstvě navigace (po stisku samotného
+     * Alt) patří šipky nabídkové liště. */
+    if ( !text_field_active && GImGui->NavLayer == ImGuiNavLayer_Main ) {
+        static const ImGuiKey k_nav[] = { ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow,
+                                          ImGuiKey_PageUp, ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End };
+        const ImGuiID keys_owner = ImGui::GetID ( "mb_nav_keys" );
+        for ( ImGuiKey k : k_nav ) ImGui::SetKeyOwner ( k, keys_owner );
+        if ( st->edit_enabled ) ImGui::SetKeyOwner ( ImGuiKey_Tab, keys_owner );
         if ( ImGui::IsKeyPressed ( ImGuiKey_LeftArrow ) && cur > 0 ) cur--;
         if ( ImGui::IsKeyPressed ( ImGuiKey_RightArrow ) && cur + 1 < total ) cur++;
         if ( ImGui::IsKeyPressed ( ImGuiKey_UpArrow ) ) {

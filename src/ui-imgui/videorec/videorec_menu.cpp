@@ -22,6 +22,7 @@
 #include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/videorec/videorec_menu.h"
+#include "ui-imgui/open_folder.h"
 
 // Lokalizace
 #include "i18n.h"
@@ -419,13 +420,11 @@ void videorec_ui_open_output_folder(void)
     char dir[1024];
     bool ok = videorec_resolve_output_dir(dir, sizeof(dir));
     char *abs = g_canonicalize_filename(dir, NULL);
-    char *uri = ok ? g_filename_to_uri(abs, NULL, NULL) : NULL;
-    if (!uri || !SDL_OpenURL(uri)) {
+    if (!ok || !open_folder_in_file_manager(abs)) {
         char *msg = g_strdup_printf(_("Cannot open folder: %s"), abs);
         snapshot_notification_show_ex(msg, true, _("Video Recording Error"));
         g_free(msg);
     }
-    g_free(uri);
     g_free(abs);
 }
 

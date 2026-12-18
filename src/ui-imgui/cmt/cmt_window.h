@@ -334,8 +334,13 @@ union SDL_Event;
  * @brief Přetažení souboru z OS (SDL_EVENT_DROP_*): zapamatuje polohu a soubory pro okno Virtual CMT.
  *
  * Volá ho obsluha událostí hlavního okna (myimgui_event_cb()) pro každou
- * událost; jiné než SDL_EVENT_DROP_BEGIN, _POSITION, _FILE a _COMPLETE
- * ignoruje. Polohu převede na souřadnice ImGui stejně jako backend
+ * událost; jiné než SDL_EVENT_DROP_BEGIN, _POSITION, _FILE, _TEXT a _COMPLETE
+ * ignoruje. Soubor z programů GTK 4 přijde pod X11 jako text s cestou nebo
+ * adresou file: (SDL bere první textový typ v pořadí zdroje): každý řádek
+ * SDL_EVENT_DROP_TEXT, který je absolutní cestou k existujícímu souboru, se
+ * bere jako soubor, jiný text se zahodí. Puštění bez polohy (0, 0) bere
+ * poslední polohu tažení v témž okně (tah z programu pod Waylandem do okna X11
+ * přijde jako nové puštění bez polohy). Polohu převede na souřadnice ImGui stejně jako backend
  * imgui_impl_sdl3 u pohybu myši (okno SDL podle windowID musí být
  * viewport ImGui; s ViewportsEnable + poloha okna SDL) a předá ji ImGui
  * jako polohu myši (io.AddMousePosEvent(), io.AddMouseViewportEvent()),

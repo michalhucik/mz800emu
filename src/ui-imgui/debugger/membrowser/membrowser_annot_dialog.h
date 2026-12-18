@@ -61,11 +61,15 @@ void membrowser_annot_dialog_render ( int instance_idx, int addr_digits );
 
 /**
  * @brief Smaže poznámku bajtu a hned uloží soubor poznámek (Delete Annotation z nabídek).
+ *
+ * Neuložený soubor ohlásí stavový řádek okna.
+ *
+ * @param instance_idx  Instance okna, která mazání vyvolala.
  * @param region_kind   en_REGION_KIND.
  * @param region_sub_id Disambiguator.
  * @param addr          Offset.
  */
-void membrowser_annot_dialog_delete_at ( int region_kind, int region_sub_id, uint32_t addr );
+void membrowser_annot_dialog_delete_at ( int instance_idx, int region_kind, int region_sub_id, uint32_t addr );
 
 
 /**

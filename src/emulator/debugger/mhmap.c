@@ -747,7 +747,7 @@ static int mhmap_write_region_file ( const char *dir, const char *prefix,
     }
     size_t n = fwrite ( r->buffer, 1, r->size_bytes, f );
     int err = ferror ( f );
-    fclose ( f );
+    if ( fclose ( f ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     if ( n != r->size_bytes || err )
     {
         fprintf ( stderr, "mhmap_export: short write to '%s' (%zu/%zu bytes)\n",
@@ -896,7 +896,7 @@ static int mhmap_write_meta_json ( const char *meta_path,
         size_t wrote = fwrite ( out, 1, len, fp );
         if ( wrote != len ) rc = 1;
         if ( ferror ( fp ) ) rc = 1;
-        fclose ( fp );
+        if ( fclose ( fp ) != 0 ) rc = 1;
     }
     g_free ( out );
     g_object_unref ( gen );

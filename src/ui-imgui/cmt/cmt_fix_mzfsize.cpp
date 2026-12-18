@@ -269,7 +269,12 @@ void imgui_cmt_fix_mzfsize_saveas_cb(baseui_fchooser_t *fch)
                             err = g_strdup_printf(_("The truncated MZF file could not be saved to %s: %s"), new_filepath,
                                                   baseui_tools_strerror());
                         };
-                        baseui_tools_file_close(fh_dst);
+                        /* data z vyrovnávací paměti CRT jdou na disk až při zavření (plný disk) */
+                        if (fclose(fh_dst) != 0 && !err)
+                        {
+                            err = g_strdup_printf(_("The truncated MZF file could not be saved to %s: %s"), new_filepath,
+                                                  baseui_tools_strerror());
+                        };
                     }
                     else
                     {

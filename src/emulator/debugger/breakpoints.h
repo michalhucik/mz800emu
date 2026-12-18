@@ -492,7 +492,11 @@ struct st_BP_ACTION;
 
     /* === Persistence === */
 
-    extern void breakpoints_save_to_file ( void );
+    /**
+     * @brief Uloží BP, skupiny a $vars do výchozího souboru (g_breakpoints.default_file).
+     * @return Jako breakpoints_save_to_filepath().
+     */
+    extern bool breakpoints_save_to_file ( void );
 
     /**
      * @brief Nahradí BP, skupiny a $vars obsahem výchozího souboru.
@@ -506,8 +510,14 @@ struct st_BP_ACTION;
      */
     extern void breakpoints_load_from_file ( void );
 
-    /* Varianty se specifikovanou cestou (pro Load From... / Save As...) */
-    extern void breakpoints_save_to_filepath ( const char *filepath );
+    /**
+     * @brief Uloží BP, skupiny a $vars do zadaného souboru JSON (Save As...).
+     *
+     * @param filepath Cesta (UTF-8); existující soubor se přepíše.
+     * @return true = soubor je zapsaný a zavřený bez chyby; false = prázdná cesta, soubor nejde
+     *         otevřít nebo se nezapsal celý (plný disk). Důvod jde na stderr.
+     */
+    extern bool breakpoints_save_to_filepath ( const char *filepath );
 
     /**
      * @brief Nahradí BP, skupiny a $vars obsahem souboru @p filepath.

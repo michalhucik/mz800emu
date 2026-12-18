@@ -793,7 +793,7 @@ static int write_bin_file ( const char *dir, const char *basename,
     }
     size_t wrote = fwrite ( data, 1, n, fp );
     int err = ferror ( fp );
-    fclose ( fp );
+    if ( fclose ( fp ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     int rc = ( wrote == n && !err ) ? 0 : -1;
     if ( rc != 0 ) {
         fprintf ( stderr, "[trace-suite] cputrack: short write to '%s' (%zu/%zu)\n",

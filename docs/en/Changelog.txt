@@ -1,3 +1,17 @@
+	- BUGFIX: Saving files - when the disk filled up while saving, the emulator could report success although the file was not complete (also in version 2.0.8). This concerned breakpoints, bookmarks, watches, symbols, annotations and memory ranges saved from the Memory Browser, the memory comparison export, the MemExt content, truncated MZF files, the Memory Heatmap and traces. An error is now reported.
+	
+	- BUGFIX: Memory Browser - the arrow keys, Page Up, Page Down, Home, End and, in Edit mode, Tab moved not only the cursor but also the selection of window controls, and Enter could then press a toolbar button (also in version 2.0.8). They now belong to the hex view only. Characters typed with AltGr (@, #, {, } and others) can now be entered in ASCII editing. See debugger/memory-browser/edit-tools.md.
+	
+	- BUGFIX: Tool tables - a click just above the bottom edge of a row selected the row below it (also in version 2.0.8). This concerned the windows Breakpoints, Disassembler, Event Viewer, I/O Ports, Memory Search, Stack Regions and Profiler, code coverage, the call stack and the search results in the Memory Browser. The row under the mouse is now selected.
+	
+	- BUGFIX: File dialog - after removing the bookmark being edited in the Places panel, the edit moved to the neighbouring bookmark, but the field kept the name of the removed one and the neighbour could be renamed to it (also in version 2.0.8). Removing a bookmark now ends the edit.
+	
+	- BUGFIX: Virtual CMT - on Linux under X11 the window did not accept a file dragged from a program that passes it as text with the path (also in version 2.0.8). It is now accepted like any other dropped file. See devices/cmt.md.
+	
+	- BUGFIX: Tool windows - on Linux under X11, after closing a dialog with a key or opening one with a shortcut, a key or Ctrl could stay held for the tool windows, a click into an inactive window ignored held Ctrl and Shift, and in a window that the window manager had moved elsewhere clicks missed their target (also in version 2.0.8).
+	
+	- BUGFIX: Open Output Folder - on Windows the folder with screenshots, video, audio or PSG logs did not open when its path contained accented or other non-ASCII letters (also in version 2.0.8). It now opens.
+	
 	- BUGFIX: MCP - on a busy computer a command sent right after the response to pause, run or reset could be executed before the previous one took effect (also in version 2.0.8): a step after pause was not executed, a memory write during an input recording was refused and a run with a frame count did not respond. Each command now sees the finished result of the previous one. While the emulation runs, each command sent after the response to the previous one is therefore executed in a different frame; data from a single moment still come from emu_state_observe.
 	
 	- BUGFIX: Quick Disk - a virtual disk (Mount Directory..., --qd <directory>) had its files in the order returned by the system, which on Linux is practically random (also in version 2.0.8). They are now sorted by name regardless of letter case. See devices/qdisk.md.

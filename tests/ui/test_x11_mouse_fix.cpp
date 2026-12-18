@@ -1,9 +1,10 @@
 /*
- * test_x11_mouse_fix.cpp - testy pomocných funkcí opravy tahu oken ImGui pod X11
+ * test_x11_mouse_fix.cpp - testy rozhodnutí oprav oken ImGui pod X11
  *
  * Testuje: mapování tlačítek SDL na indexy ImGui (shodné s imgui_impl_sdl3.cpp)
- *          a výběr tlačítek, pro která je třeba poslat puštění podle globálního stavu myši.
- *          Samotnou opravu (umělé události do backendu) jde ověřit jen ručně v okně X11.
+ *          a výběr tlačítek, pro která je třeba poslat puštění podle globálního stavu myši,
+ *          okno puštěné klávesy, modifikátory při puštění a hlídání polohy okna.
+ *          Samotné opravy (umělé události do backendu, poloha okna) jde ověřit jen ručně v okně X11.
  *
  * Licence: GPLv3
  */
@@ -63,11 +64,86 @@ static void test_event_tracking_no_crash(void)
     TEST_PASS();
 }
 
+/* Puštění klávesy ve zrušeném okně patří hlavnímu oknu, jinak okno zůstane. */
+static void test_key_up_window(void)
+{
+    TEST_ASSERT_EQUAL_UINT(5u, x11_key_up_window(5, true, 3));
+    TEST_ASSERT_EQUAL_UINT(3u, x11_key_up_window(3, true, 3));
+    TEST_ASSERT_EQUAL_UINT(3u, x11_key_up_window(5, false, 3));
+    TEST_ASSERT_EQUAL_UINT(3u, x11_key_up_window(0, false, 3));
+}
+
+/* Ctrl+O s novým oknem: puštění levého Ctrl hlásí pravý, který nikdo nedrží; skutečně držený zůstane. */
+static void test_key_mods_ctrl_after_focus_change(void)
+{
+    SDL_Keymod held = SDL_KMOD_NONE;
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_LCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_LCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_O, true, SDL_KMOD_LCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_LCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_O, false, SDL_KMOD_LCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_NONE, x11_key_mods_fix(&held, SDL_SCANCODE_LCTRL, false, SDL_KMOD_RCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_NONE, held);
+
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_RCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_RCTRL, true, SDL_KMOD_RCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_CTRL, x11_key_mods_fix(&held, SDL_SCANCODE_LCTRL, true, SDL_KMOD_CTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_RCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_LCTRL, false, SDL_KMOD_RCTRL));
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_NONE, x11_key_mods_fix(&held, SDL_SCANCODE_RCTRL, false, SDL_KMOD_NONE));
+}
+
+/* Oprava se týká jen dvojice stran puštěného modifikátoru; zámky, AltGr (MODE) a jiné klávesy beze změny. */
+static void test_key_mods_scope(void)
+{
+    SDL_Keymod held = SDL_KMOD_NONE;
+    const SDL_Keymod locks = (SDL_Keymod)(SDL_KMOD_NUM | SDL_KMOD_CAPS | SDL_KMOD_MODE);
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_LCTRL, x11_key_mods_fix(&held, SDL_SCANCODE_A, false, SDL_KMOD_LCTRL));
+    (void)x11_key_mods_fix(&held, SDL_SCANCODE_LSHIFT, true, SDL_KMOD_LSHIFT);
+    TEST_ASSERT_EQUAL_HEX(locks | SDL_KMOD_CTRL,
+                          x11_key_mods_fix(&held, SDL_SCANCODE_LSHIFT, false, (SDL_Keymod)(locks | SDL_KMOD_CTRL | SDL_KMOD_SHIFT)));
+    (void)x11_key_mods_fix(&held, SDL_SCANCODE_RALT, true, SDL_KMOD_RALT);
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_MODE, x11_key_mods_fix(&held, SDL_SCANCODE_RALT, false, (SDL_Keymod)(SDL_KMOD_MODE | SDL_KMOD_ALT)));
+
+    const SDL_Scancode all[] = {SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_LALT, SDL_SCANCODE_LGUI,
+                                SDL_SCANCODE_RCTRL, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_RALT, SDL_SCANCODE_RGUI};
+    for (SDL_Scancode sc : all) (void)x11_key_mods_fix(&held, sc, true, SDL_KMOD_NONE);
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI, held);
+    for (SDL_Scancode sc : all) (void)x11_key_mods_fix(&held, sc, false, SDL_KMOD_NONE);
+    TEST_ASSERT_EQUAL_HEX(SDL_KMOD_NONE, held);
+}
+
+/* Okno vrácené na plochu: poloha se převezme až po X11_POS_STABLE_FRAMES stejných snímcích. */
+static void test_pos_watch_clamped_window(void)
+{
+    st_X11_POS_WATCH w;
+    SDL_zero(w);
+    for (unsigned round = 0; round < 2; round++)
+    {
+        for (unsigned i = 1; i < X11_POS_STABLE_FRAMES; i++) TEST_ASSERT_FALSE(x11_pos_watch(&w, -286, 233, 0, 232));
+        TEST_ASSERT_TRUE(x11_pos_watch(&w, -286, 233, 0, 232));
+    }
+    TEST_ASSERT_FALSE(x11_pos_watch(&w, 0, 232, 0, 232));
+    TEST_ASSERT_EQUAL_UINT(0u, w.frames);
+}
+
+/* Tah okna: SDL je o snímek pozadu, polohy se mění a nic se nepřebírá. */
+static void test_pos_watch_moving_window(void)
+{
+    st_X11_POS_WATCH w;
+    SDL_zero(w);
+    for (int i = 0; i < 20; i++) TEST_ASSERT_FALSE(x11_pos_watch(&w, 100 + 10 * (i + 1), 50, 100 + 10 * i, 50));
+    TEST_ASSERT_FALSE(x11_pos_watch(&w, 400, 50, 300, 50));
+    TEST_ASSERT_FALSE(x11_pos_watch(&w, 400, 50, 350, 50));
+    TEST_ASSERT_FALSE(x11_pos_watch(&w, 400, 50, 400, 50));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_button_mapping);
     RUN_TEST(test_released);
     RUN_TEST(test_event_tracking_no_crash);
+    RUN_TEST(test_key_up_window);
+    RUN_TEST(test_key_mods_ctrl_after_focus_change);
+    RUN_TEST(test_key_mods_scope);
+    RUN_TEST(test_pos_watch_clamped_window);
+    RUN_TEST(test_pos_watch_moving_window);
     return UNITY_END();
 }

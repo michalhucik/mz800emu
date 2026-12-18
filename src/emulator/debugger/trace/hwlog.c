@@ -668,9 +668,11 @@ static int dump_initial_state ( const char *resolved_dir, const char *name )
     /* EOF marker. */
     write_chip_tlv_empty ( fp, 0xFF );
 
-    fclose ( fp );
+    int err = ferror ( fp );
+    if ( fclose ( fp ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
+    if ( err ) fprintf ( stderr, "[trace-suite] hwlog: write error in '%s'\n", path );
     g_free ( path );
-    return 0;
+    return err ? -1 : 0;
 }
 
 

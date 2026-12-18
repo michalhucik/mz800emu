@@ -648,7 +648,7 @@ static void cs_render_row(int ui_idx, int vec_idx, bool first)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
     if (ImGui::Selectable("##row", selected,
-                          ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick,
+                          UI_TOOL_ROW_SELECTABLE_FLAGS | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick,
                           ImVec2(0.0f, ui_px(UI_TOOL_ROW_H)))) {
         g_cs.has_sel = true;
         g_cs.sel = cs_key_of(e);

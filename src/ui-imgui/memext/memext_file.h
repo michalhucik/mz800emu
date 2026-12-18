@@ -100,6 +100,7 @@ extern "C"
         MEMEXT_FILE_SAVE_OK = 0,         /**< hlavička (je-li) a všechna data zapsána */
         MEMEXT_FILE_SAVE_OPEN_FAILED,    /**< soubor nejde otevřít pro zápis (nic se nezapsalo) */
         MEMEXT_FILE_SAVE_SHORT_WRITE,    /**< zapsala se jen část dat (počet v *written) */
+        MEMEXT_FILE_SAVE_IO_ERROR,       /**< chyba zápisu hlavičky nebo při zavření (plný disk); obsah souboru není úplný */
     } en_MEMEXT_FILE_SAVE;
 
     /**
@@ -120,9 +121,8 @@ extern "C"
      * @brief Zapíše volitelnou hlavičku MZF a data paměti do souboru.
      *
      * Soubor se otevře g_fopen(path, "wb") (existující se přepíše), zapíše se
-     * @p hdr (128 bajtů; výsledek zápisu hlavičky se nekontroluje, jako
-     * dřív v dialogu Save MemExt) a pak @p size bajtů @p data. Soubor se vždy
-     * zavře.
+     * @p hdr (128 bajtů) a pak @p size bajtů @p data. Soubor se vždy zavře;
+     * chyba zápisu hlavičky nebo zavření je MEMEXT_FILE_SAVE_IO_ERROR.
      *
      * @param path         Cesta v UTF-8.
      * @param hdr          Hlavička MZF, NULL = bez hlavičky.

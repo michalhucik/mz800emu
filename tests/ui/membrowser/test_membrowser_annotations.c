@@ -225,6 +225,19 @@ static void test_file_roundtrip_utf8_path(void)
 }
 
 
+#ifdef __linux__
+/**
+ * @brief Plný disk (/dev/full, jen Linux): uložení poznámek hlásí chybu.
+ *
+ * Krátký obsah zůstane do fclose() ve vyrovnávací paměti CRT, takže samotné fwrite() uspěje.
+ */
+static void test_save_disk_full(void)
+{
+    TEST_ASSERT_EQUAL_INT(-1, membrowser_annotations_save_to_file("/dev/full"));
+}
+#endif
+
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
@@ -239,6 +252,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_load_skip_bad_lines);
     RUN_TEST(test_load_nonexistent_file);
     RUN_TEST(test_text_truncation);
+#ifdef __linux__
+    RUN_TEST(test_save_disk_full);
+#endif
     return UNITY_END();
     (void)argc; (void)argv;
 }

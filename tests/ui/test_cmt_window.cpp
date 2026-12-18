@@ -8211,7 +8211,7 @@ void test_h4_import_export_menu(void)
 
 /**
  * @brief Událost přetažení souboru z OS (SDL) nad testovacím oknem.
- * @param type SDL_EVENT_DROP_*. @param x, y Poloha v okně SDL. @param file Soubor (jen DROP_FILE).
+ * @param type SDL_EVENT_DROP_*. @param x, y Poloha v okně SDL. @param file Soubor nebo text (jen DROP_FILE a DROP_TEXT).
  */
 static void h4_drop(Uint32 type, float x, float y, const char *file)
 {
@@ -8223,6 +8223,65 @@ static void h4_drop(Uint32 type, float x, float y, const char *file)
     e.drop.y = y;
     e.drop.data = file;
     imgui_cmt_window_os_drop_event(&e);
+}
+
+/**
+ * @brief Soubor přetažený jako text (programy GTK 4 pod X11): cesta i adresa file:, poloha z tažení, jiný text nic.
+ */
+void test_os_drop_text(void)
+{
+    st_CMT_VIEW v;
+    h4_setup(&v);
+    const ImVec2 p(h4_center("name_2").x, w2_item("name_2")->min.y + 1.0f);
+    char *dir = g_dir_make_tmp("cmt-drop-XXXXXX", NULL);
+    TEST_ASSERT_NOT_NULL(dir);
+    char *file = g_build_filename(dir, "Ji\xC5\x99\xC3\xAD #1.mzf", NULL);
+    TEST_ASSERT_TRUE(g_file_set_contents(file, "x", 1, NULL));
+    char *uri = g_filename_to_uri(file, NULL, NULL);
+    char *uri_local = g_strconcat("file://localhost", uri + strlen("file://"), NULL);
+    char *uri_other = g_strconcat("file://elsewhere", uri + strlen("file://"), NULL);
+    char *missing = g_strconcat(file, ".missing", NULL);
+    char *lines = g_strconcat("note\r\n  ", file, " \r\n", NULL);
+
+    const char *good[] = {file, uri, uri_local, lines};
+    for (const char *text : good) {
+        /* poloha jen z tažení, které skončilo prázdným puštěním (tah z programu pod Waylandem) */
+        h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+        h4_drop(SDL_EVENT_DROP_POSITION, p.x, p.y, NULL);
+        h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+        h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+        h4_drop(SDL_EVENT_DROP_TEXT, 0.0f, 0.0f, text);
+        h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        st_DEVICE_REQ_ARGS a;
+        TEST_ASSERT_TRUE_MESSAGE(w3_take_request(CMT_REQUEST_IMPORT_NAME, &a), text);
+        TEST_ASSERT_EQUAL_STRING(file, a.str);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, a.i[0], "the position comes from the last drag over the same window");
+        imgui_cmt_tape_test_reset();
+        w3_drain();
+    }
+
+    const char *bad[] = {"prog1.mzf", "hello", "", "https://example.com/a.mzf", uri_other, missing, dir};
+    for (const char *text : bad) {
+        h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+        h4_drop(SDL_EVENT_DROP_TEXT, p.x, p.y, text);
+        h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        TEST_ASSERT_TRUE_MESSAGE(g3f_nothing(), text);
+    }
+
+    g_remove(file);
+    g_rmdir(dir);
+    g_free(lines);
+    g_free(missing);
+    g_free(uri_other);
+    g_free(uri_local);
+    g_free(uri);
+    g_free(file);
+    g_free(dir);
+    imgui_cmt_tape_test_reset();
+    w3_drain();
+    imgui_cmt_window_test_reset();
 }
 
 /**
@@ -9671,6 +9730,7 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_h4_edits_disabled);
     if (s_ui_ok) RUN_TEST(test_h4_import_export_menu);
     if (s_ui_ok) RUN_TEST(test_h4_os_drop);
+    if (s_ui_ok) RUN_TEST(test_os_drop_text);
     if (s_ui_ok) RUN_TEST(test_h4_selection_restore);
     RUN_TEST(test_h4_edit_while_dialog_open);
     if (s_ui_ok) RUN_TEST(test_h4_geometry);
