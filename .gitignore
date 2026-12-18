@@ -27,6 +27,8 @@ __pycache__/
 *.srctrlbm
 
 # Runtime artefakty z emu testovacího běhu
+/mz*emu*.lock
+/mz*emu*.sock
 /SD-mz700/
 /SD-mz800/
 /SD-mz1500/
