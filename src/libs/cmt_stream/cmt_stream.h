@@ -1,7 +1,7 @@
 /**
  * @file   cmt_stream.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.0
+ * @version 2.2.0
  * @brief  Sjednocující wrapper nad dvěma typy CMT streamů (bitstream a vstream).
  *
  * Poskytuje polymorfní rozhraní — volající nemusí znát konkrétní typ
@@ -165,7 +165,7 @@ extern "C" {
     extern int cmt_stream_save_wav ( st_CMT_STREAM *stream, uint32_t rate, char *filename );
 
     /** @brief Verze knihovny cmt_stream. */
-#define CMT_STREAM_VERSION "2.1.0"
+#define CMT_STREAM_VERSION "2.2.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny cmt_stream.

@@ -1,7 +1,7 @@
 /**
  * @file   cmt_bitstream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.1
+ * @version 2.1.0
  * @brief  Implementace bitstream formátu — kondenzovaný WAV, 1 bit = 1 vzorek.
  *
  * @par Changelog:
@@ -40,10 +40,6 @@
 #include "cmt_bitstream.h"
 #include "cmt_vstream.h"
 
-/** @brief WAV level konstanta pro HIGH stav při konverzi bitstream -> 8-bit PCM */
-#define CMT_BITSTREAM_WAV_LEVEL_HIGH   -48
-/** @brief WAV level konstanta pro LOW stav při konverzi bitstream -> 8-bit PCM */
-#define CMT_BITSTREAM_WAV_LEVEL_LOW     48
 
 
 /**
@@ -274,7 +270,7 @@ int cmt_bitstream_create_wav ( st_HANDLER *wav_handler, st_CMT_BITSTREAM *stream
     for ( i = 0; i < stream->scans; i++ ) {
         int bit = cmt_bitstream_get_value_on_position ( stream, i );
         /* 8-bit unsigned PCM: záporný puls → pod středem, kladný → nad středem */
-        samples[i] = (uint8_t) ( bit ? ( 128 + CMT_BITSTREAM_WAV_LEVEL_HIGH ) : ( 128 + CMT_BITSTREAM_WAV_LEVEL_LOW ) );
+        samples[i] = cmt_bitstream_pcm8 ( bit );
     }
 
     en_WAV_ERROR err = wav_write ( wav_handler, stream->rate, 1, 8, samples, stream->scans );

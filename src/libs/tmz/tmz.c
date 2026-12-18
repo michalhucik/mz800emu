@@ -1,7 +1,7 @@
 /**
  * @file   tmz.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.14.0
+ * @version 1.15.0
  * @brief  Implementace TMZ knihovny - MZ-specificka nadstavba nad TZX.
  *
  * Obsahuje funkce specificke pro TMZ format:
@@ -80,31 +80,27 @@ bool tmz_header_is_tmz ( const st_TZX_HEADER *header ) {
 /*  Nazvy bloku                                                              */
 /* ========================================================================= */
 
-/**
- * @brief Vrati lidsky citelny nazev bloku podle jeho ID.
- *
- * Pro MZ-specificke bloky (0x40-0x4F) vraci lokalni nazvy.
- * Pro standardni TZX bloky deleguje na tzx_block_id_name().
- *
- * @param id ID bloku.
- * @return Retezec s nazvem bloku, nebo "Unknown" pro nezname ID.
- */
+/** @brief Označí statický anglický název pro extrakci gettext bez závislosti na překladu.
+ * @param text Řetězcový literál, ve výrazu použit jednou bez vedlejších účinků. */
+#define N_(text) text
+
 const char* tmz_block_id_name ( uint8_t id ) {
     switch ( id ) {
-        /* TMZ MZ-specificke bloky */
-        case TMZ_BLOCK_ID_MZ_STANDARD_DATA:  return "MZ Standard Data";
-        case TMZ_BLOCK_ID_MZ_TURBO_DATA:     return "MZ Turbo Data";
-        case TMZ_BLOCK_ID_MZ_EXTRA_BODY:     return "MZ Extra Body";
-        case TMZ_BLOCK_ID_MZ_MACHINE_INFO:   return "MZ Machine Info";
-        case TMZ_BLOCK_ID_MZ_LOADER:         return "MZ Loader";
-        case TMZ_BLOCK_ID_MZ_BASIC_DATA:     return "MZ BASIC Data";
-        case TMZ_BLOCK_ID_MZ_FILE:           return "MZ File";
+        /* Bloky rozšíření MZ */
+        case TMZ_BLOCK_ID_MZ_STANDARD_DATA:  return N_("MZ Standard Data");
+        case TMZ_BLOCK_ID_MZ_TURBO_DATA:     return N_("MZ Turbo Data");
+        case TMZ_BLOCK_ID_MZ_EXTRA_BODY:     return N_("MZ Extra Body");
+        case TMZ_BLOCK_ID_MZ_MACHINE_INFO:   return N_("MZ Machine Info");
+        case TMZ_BLOCK_ID_MZ_LOADER:         return N_("MZ Loader");
+        case TMZ_BLOCK_ID_MZ_BASIC_DATA:     return N_("MZ BASIC Data");
+        case TMZ_BLOCK_ID_MZ_FILE:           return N_("MZ File");
 
-        /* vsechny ostatni delegovat na TZX */
+        /* Společné typy popisuje knihovna TZX. */
         default:
             return tzx_block_id_name ( id );
     }
 }
+#undef N_
 
 
 /**

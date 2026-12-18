@@ -33,22 +33,27 @@
 #include "wav_analyzer_types.h"
 
 
+/** @brief Označí anglický řetězcový literál k extrakci gettext. Hodnota se nemění. */
+#define N_(text) text
+
 /** @brief Textové popisy chybových kódů wav analyzéru (anglicky). */
 static const char *g_wav_analyzer_error_strings[] = {
-    [WAV_ANALYZER_OK]                   = "success",
-    [WAV_ANALYZER_ERROR_ALLOC]          = "memory allocation failed",
-    [WAV_ANALYZER_ERROR_INVALID_PARAM]  = "invalid parameter",
-    [WAV_ANALYZER_ERROR_IO]             = "I/O error",
-    [WAV_ANALYZER_ERROR_WAV_FORMAT]     = "unsupported WAV format",
-    [WAV_ANALYZER_ERROR_NO_SIGNAL]      = "no detectable signal in WAV",
-    [WAV_ANALYZER_ERROR_NO_LEADER]      = "no leader tone found",
-    [WAV_ANALYZER_ERROR_UNKNOWN_FORMAT] = "unknown tape format",
-    [WAV_ANALYZER_ERROR_DECODE_TAPEMARK] = "tapemark detection failed",
-    [WAV_ANALYZER_ERROR_DECODE_DATA]    = "data decoding failed",
-    [WAV_ANALYZER_ERROR_DECODE_CHECKSUM] = "checksum mismatch",
-    [WAV_ANALYZER_ERROR_DECODE_INCOMPLETE] = "incomplete data block",
-    [WAV_ANALYZER_ERROR_BUFFER_OVERFLOW] = "output buffer overflow",
+    [WAV_ANALYZER_OK]                   = N_("success"),
+    [WAV_ANALYZER_ERROR_ALLOC]          = N_("memory allocation failed"),
+    [WAV_ANALYZER_ERROR_INVALID_PARAM]  = N_("invalid parameter"),
+    [WAV_ANALYZER_ERROR_IO]             = N_("I/O error"),
+    [WAV_ANALYZER_ERROR_WAV_FORMAT]     = N_("unsupported WAV format"),
+    [WAV_ANALYZER_ERROR_NO_SIGNAL]      = N_("no detectable signal in WAV"),
+    [WAV_ANALYZER_ERROR_NO_LEADER]      = N_("no leader tone found"),
+    [WAV_ANALYZER_ERROR_UNKNOWN_FORMAT] = N_("unknown tape format"),
+    [WAV_ANALYZER_ERROR_DECODE_TAPEMARK] = N_("tapemark detection failed"),
+    [WAV_ANALYZER_ERROR_DECODE_DATA]    = N_("data decoding failed"),
+    [WAV_ANALYZER_ERROR_DECODE_CHECKSUM] = N_("checksum mismatch"),
+    [WAV_ANALYZER_ERROR_DECODE_INCOMPLETE] = N_("incomplete data block"),
+    [WAV_ANALYZER_ERROR_BUFFER_OVERFLOW] = N_("output buffer overflow"),
 };
+
+#undef N_
 
 
 /** @brief Textové názvy kazetových formátů (anglicky). */

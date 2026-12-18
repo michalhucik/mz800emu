@@ -39,6 +39,14 @@ extern "C" {
 #include <stdlib.h>
 
 
+    /** @brief Výsledek hlavního průchodu nad jednotlivým zaváděcím tónem. */
+    typedef enum en_WAV_LEADER_OUTCOME {
+        WAV_LEADER_DECODED, /**< Dekodér přidal alespoň jeden záznam, případně jen částečný. */
+        WAV_LEADER_REJECTED, /**< Pokus nepřidal žádný soubor. Podrobnost může uvést chyba. */
+        WAV_LEADER_CONSUMED, /**< Konec tónu leží uvnitř již zpracované oblasti. */
+        WAV_LEADER_CPM /**< Tón začíná uvnitř záznamu CPM-TAPE. */
+    } en_WAV_LEADER_OUTCOME;
+
     /** @brief Chybové kódy operací wav analyzéru. */
     typedef enum en_WAV_ANALYZER_ERROR {
         WAV_ANALYZER_OK = 0,                    /**< operace úspěšná */
@@ -240,6 +248,16 @@ extern "C" {
         double min_us;       /**< minimální délka pulzu (us) */
         double max_us;       /**< maximální délka pulzu (us) */
     } st_WAV_PULSE_STATS;
+
+
+    /** @brief Původ bajtu těla po dekódování, oddělený od číselné hodnoty dat. */
+    typedef enum en_WAV_BYTE_SOURCE {
+        WAV_BYTE_UNKNOWN = 0, /**< Původ není doložen nebo pozice leží mimo tělo. */
+        WAV_BYTE_READ,        /**< Přečtený bajt, při slučování přednostně z první kopie. */
+        WAV_BYTE_COPY2,       /**< Bajt byl převzat z druhé kopie. */
+        WAV_BYTE_PADDING,     /**< Uměle doplněná nula, na pásce chybí odpovídající data. */
+        WAV_BYTE_BAD_CRC      /**< Přečtený kus BSD bez platné kontrolní sumy. */
+    } en_WAV_BYTE_SOURCE;
 
 
     /**

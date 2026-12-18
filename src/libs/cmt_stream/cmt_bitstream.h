@@ -1,7 +1,7 @@
 /**
  * @file   cmt_bitstream.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.1
+ * @version 2.1.0
  * @brief  Bitstream — kondenzovaný WAV formát, kde 1 bit = 1 vzorek.
  *
  * Data jsou uložena jako pole uint32_t bloků (po 32 bitech).
@@ -45,6 +45,15 @@ extern "C" {
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/wav/wav.h"
 #include "cmt_stream_all.h"
+
+    /**
+     * @brief Sdílený převod úrovně CMT na neznaménkový vzorek WAV.
+     * @param high Nula pro LOW, nenulová hodnota pro HIGH.
+     * @return Hodnota 176 pro LOW nebo 80 pro HIGH. Bez chyb a vedlejších účinků.
+     */
+    static inline uint8_t cmt_bitstream_pcm8 ( int high ) {
+        return ( uint8_t ) ( high ? 80 : 176 );
+    }
 
     /** @brief Forward deklarace — pro konverzní funkci cmt_bitstream_new_from_vstream() */
     struct st_CMT_VSTREAM;

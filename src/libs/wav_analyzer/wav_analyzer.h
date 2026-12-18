@@ -1,7 +1,7 @@
 /**
  * @file   wav_analyzer.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.15.0
+ * @version 1.16.1
  * @brief  Hlavní API knihovny wav_analyzer - orchestrace všech vrstev.
  *
  * Poskytuje vysokoúrovňové API pro analýzu WAV nahrávek magnetofonových
@@ -113,7 +113,7 @@ extern "C" {
         double duration_sec;               /**< délka bloku v sekundách (od header leaderu po consumed_until) */
         uint8_t cpmtape_variant;           /**< CPM-TAPE: en_WAV_CPMTAPE_VARIANT (jinak WAV_CPMTAPE_NONE) */
         uint16_t cpmtape_bd;               /**< CPM-TAPE: rychlost 2400/3200 Bd (jinak 0) */
-        uint32_t bsd_chunks;               /**< BSD: počet přečtených kusů (jinak 0) */
+        uint32_t bsd_chunks;               /**< BSD: počet kusů včetně doplněných mezer (jinak 0) */
         uint32_t bsd_crc_errors;           /**< BSD: kusy bez platné kopie (chyba CRC v obou kopiích nebo kopie chybí) */
         uint32_t bsd_from_copy;            /**< BSD: kusy, jejichž data jsou z kopie (1. kopie s chybou CRC) */
         int fsl_speed;                     /**< FSK/SLOW: úroveň rychlosti (FSK 0-6, SLOW 0-4) podle bajtu
@@ -131,7 +131,20 @@ extern "C" {
         uint32_t copy_diff_bytes;          /**< záznam FM: počet bajtů, ve kterých se liší kopie, ačkoli součet je platný (0 = shoda) */
         uint32_t merged_bytes;             /**< záznam FM složený ze dvou kopií: bajty, které pocházejí z 2. kopie */
         uint32_t bsd_gap_chunks;           /**< BSD: chybějící kusy doplněné nulami (jen s obnovou) */
+        int header_copy2, body_copy2;      /**< Druhá kopie celé hlavičky, respektive těla. BSD má vlastní mapu kusů. */
+        uint8_t *origin_map;               /**< Vlastní mapa pro sloučené FM nebo BSD, jinak NULL. Číst jen přes wav_analyzer_byte_source(). */
     } st_WAV_ANALYZER_FILE_RESULT;
+
+
+    /**
+     * @brief Vrátí doložený původ bajtu těla po obnově, včetně skutečně přečtených nul.
+     * @param file Vypůjčený živý výsledek analyzátoru, nebo NULL.
+     * @param index Pozice v těle od nuly, bez 128bajtové hlavičky MZF.
+     * @return Druh zdroje, WAV_BYTE_UNKNOWN mimo rozsah, bez MZF nebo při chybějící mapě.
+     * @pre Platný výsledek se během čtení nesmí měnit ani uvolnit.
+     * @post Data se nemění. Stav kontrolního součtu celého těla je dostupný zvlášť.
+     */
+    extern en_WAV_BYTE_SOURCE wav_analyzer_byte_source ( const st_WAV_ANALYZER_FILE_RESULT *file, uint32_t index );
 
 
     /**
@@ -272,6 +285,42 @@ extern "C" {
 
 
     /**
+     * @brief Pozorovatel průchodu přes původní seznam zaváděcích tónů.
+     * @param context Vypůjčená hodnota předaná volajícím, smí být NULL.
+     * @param index Index v result->leaders.leaders od nuly, v pořadí detekce.
+     * @param outcome Rozhodnutí hlavního průchodu před doplňkovým hledáním FM.
+     * @param error Návratový kód dekodéru. U přeskočených tónů WAV_ANALYZER_OK.
+     * I při WAV_ANALYZER_OK může být kandidát odmítnut bez podrobnější diagnózy.
+     * @param added Počet přidaných souborů při tomto pokusu, při přeskočení nula.
+     * @pre Synchronní volání na vlákně analýzy. Pozorovatel nemění analyzovaná data,
+     * nevstupuje znovu do analyzéru a nepřenáší výjimky přes rozhraní C.
+     * @post Bez vlivu na rozhodování dekodérů. Případnou chybu ukládá do context.
+     */
+    typedef void (*WAV_LEADER_OBSERVER) ( void *context, uint32_t index,
+        en_WAV_LEADER_OUTCOME outcome, en_WAV_ANALYZER_ERROR error, uint32_t added );
+
+    /**
+     * @brief Analyzuje pulzy a průběžně oznamuje rozhodnutí o zaváděcích tónech.
+     * @param seq Vypůjčené pulzy podle pravidel wav_analyzer_analyze_pulses().
+     * @param config Neměnné nastavení po dobu volání.
+     * @param[out] result Výsledek bez předchozích alokací. Po použití zavolat wav_analyzer_result_destroy().
+     * @param observer Volitelná funkce volaná jednou pro každý tón v hlavním průchodu.
+     * @param context Vypůjčená data pozorovatele platná do návratu, smí být NULL.
+     * @return Stejné kódy jako wav_analyzer_analyze_pulses(). Chyby jednotlivých
+     * kandidátů se předávají pozorovateli a nezastaví analýzu.
+     * @pre Volající zajistí výhradní přístup k výsledku a synchronizaci vlastního kontextu.
+     * @post Při chybě je nenulový ukazatel result vyplněn nulami. Pozorovatel se
+     * neukládá. Doplňkové hledání FM a samostatná detekce CPM-TAPE události nevydávají.
+     */
+    extern en_WAV_ANALYZER_ERROR wav_analyzer_observe_pulses (
+        const st_WAV_PULSE_SEQUENCE *seq,
+        const st_WAV_ANALYZER_CONFIG *config,
+        st_WAV_ANALYZER_RESULT *result,
+        WAV_LEADER_OBSERVER observer, void *context
+    );
+
+
+    /**
      * @brief Uvolní výsledek analýzy včetně všech MZF souborů.
      *
      * Bezpečné volání s NULL (no-op).
@@ -300,7 +349,7 @@ extern "C" {
 
 
     /** @brief Verze knihovny wav_analyzer. */
-#define WAV_ANALYZER_VERSION "1.15.0"
+#define WAV_ANALYZER_VERSION "1.16.1"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny wav_analyzer.

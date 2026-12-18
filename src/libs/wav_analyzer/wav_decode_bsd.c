@@ -63,7 +63,7 @@ en_WAV_ANALYZER_ERROR wav_decode_bsd_decode_mzf (
     }
 
     *out_mzf = NULL;
-    st_WAV_BSD_INFO info = { 0, 0, 0, 0 };
+    st_WAV_BSD_INFO info = { 0 };
     if ( out_info ) *out_info = info;
     if ( out_consumed_until ) *out_consumed_until = 0;
     if ( out_recovery_status ) *out_recovery_status = WAV_RECOVERY_NONE;
@@ -245,6 +245,7 @@ en_WAV_ANALYZER_ERROR wav_decode_bsd_decode_mzf (
                 body_data = new_data;
                 body_capacity = new_cap;
             }
+            memset ( &info.origin[chunk_count], WAV_BYTE_PADDING, gap );
             memset ( &body_data[body_size], 0, gap * WAV_BSD_CHUNK_DATA_SIZE );
             body_size += gap * WAV_BSD_CHUNK_DATA_SIZE;
             chunk_count += gap;
@@ -266,6 +267,8 @@ en_WAV_ANALYZER_ERROR wav_decode_bsd_decode_mzf (
 
         /* pripojime datovou cast chunku (256 bajtu za ID) */
         /* kus je přijatý: započítat použitou kopii nebo chybu CRC */
+        info.origin[chunk_count] = chunk_crc_error ? WAV_BYTE_BAD_CRC :
+                                     chunk_from_copy ? WAV_BYTE_COPY2 : WAV_BYTE_READ;
         if ( chunk_from_copy ) info.from_copy++;
         if ( chunk_crc_error ) {
             if ( info.crc_errors == 0 ) {

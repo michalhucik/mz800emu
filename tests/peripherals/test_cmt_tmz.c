@@ -2445,7 +2445,7 @@ void test_snapshot_reopen_mzf_no_size_dialog(void)
 
 /*
  * Varování otevření (MCP emu_cmt_open, pole warning): bloky, které player
- * neumí (0x19, 0x18 Z-RLE), a páska bez přehratelného bloku. Páska bez
+ * neumí (0x16, 0x18 Z-RLE), a páska bez přehratelného bloku. Páska bez
  * takových bloků varování nemá.
  */
 void test_open_warning_reports_unplayable(void)
@@ -2459,27 +2459,59 @@ void test_open_warning_reports_unplayable(void)
 
     st_TZX_FILE *f = new_tmz();
     add_text_block(f, "intro");
-    const uint8_t gdb[4] = {0, 0, 0, 0};
-    add_raw_block(f, 0x19, gdb, sizeof(gdb));
+    const uint8_t c64[4] = {0, 0, 0, 0};
+    add_raw_block(f, 0x16, c64, sizeof(c64));
     add_tone_block(f, 2168, 100);
     add_zrle_csw_block(f);
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 1)));
     TEST_ASSERT_NOT_NULL(g_cmt.ext->block);
-    TEST_ASSERT_EQUAL_STRING("Blocks the player cannot play (skipped): 1 (ID 0x19), 3 (ID 0x18)",
+    TEST_ASSERT_EQUAL_STRING("Blocks the player cannot play (skipped): 1 (ID 0x16), 3 (ID 0x18)",
                              cmttmz_get_open_warning());
 
     f = new_tmz();
     add_text_block(f, "only text");
-    add_raw_block(f, 0x19, gdb, sizeof(gdb));
+    add_raw_block(f, 0x16, c64, sizeof(c64));
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 0)));
     TEST_ASSERT_NULL(g_cmt.ext->block);
-    TEST_ASSERT_EQUAL_STRING("Blocks the player cannot play (skipped): 1 (ID 0x19); The tape has no playable block",
+    TEST_ASSERT_EQUAL_STRING("Blocks the player cannot play (skipped): 1 (ID 0x16); The tape has no playable block",
                              cmttmz_get_open_warning());
 }
 
 /*
- * Vnořené prázdné smyčky kolem bloku, který player neumí (0x19): každý
- * průchod vnější smyčky stojí player přes 130 000 iterací a blok 0x19 se
+ * Blok 0x19 (Generalized Data) je přehratelný: v indexu je typu TZX, bez
+ * varování, jeho signál je stejně dlouhý jako stejný tón 0x12 a po dohrání
+ * pokračuje další blok.
+ */
+void test_generalized_data_block_plays(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+
+    st_TZX_FILE *f = new_tmz();
+    /* pilot: 1 symbol s 1 pulzem 2168 T, 100 opakování; bez dat a bez pauzy */
+    static const uint8_t gdb[] = {20, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0,
+                                  0, 0x78, 0x08, 0, 100, 0};
+    add_raw_block(f, TZX_BLOCK_ID_GENERALIZED_DATA, gdb, sizeof(gdb));
+    add_tone_block(f, 2168, 100);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 0)));
+    TEST_ASSERT_EQUAL_STRING("", cmttmz_get_open_warning());
+    st_CMTEXT_CONTAINER *c = cmtext_get_container(g_cmt.ext);
+    TEST_ASSERT_EQUAL_INT(CMTEXT_BLOCK_TYPE_TZX, cmtext_container_get_block_type(c, 0));
+    TEST_ASSERT_NOT_NULL(g_cmt.ext->block);
+    TEST_ASSERT_EQUAL_INT(0, cmtext_block_get_block_id(g_cmt.ext->block));
+    const uint64_t scans = cmtext_block_get_count_scans(g_cmt.ext->block);
+    TEST_ASSERT_TRUE(scans > 0);
+
+    g_cmt.paused = 0;
+    cmt_play();
+    play_to_block_end();
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY);
+    TEST_ASSERT_EQUAL_INT(1, cmtext_block_get_block_id(g_cmt.ext->block));
+    TEST_ASSERT_EQUAL_UINT64(scans, cmtext_block_get_count_scans(g_cmt.ext->block));
+}
+
+/*
+ * Vnořené prázdné smyčky kolem bloku, který player neumí (0x16): každý
+ * průchod vnější smyčky stojí player přes 130 000 iterací a blok 0x16 se
  * přeskočí, celkem přes 8 miliard iterací. Jeden rozpočet iterací na celé
  * hledání bloku (cmttmz_seq_next()) to ukončí chybou "control flow does not
  * reach a playable block" rychle; páska zůstane vložená bez otevřeného bloku.
@@ -2492,8 +2524,8 @@ void test_nested_empty_loops_around_unplayable_block(void)
     add_loop_start_block(f, 65535);
     add_loop_start_block(f, 65535);
     add_loop_end_block(f);
-    const uint8_t gdb[4] = {0, 0, 0, 0};
-    add_raw_block(f, 0x19, gdb, sizeof(gdb));
+    const uint8_t c64[4] = {0, 0, 0, 0};
+    add_raw_block(f, 0x16, c64, sizeof(c64));
     add_loop_end_block(f);
     add_tone_block(f, 2168, 100);
     gint64 t0 = g_get_monotonic_time();
@@ -5149,6 +5181,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_snapshot_network_path_not_opened);
     RUN_TEST(test_snapshot_reopen_mzf_no_size_dialog);
     RUN_TEST(test_open_warning_reports_unplayable);
+    RUN_TEST(test_generalized_data_block_plays);
     RUN_TEST(test_nested_empty_loops_around_unplayable_block);
     RUN_TEST(test_csw_block_over_limit_is_passed_over);
     RUN_TEST(test_snapshot_load_does_not_fire_cmt_breakpoints);

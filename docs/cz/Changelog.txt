@@ -1,3 +1,5 @@
+	- Virtual CMT - emulátor nově přehraje blok TZX 0x19 (Generalized Data), tedy signál popsaný tabulkou symbolů. Dosud ho při otevření pásky jen vyjmenoval ve varování a při přehrávání přeskočil. Viz devices/cmt.md.
+	
 	- Soubory z příkazové řádky a puštěné na okno - emulátor nově otevře soubor zadaný bez volby (mz800emu hra.mzf) i soubor přetažený na hlavní okno: disketu, Quick Disk, pásku, program MZF, snapshot a záznam vstupů. Dosud se soubor bez volby tiše ignoroval a soubor puštěný mimo okno Virtual CMT také. Když stejný emulátor se stejným konfiguračním adresářem už běží, soubory se otevřou v něm; nový emulátor spustí --new-process. Viz README.md, oddíl Otevření souborů.
 	
 	- Disketa a Quick Disk - emulátor nově nepřepíše obraz, který od vložení nebo posledního uložení změnil jiný program. Změny uloží do obnovovací kopie a okno Unsaved changes nebo Disk images not saved nabídne Overwrite the file. Dosud se cizí změny bez varování ztratily. Režimu direct se to netýká. Viz README.md, oddíl Uložení obrazu diskety a Quick Disku.

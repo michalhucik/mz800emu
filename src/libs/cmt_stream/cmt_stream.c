@@ -1,7 +1,7 @@
 /**
  * @file   cmt_stream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.0
+ * @version 2.2.0
  * @brief  Implementace sjednocujícího wrapperu nad bitstream a vstream.
  *
  * Dispatchuje volání na správný typ streamu přes switch/case.

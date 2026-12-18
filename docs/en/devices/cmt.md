@@ -457,7 +457,7 @@ When a tape is opened, the emulator writes a warning to the log when:
 
 - the import of the file ran into a problem,
 - the tape has blocks of a kind the emulator cannot play (for example
-  TZX 0x19 or CSW with Z-RLE compression) - the warning lists them,
+  TZX 0x16 or CSW with Z-RLE compression) - the warning lists them,
 - the tape has no playable block (or the first block cannot be opened).
 
 A block of a supported kind that still gives no signal (for example with

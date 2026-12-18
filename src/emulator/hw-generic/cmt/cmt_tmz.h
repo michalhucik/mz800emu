@@ -371,7 +371,7 @@ extern "C" {
      * - varování importu (cmt_tmz_import.h, st_CMTTMZ_IMPORT_REPORT::warning),
      * - "Blocks the player cannot play (skipped): <blok> (ID 0x<id>), ..."
      *   - bloky, jejichž druh player odmítne, zjištěné bez generování
-     *   signálu (ID mimo podporované, např. 0x16, 0x17, 0x19; blok 0x18
+     *   signálu (ID mimo podporované, např. 0x16, 0x17; blok 0x18
      *   s kompresí jinou než RLE, s neplatnými daty nebo se signálem delším
      *   než CMT_VSTREAM_MAX_BLOCK_SECONDS); nejvýš 8, zbytek
      *   "and N more",

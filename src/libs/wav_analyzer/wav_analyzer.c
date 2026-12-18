@@ -1,7 +1,7 @@
 /**
  * @file   wav_analyzer.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.15.0
+ * @version 1.16.1
  * @brief  Implementace hlavního API knihovny wav_analyzer.
  *
  * Orchestruje všechny vrstvy analyzéru:
@@ -89,6 +89,8 @@ static double pulse_index_to_sec ( const st_WAV_PULSE_SEQUENCE *seq, uint32_t in
  *
  * @param result Celkový výsledek analýzy.
  * @param file Výsledek jednoho souboru k přidání.
+ * @post Při úspěchu přebírá result vlastnictví MZF, TAP a mapy původu.
+ * Při chybě zůstávají všechny tři objekty volajícímu.
  * @return WAV_ANALYZER_OK při úspěchu, WAV_ANALYZER_ERROR_ALLOC při selhání.
  */
 static en_WAV_ANALYZER_ERROR result_add_file (
@@ -857,7 +859,7 @@ static en_WAV_ANALYZER_ERROR process_leader (
                 en_WAV_WRITER writer = WAV_WRITER_UNKNOWN;   /* rozpoznaný zapisovač */
                 uint8_t tc_a = 0, tc_b = 0;                  /* TurboCopy: poměr a/b */
                 uint16_t ic_bd = 0;                          /* Intercopy: rychlost v Bd */
-                st_WAV_BSD_INFO bsd_info = { 0, 0, 0, 0 };   /* kusy, chyby CRC, kopie */
+                st_WAV_BSD_INFO bsd_info = { 0 };   /* kusy, chyby CRC, kopie */
                 st_WAV_LEADER_INFO turbo_data_leader;
                 memset ( &turbo_data_leader, 0, sizeof ( turbo_data_leader ) );
 
@@ -1138,6 +1140,8 @@ static en_WAV_ANALYZER_ERROR process_leader (
                         file_result.long_pulse_us = hist.peaks[hist.peak_count - 1].center_us;
                     }
 
+                    file_result.header_copy2 = hdr_res.copy2_used;
+                    file_result.body_copy2 = body_res.copy2_used;
                     file_result.copy2_used = hdr_res.copy2_used || body_res.copy2_used;
                     file_result.header_leader_pulse = leader->start_index;
                     file_result.consumed_until_pulse = consumed_until;
@@ -1163,7 +1167,7 @@ static en_WAV_ANALYZER_ERROR process_leader (
                     file_result.tc_b = tc_b;
                     file_result.ic_bd = ic_bd;
                     if ( bsd_recovery != WAV_RECOVERY_NONE && mzf ) {
-                        file_result.recovered_bytes = mzf->body_size;
+                        file_result.recovered_bytes = mzf->body_size - bsd_info.gap_chunks * WAV_BSD_CHUNK_DATA_SIZE;
                         file_result.expected_bytes = 0; /* u BSD neznáme */
                     }
                     if ( fm_recovery != WAV_RECOVERY_NONE ) {
@@ -1185,12 +1189,25 @@ static en_WAV_ANALYZER_ERROR process_leader (
                                                             && !( fm_recovery & ( WAV_RECOVERY_PARTIAL_BODY | WAV_RECOVERY_HEADER_ONLY ) );
                     }
 
-                    err = result_add_file ( result, &file_result );
-                    if ( err != WAV_ANALYZER_OK ) {
-                        mzf_free ( mzf );
+                    const uint8_t *map = NULL;
+                    size_t map_size = 0;
+                    if ( bsd_info.chunks ) {
+                        map = bsd_info.origin;
+                        map_size = bsd_info.chunks;
+                    } else if ( fm_recovery & WAV_RECOVERY_COPY_MERGED ) {
+                        map = fm_info.copy2_mask;
+                        map_size = ( mzf->body_size + 7u ) / 8u;
                     }
-
-                    if ( config->verbose ) {
+                    if ( map_size ) {
+                        file_result.origin_map = ( uint8_t* ) malloc ( map_size );
+                        if ( file_result.origin_map ) memcpy ( file_result.origin_map, map, map_size );
+                        else err = WAV_ANALYZER_ERROR_ALLOC;
+                    }
+                    if ( err == WAV_ANALYZER_OK ) err = result_add_file ( result, &file_result );
+                    if ( err != WAV_ANALYZER_OK ) {
+                        free ( file_result.origin_map );
+                        mzf_free ( mzf );
+                    } else if ( config->verbose ) {
                         fprintf ( stderr, "  Decoded: format=%s, header CRC=%s, body CRC=%s, body_size=%u%s\n",
                                   wav_tape_format_name ( refined ),
                                   ( hdr_res.crc_status == WAV_CRC_OK ) ? "OK" : "ERROR",
@@ -1252,9 +1269,7 @@ static en_WAV_ANALYZER_ERROR process_leader (
                         err = result_add_file ( result, &file_result );
                         if ( err != WAV_ANALYZER_OK ) {
                             free ( tap_data );
-                        }
-
-                        if ( config->verbose ) {
+                        } else if ( config->verbose ) {
                             fprintf ( stderr, "  ZX fallback: format=SINCLAIR, flag=0x%02X, size=%u, CRC=%s\n",
                                       tap_data[0], tap_size,
                                       ( zx_crc == WAV_CRC_OK ) ? "OK" : "ERROR" );
@@ -1298,9 +1313,7 @@ static en_WAV_ANALYZER_ERROR process_leader (
                 err = result_add_file ( result, &file_result );
                 if ( err != WAV_ANALYZER_OK ) {
                     free ( tap_data );
-                }
-
-                if ( config->verbose ) {
+                } else if ( config->verbose ) {
                     fprintf ( stderr, "  Decoded: format=%s, flag=0x%02X, size=%u, CRC=%s\n",
                               wav_tape_format_name ( file_result.format ), tap_data[0], tap_size,
                               ( crc == WAV_CRC_OK ) ? "OK" : "ERROR" );
@@ -1637,6 +1650,8 @@ static en_WAV_ANALYZER_ERROR collect_gaps (
  * @param config Konfigurace analyzéru.
  * @param out_result Výsledek, který volající vynuloval (memset 0) a případně
  *        doplnil sample_rate a wav_duration_sec.
+ * @param observer Volitelný pozorovatel rozhodnutí hlavního průchodu přes tóny.
+ * @param context Data pozorovatele vypůjčená do návratu, smí být NULL.
  * @return WAV_ANALYZER_OK, nebo chyba detekce leaderů (WAV_ANALYZER_ERROR_ALLOC).
  *         Chyby dekódování jednotlivých záznamů nejsou chybou analýzy.
  *
@@ -1648,7 +1663,8 @@ static en_WAV_ANALYZER_ERROR collect_gaps (
 static en_WAV_ANALYZER_ERROR analyze_pulse_sequence (
     const st_WAV_PULSE_SEQUENCE *seq,
     const st_WAV_ANALYZER_CONFIG *config,
-    st_WAV_ANALYZER_RESULT *out_result
+    st_WAV_ANALYZER_RESULT *out_result,
+    WAV_LEADER_OBSERVER observer, void *context
 ) {
     en_WAV_ANALYZER_ERROR err;
 
@@ -1779,6 +1795,7 @@ static en_WAV_ANALYZER_ERROR analyze_pulse_sequence (
         uint32_t leader_end = out_result->leaders.leaders[i].start_index
                               + out_result->leaders.leaders[i].pulse_count;
         if ( leader_end < skip_until_pulse ) {
+            if ( observer ) observer ( context, i, WAV_LEADER_CONSUMED, WAV_ANALYZER_OK, 0 );
             if ( config->verbose ) {
                 fprintf ( stderr, "Leader at pulse #%u: skipped (consumed by previous decode)\n",
                           out_result->leaders.leaders[i].start_index );
@@ -1786,6 +1803,7 @@ static en_WAV_ANALYZER_ERROR analyze_pulse_sequence (
             continue;
         }
         if ( in_cpmtape_record ( out_result, out_result->leaders.leaders[i].start_index ) ) {
+            if ( observer ) observer ( context, i, WAV_LEADER_CPM, WAV_ANALYZER_OK, 0 );
             if ( config->verbose ) {
                 fprintf ( stderr, "Leader at pulse #%u: skipped (inside a CPM-TAPE record)\n",
                           out_result->leaders.leaders[i].start_index );
@@ -1797,6 +1815,10 @@ static en_WAV_ANALYZER_ERROR analyze_pulse_sequence (
         uint32_t leader_consumed = 0;
         err = process_leader ( seq, &out_result->leaders.leaders[i],
                                config, out_result, &leader_consumed );
+        if ( observer ) {
+            uint32_t added = out_result->file_count - files_before;
+            observer ( context, i, added ? WAV_LEADER_DECODED : WAV_LEADER_REJECTED, err, added );
+        }
         if ( err != WAV_ANALYZER_OK ) {
             /* chyba při zpracování jednoho leaderu - pokračujeme s dalšími */
             if ( config->verbose ) {
@@ -2011,7 +2033,7 @@ en_WAV_ANALYZER_ERROR wav_analyzer_analyze (
         fprintf ( stderr, "Pulse extraction done: %u pulses\n", pulse_seq.count );
     }
 
-    err = analyze_pulse_sequence ( &pulse_seq, config, out_result );
+    err = analyze_pulse_sequence ( &pulse_seq, config, out_result, NULL, NULL );
     wav_pulse_sequence_destroy ( &pulse_seq );
     return err;
 }
@@ -2142,6 +2164,16 @@ en_WAV_ANALYZER_ERROR wav_analyzer_analyze_pulses (
     const st_WAV_ANALYZER_CONFIG *config,
     st_WAV_ANALYZER_RESULT *result
 ) {
+    return wav_analyzer_observe_pulses ( seq, config, result, NULL, NULL );
+}
+
+
+en_WAV_ANALYZER_ERROR wav_analyzer_observe_pulses (
+    const st_WAV_PULSE_SEQUENCE *seq,
+    const st_WAV_ANALYZER_CONFIG *config,
+    st_WAV_ANALYZER_RESULT *result,
+    WAV_LEADER_OBSERVER observer, void *context
+) {
     if ( !result ) return WAV_ANALYZER_ERROR_INVALID_PARAM;
     memset ( result, 0, sizeof ( *result ) );
     if ( !seq || !config || seq->sample_rate == 0 || ( seq->count > 0 && !seq->pulses ) ) {
@@ -2163,7 +2195,7 @@ en_WAV_ANALYZER_ERROR wav_analyzer_analyze_pulses (
                   work.sample_rate, result->wav_duration_sec, work.count, seq->count );
     }
 
-    err = analyze_pulse_sequence ( &work, config, result );
+    err = analyze_pulse_sequence ( &work, config, result, observer, context );
     if ( copied ) free ( work.pulses );
     if ( err != WAV_ANALYZER_OK ) {
         /* kontrakt: při chybě je výsledek celý vynulovaný (i sample_rate, statistiky) */
@@ -2174,12 +2206,32 @@ en_WAV_ANALYZER_ERROR wav_analyzer_analyze_pulses (
 }
 
 
+/** @copydoc wav_analyzer_byte_source */
+en_WAV_BYTE_SOURCE wav_analyzer_byte_source ( const st_WAV_ANALYZER_FILE_RESULT *file, uint32_t index ) {
+    if ( !file || !file->mzf || index >= file->mzf->body_size ) return WAV_BYTE_UNKNOWN;
+    if ( file->bsd_chunks ) {
+        uint32_t chunk = index / WAV_BSD_CHUNK_DATA_SIZE;
+        if ( !file->origin_map || chunk >= file->bsd_chunks ) return WAV_BYTE_UNKNOWN;
+        return ( en_WAV_BYTE_SOURCE ) file->origin_map[chunk];
+    }
+    if ( ( file->recovery_status & ( WAV_RECOVERY_HEADER_ONLY | WAV_RECOVERY_PARTIAL_BODY ) )
+         && index >= file->recovered_bytes ) return WAV_BYTE_PADDING;
+    if ( file->recovery_status & WAV_RECOVERY_COPY_MERGED ) {
+        if ( !file->origin_map ) return WAV_BYTE_UNKNOWN;
+        return ( file->origin_map[index / 8] & ( 1u << ( index % 8 ) ) ) ? WAV_BYTE_COPY2 : WAV_BYTE_READ;
+    }
+    return file->body_copy2 ? WAV_BYTE_COPY2 : WAV_BYTE_READ;
+}
+
+
+/** @copydoc wav_analyzer_result_destroy */
 void wav_analyzer_result_destroy ( st_WAV_ANALYZER_RESULT *result ) {
     if ( !result ) return;
 
     for ( uint32_t i = 0; i < result->file_count; i++ ) {
         mzf_free ( result->files[i].mzf );
         result->files[i].mzf = NULL;
+        free ( result->files[i].origin_map );
         free ( result->files[i].tap_data );
         result->files[i].tap_data = NULL;
     }

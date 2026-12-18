@@ -424,7 +424,7 @@ ani jednou nezmění, se neotevře ("WAV contains no signal").
 Při otevření pásky vypíše emulátor varování do logu, když:
 
 - import souboru narazil na problém,
-- páska má bloky druhu, který emulátor přehrát neumí (například TZX 0x19
+- páska má bloky druhu, který emulátor přehrát neumí (například TZX 0x16
   nebo CSW s kompresí Z-RLE) - varování je vyjmenuje,
 - páska nemá žádný přehratelný blok (nebo první blok nejde otevřít).
 

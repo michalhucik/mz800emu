@@ -1,14 +1,15 @@
 /**
  * @file   wav_pulse.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.0.0
+ * @version 1.0.1
  * @brief  Implementace vrstvy 1 - extrakce pulzů ze signálu.
  *
  * Obsahuje dva režimy extrakce pulzů:
  *   - Zero-crossing: detekce přechodů přes nulovou úroveň
  *   - Schmitt trigger: hysterezní přepínání s horním a dolním prahem
  *
- * Výstupem je sekvence pulzů (půl-period) s délkami v mikrosekundách.
+ * Výstupem je sekvence půlperiod s délkami v mikrosekundách i vzorcích.
+ * Hystereze pracuje v nastavené polaritě a zachovává počáteční čas před první hranou.
  * Inspirováno algoritmem wavdec.c (C port Intercopy).
  *
  * @par Licence:
@@ -53,7 +54,9 @@
  * @param duration_samples Délka pulzu ve vzorcích.
  * @param sample_rate Vzorkovací frekvence (Hz).
  * @param level Úroveň signálu (0 nebo 1).
- * @return WAV_ANALYZER_OK při úspěchu, WAV_ANALYZER_ERROR_ALLOC při selhání.
+ * @pre Platná výhradní sekvence s počtem nejvýše rovným kapacitě, kladná frekvence.
+ * @post Úspěch může změnit adresu vlastněného pole, chyba ponechá sekvenci beze změny.
+ * @return WAV_ANALYZER_OK při úspěchu, WAV_ANALYZER_ERROR_ALLOC při selhání včetně přetečení kapacity.
  */
 static en_WAV_ANALYZER_ERROR pulse_seq_add (
     st_WAV_PULSE_SEQUENCE *seq,
@@ -62,7 +65,9 @@ static en_WAV_ANALYZER_ERROR pulse_seq_add (
     int level
 ) {
     if ( seq->count >= seq->capacity ) {
+        if ( seq->capacity > UINT32_MAX / PULSE_GROW_FACTOR ) return WAV_ANALYZER_ERROR_ALLOC;
         uint32_t new_capacity = ( seq->capacity == 0 ) ? PULSE_INITIAL_CAPACITY : seq->capacity * PULSE_GROW_FACTOR;
+        if ( sizeof ( st_WAV_PULSE ) > SIZE_MAX / new_capacity ) return WAV_ANALYZER_ERROR_ALLOC;
         st_WAV_PULSE *new_pulses = ( st_WAV_PULSE* ) realloc ( seq->pulses, new_capacity * sizeof ( st_WAV_PULSE ) );
         if ( !new_pulses ) return WAV_ANALYZER_ERROR_ALLOC;
         seq->pulses = new_pulses;
@@ -165,66 +170,34 @@ en_WAV_ANALYZER_ERROR wav_pulse_extract_schmitt (
     memset ( out_seq, 0, sizeof ( *out_seq ) );
     out_seq->sample_rate = sample_rate;
 
-    /* při invertované polaritě prohodíme prahy */
-    double high_th = threshold_high;
-    double low_th = threshold_low;
-    if ( polarity == WAV_SIGNAL_POLARITY_INVERTED ) {
-        high_th = -threshold_low;
-        low_th = -threshold_high;
-    }
-
-    /*
-     * Najdeme počáteční stav - projdeme vzorky
-     * dokud signál nepřekročí některý z prahů.
-     */
-    int current_level = 0;
-    uint32_t start_i = 0;
-
+    /* Oba prahy se vztahují k signálu po změně polarity. Vzorky uvnitř pásma
+     * před prvním rozhodnutím přiřadíme první zjištěné úrovni bez posunu hran. */
+    const double sign = polarity == WAV_SIGNAL_POLARITY_INVERTED ? -1.0 : 1.0;
+    int current_level = -1;
+    uint32_t pulse_start = 0;
     for ( uint32_t i = 0; i < sample_count; i++ ) {
-        if ( samples[i] >= high_th ) {
-            current_level = 1;
-            start_i = i;
-            break;
-        } else if ( samples[i] <= low_th ) {
-            current_level = 0;
-            start_i = i;
-            break;
+        const double value = sign * samples[i];
+        int level;
+        if ( value >= threshold_high ) level = 1;
+        else if ( value <= threshold_low ) level = 0;
+        else continue;
+        if ( current_level < 0 ) current_level = level;
+        if ( current_level == level ) continue;
+        en_WAV_ANALYZER_ERROR err = pulse_seq_add ( out_seq, i - pulse_start, sample_rate, current_level );
+        if ( err != WAV_ANALYZER_OK ) {
+            wav_pulse_sequence_destroy ( out_seq );
+            return err;
         }
+        pulse_start = i;
+        current_level = level;
     }
 
-    uint32_t pulse_start = start_i;
-
-    for ( uint32_t i = start_i + 1; i < sample_count; i++ ) {
-        int transition = 0;
-
-        if ( current_level == 1 && samples[i] <= low_th ) {
-            /* přechod z HIGH do LOW */
-            transition = 1;
-        } else if ( current_level == 0 && samples[i] >= high_th ) {
-            /* přechod z LOW do HIGH */
-            transition = 1;
-        }
-
-        if ( transition ) {
-            uint32_t duration = i - pulse_start;
-            if ( duration > 0 ) {
-                en_WAV_ANALYZER_ERROR err = pulse_seq_add ( out_seq, duration, sample_rate, current_level );
-                if ( err != WAV_ANALYZER_OK ) {
-                    wav_pulse_sequence_destroy ( out_seq );
-                    return err;
-                }
-            }
-            pulse_start = i;
-            current_level = !current_level;
-        }
-    }
-
-    /* poslední pulz */
-    if ( pulse_start < sample_count ) {
-        uint32_t duration = sample_count - pulse_start;
-        if ( duration > 0 ) {
-            pulse_seq_add ( out_seq, duration, sample_rate, current_level );
-        }
+    /* Pokud žádný vzorek nedosáhl prahu, zachováme jediný klidový interval. */
+    en_WAV_ANALYZER_ERROR err = pulse_seq_add ( out_seq, sample_count - pulse_start,
+                                                sample_rate, current_level > 0 );
+    if ( err != WAV_ANALYZER_OK ) {
+        wav_pulse_sequence_destroy ( out_seq );
+        return err;
     }
 
     return WAV_ANALYZER_OK;

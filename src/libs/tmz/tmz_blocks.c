@@ -1,7 +1,7 @@
 /**
  * @file   tmz_blocks.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.1.0
+ * @version 1.2.0
  * @brief  Implementace parsovani a vytvareni TMZ MZ-specifickych bloku (0x40-0x4F).
  *
  * Obsahuje funkce pro parsovani surových dat bloku na typovane struktury,
@@ -423,6 +423,59 @@ st_TMZ_MZ_BASIC_DATA* tmz_block_parse_mz_basic_data ( const st_TZX_BLOCK *block,
 
     *err = TZX_OK;
     return bsd;
+}
+
+
+/** @copydoc tmz_block_bsd_chunks */
+int tmz_block_bsd_chunks ( const st_TZX_BLOCK *block, st_MZF_HEADER *header, uint8_t **chunks, uint16_t *count ) {
+    if ( chunks ) *chunks = NULL;
+    if ( count ) *count = 0;
+    if ( !block || !block->data || !header || !chunks || !count ) return EXIT_FAILURE;
+    if ( block->id == TMZ_BLOCK_ID_MZ_BASIC_DATA ) {
+        st_TMZ_MZ_BASIC_DATA raw;
+        if ( block->length < 4 + sizeof raw ) return EXIT_FAILURE;
+        memcpy ( &raw, block->data + 4, sizeof raw );
+        uint16_t n = endianity_bswap16_LE ( raw.chunk_count );
+        size_t bytes = ( size_t ) n * TMZ_BASIC_CHUNK_SIZE;
+        if ( !n || bytes > block->length - 4 - sizeof raw ) return EXIT_FAILURE;
+        *chunks = malloc ( bytes );
+        if ( !*chunks ) return EXIT_FAILURE;
+        memcpy ( *chunks, block->data + 4 + sizeof raw, bytes );
+        memcpy ( header, &raw.mzf_header, sizeof *header );
+        mzf_header_swap_endianity ( header );
+        *count = n;
+        return EXIT_SUCCESS;
+    }
+    if ( block->id != TMZ_BLOCK_ID_MZ_FILE ) return EXIT_FAILURE;
+    st_TMZ_MZFILE mf;
+    if ( tmz_mzfile_parse ( block, &mf ) != TZX_OK ) return EXIT_FAILURE;
+    uint32_t n = 0;
+    for ( uint8_t k = 0; k < mf.part_count; k++ ) {
+        if ( mf.parts[k].role == TMZ_PART_ROLE_BSD_CHUNK ) n++;
+    }
+    int ok = ( n > 0 );
+    if ( ok ) {
+        *chunks = malloc ( ( size_t ) n * TMZ_BASIC_CHUNK_SIZE );
+        ok = ( *chunks != NULL );
+    }
+    uint32_t i = 0;
+    for ( uint8_t k = 0; ok && k < mf.part_count; k++ ) {
+        if ( mf.parts[k].role != TMZ_PART_ROLE_BSD_CHUNK ) continue;
+        uint32_t size = 0;
+        const uint8_t *d = tmz_mzfile_part_data ( &mf, &mf.parts[k], &size, NULL );
+        ok = ( d && size == TMZ_BASIC_CHUNK_SIZE );
+        if ( ok ) memcpy ( *chunks + ( size_t ) i++ * TMZ_BASIC_CHUNK_SIZE, d, TMZ_BASIC_CHUNK_SIZE );
+    }
+    if ( ok ) {
+        memcpy ( header, mf.header, sizeof ( st_MZF_HEADER ) );
+        mzf_header_swap_endianity ( header );   /* 11h zůstává podle bloku */
+        *count = ( uint16_t ) n;
+    } else {
+        free ( *chunks );
+        *chunks = NULL;
+    }
+    tmz_mzfile_free ( &mf );
+    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 
@@ -894,4 +947,26 @@ void tmz_block_free ( st_TZX_BLOCK *block ) {
     if ( !block ) return;
     if ( block->data ) g_tmzblocks_allocator->free ( block->data );
     g_tmzblocks_allocator->free ( block );
+}
+
+/** @copydoc tmz_basic_pack */
+uint8_t *tmz_basic_pack ( const uint8_t *data, size_t size, uint16_t *count ) {
+    if ( !count ) return NULL;
+    *count = 0;
+    if ( ( size && !data ) || size > TMZ_BASIC_MAX_CHUNKS * TMZ_BASIC_CHUNK_DATA_SIZE ) return NULL;
+    const uint16_t n = size ? (uint16_t) ( 1 + ( size - 1 ) / TMZ_BASIC_CHUNK_DATA_SIZE ) : 1;
+    uint8_t *chunks = calloc ( n, TMZ_BASIC_CHUNK_SIZE );
+    if ( !chunks ) return NULL;
+    for ( uint16_t i = 0; i < n; ++i ) {
+        uint8_t *chunk = chunks + (size_t) i * TMZ_BASIC_CHUNK_SIZE;
+        uint16_t id = ( i + 1 == n ) ? TMZ_BASIC_LAST_CHUNK_ID : i;
+        chunk[0] = (uint8_t) id;
+        chunk[1] = (uint8_t) ( id >> 8 );
+        const size_t offset = (size_t) i * TMZ_BASIC_CHUNK_DATA_SIZE;
+        const size_t remaining = size - offset;
+        if ( remaining ) memcpy ( chunk + 2, data + offset,
+            remaining < TMZ_BASIC_CHUNK_DATA_SIZE ? remaining : TMZ_BASIC_CHUNK_DATA_SIZE );
+    }
+    *count = n;
+    return chunks;
 }

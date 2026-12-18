@@ -19,7 +19,7 @@ tmz; žádné cizí programy.
   D  mz800emu ``stop_between.tmz``: páska hraje bez ROM; po prvním programu
      se zastaví blokem Pause 0: transport PLAY, ``paused`` true, aktuální
      blok 2 (za příkazem).
-  F  mz800emu ``emu_cmt_open`` na TZX s textem a blokem 0x19: pole
+  F  mz800emu ``emu_cmt_open`` na TZX s textem a blokem 0x16: pole
      ``warning`` vyjmenuje blok, který player neumí, a hlásí, že páska nemá
      přehratelný blok.
   G  mz800emu ``emu_cmt_tape_seek`` na blok 1 po 2 s přehrávání bloku 0
@@ -242,12 +242,12 @@ def phase_b_c(exe, tmp):
 
         print("Phase F: emu_cmt_open warns about blocks the player cannot play")
         tzx = tmp / "bc" / "unplayable.tzx"
-        # TZX 1.20: text 0x30 a Generalized Data 0x19 (DWORD délka 0)
-        tzx.write_bytes(b"ZXTape!\x1a\x01\x14" + b"\x30\x04text" + b"\x19\x00\x00\x00\x00")
+        # TZX 1.20: text 0x30 a C64 ROM Type Data 0x16 (DWORD délka 0)
+        tzx.write_bytes(b"ZXTape!\x1a\x01\x14" + b"\x30\x04text" + b"\x16\x00\x00\x00\x00")
         res = emu.call("cmt_open", {"path": str(tzx), "play_immediately": False})
         warning = res.get("warning", "")
-        check("Blocks the player cannot play (skipped): 1 (ID 0x19)" in warning,
-              f"warning names block 1 (ID 0x19) ({res})")
+        check("Blocks the player cannot play (skipped): 1 (ID 0x16)" in warning,
+              f"warning names block 1 (ID 0x16) ({res})")
         check("The tape has no playable block" in warning, f"warning says there is no playable block ({res})")
     finally:
         emu.close()

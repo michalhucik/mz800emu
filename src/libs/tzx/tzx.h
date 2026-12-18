@@ -1,12 +1,12 @@
 /**
  * @file   tzx.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.4.0
+ * @version 1.5.0
  * @brief  Verejne API knihovny pro format TZX v1.20 - kazetovy archiv ZX Spectrum.
  *
- * Knihovna pro parsovani a generovani audio streamu ze vsech bloku TZX v1.20.
- * Generuje audio bloky 0x10-0x15, 0x18 (CSW, jen komprese RLE) a pauzu 0x20;
- * blok 0x18 umí také vytvořit. Z bloku 0x19 a z řídicích bloků 0x21-0x2B zvuk
+ * Knihovna pro čtení bloků TZX v1.20 a generování zvukových proudů.
+ * Generuje zvuk z bloků 0x10-0x15, 0x18 (jen RLE), 0x19 a pauzy 0x20;
+ * blok 0x18 umí také vytvořit. Z řídicích bloků 0x21-0x2B zvuk
  * negeneruje (řídicí bloky zpracuje player).
  *
  * Audio bloky generuji CMT stream (bitstream/vstream) z pulsovych definici.
@@ -568,6 +568,9 @@ extern "C" {
  */
 #define TZX_LEVEL_AFTER_PAUSE   2
 
+/** @brief Nejvýš pulzů (i symbolů) jednoho bloku 0x19, větší blok se odmítne jako nepodporovaný. */
+#define TZX_GENERALIZED_MAX_PULSES  4194304u
+
 /** @defgroup tzx_generate Generovani audio streamu
  *  Funkce pro generovani CMT vstreamu z naparsovanych TZX bloku.
  *  Kazda funkce vytvari novy vstream, ktery volajici musi uvolnit.
@@ -596,7 +599,12 @@ extern "C" {
     /**
      * @brief Vygeneruje signál audio bloku TZX s úrovní signálu na vstupu a výstupu.
      *
-     * Podporuje bloky 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x18 (jen RLE) a 0x20.
+     * Podporuje bloky 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x18 (jen RLE), 0x19 a 0x20.
+     * Blok 0x19 podporuje obě abecedy, opakování pilotu a všechny čtyři polarity.
+     * Při překročení TZX_GENERALIZED_MAX_PULSES pulzů nebo délky
+     * CMT_VSTREAM_MAX_BLOCK_SECONDS (včetně pauzy, jako bloky 0x15 a 0x18) vrací
+     * TZX_ERROR_UNSUPPORTED. Prázdný použitý symbol, nulové opakování nebo
+     * rezervované příznaky vrací TZX_ERROR_INVALID_BLOCK.
      * Data bloku naparsuje příslušnou funkcí tzx_parse_*() a vygeneruje signál
      * podle pravidel úrovně (viz skupina). Pilot bloků 0x10 a 0x11 má
      * pilot_count pulzů (půlvln).
@@ -923,6 +931,18 @@ extern "C" {
     extern en_TZX_ERROR tzx_read_header ( st_HANDLER *h, st_TZX_HEADER *header );
 
     /**
+     * @brief Zjistí rozsah jednoho bloku bez alokace a bez načtení těla.
+     * @param h Platný otevřený zdroj se známou velikostí, s výhradním přístupem.
+     * @param offset Pozice ID bloku od začátku zdroje.
+     * @param size Velikost zdroje v bajtech.
+     * @param[out] span Při úspěchu délka včetně ID a délkových polí, jinak beze změny.
+     * @return TZX_OK, TZX_ERROR_NULL_INPUT při chybějícím ukazateli,
+     * TZX_ERROR_UNEXPECTED_EOF při přesahu nebo chybě čtení, TZX_ERROR_INVALID_BLOCK
+     * při přetečení délky. Pozice čtení se může změnit.
+     */
+    extern en_TZX_ERROR tzx_block_span ( st_HANDLER *h, uint32_t offset, uint32_t size, uint32_t *span );
+
+    /**
      * @brief Zapise TZX/TMZ hlavicku do handleru.
      *
      * Zapisuje 10 bajtu od aktualni pozice (offset 0).
@@ -965,15 +985,11 @@ extern "C" {
 /** @defgroup tzx_block_names Nazvy bloku
  *  @{ */
 
-    /**
-     * @brief Vrati textovy nazev TZX bloku pro dany identifikator.
-     *
-     * Vraci lidsky citelny nazev bloku (napr. "Standard Speed Data").
-     * Pro nezname ID vraci "Unknown". Vzdy vraci platny retezec (nikdy NULL).
-     *
-     * @param id Identifikator bloku (viz TZX_BLOCK_ID_*)
-     * @return Ukazatel na staticky retezec s nazvem bloku
-     */
+    /** @brief Vrátí anglický klíč názvu bloku pro nástroje i překlad v rozhraní.
+     * @param id Bajt typu bloku.
+     * @return Statický neměnný text (nikdy NULL), u neznámého typu přesně "Unknown".
+     *         Volající podle něj neznámý blok poznají, text je součást kontraktu.
+     * @post Nemění stav, nevyžaduje uvolnění ani synchronizaci. */
     extern const char* tzx_block_id_name ( uint8_t id );
 
 /** @} */
@@ -1186,7 +1202,7 @@ extern "C" {
 
 
     /** @brief Verze knihovny tzx. */
-#define TZX_VERSION "1.4.0"
+#define TZX_VERSION "1.5.0"
 
     /** @brief Verze formátu TZX jako řetězec ("1.20"). */
 #define TZX_FORMAT_VERSION "1.20"

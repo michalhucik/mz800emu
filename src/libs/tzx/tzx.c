@@ -1,10 +1,10 @@
 /**
  * @file   tzx.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.4.0
+ * @version 1.5.0
  * @brief  Implementace TZX knihovny - parsovani bloku a generovani CMT vstreamu.
  *
- * Implementuje parsovani vsech audio bloku TZX v1.20 (0x10-0x15, 0x18, 0x20)
+ * Implementuje parsovani vsech audio bloku TZX v1.20 (0x10-0x15, 0x18, 0x19, 0x20)
  * a generovani CMT vstreamu z naparsovanych dat (0x18 jen s kompresí RLE),
  * vytváření bloků 0x15, 0x18 a informačních bloků.
  *
@@ -893,6 +893,122 @@ static st_CMT_VSTREAM* gen_pause ( uint16_t pause_ms, const st_TZX_CONFIG *confi
 }
 
 
+/**
+ * @brief Vygeneruje pilot a datový proud Generalized Data (19h) podle TZX 1.20.
+ *
+ * Pilot má vlastní abecedu a dvojice index, opakování. Datové indexy jsou
+ * zabalené od nejvyššího bitu, šířka je strop log2 velikosti abecedy.
+ * Ukazatel úrovně v knihovně popisuje příští pulz, proto příznak 00
+ * úroveň nemění a 01 ji vrací na poslední vyslanou hodnotu.
+ *
+ * @param block Vypůjčená data od DWORD délky, platná po dobu volání.
+ * @param config Vypůjčená konfigurace frekvence a taktu.
+ * @param[in,out] level Úroveň příštího pulzu, změněna jen při úspěchu.
+ * @param[out] err TZX_OK, chyba struktury, překročení rozpočtu nebo chyba streamu.
+ * @return Nový proud pro cmt_vstream_destroy(), při chybě NULL bez částečného výsledku.
+ * @pre Všechny ukazatele jsou platné, volající má výhradní přístup k výstupům.
+ * @post Neuchovává odkazy do vstupu. Jeden blok má nejvýš TZX_GENERALIZED_MAX_PULSES
+ * pulzů a CMT_VSTREAM_MAX_BLOCK_SECONDS sekund včetně pauzy. Chybu dat a překročení
+ * meze ohlásí chybovou funkcí knihovny.
+ */
+static st_CMT_VSTREAM* gen_generalized ( const st_TZX_BLOCK *block, const st_TZX_CONFIG *config,
+                                          uint8_t *level, en_TZX_ERROR *err ) {
+    const uint8_t *raw = block->data;
+    *err = TZX_ERROR_INVALID_BLOCK;
+    if ( block->length < 18 || read_le32 ( raw ) != block->length - 4 ) {
+        g_tzx_error_cb ( __func__, __LINE__, "Block 0x19: invalid data length\n" );
+        return NULL;
+    }
+    /* mez celého bloku v taktech CPU: pulzů nejvýš 2^22 po 65535 taktech a pauza,
+     * součet se do 64 bitů vejde */
+    const uint64_t clk = config->cpu_clock ? config->cpu_clock : TZX_DEFAULT_CPU_CLOCK;
+    const uint64_t max_ticks = ( uint64_t ) CMT_VSTREAM_MAX_BLOCK_SECONDS * clk;
+    uint64_t total_ticks = ( ( uint64_t ) read_le16 ( raw + 4 ) * clk + 999u ) / 1000u;
+    const uint8_t *p = raw + 18;
+    uint32_t remaining = block->length - 18;
+    uint32_t budget = TZX_GENERALIZED_MAX_PULSES;
+    uint8_t lv = tzx_level_norm ( *level );
+    st_CMT_VSTREAM *vs = NULL;
+    for ( unsigned section = 0; section < 2; ++section ) {
+        const uint8_t *desc = raw + 6 + 6 * section;
+        uint32_t count = read_le32 ( desc );
+        if ( !count ) continue;
+        unsigned pulses = desc[4];
+        unsigned alphabet = desc[5] ? desc[5] : 256;
+        unsigned stride = 1 + 2 * pulses;
+        unsigned table = stride * alphabet;
+        unsigned bits = 0;
+        while ( ( 1u << bits ) < alphabet ) ++bits;
+        uint64_t bytes = section ? ( ( uint64_t ) count * bits + 7 ) / 8 : ( uint64_t ) count * 3;
+        if ( !pulses || table + bytes > remaining ) goto fail;
+        if ( count > budget ) goto limit;
+        const uint8_t *symbols = p;
+        p += table;
+        for ( unsigned k = 0; k < alphabet; ++k ) {
+            if ( symbols[k * stride] > 3 ) goto fail;
+        }
+        unsigned bit = 0;
+        for ( uint32_t i = 0; i < count; ++i ) {
+            unsigned index = 0, repeat = 1;
+            if ( section ) {
+                for ( unsigned j = 0; j < bits; ++j, ++bit )
+                    index = 2 * index + ( ( p[bit / 8] >> ( 7 - bit % 8 ) ) & 1 );
+            } else {
+                index = p[3 * i];
+                repeat = read_le16 ( p + 3 * i + 1 );
+            }
+            if ( index >= alphabet || !repeat ) goto fail;
+            const uint8_t *symbol = symbols + index * stride;
+            if ( !read_le16 ( symbol + 1 ) ) goto fail;
+            if ( repeat > budget ) goto limit;
+            for ( unsigned r = 0; r < repeat; ++r ) {
+                lv = lv ? 1 : 0;
+                if ( symbol[0] == 1 ) lv ^= 1;
+                else if ( symbol[0] >= 2 ) lv = symbol[0] - 2;
+                if ( !vs ) {
+                    vs = tzx_create_vstream ( config, lv );
+                    if ( !vs ) { *err = TZX_ERROR_ALLOC; return NULL; }
+                }
+                for ( unsigned j = 0; j < pulses; ++j ) {
+                    uint16_t ticks = read_le16 ( symbol + 1 + 2 * j );
+                    if ( !ticks ) break;
+                    total_ticks += ticks;
+                    if ( !budget || total_ticks > max_ticks ) goto limit;
+                    --budget;
+                    if ( EXIT_FAILURE == tzx_add_pulse ( vs, ticks, &lv, config ) ) goto stream_error;
+                }
+            }
+        }
+        p += bytes;
+        remaining -= table + ( uint32_t ) bytes;
+    }
+    if ( remaining ) goto fail;
+    if ( !vs ) {
+        vs = tzx_create_vstream ( config, lv == 1 );
+        if ( !vs ) { *err = TZX_ERROR_ALLOC; return NULL; }
+    }
+    if ( EXIT_FAILURE == tzx_add_pause_to_vstream ( vs, read_le16 ( raw + 4 ), &lv, config ) ) goto stream_error;
+    if ( vs->scans ) *level = lv;
+    *err = TZX_OK;
+    return vs;
+
+limit:
+    g_tzx_error_cb ( __func__, __LINE__, "Block 0x19: more than %u pulses or longer than %u s\n",
+                     TZX_GENERALIZED_MAX_PULSES, CMT_VSTREAM_MAX_BLOCK_SECONDS );
+    *err = TZX_ERROR_UNSUPPORTED;
+    goto cleanup;
+stream_error:
+    *err = TZX_ERROR_STREAM_CREATE;
+    goto cleanup;
+fail:
+    g_tzx_error_cb ( __func__, __LINE__, "Block 0x19: invalid symbol table or data\n" );
+cleanup:
+    if ( vs ) cmt_vstream_destroy ( vs );
+    return NULL;
+}
+
+
+/** @copydoc tzx_generate_block */
 st_CMT_VSTREAM* tzx_generate_block ( const st_TZX_BLOCK *block, const st_TZX_CONFIG *config, uint8_t *level,
                                      en_TZX_ERROR *err ) {
 
@@ -902,6 +1018,8 @@ st_CMT_VSTREAM* tzx_generate_block ( const st_TZX_BLOCK *block, const st_TZX_CON
     if ( !block || !config || !level || ( !block->data && block->length ) ) { *err = TZX_ERROR_NULL_INPUT; return NULL; }
 
     switch ( block->id ) {
+        case TZX_BLOCK_ID_GENERALIZED_DATA:
+            return gen_generalized ( block, config, level, err );
         case TZX_BLOCK_ID_STANDARD_SPEED: {
             st_TZX_STANDARD_SPEED p;
             if ( ( *err = tzx_parse_standard_speed ( block->data, block->length, &p ) ) != TZX_OK ) return NULL;
@@ -1025,45 +1143,41 @@ st_CMT_VSTREAM* tzx_generate_pause ( uint16_t pause_ms, const st_TZX_CONFIG *con
 /*  Nazvy bloku                                                              */
 /* ========================================================================= */
 
-/**
- * @brief Vrati lidsky citelny nazev TZX bloku podle jeho ID.
- *
- * Pokryva standardni TZX bloky (0x10-0x5A).
- * Pro nezname ID vraci "Unknown".
- *
- * @param id ID bloku.
- * @return Retezec s nazvem bloku, nebo "Unknown" pro nezname ID.
- */
+/** @brief Označí statický anglický název pro extrakci gettext bez závislosti na překladu.
+ * @param text Řetězcový literál, ve výrazu použit jednou bez vedlejších účinků. */
+#define N_(text) text
+
 const char* tzx_block_id_name ( uint8_t id ) {
     switch ( id ) {
-        case TZX_BLOCK_ID_STANDARD_SPEED:    return "Standard Speed Data";
-        case TZX_BLOCK_ID_TURBO_SPEED:       return "Turbo Speed Data";
-        case TZX_BLOCK_ID_PURE_TONE:         return "Pure Tone";
-        case TZX_BLOCK_ID_PULSE_SEQUENCE:    return "Pulse Sequence";
-        case TZX_BLOCK_ID_PURE_DATA:         return "Pure Data";
-        case TZX_BLOCK_ID_DIRECT_RECORDING:  return "Direct Recording";
-        case TZX_BLOCK_ID_CSW_RECORDING:     return "CSW Recording";
-        case TZX_BLOCK_ID_GENERALIZED_DATA:  return "Generalized Data";
-        case TZX_BLOCK_ID_PAUSE:             return "Pause / Stop the Tape";
-        case TZX_BLOCK_ID_GROUP_START:       return "Group Start";
-        case TZX_BLOCK_ID_GROUP_END:         return "Group End";
-        case TZX_BLOCK_ID_JUMP:              return "Jump to Block";
-        case TZX_BLOCK_ID_LOOP_START:        return "Loop Start";
-        case TZX_BLOCK_ID_LOOP_END:          return "Loop End";
-        case TZX_BLOCK_ID_CALL_SEQUENCE:     return "Call Sequence";
-        case TZX_BLOCK_ID_RETURN_FROM_SEQ:   return "Return from Sequence";
-        case TZX_BLOCK_ID_SELECT_BLOCK:      return "Select Block";
-        case TZX_BLOCK_ID_STOP_48K:          return "Stop the Tape if 48K";
-        case TZX_BLOCK_ID_SET_SIGNAL_LEVEL:  return "Set Signal Level";
-        case TZX_BLOCK_ID_TEXT_DESCRIPTION:  return "Text Description";
-        case TZX_BLOCK_ID_MESSAGE:           return "Message Block";
-        case TZX_BLOCK_ID_ARCHIVE_INFO:      return "Archive Info";
-        case TZX_BLOCK_ID_HARDWARE_TYPE:     return "Hardware Type";
-        case TZX_BLOCK_ID_CUSTOM_INFO:       return "Custom Info";
-        case TZX_BLOCK_ID_GLUE:              return "Glue Block";
-        default:                             return "Unknown";
+        case TZX_BLOCK_ID_STANDARD_SPEED:    return N_("Standard Speed Data");
+        case TZX_BLOCK_ID_TURBO_SPEED:       return N_("Turbo Speed Data");
+        case TZX_BLOCK_ID_PURE_TONE:         return N_("Pure Tone");
+        case TZX_BLOCK_ID_PULSE_SEQUENCE:    return N_("Pulse Sequence");
+        case TZX_BLOCK_ID_PURE_DATA:         return N_("Pure Data");
+        case TZX_BLOCK_ID_DIRECT_RECORDING:  return N_("Direct Recording");
+        case TZX_BLOCK_ID_CSW_RECORDING:     return N_("CSW Recording");
+        case TZX_BLOCK_ID_GENERALIZED_DATA:  return N_("Generalized Data");
+        case TZX_BLOCK_ID_PAUSE:             return N_("Pause / Stop the Tape");
+        case TZX_BLOCK_ID_GROUP_START:       return N_("Group Start");
+        case TZX_BLOCK_ID_GROUP_END:         return N_("Group End");
+        case TZX_BLOCK_ID_JUMP:              return N_("Jump to Block");
+        case TZX_BLOCK_ID_LOOP_START:        return N_("Loop Start");
+        case TZX_BLOCK_ID_LOOP_END:          return N_("Loop End");
+        case TZX_BLOCK_ID_CALL_SEQUENCE:     return N_("Call Sequence");
+        case TZX_BLOCK_ID_RETURN_FROM_SEQ:   return N_("Return from Sequence");
+        case TZX_BLOCK_ID_SELECT_BLOCK:      return N_("Select Block");
+        case TZX_BLOCK_ID_STOP_48K:          return N_("Stop the Tape if 48K");
+        case TZX_BLOCK_ID_SET_SIGNAL_LEVEL:  return N_("Set Signal Level");
+        case TZX_BLOCK_ID_TEXT_DESCRIPTION:  return N_("Text Description");
+        case TZX_BLOCK_ID_MESSAGE:           return N_("Message Block");
+        case TZX_BLOCK_ID_ARCHIVE_INFO:      return N_("Archive Info");
+        case TZX_BLOCK_ID_HARDWARE_TYPE:     return N_("Hardware Type");
+        case TZX_BLOCK_ID_CUSTOM_INFO:       return N_("Custom Info");
+        case TZX_BLOCK_ID_GLUE:              return N_("Glue Block");
+        default:                             return N_("Unknown");
     }
 }
+#undef N_
 
 
 /* ========================================================================= */
@@ -1433,6 +1547,20 @@ static en_TZX_ERROR tzx_read_block_length ( st_HANDLER *h, uint32_t offset, uint
 /* ========================================================================= */
 /*  Nacitani a ukladani TZX souboru                                          */
 /* ========================================================================= */
+
+/** @copydoc tzx_block_span */
+en_TZX_ERROR tzx_block_span ( st_HANDLER *h, uint32_t offset, uint32_t size, uint32_t *span ) {
+    uint8_t id;
+    uint32_t length, consumed;
+    if ( !h || !span ) return TZX_ERROR_NULL_INPUT;
+    if ( offset >= size || generic_driver_read ( h, offset, &id, 1 ) != EXIT_SUCCESS )
+        return TZX_ERROR_UNEXPECTED_EOF;
+    en_TZX_ERROR e = tzx_read_block_length ( h, offset + 1, id, &length, &consumed );
+    if ( e == TZX_ERROR_INVALID_BLOCK ) return e;
+    if ( e != TZX_OK || consumed >= size - offset ) return TZX_ERROR_UNEXPECTED_EOF;
+    *span = consumed + 1;
+    return TZX_OK;
+}
 
 /**
  * @brief Uvolní rozpracovaný seznam bloků a strukturu souboru při chybě načítání.

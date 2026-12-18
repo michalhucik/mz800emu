@@ -108,6 +108,7 @@ extern "C" {
         uint32_t header_copy_diff;         /**< kolik bajtů hlavičky se liší od kopie, ačkoli obě mají platný součet (0 = shoda nebo kopie není) */
         uint32_t body_copy_diff;           /**< totéž pro tělo */
         uint32_t merged_bytes;             /**< při sloučení kopií: kolik bajtů těla pochází z 2. kopie */
+        uint8_t copy2_mask[8192]; /**< Při COPY_MERGED je bit i % 8 bajtu i / 8 nastaven pro bajt těla i z druhé kopie. Mapa je součástí struktury. */
     } st_WAV_FM_DECODE_INFO;
 
 
@@ -402,7 +403,7 @@ extern "C" {
      * @param dec Dekodér (práh, sekvence; nemění se). Nesmí být NULL.
      * @param from1 První datová půlvlna 1. kopie.
      * @param from2 První datová půlvlna 2. kopie.
-     * @param size Velikost dat sekce (bez součtu), aspoň 1.
+     * @param size Velikost dat sekce (bez součtu), 1 až 65535 bajtů.
      * @param[out] out Složená data (size B); změní se jen při úspěchu.
      * @param[out] out_from_copy Kolik bajtů se od 1. kopie liší nebo v ní bylo neplatných. Může být NULL.
      * @return 1 = přijato, 0 = nejde složit jednoznačně nebo chyba alokace.

@@ -1,7 +1,7 @@
 /**
  * @file   wav_pulse.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.0.0
+ * @version 1.0.1
  * @brief  Vrstva 1 analyzéru - extrakce pulzů ze signálu.
  *
  * Převádí předspracovaný float buffer na sekvenci pulzů (půl-period).
@@ -79,17 +79,20 @@ extern "C" {
      *
      * Odolnější proti šumu než zero-crossing díky hysterezní mezeře.
      *
-     * @param samples Float buffer se vzorky. Nesmí být NULL.
-     * @param sample_count Počet vzorků. Musí být > 0.
-     * @param sample_rate Vzorkovací frekvence zdrojového WAV (Hz).
-     * @param polarity Polarita signálu.
-     * @param threshold_high Horní práh (typicky +0.1).
-     * @param threshold_low Dolní práh (typicky -0.1).
-     * @param[out] out_seq Výstupní sekvence pulzů. Nesmí být NULL.
-     * @return WAV_ANALYZER_OK při úspěchu, jinak chybový kód.
-     *
-     * @pre threshold_high > threshold_low
-     * @post out_seq obsahuje extrahované pulzy.
+     * @param samples Zapůjčené vzorky, platné po dobu volání. Zůstanou beze změny.
+     * @param sample_count Nenulový počet vzorků.
+     * @param sample_rate Kladná vzorkovací frekvence v Hz.
+     * @param polarity Při obrácené polaritě se před porovnáním změní znaménko vzorku.
+     * @param threshold_high Hodnota pro přechod na HIGH včetně rovnosti.
+     * @param threshold_low Hodnota pro přechod na LOW včetně rovnosti.
+     * @param[out] out_seq Výhradní prázdná sekvence. Po úspěchu ji volající uvolní
+     * prostřednictvím wav_pulse_sequence_destroy().
+     * @return WAV_ANALYZER_OK, při chybějících datech, nulové délce či frekvenci nebo
+     * neplatném pořadí prahů WAV_ANALYZER_ERROR_INVALID_PARAM, při nedostatku paměti
+     * WAV_ANALYZER_ERROR_ALLOC. Chyba nepředá částečná data.
+     * @pre Konečné prahy, threshold_high > threshold_low. Přístup k výstupu bez souběhu.
+     * @post Součet délek pulzů je roven počtu vzorků. Úvod před dosažením prahu
+     * patří první zjištěné úrovni, signál uvnitř pásma bez jediné hrany vytvoří jeden LOW.
      */
     extern en_WAV_ANALYZER_ERROR wav_pulse_extract_schmitt (
         const double *samples,

@@ -1,7 +1,7 @@
 /**
  * @file   tmz_mzt.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.2.0
+ * @version 1.3.0
  * @brief  MZT (MZF soubory za sebou) a hlavička CMTSPEED UniCMT (spec kap. 10).
  *
  * MZT není součástí TMZ, je to vstupní a výstupní formát jako MZF.
@@ -264,6 +264,34 @@ extern "C" {
      */
     extern int tmz_mzt_export ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **out_data, uint32_t *out_size,
                                 tmz_mzt_warn_cb warn, void *user );
+
+
+    /**
+     * @brief Oznámí dokončení zápisu jednoho programu do pracovního výstupu MZT.
+     * @param user Vypůjčený kontext volajícího, stejný jako pro varování.
+     * @param block_index Fyzický index zdrojového bloku od nuly.
+     * @param speed Nenulové, pokud programu bezprostředně předchází nová hlavička CMTSPEED.
+     * @pre Voláno synchronně uvnitř tmz_mzt_export_traced. Nesmí měnit vstup ani vyhodit výjimku.
+     * @post Údaje zůstávají předběžné až do úspěšného dokončení celého převodu.
+     */
+    typedef void ( *tmz_mzt_emit_cb ) ( void *user, uint32_t block_index, int speed );
+
+    /**
+     * @brief Zapíše MZT podle tmz_mzt_export a navíc oznámí původ každého programu.
+     * @param file Vypůjčený neměnný soubor s platnými bloky po celou dobu volání.
+     * @param mode Klasický MZT nebo UniCMT se změnami rychlosti.
+     * @param[out] out_data Při úspěchu vlastněný výstup pro free(), jinak NULL.
+     * @param[out] out_size Délka výstupu v bajtech, při chybě nula.
+     * @param warn Volitelná synchronní funkce pro hlášení problémů.
+     * @param emit Volitelná synchronní funkce pro dokončené programy v pořadí zápisu.
+     * @param user Kontext předaný oběma funkcím, smí být NULL.
+     * @pre Výstupní ukazatele jsou platné a odlišné. Volající zajistí výhradní přístup ke kontextu.
+     * @return EXIT_SUCCESS pro alespoň jeden program a úplný převod, jinak EXIT_FAILURE.
+     * @post Při chybě je nutné zahodit i všechna dříve přijatá oznámení o zápisu.
+     * Při chybějícím výstupním ukazateli se nezapíše nic.
+     */
+    extern int tmz_mzt_export_traced ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **out_data,
+                                       uint32_t *out_size, tmz_mzt_warn_cb warn, tmz_mzt_emit_cb emit, void *user );
 
 #ifdef __cplusplus
 }

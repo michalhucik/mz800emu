@@ -281,7 +281,7 @@ Results: `emu_cmt_open` reports the real transport after the call
 (`playing`, `state`, `paused`), not the request. Its `warning` (texts
 joined by `; `, also written to the log) is present when the import of
 the file reported a problem, when the tape has blocks the player cannot
-play (`Blocks the player cannot play (skipped): 3 (ID 0x19), ...`, at
+play (`Blocks the player cannot play (skipped): 3 (ID 0x16), ...`, at
 most 8 listed, then `and N more`), when no block is open (`The tape has
 no playable block`, `Block N could not be opened, no block is open`,
 `Block N could not be rebuilt at the requested speed, no block is

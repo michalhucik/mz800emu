@@ -1,7 +1,7 @@
 /**
  * @file   tmz_player.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.6.0
+ * @version 1.7.0
  * @brief  Verejne API TMZ playeru - generovani CMT audio streamu z TMZ/TZX bloku.
  *
  * Player iteruje bloky TMZ/TZX souboru a generuje CMT audio stream
@@ -199,7 +199,7 @@ extern "C" {
      * Deleguje parsovani a generovani na TZX knihovnu (tzx_generate_block).
      * Podporuje bloky: 0x10 (Standard Speed), 0x11 (Turbo Speed),
      * 0x12 (Pure Tone), 0x13 (Pulse Sequence), 0x14 (Pure Data),
-     * 0x15 (Direct Recording), 0x18 (CSW Recording, jen komprese RLE),
+     * 0x15 (Direct Recording), 0x18 (CSW Recording, jen komprese RLE), 0x19 (Generalized Data),
      * 0x20 (Pause). Signál začíná nízko a první pulz je vysoko, tedy s hranou
      * (TZX_LEVEL_AFTER_PAUSE, jako ZX); úroveň mezi bloky drží jen
      * tmz_player_play_next(). Bloky 0x15 a 0x18 mají úrovně pulzů dané

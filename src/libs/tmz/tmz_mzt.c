@@ -1,8 +1,8 @@
 /**
  * @file   tmz_mzt.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.2.0
- * @brief  Implementace MZT a hlavičky CMTSPEED UniCMT (viz tmz_mzt.h, spec kap. 10).
+ * @version 1.3.0
+ * @brief  Čtení a zápis MZT včetně původu programů a hlaviček CMTSPEED UniCMT (spec kap. 10).
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -399,6 +399,12 @@ static int buf_add ( uint8_t **buf, uint32_t *size, uint32_t *cap, const uint8_t
 
 int tmz_mzt_export ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **out_data, uint32_t *out_size,
                      tmz_mzt_warn_cb warn, void *user ) {
+    return tmz_mzt_export_traced ( file, mode, out_data, out_size, warn, NULL, user );
+}
+
+
+int tmz_mzt_export_traced ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **out_data,
+                            uint32_t *out_size, tmz_mzt_warn_cb warn, tmz_mzt_emit_cb emit, void *user ) {
     if ( !out_data || !out_size ) return EXIT_FAILURE;
     *out_data = NULL;
     *out_size = 0;
@@ -417,6 +423,7 @@ int tmz_mzt_export ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **ou
             ok = 0;
             break;
         }
+        int speed = 0;
         int is_1x = ( memcmp ( info.pulses_us, g_pulses_1x, sizeof ( prev ) ) == 0 );
         if ( mode == TMZ_MZT_UNICMT ) {
             if ( !info.rom_structure ) {
@@ -428,6 +435,7 @@ int tmz_mzt_export ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **ou
             } else if ( memcmp ( info.pulses_us, prev, sizeof ( prev ) ) != 0 ) {
                 uint8_t cs[TMZ_MZT_HEADER_SIZE];
                 tmz_mzt_build_cmtspeed ( info.pulses_us, cs );
+                speed = 1;
                 ok = ( buf_add ( &buf, &size, &cap, cs, sizeof ( cs ) ) == EXIT_SUCCESS );
                 memcpy ( prev, info.pulses_us, sizeof ( prev ) );
             }
@@ -438,6 +446,7 @@ int tmz_mzt_export ( const st_TZX_FILE *file, en_TMZ_MZT_MODE mode, uint8_t **ou
         if ( ok ) {
             ok = ( buf_add ( &buf, &size, &cap, info.header, TMZ_MZT_HEADER_SIZE ) == EXIT_SUCCESS
                    && buf_add ( &buf, &size, &cap, info.body, info.body_size ) == EXIT_SUCCESS );
+            if ( ok && emit ) emit ( user, i, speed );
             files++;
         }
         tmz_mzt_block_info_free ( &info );

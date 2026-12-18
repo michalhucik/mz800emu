@@ -411,6 +411,7 @@ static int cmttmz_index_fill_block ( const st_TZX_BLOCK *b, const st_CMTTMZ_BLOC
         case TZX_BLOCK_ID_PULSE_SEQUENCE:
         case TZX_BLOCK_ID_PURE_DATA:
         case TZX_BLOCK_ID_DIRECT_RECORDING:
+        case TZX_BLOCK_ID_GENERALIZED_DATA:
         case TMZ_BLOCK_ID_MZ_BASIC_DATA:
             idx->bltype = CMTEXT_BLOCK_TYPE_TZX;
             break;
@@ -1695,13 +1696,13 @@ static void cmttmz_warning_append ( const char *fmt, ... ) {
  *
  * Zrcadlí větvení tmz_player_play_block() a sekvenčního playeru: signál
  * dávají bloky MZ 0x40, 0x41, 0x45, 0x46 a audio bloky TZX 0x10 až 0x15,
- * 0x18, 0x20; řídicí a informační bloky (0x21 až 0x2B, 0x30 až 0x35 kromě
+ * 0x18, 0x19, 0x20; řídicí a informační bloky (0x21 až 0x2B, 0x30 až 0x35 kromě
  * 0x34, 0x5A, 0x42 až 0x44, rezervované 0x47 až 0x4F) signál nedávají, ale
- * chybou nejsou. Ostatní ID (např. 0x16, 0x17, 0x19, 0x34) player odmítne
+ * chybou nejsou. Ostatní ID (např. 0x16, 0x17, 0x34) player odmítne
  * jako nepodporované. Blok 0x18 se navíc ověří tzx_csw_recording_check():
  * komprese jiná než RLE (Z-RLE, neznámá), neplatná data nebo signál delší
  * než mez bloku (CMT_VSTREAM_MAX_BLOCK_SECONDS) = nepřehratelný. Jiné chyby
- * dat (např. meze generátorů FM a MANCHESTER, mez bloku 0x15 a 0x46) se
+ * dat (např. meze generátorů FM a MANCHESTER, mez bloku 0x15, 0x19 a 0x46) se
  * poznají až při přehrávání.
  *
  * @param b Blok souboru.
@@ -1722,6 +1723,7 @@ static bool cmttmz_block_known_unplayable ( const st_TZX_BLOCK *b ) {
         case TZX_BLOCK_ID_PULSE_SEQUENCE:
         case TZX_BLOCK_ID_PURE_DATA:
         case TZX_BLOCK_ID_DIRECT_RECORDING:
+        case TZX_BLOCK_ID_GENERALIZED_DATA:
         case TZX_BLOCK_ID_PAUSE:
         case TZX_BLOCK_ID_GROUP_START:
         case TZX_BLOCK_ID_GROUP_END:
@@ -1965,7 +1967,7 @@ static int cmttmz_csw_samples ( const st_TZX_CSW_RECORDING *p, uint64_t *samples
  * - 0x18: průchod daty RLE (cmttmz_csw_samples());
  * - 0x20: pauza (pauza 0 = blok bez signálu).
  * Ostatní bloky (MZ 0x40 až 0x46 a bloky MZF s měnitelnou rychlostí,
- * 0x15 kvůli mezi délky bloku, kterou knihovna ověřuje až při generování)
+ * 0x15 a 0x19 kvůli mezi délky bloku, kterou knihovna ověřuje až při generování)
  * levně spočítat nejde.
  *
  * @param i Index bloku.
@@ -2277,7 +2279,7 @@ en_CMTTMZ_SOURCE cmttmz_get_source ( void ) {
 /**
  * @brief Do varování otevření připíše bloky, které player přehrát neumí.
  *
- * Text "Blocks the player cannot play (skipped): 3 (ID 0x19), 5 (ID 0x18)",
+ * Text "Blocks the player cannot play (skipped): 3 (ID 0x16), 5 (ID 0x18)",
  * nejvýš CMTTMZ_WARN_MAX_LISTED bloků, zbytek "and N more". Totéž jde do
  * logu (stderr). Které bloky, bere z příznaku unplayable údajů bloků, který
  * právě vyplnila cmttmz_info_fill() (cmttmz_block_known_unplayable()).

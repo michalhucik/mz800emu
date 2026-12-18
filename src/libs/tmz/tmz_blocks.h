@@ -1,7 +1,7 @@
 /**
  * @file   tmz_blocks.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.1.0
+ * @version 1.2.0
  * @brief  Definice a parsovani TMZ bloku specifickych pro pocitace Sharp MZ.
  *
  * Hlavickovy soubor definuje packed struktury pro kazdy typ TMZ bloku
@@ -48,6 +48,7 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+#include <stddef.h>
 
 #include "tmz.h"
 #include "../mzf/mzf.h"
@@ -251,6 +252,22 @@ extern "C" {
 /** @brief Chunk ID posledniho chunku v BSD/BRD zaznamu */
 #define TMZ_BASIC_LAST_CHUNK_ID      0xFFFF
 
+/** @brief Horní mez počtu kusů BASIC-1Z016. Další část bloku 46h zabere hlavička. */
+#define TMZ_BASIC_MAX_CHUNKS 254
+
+/**
+ * @brief Zabalí binární data do kusů BASIC-1Z016 s ID v pořadí bajtů LE.
+ * @param data Vypůjčený vstup o délce size, při nulové délce může být NULL.
+ * @param size Počet vstupních bajtů, nejvýše TMZ_BASIC_MAX_CHUNKS krát 256.
+ * @param[out] count Počet kusů včetně posledního, při chybě nula.
+ * @return Pole count kusů po TMZ_BASIC_CHUNK_SIZE bajtech uvolnitelné pomocí free(),
+ * nebo NULL při překročení limitu, neplatném vstupu či nedostatku paměti.
+ * @pre Platný ukazatel count se nesmí překrývat s daty. NULL se odmítne.
+ * @post ID začínají nulou, poslední kus má vždy ID FFFFh. Nevyplněné bajty jsou
+ * nulové. I prázdný vstup vytvoří poslední kus. Funkce nesdílí stav mezi vlákny.
+ */
+uint8_t *tmz_basic_pack ( const uint8_t *data, size_t size, uint16_t *count );
+
 /** @} */
 
 
@@ -381,6 +398,20 @@ extern "C" {
      * @warning Funkce modifikuje data bloku (konverze endianity) - lze volat jen jednou.
      */
     extern st_TMZ_MZ_BASIC_DATA* tmz_block_parse_mz_basic_data ( const st_TZX_BLOCK *block, uint8_t **chunks_data, en_TZX_ERROR *err );
+
+    /**
+     * @brief Zkopíruje datové kusy BSD nebo BRD v pořadí na pásce.
+     * @param block Vypůjčený blok 45h nebo 46h s částmi BSD_CHUNK, platný po dobu volání.
+     * @param[out] header Hlavička MZF v pořadí hostitele, bajt 11h se zachová. Platí jen při úspěchu.
+     * @param[out] chunks Pole kusů po 258 bajtech včetně ID v pořadí LE. Uvolní volající přes free().
+     * @param[out] count Počet kusů včetně případného závěrečného s ID FFFFh.
+     * @return EXIT_SUCCESS při úspěchu. EXIT_FAILURE při vadném bloku, chybějících kusech,
+     *         nulovém argumentu nebo nedostatku paměti. Při chybě je *chunks NULL a *count nula,
+     *         pokud byly příslušné ukazatele předány. Hodnota errno není součástí kontraktu.
+     * @pre Výstupy se nepřekrývají navzájem ani se zdrojem. Neměnit souběžně konfiguraci parseru.
+     * @post Zdroj je nezměněný. Funkce neopravuje pořadí, duplicity ani ID kusů.
+     */
+    extern int tmz_block_bsd_chunks ( const st_TZX_BLOCK *block, st_MZF_HEADER *header, uint8_t **chunks, uint16_t *count );
 
 /** @} */
 

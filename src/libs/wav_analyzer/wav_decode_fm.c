@@ -892,15 +892,28 @@ static void read_framed ( const st_WAV_FM_DECODER *dec, uint32_t from, uint32_t 
 }
 
 
-int wav_decode_fm_merge_copies (
+/**
+ * @brief Složí dvě poškozené kopie a volitelně zaznamená zdroj jednotlivých bajtů.
+ * @param dec Platný dekodér s neměnnou sekvencí po dobu volání.
+ * @param from1 Pozice prvního datového pulzu první kopie.
+ * @param from2 Pozice prvního datového pulzu druhé kopie.
+ * @param size Délka dat v bajtech bez kontrolního součtu, 1 až 65535.
+ * @param[out] out Při úspěchu vyplní size bajtů ve vlastnictví volajícího.
+ * @param[out] out_from_copy Volitelný počet bajtů převzatých z druhé kopie.
+ * @param[out] mask Volitelných (size+7)/8 bajtů, pořadí od nejnižšího bitu.
+ * @return 1 při jediném vyhovujícím řešení, jinak 0 i při chybě alokace.
+ * @post Při neúspěchu zůstanou výstupy nedotčené. Funkce neuchovává ukazatele.
+ */
+static int merge_with_origin (
     const st_WAV_FM_DECODER *dec,
     uint32_t from1,
     uint32_t from2,
     uint32_t size,
     uint8_t *out,
-    uint32_t *out_from_copy
+    uint32_t *out_from_copy,
+    uint8_t *mask
 ) {
-    if ( !dec || !out || size == 0 ) return 0;
+    if ( !dec || !out || size == 0 || size > UINT16_MAX ) return 0;
     uint32_t n = size + 2;
     uint8_t *mem = ( uint8_t* ) malloc ( 4 * ( size_t ) n + 2 * ( size_t ) n * sizeof ( double ) + 2 * ( size_t ) n );
     if ( !mem ) return 0;
@@ -972,7 +985,13 @@ int wav_decode_fm_merge_copies (
                 if ( best & ( 1U << i ) ) base[diff[i]] = alt[diff[i]];
             }
             uint32_t from_copy = 0;
-            for ( uint32_t i = 0; i < size; i++ ) from_copy += ( !oa[i] || base[i] != a[i] );
+            if ( mask ) memset ( mask, 0, ( size + 7 ) / 8 );
+            for ( uint32_t i = 0; i < size; i++ ) {
+                if ( !oa[i] || base[i] != a[i] ) {
+                    if ( mask ) mask[i / 8] |= ( uint8_t ) ( 1u << ( i % 8 ) );
+                    from_copy++;
+                }
+            }
             memcpy ( out, base, size );
             if ( out_from_copy ) *out_from_copy = from_copy;
             accepted = 1;
@@ -982,6 +1001,15 @@ int wav_decode_fm_merge_copies (
     free ( ma );
     free ( mem );
     return accepted;
+}
+
+
+/** @copydoc wav_decode_fm_merge_copies */
+int wav_decode_fm_merge_copies (
+    const st_WAV_FM_DECODER *dec, uint32_t from1, uint32_t from2, uint32_t size,
+    uint8_t *out, uint32_t *out_from_copy
+) {
+    return merge_with_origin ( dec, from1, from2, size, out, out_from_copy, NULL );
 }
 
 
@@ -1425,7 +1453,7 @@ en_WAV_ANALYZER_ERROR wav_decode_fm_decode_mzf_ex (
         if ( recover_body && !body_partial && body_crc_status == WAV_CRC_ERROR ) {
             uint32_t copy_start = 0, from_copy = 0;
             if ( wav_decode_fm_find_copy_start ( seq, body_pulse_start, dec.threshold_us, body_size, &copy_start )
-                 && wav_decode_fm_merge_copies ( &dec, body_pulse_start, copy_start, body_size, body_data, &from_copy ) ) {
+                 && merge_with_origin ( &dec, body_pulse_start, copy_start, body_size, body_data, &from_copy, info->copy2_mask ) ) {
                 uint16_t sum = 0;
                 for ( uint32_t i = 0; i < body_size; i++ ) sum = ( uint16_t ) ( sum + bits_set ( body_data[i] ) );
                 body_crc_status = WAV_CRC_OK;

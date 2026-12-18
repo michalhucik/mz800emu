@@ -1,7 +1,7 @@
 /**
  * @file   tmz.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.14.0
+ * @version 1.15.0
  * @brief  Verejne API knihovny pro format TMZ - MZ-specificka nadstavba nad TZX.
  *
  * TMZ (TapeMZ) je rozsireni TZX formatu o bloky specificke
@@ -210,16 +210,11 @@ extern "C" {
  *  Pomocne funkce pro praci s identifikatory bloku.
  *  @{ */
 
-    /**
-     * @brief Vrati textovy nazev bloku pro dany identifikator.
-     *
-     * Pokryva jak standardni TZX bloky (deleguje na tzx_block_id_name()),
-     * tak TMZ MZ-specificke bloky (0x40-0x4F).
-     * Pro nezname ID vraci "Unknown". Vzdy vraci platny retezec (nikdy NULL).
-     *
-     * @param id Identifikator bloku.
-     * @return Ukazatel na staticky retezec s nazvem bloku.
-     */
+    /** @brief Vrátí anglický klíč názvu bloku pro nástroje i překlad v rozhraní.
+     * @param id Bajt typu bloku.
+     * @return Statický neměnný text (nikdy NULL), u neznámého typu přesně "Unknown".
+     *         Volající podle něj neznámý blok poznají, text je součást kontraktu.
+     * @post Nemění stav, nevyžaduje uvolnění ani synchronizaci. */
     extern const char* tmz_block_id_name ( uint8_t id );
 
     /**
@@ -237,7 +232,7 @@ extern "C" {
 
 
     /** @brief Verze knihovny tmz. */
-#define TMZ_VERSION "1.14.0"
+#define TMZ_VERSION "1.15.0"
 
     /** @brief Verze formátu TMZ jako řetězec ("1.1"). */
 #define TMZ_FORMAT_VERSION "1.1"

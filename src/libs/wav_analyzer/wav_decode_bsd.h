@@ -85,13 +85,14 @@ extern "C" {
     /**
      * @brief Údaje o dekódovaném souboru BSD.
      *
-     * @invariant crc_errors + from_copy <= chunks
+     * @invariant crc_errors + from_copy + gap_chunks <= chunks <= WAV_BSD_MAX_CHUNKS
      */
     typedef struct st_WAV_BSD_INFO {
-        uint32_t chunks;      /**< počet přečtených kusů */
+        uint32_t chunks;      /**< počet kusů ve výsledku včetně doplněných mezer */
         uint32_t crc_errors;  /**< kusy bez platné kopie (chyba CRC v 1. kopii i v kopii, nebo kopie chybí) */
         uint32_t from_copy;   /**< kusy, jejichž data jsou z kopie (1. kopie s chybou CRC, kopie OK) */
         uint32_t gap_chunks;  /**< chybějící kusy doplněné nulami (jen s allow_partial) */
+        uint8_t origin[WAV_BSD_MAX_CHUNKS]; /**< Vlastní mapa kusů, prvních chunks položek má hodnoty en_WAV_BYTE_SOURCE. */
     } st_WAV_BSD_INFO;
 
 
