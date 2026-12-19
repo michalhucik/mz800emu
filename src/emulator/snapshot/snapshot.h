@@ -46,6 +46,7 @@ typedef enum en_SNAPSHOT_RESULT {
     SNAPSHOT_ERR_NOT_PAUSED,      /* Emulátor není v pauze */
     SNAPSHOT_ERR_REPLAY_ACTIVE,   /* Načtení odmítnuto: běží záznam nebo přehrávání vstupů (replay) */
     SNAPSHOT_ERR_UNSAVED_MEDIA,   /* Načtení odmítnuto: zavřelo by médium se změnami, které nejde uložit (nic se nenačetlo, rc-save2 F3) */
+    SNAPSHOT_ERR_EXISTS,          /* Uložení odmítnuto: soubor už existuje (snapshot_save_new()) */
 } en_SNAPSHOT_RESULT;
 
 
@@ -99,14 +100,28 @@ void snapshot_init(void);
 void snapshot_exit(void);
 
 /**
- * Uložení snapshotu do souboru
+ * @brief Uložení snapshotu do souboru; existující soubor nahradí.
  *
  * @param filepath Cesta k výstupnímu souboru (.mzs)
  * @param description Popis snapshotu (může být NULL)
- * @return SNAPSHOT_OK při úspěchu
+ * @return SNAPSHOT_OK při úspěchu; při chybě je soubor beze změny
+ *         (viz snapshot_io_commit())
+ * @pre Emulátor v pauze nebo v bodě snapshot safe-point, jinak SNAPSHOT_ERR_NOT_PAUSED.
  */
 en_SNAPSHOT_RESULT snapshot_save(const char *filepath,
                                 const char *description);
+
+/**
+ * @brief Uložení snapshotu do nového souboru; existující nikdy nenahradí.
+ *
+ * @param filepath Cesta k výstupnímu souboru (.mzs)
+ * @param description Popis snapshotu (může být NULL)
+ * @return Jako snapshot_save(), navíc SNAPSHOT_ERR_EXISTS = soubor už existuje
+ *         (i když vznikl až během ukládání).
+ * @pre Jako snapshot_save().
+ */
+en_SNAPSHOT_RESULT snapshot_save_new(const char *filepath,
+                                     const char *description);
 
 /**
  * Načtení snapshotu ze souboru

@@ -452,7 +452,7 @@ static void write_zip(const char *path, const char *const *entries)
         TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_io_write_bin(io, entries[i], (const uint8_t *)entries[i + 1],
                                                                  strlen(entries[i + 1])));
     };
-    snapshot_io_close(io);
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_io_commit(io, true));
 }
 
 

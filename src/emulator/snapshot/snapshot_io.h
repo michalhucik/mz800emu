@@ -47,13 +47,44 @@ typedef struct st_SNAPSHOT_RAW st_SNAPSHOT_RAW;
 
 
 /**
- * Otevření archivu pro zápis (save)
+ * @brief Otevření archivu pro zápis do souboru (save).
  *
- * @param filepath Cesta k výstupnímu souboru
+ * Píše se do nového dočasného souboru `<filepath>.XXXXXX` vedle cíle (jméno
+ * je jedinečné, víc instancí si ho nesdílí). Cíl nahradí až
+ * @ref snapshot_io_commit; @ref snapshot_io_close bez něj zápis zahodí.
+ *
+ * @param filepath Cíl (UTF-8). Chybějící adresář se vytvoří.
  * @param compression_level ZIP kompresní úroveň (0-9)
- * @return Handle nebo NULL při chybě
+ * @return Handle nebo NULL při chybě (dočasný soubor pak neexistuje)
+ * @post Cíl je beze změny.
  */
 snapshot_io_t *snapshot_io_open_write(const char *filepath, int compression_level);
+
+/**
+ * @brief Dokončí zápis do souboru a výsledkem nahradí cíl.
+ *
+ * Cíl se změní, jen když souborový systém přijal celý archiv i jeho
+ * zavření. Data se nesynchronizují s diskem (fsync).
+ *
+ * @param io        Handle ze @ref snapshot_io_open_write; uvolní se vždy.
+ * @param overwrite true = existující soubor nahradit; false = jen nový soubor.
+ * @return SNAPSHOT_OK; SNAPSHOT_ERR_EXISTS = cíl už existuje (jen bez
+ *         @p overwrite); SNAPSHOT_ERR_IO = zápis nebo nahrazení selhalo, nebo
+ *         handle nezapisuje do souboru.
+ * @post Při chybě je cíl beze změny a dočasný soubor neexistuje.
+ */
+en_SNAPSHOT_RESULT snapshot_io_commit(snapshot_io_t *io, bool overwrite);
+
+#ifdef MZTEST_HEADLESS
+/**
+ * @brief [test] Napodobí disk, na který se vejde jen @p bytes bajtů archivu.
+ *
+ * Chybu vrátí zápis, nebo až zavření souboru (zbytek se vejde do bufferu
+ * stdio), jako skutečný plný disk.
+ * @param bytes Místo v bajtech; záporné = bez omezení.
+ */
+void snapshot_io_test_disk_space(int64_t bytes);
+#endif
 
 /**
  * Otevření archivu pro čtení (load)
@@ -98,9 +129,10 @@ snapshot_io_t *snapshot_io_open_read_buffer(const uint8_t *data, size_t size);
 /**
  * Zavření archivu a uvolnění zdrojů
  *
- * Pro writer otevřený přes @ref snapshot_io_open_write_buffer tato funkce
- * zahodí nasbíraná data. Pokud chceš data získat, volej
- * @ref snapshot_io_close_to_buffer.
+ * Rozpracovaný zápis zahodí: pro writer otevřený přes
+ * @ref snapshot_io_open_write_buffer volej místo ní
+ * @ref snapshot_io_close_to_buffer, pro @ref snapshot_io_open_write
+ * @ref snapshot_io_commit (jinak se smaže dočasný soubor a cíl zůstane).
  */
 void snapshot_io_close(snapshot_io_t *io);
 

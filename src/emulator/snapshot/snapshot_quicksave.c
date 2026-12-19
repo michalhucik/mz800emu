@@ -20,6 +20,20 @@
 #include <glib/gstdio.h>
 
 
+#ifdef MZTEST_HEADLESS
+/** @brief [test] Viz snapshot_quicksave_test_before_save(). */
+static void (*s_test_before_save)(const char *path) = NULL;
+
+void snapshot_quicksave_test_before_save(void (*hook)(const char *path))
+{
+    s_test_before_save = hook;
+}
+#endif
+
+/** @brief Kolikrát Quick Save zkusí další číslo, když ho předtím obsadí jiná instance. */
+#define QUICKSAVE_NUMBER_ATTEMPTS 100
+
+
 /**
  * Vytvoří cestu pro Basic mód: {dir}/{basename}_mzXXX.mzs
  */
@@ -204,6 +218,30 @@ static void quicksave_dir(char *out, size_t size)
 }
 
 
+/**
+ * @brief Uloží Quick Save pod dalším volným číslem (Incremental, Rotational).
+ *
+ * Když číslo mezitím obsadí jiná instance, zkusí další; cizí soubor nepřepíše.
+ *
+ * @param[out] path Cesta posledního pokusu.
+ * @param size Velikost @p path. @param dir Adresář. @param basename Základ jména.
+ * @return SNAPSHOT_OK; jinak chyba ze snapshot_save_new().
+ */
+static en_SNAPSHOT_RESULT quicksave_numbered(char *path, size_t size, const char *dir, const char *basename)
+{
+    en_SNAPSHOT_RESULT result = SNAPSHOT_ERR_EXISTS;
+    for (int attempt = 0; attempt < QUICKSAVE_NUMBER_ATTEMPTS && result == SNAPSHOT_ERR_EXISTS; attempt++) {
+        const int next = snapshot_quicksave_find_next_number(dir, basename);
+        snprintf(path, size, "%.700s/%.200s_mz%d-%04d.mzs", dir, basename, MZARCH, next);
+#ifdef MZTEST_HEADLESS
+        if (s_test_before_save) s_test_before_save(path);
+#endif
+        result = snapshot_save_new(path, "Quick Save");
+    }
+    return result;
+}
+
+
 en_SNAPSHOT_RESULT snapshot_quicksave(void)
 {
     char dir[1024];
@@ -224,26 +262,13 @@ en_SNAPSHOT_RESULT snapshot_quicksave(void)
             break;
 
         case 1: /* Incremental */
-        {
-            int next = snapshot_quicksave_find_next_number(dir, basename);
-            snprintf(path, sizeof(path), "%.700s/%.200s_mz%d-%04d.mzs",
-                     dir, basename, MZARCH, next);
-            result = snapshot_save(path, "Quick Save");
-            break;
-        }
-
         case 2: /* Rotational */
-        {
-            int next = snapshot_quicksave_find_next_number(dir, basename);
-            snprintf(path, sizeof(path), "%.700s/%.200s_mz%d-%04d.mzs",
-                     dir, basename, MZARCH, next);
-            result = snapshot_save(path, "Quick Save");
-            if (result == SNAPSHOT_OK) {
+            result = quicksave_numbered(path, sizeof(path), dir, basename);
+            if (mode == 2 && result == SNAPSHOT_OK) {
                 snapshot_quicksave_cleanup_oldest(dir, basename,
                                                    g_snapshot_settings.quicksave_max_slots);
             }
             break;
-        }
 
         default:
             return SNAPSHOT_ERR_IO;

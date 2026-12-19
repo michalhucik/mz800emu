@@ -1,3 +1,7 @@
+	- BUGFIX: Snapshoty a záznamy vstupů - když dva současně spuštěné emulátory ukládaly ve stejnou chvíli do stejného souboru, mohl po hlášeném úspěchu zůstat soubor, který nešel načíst (i ve verzi 2.0.8). Quick Save v módech Incremental a Rotational si navíc mohl ve dvou emulátorech zvolit stejné číslo a jeden uložený stav přepsat druhým. Nově v souboru zůstane vždy celý stav jednoho z nich a Quick Save obsazené číslo přeskočí.
+	
+	- BUGFIX: Snapshoty a záznamy vstupů - když se při ukládání zaplnil disk, emulátor mohl ohlásit úspěch a předchozí dobrý soubor nahradit neúplným (i ve verzi 2.0.8). Nově ohlásí chybu a předchozí soubor zůstane.
+	
 	- BUGFIX: Souborové dialogy - soubor nebo složka se znakem % ve jméně se v seznamu zobrazily špatně a jméno obsahující například %s mohlo emulátor shodit už při otevření složky, ve které soubor leží (i ve verzi 2.0.8). Nově se jméno zobrazí tak, jak je.
 	
 	- BUGFIX: Souborové dialogy - ve jméně souboru nebo složky se znaky ## se zobrazila jen část před nimi a ze dvou souborů, jejichž jména se shodovala od znaků ### do konce, šel myší vybrat jen jeden (i ve verzi 2.0.8). Totéž platilo pro složky v cestě a pro panel Places.

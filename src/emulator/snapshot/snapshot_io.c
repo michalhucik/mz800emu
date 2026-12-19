@@ -1,6 +1,11 @@
 /**
  * @file snapshot_io.c
  * @brief I/O vrstva snapshot systému - implementace nad minizip-ng, hash a surový obraz (checkpoint)
+ *
+ * Soubor se zapisuje přes vlastní proud (st_FILE_STREAM), ne přes
+ * mz_zip_writer_open_file(): minizip-ng (ověřeno ve zdroji 4.0.10 a 4.2.2)
+ * při zavření zahodí chybu dopsání posledního bloku a mz_zip_writer_close()
+ * vrátí úspěch i na plném disku.
  */
 
 #include "snapshot_io.h"
@@ -12,9 +17,35 @@
 #include <mz_zip.h>
 #include <mz_zip_rw.h>
 
+#include <errno.h>
+#include <fcntl.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+#ifndef O_BINARY
+/** @brief Mimo Windows binární režim neexistuje. */
+#define O_BINARY 0
+#endif
+
+
+/**
+ * @brief Proud minizip-ng nad souborem stdio, který si pamatuje chybu zápisu.
+ *
+ * @invariant `stream` je první člen (minizip-ng pracuje s mz_stream*).
+ *            `failed` se po nastavení nevrací na false.
+ */
+typedef struct st_FILE_STREAM {
+    mz_stream stream;   /**< Rozhraní minizip-ng (s_file_vtbl). */
+    FILE *fp;           /**< Dočasný soubor; NULL = zavřený. */
+    bool failed;        /**< Některý zápis nebo posun selhal. */
+} st_FILE_STREAM;
 
 
 /* Interní struktura I/O handle */
@@ -23,6 +54,9 @@ struct snapshot_io_t {
     bool writing;           /* true = zápis, false = čtení */
     bool is_buffer;         /* true = backed by mem stream, false = file */
     void *mem_stream;       /* mem stream při buffer módu, jinak NULL */
+    st_FILE_STREAM *file;   /* zápis do souboru, jinak NULL */
+    char *target;           /* cíl zápisu do souboru, jinak NULL */
+    char *tmp;              /* dočasný soubor vedle cíle; NULL = není, nebo už cíl nahradil */
     int compression_level;  /* kompresní úroveň (jen pro zápis) */
     /* Pro inkrementální výpočet checksumu při zápisu */
     GPtrArray *written_names;  /* seznam názvů zapsaných entries */
@@ -280,6 +314,135 @@ static bool io_validate_entry_name(const char *entry_name)
 /*                           Otevření / zavření                              */
 /* ========================================================================= */
 
+#ifdef MZTEST_HEADLESS
+/** @brief [test] Kolik bajtů se vejde na disk; záporné = bez omezení. */
+static int64_t s_test_disk_space = -1;
+
+void snapshot_io_test_disk_space(int64_t bytes)
+{
+    s_test_disk_space = bytes;
+}
+#endif
+
+
+/** @brief Je soubor proudu otevřený? @return MZ_OK, nebo MZ_OPEN_ERROR. */
+static int32_t file_stream_is_open(void *stream)
+{
+    return ((st_FILE_STREAM *)stream)->fp ? MZ_OK : MZ_OPEN_ERROR;
+}
+
+
+/** @brief Zapíše @p size bajtů; méně zapsaných nastaví `failed`. @return Počet zapsaných bajtů. */
+static int32_t file_stream_write(void *stream, const void *buf, int32_t size)
+{
+    st_FILE_STREAM *f = stream;
+#ifdef MZTEST_HEADLESS
+    /* Jako stdio: plný disk se pozná, až když se data nevejdou ani do bufferu. */
+    if (s_test_disk_space >= 0 && ftell(f->fp) + size > s_test_disk_space + BUFSIZ) {
+        f->failed = true;
+        return 0;
+    }
+#endif
+    const size_t done = fwrite(buf, 1, (size_t)size, f->fp);
+    if (done != (size_t)size) f->failed = true;
+    return (int32_t)done;
+}
+
+
+/** @brief Pozice v souboru. @return Pozice, záporná = chyba. */
+static int64_t file_stream_tell(void *stream)
+{
+#ifdef _WIN32
+    return _ftelli64(((st_FILE_STREAM *)stream)->fp);
+#else
+    return (int64_t)ftello(((st_FILE_STREAM *)stream)->fp);
+#endif
+}
+
+
+/** @brief Posun v souboru (MZ_SEEK_SET, MZ_SEEK_CUR, MZ_SEEK_END); chyba nastaví `failed`. @return MZ_OK, nebo MZ_SEEK_ERROR. */
+static int32_t file_stream_seek(void *stream, int64_t offset, int32_t origin)
+{
+    st_FILE_STREAM *f = stream;
+    const int whence = (origin == MZ_SEEK_SET) ? SEEK_SET : (origin == MZ_SEEK_CUR) ? SEEK_CUR : SEEK_END;
+#ifdef _WIN32
+    const int rc = _fseeki64(f->fp, offset, whence);
+#else
+    const int rc = fseeko(f->fp, (off_t)offset, whence);
+#endif
+    if (rc == 0) return MZ_OK;
+    f->failed = true;
+    return MZ_SEEK_ERROR;
+}
+
+
+/** @brief Stav proudu pro minizip-ng. @return MZ_OK, nebo MZ_STREAM_ERROR. */
+static int32_t file_stream_error(void *stream)
+{
+    return ((st_FILE_STREAM *)stream)->failed ? MZ_STREAM_ERROR : MZ_OK;
+}
+
+
+/** @brief Rozhraní proudu; otevření, čtení a zavření přes minizip-ng se nepoužívá. */
+static mz_stream_vtbl s_file_vtbl = {
+    .is_open = file_stream_is_open,
+    .write = file_stream_write,
+    .tell = file_stream_tell,
+    .seek = file_stream_seek,
+    .error = file_stream_error,
+};
+
+
+/**
+ * @brief Dokončí archiv a zavře dočasný soubor.
+ * @param io Handle zápisu do souboru; opakované volání nic neudělá.
+ * @return true = všechna data přijal souborový systém; false = chyba kteréhokoli
+ *         zápisu nebo zavření (i po opakovaném volání).
+ */
+static bool file_finish(snapshot_io_t *io)
+{
+    st_FILE_STREAM *f = io->file;
+    if (!f->fp) return !f->failed;
+    if (io->handle && mz_zip_writer_close(io->handle) != MZ_OK) f->failed = true;
+#ifdef MZTEST_HEADLESS
+    if (s_test_disk_space >= 0 && ftell(f->fp) > s_test_disk_space) f->failed = true;
+#endif
+    if (ferror(f->fp)) f->failed = true;
+    if (fclose(f->fp) != 0) f->failed = true;
+    f->fp = NULL;
+    return !f->failed;
+}
+
+
+/**
+ * @brief Založí vedle cíle nový dočasný soubor `<cíl>.XXXXXX`, chybějící adresář vytvoří.
+ * @param filepath Cíl (UTF-8).
+ * @param[out] out_tmp Jméno dočasného souboru (g_free()); při chybě se nemění.
+ * @return Soubor otevřený pro binární zápis, NULL = chyba (soubor pak neexistuje).
+ */
+static FILE *file_create_temp(const char *filepath, char **out_tmp)
+{
+    char *dir = g_path_get_dirname(filepath);
+    if (!g_file_test(dir, G_FILE_TEST_EXISTS)) (void)g_mkdir_with_parents(dir, 0755);
+    g_free(dir);
+
+    char *tmp = g_strconcat(filepath, ".XXXXXX", NULL);
+    const int fd = g_mkstemp_full(tmp, O_RDWR | O_BINARY, 0666);
+    FILE *fp = (fd >= 0) ? fdopen(fd, "wb") : NULL;
+    if (!fp) {
+        SNAP_ERR("io", "cannot create a temporary file next to '%s': %s", filepath, g_strerror(errno));
+        if (fd >= 0) {
+            close(fd);
+            g_unlink(tmp);
+        }
+        g_free(tmp);
+        return NULL;
+    }
+    *out_tmp = tmp;
+    return fp;
+}
+
+
 snapshot_io_t *snapshot_io_open_write(const char *filepath, int compression_level)
 {
     if (!filepath) return NULL;
@@ -291,22 +454,65 @@ snapshot_io_t *snapshot_io_open_write(const char *filepath, int compression_leve
     mz_zip_writer_set_compress_method(writer, MZ_COMPRESS_METHOD_DEFLATE);
     mz_zip_writer_set_compress_level(writer, (int16_t)compression_level);
 
-    /* Otevření souboru pro zápis (disk_size=0 = jednodílný archiv, append=0) */
-    int32_t err = mz_zip_writer_open_file(writer, filepath, 0, 0);
-    if (err != MZ_OK) {
-        SNAP_ERR("io", "cannot open file for writing: %s (err=%d)", filepath, err);
+    char *tmp = NULL;
+    FILE *fp = file_create_temp(filepath, &tmp);
+    if (!fp) {
         mz_zip_writer_delete(&writer);
         return NULL;
     }
 
     snapshot_io_t *io = g_new0(snapshot_io_t, 1);
+    io->file = g_new0(st_FILE_STREAM, 1);
+    io->file->stream.vtbl = &s_file_vtbl;
+    io->file->fp = fp;
+    io->target = g_strdup(filepath);
+    io->tmp = tmp;
     io->handle = writer;
     io->writing = true;
     io->compression_level = compression_level;
     io->written_names = g_ptr_array_new_with_free_func(g_free);
     io->written_data = g_ptr_array_new_with_free_func((GDestroyNotify)g_bytes_unref);
 
+    int32_t err = mz_zip_writer_open(writer, io->file, 0);
+    if (err != MZ_OK) {
+        SNAP_ERR("io", "cannot start the archive '%s' (err=%d)", filepath, err);
+        snapshot_io_close(io);
+        return NULL;
+    }
     return io;
+}
+
+
+en_SNAPSHOT_RESULT snapshot_io_commit(snapshot_io_t *io, bool overwrite)
+{
+    if (!io || !io->file) {
+        SNAP_ERR("io", "commit called on a handle that does not write to a file");
+        snapshot_io_close(io);
+        return SNAPSHOT_ERR_IO;
+    }
+
+    en_SNAPSHOT_RESULT res = SNAPSHOT_OK;
+    bool reserved = false;
+    if (!file_finish(io)) {
+        SNAP_ERR("io", "cannot write '%s' (disk full?)", io->target);
+        res = SNAPSHOT_ERR_IO;
+    } else if (!overwrite) {
+        /* Jméno zabere prázdný soubor: co na cestě vzniklo mezitím, přejmenování nepřepíše. */
+        const int fd = g_open(io->target, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0666);
+        reserved = (fd >= 0);
+        if (reserved) close(fd);
+        else res = (errno == EEXIST) ? SNAPSHOT_ERR_EXISTS : SNAPSHOT_ERR_IO;
+    }
+
+    /* GLib i ve Windows přepíše existující soubor; když to nejde, původní zůstane. */
+    if (res == SNAPSHOT_OK && g_rename(io->tmp, io->target) != 0) {
+        SNAP_ERR("io", "cannot replace '%s': %s", io->target, g_strerror(errno));
+        if (reserved) g_unlink(io->target);
+        res = SNAPSHOT_ERR_IO;
+    }
+    if (res == SNAPSHOT_OK) g_clear_pointer(&io->tmp, g_free);
+    snapshot_io_close(io);
+    return res;
 }
 
 
@@ -350,7 +556,15 @@ void snapshot_io_close(snapshot_io_t *io)
     }
 
     if (io->writing) {
-        mz_zip_writer_close(io->handle);
+        if (io->file) {
+            (void)file_finish(io);
+            if (io->tmp) g_unlink(io->tmp);
+            g_free(io->tmp);
+            g_free(io->target);
+            g_free(io->file);
+        } else {
+            mz_zip_writer_close(io->handle);
+        }
         mz_zip_writer_delete(&io->handle);
         if (io->written_names) g_ptr_array_free(io->written_names, TRUE);
         if (io->written_data) g_ptr_array_free(io->written_data, TRUE);

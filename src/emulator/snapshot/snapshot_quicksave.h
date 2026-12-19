@@ -19,6 +19,8 @@ extern "C" {
  *
  * Adresář: `[SNAPSHOT] default_directory`, prázdný = pracovní adresář
  * (--work-dir), relativní vůči němu; chybějící adresář se vytvoří.
+ * Incremental a Rotational ukládají vždy do nového souboru: číslo, které
+ * mezitím obsadí jiná instance, se přeskočí.
  *
  * @return SNAPSHOT_OK při úspěchu
  */
@@ -65,6 +67,14 @@ bool snapshot_quicksave_find_latest(char *out_path, size_t out_size,
  */
 void snapshot_quicksave_cleanup_oldest(const char *dir, const char *basename,
                                         int max_slots);
+
+#ifdef MZTEST_HEADLESS
+/**
+ * @brief [test] Funkce volaná po zvolení čísla, těsně před uložením (souběh instancí).
+ * @param hook Funkce s cestou zvoleného souboru; NULL = žádná.
+ */
+void snapshot_quicksave_test_before_save(void (*hook)(const char *path));
+#endif
 
 #ifdef __cplusplus
 }

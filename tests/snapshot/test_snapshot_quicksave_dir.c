@@ -126,6 +126,54 @@ void test_absolute_directory_is_kept(void)
 }
 
 
+/** @brief Kolikrát ještě háček obsadí zvolené číslo. */
+static int s_steal = 0;
+
+/** @brief Háček: jiná instance obsadí zvolené číslo těsně před uložením. */
+static void steal_number(const char *path)
+{
+    if (s_steal-- > 0) TEST_ASSERT_TRUE(g_file_set_contents(path, "cizi", -1, NULL));
+}
+
+/**
+ * @brief Ověří soubor Quick Save s číslem @p num a smaže ho.
+ * @param num Číslo. @param foreign true = obsah jiné instance, false = snapshot.
+ */
+static void check_and_remove(int num, bool foreign)
+{
+    char *name = g_strdup_printf("qs_n96_mz%d-%04d.mzs", MZARCH, num);
+    char *path = g_build_filename(s_work, name, NULL);
+    char *text = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE_MESSAGE(g_file_get_contents(path, &text, &len, NULL), name);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(foreign, len == 4 && memcmp(text, "cizi", 4) == 0, name);
+    g_remove(path);
+    g_free(text);
+    g_free(path);
+    g_free(name);
+}
+
+
+/* Číslo obsazené jinou instancí se přeskočí a její soubor zůstane (oba číslované módy). */
+void test_taken_number_is_skipped(void)
+{
+    g_snapshot_settings.default_directory[0] = '\0';
+    g_snapshot_settings.quicksave_max_slots = 5;
+    for (int mode = 1; mode <= 2; mode++) {
+        g_snapshot_settings.quicksave_mode = mode;
+        s_steal = 2;
+        snapshot_quicksave_test_before_save(steal_number);
+        const en_SNAPSHOT_RESULT r = snapshot_quicksave();
+        snapshot_quicksave_test_before_save(NULL);
+        TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, r);
+        TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_quickload());
+        check_and_remove(1, true);
+        check_and_remove(2, true);
+        check_and_remove(3, false);
+    }
+}
+
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -135,6 +183,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_empty_directory_uses_work_dir);
     RUN_TEST(test_relative_directory_is_under_work_dir);
     RUN_TEST(test_absolute_directory_is_kept);
+    RUN_TEST(test_taken_number_is_skipped);
     int result = UNITY_END();
 
     mztest_teardown();

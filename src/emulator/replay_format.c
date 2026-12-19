@@ -1271,12 +1271,10 @@ bool replay_data_write(const st_REPLAY_DATA *d, const char *path, char **err)
         return false;
     };
 
-    char *tmp = g_strdup_printf("%s.tmp", path);
-    snapshot_io_t *io = snapshot_io_open_write(tmp, REPLAY_ZIP_COMPRESSION);
+    snapshot_io_t *io = snapshot_io_open_write(path, REPLAY_ZIP_COMPRESSION);
     if (!io)
     {
-        replay_set_err(err, "cannot create '%s'", tmp);
-        g_free(tmp);
+        replay_set_err(err, "cannot create '%s'", path);
         return false;
     };
 
@@ -1296,29 +1294,14 @@ bool replay_data_write(const st_REPLAY_DATA *d, const char *path, char **err)
         ok = snapshot_io_write_bin(io, entry, m->data, (size_t)m->size) == SNAPSHOT_OK;
         g_free(entry);
     };
-    snapshot_io_close(io);
     g_free(manifest);
     g_free(inputs);
     g_free(hashes);
 
-    if (!ok)
-    {
-        g_remove(tmp);
-        replay_set_err(err, "cannot write '%s'", tmp);
-        g_free(tmp);
-        return false;
-    };
-
-    /* GLib i ve Windows přepíše existující soubor; když to nejde, původní zůstane. */
-    if (g_rename(tmp, path) != 0)
-    {
-        g_remove(tmp);
-        replay_set_err(err, "cannot rename '%s' to '%s'", tmp, path);
-        g_free(tmp);
-        return false;
-    };
-    g_free(tmp);
-    return true;
+    if (!ok) snapshot_io_close(io);
+    else ok = (snapshot_io_commit(io, true) == SNAPSHOT_OK);
+    if (!ok) replay_set_err(err, "cannot write '%s'", path);
+    return ok;
 }
 
 

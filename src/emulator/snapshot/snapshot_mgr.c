@@ -293,6 +293,7 @@ const char *snapshot_result_to_string(en_SNAPSHOT_RESULT result)
         case SNAPSHOT_ERR_EXTERNAL_REF: return "Missing external reference";
         case SNAPSHOT_ERR_NOT_PAUSED:   return "Emulator is not paused";
         case SNAPSHOT_ERR_REPLAY_ACTIVE: return "Not allowed while recording or playing a replay";
+        case SNAPSHOT_ERR_EXISTS:       return "The file already exists";
         case SNAPSHOT_ERR_UNSAVED_MEDIA: return "Unsaved changes: the snapshot would close an inserted disk whose changes cannot be saved; "
                                                 "nothing was loaded. Make the file writable (or free disk space) and try again, or eject the disk without saving first";
         default:                        return "Unknown error";
@@ -470,7 +471,14 @@ en_SNAPSHOT_RESULT snapshot_hash_components(const char *const *names, size_t cou
 }
 
 
-en_SNAPSHOT_RESULT snapshot_save(const char *filepath, const char *description)
+/**
+ * @brief Uloží snapshot do souboru (tělo snapshot_save() a snapshot_save_new()).
+ * @param filepath    Cíl.
+ * @param description Popis, smí být NULL.
+ * @param overwrite   true = existující soubor nahradit.
+ * @return Viz snapshot_save() a snapshot_save_new().
+ */
+static en_SNAPSHOT_RESULT snapshot_save_file(const char *filepath, const char *description, bool overwrite)
 {
     /* 1. Ověřit safe-point: emulátor v pauze NEBO dedikovaný snapshot
      * safe-point (0019). Druhý kanál umožňuje BP-action FWD_SNAPSHOT
@@ -478,30 +486,21 @@ en_SNAPSHOT_RESULT snapshot_save(const char *filepath, const char *description)
     if (!EMULATOR_TEST_PAUSED && !EMULATOR_TEST_SNAPSHOT_SAFEPOINT)
         return SNAPSHOT_ERR_NOT_PAUSED;
 
-    /* 2. Otevřít ZIP archiv pro zápis do TEMP souboru (atomicita) */
-    char tmp_path[1024];
-    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", filepath);
-    snapshot_io_t *io = snapshot_io_open_write(tmp_path,
+    /* 2. Otevřít ZIP archiv pro zápis do dočasného souboru */
+    snapshot_io_t *io = snapshot_io_open_write(filepath,
                                               g_snapshot_settings.compression_level);
     if (!io) return SNAPSHOT_ERR_IO;
 
     /* 3. Společná save logika */
     en_SNAPSHOT_RESULT result = snapshot_save_through_io(io, description);
-
-    /* 4. Zavřít archiv */
-    snapshot_io_close(io);
-
     if (result != SNAPSHOT_OK) {
-        g_remove(tmp_path);
+        snapshot_io_close(io);
         return result;
     }
 
-    /* 5. Nahradit cíl (GLib i ve Windows přepíše existující soubor); když
-     * to nejde, původní soubor zůstane. */
-    if (g_rename(tmp_path, filepath) != 0) {
-        g_remove(tmp_path);
-        return SNAPSHOT_ERR_IO;
-    }
+    /* 4. Zavřít archiv a nahradit cíl */
+    result = snapshot_io_commit(io, overwrite);
+    if (result != SNAPSHOT_OK) return result;
 
     fprintf(stderr, "Snapshot: saved to '%s'\n", filepath);
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -509,6 +508,18 @@ en_SNAPSHOT_RESULT snapshot_save(const char *filepath, const char *description)
     eventlog_sys_event ( EVENTLOG_SYS_SNAPSHOT_SAVE, eventlog_filename_hash ( filepath ) );
 #endif
     return SNAPSHOT_OK;
+}
+
+
+en_SNAPSHOT_RESULT snapshot_save(const char *filepath, const char *description)
+{
+    return snapshot_save_file(filepath, description, true);
+}
+
+
+en_SNAPSHOT_RESULT snapshot_save_new(const char *filepath, const char *description)
+{
+    return snapshot_save_file(filepath, description, false);
 }
 
 

@@ -422,7 +422,7 @@ extern "C"
     bool replay_data_inputs_from_jsonl(st_REPLAY_DATA *d, const char *text, char **err);
 
     /**
-     * @brief Uloží záznam do souboru `.mzr` (atomicky přes `<path>.tmp`).
+     * @brief Uloží záznam do souboru `.mzr` (přes dočasný soubor, viz snapshot_io_commit()).
      *
      * @param d    Záznam se snapshotem (`start_snapshot` != NULL).
      * @param path Cílová cesta.
