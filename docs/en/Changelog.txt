@@ -1,3 +1,9 @@
+	- BUGFIX: File dialogs - a file or folder with the % character in its name was shown wrong in the list, and a name containing for example %s could crash the emulator as soon as the folder with the file was opened (also in version 2.0.8). The name is now shown as it is.
+	
+	- BUGFIX: File dialogs - of a file or folder name with the characters ## only the part before them was shown, and of two files whose names were the same from the characters ### to the end only one could be selected with the mouse (also in version 2.0.8). The same applied to the folders in the path and to the Places panel.
+	
+	- BUGFIX: Virtual CMT - when selecting several files in the dialogs Open..., Import file... and Import file here..., Shift+click after entering another folder, after changing the filter or during a search selected everything from the clicked row to the end of the list, and Ctrl+A in the File Name field or in the search selected all rows including folders (also in version 2.0.8). Shift+click now selects only the clicked file, Ctrl+A in a text field belongs to the text and elsewhere selects only files.
+	
 	- Virtual CMT - the emulator now plays the TZX block 0x19 (Generalized Data), a signal described by a table of symbols. Until now it only listed the block in a warning when the tape was opened and skipped it during playback. See devices/cmt.md.
 	
 	- Files from the command line and dropped on the window - the emulator now opens a file given without an option (mz800emu game.mzf) and a file dropped on the main window: a floppy, Quick Disk, tape, MZF program, snapshot and input recording. Until now a file without an option was silently ignored, and so was a file dropped outside the Virtual CMT window. When the same emulator with the same configuration directory is already running, the files open in it; --new-process starts a new emulator. See README.md, section Opening files.

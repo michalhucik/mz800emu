@@ -1,3 +1,9 @@
+	- BUGFIX: Souborové dialogy - soubor nebo složka se znakem % ve jméně se v seznamu zobrazily špatně a jméno obsahující například %s mohlo emulátor shodit už při otevření složky, ve které soubor leží (i ve verzi 2.0.8). Nově se jméno zobrazí tak, jak je.
+	
+	- BUGFIX: Souborové dialogy - ve jméně souboru nebo složky se znaky ## se zobrazila jen část před nimi a ze dvou souborů, jejichž jména se shodovala od znaků ### do konce, šel myší vybrat jen jeden (i ve verzi 2.0.8). Totéž platilo pro složky v cestě a pro panel Places.
+	
+	- BUGFIX: Virtual CMT - ve výběru více souborů v dialozích Open..., Import file... a Import file here... Shift+klik po přechodu do jiné složky, po změně filtru nebo při hledání vybral vše od kliknutého řádku do konce seznamu a Ctrl+A v poli File Name nebo v hledání označilo všechny řádky včetně složek (i ve verzi 2.0.8). Nově Shift+klik vybere jen kliknutý soubor, Ctrl+A v textovém poli patří textu a jinde označí jen soubory.
+	
 	- Virtual CMT - emulátor nově přehraje blok TZX 0x19 (Generalized Data), tedy signál popsaný tabulkou symbolů. Dosud ho při otevření pásky jen vyjmenoval ve varování a při přehrávání přeskočil. Viz devices/cmt.md.
 	
 	- Soubory z příkazové řádky a puštěné na okno - emulátor nově otevře soubor zadaný bez volby (mz800emu hra.mzf) i soubor přetažený na hlavní okno: disketu, Quick Disk, pásku, program MZF, snapshot a záznam vstupů. Dosud se soubor bez volby tiše ignoroval a soubor puštěný mimo okno Virtual CMT také. Když stejný emulátor se stejným konfiguračním adresářem už běží, soubory se otevřou v něm; nový emulátor spustí --new-process. Viz README.md, oddíl Otevření souborů.

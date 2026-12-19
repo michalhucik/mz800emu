@@ -434,6 +434,49 @@ inline bool inToggleButton(const char* vLabel, bool* vToggled) {
 #endif  // IMGUI_TOGGLE_BUTTON
 #endif  // USE_PLACES_FEATURE
 
+/**
+ * @brief mz800emu: ID položky z celého jména včetně znaků '#'.
+ *
+ * ImGui bere část popisku od "###" jako ID a zbytek zahodí, jména "a###1" a "b###1" by tak měla totéž ID.
+ * U jmen bez "###" je výsledek stejný jako ImGuiWindow::GetID().
+ * @param vName Jméno zakončené nulou. @return ID v právě platném zásobníku ID okna.
+ * @pre Běžící snímek, mezi Begin() a End().
+ */
+static ImGuiID inNameID(const char* vName) {
+    return ImHashData(vName, strlen(vName), ImGui::GetCurrentWindow()->IDStack.back());
+}
+
+/**
+ * @brief mz800emu: ImGui::Selectable() s doslovným jménem; část od "##" ImGui jinak nezobrazí.
+ * @param vName Jméno zakončené nulou. @param vSelected Zvýraznit. @param vFlags Příznaky Selectable.
+ * @param vSize Velikost jako u Selectable. @return true = kliknuto.
+ * @post Poslední položkou ImGui je Selectable (dotazy IsItemHovered() a podobné platí pro ni).
+ */
+static bool inNameSelectable(const char* vName, bool vSelected, ImGuiSelectableFlags vFlags, const ImVec2& vSize = ImVec2(0, 0)) {
+    if (strstr(vName, "##") == nullptr) return ImGui::Selectable(vName, vSelected, vFlags, vSize);
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    pos.y += ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset;
+    ImGui::PushOverrideID(inNameID(vName));
+    const bool pressed = ImGui::Selectable("##name", vSelected, vFlags, vSize);
+    ImGui::PopID();
+    if (ImGui::IsItemVisible()) ImGui::RenderText(pos, vName, nullptr, false);
+    return pressed;
+}
+
+/**
+ * @brief mz800emu: tlačítko složky v cestě s doslovným jménem (viz inNameSelectable()).
+ * @param vName Jméno zakončené nulou. @return true = kliknuto.
+ * @pre Volající má na zásobníku vlastní ID složky. @post Poslední položkou ImGui je tlačítko.
+ */
+static bool inNamePathButton(const char* vName) {
+    if (strstr(vName, "##") == nullptr) return IMGUI_PATH_BUTTON(vName);
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    const ImVec2 text    = ImGui::CalcTextSize(vName);
+    const bool pressed   = IMGUI_PATH_BUTTON("##name", ImVec2(text.x + padding.x * 2.0f, text.y + padding.y * 2.0f));
+    if (ImGui::IsItemVisible()) ImGui::RenderText(ImGui::GetItemRectMin() + padding, vName, nullptr, false);
+    return pressed;
+}
+
 /* Pomocná funkce pro sestavení labelu: ikona + přeložený text.
  * Pokud ikona je prázdná, vrací jen přeložený text.
  * Používá kruhový buffer — bezpečné pro jednovláknové UI. */
@@ -1859,8 +1902,9 @@ void IGFD::FileManager::OpenCurrentPath(const FileDialogInternal& vFileDialogInt
     ClearComposer();
     ClearFileLists();
     /* mz800emu: výběr patří vypsané složce; po změně složky nebo filtru by stará jména dostala cestu
-     * nové složky. Kotva Shift+kliku (m_LastSelectedFileName) zůstává, výběr nemění. */
+     * nové složky. Začátek rozsahu pro Shift+klik také: stejné jméno v nové složce je jiný soubor. */
     m_ClearSelection();
+    m_LastSelectedFileName.clear();
     if (dLGDirectoryMode) {  // directory mode
         SetDefaultFileName(".");
     } else {
@@ -2503,8 +2547,10 @@ bool IGFD::FileManager::SelectDirectory(const std::shared_ptr<FileInfos>& vInfos
 
 void IGFD::FileManager::SelectAllFileNames() {
     m_ClearSelection();
+    IGFD::Utils::ResetBuffer(fileNameBuffer);
     for (const auto& infos_ptr : m_FilteredFileList) {
-        if (infos_ptr != nullptr) {
+        /* mz800emu: jen položky, které dialog vybírá; dřív i složky mezi soubory */
+        if (infos_ptr != nullptr && infos_ptr->fileType.isDir() == dLGDirectoryMode) {
             m_AddFileNameInSelection(infos_ptr->fileNameExt, true);
         }
     }
@@ -2517,7 +2563,7 @@ void IGFD::FileManager::SelectFileName(const std::shared_ptr<FileInfos>& vInfos)
     m_AddFileNameInSelection(vInfos->fileNameExt, true);
 }
 
-void IGFD::FileManager::SelectOrDeselectFileName(const FileDialogInternal& vFileDialogInternal, const std::shared_ptr<FileInfos>& vInfos) {
+void IGFD::FileManager::SelectOrDeselectFileName(const FileDialogInternal& /*vFileDialogInternal*/, const std::shared_ptr<FileInfos>& vInfos) {
     if (!vInfos.use_count()) {
         return;
     }
@@ -2540,49 +2586,33 @@ void IGFD::FileManager::SelectOrDeselectFileName(const FileDialogInternal& vFile
         }
     } else if (ImGui::IsKeyDown(ImGuiMod_Shift)) {
         if (dLGcountSelectionMax != 1) {
+            /* mz800emu: rozsah mezi naposledy vybraným a kliknutým řádkem zobrazeného seznamu, bez složek mezi
+             * soubory. Není-li naposledy vybraný v seznamu (jiná složka, filtr, hledání), rozsah začíná kliknutým
+             * řádkem; původní průchod seznamem pak vybral vše od něj do konce. */
+            const auto begin  = m_FilteredFileList.begin();
+            const auto end    = m_FilteredFileList.end();
+            const auto target = std::find(begin, end, vInfos);
+            if (target == end) {
+                return;
+            }
+            auto anchor = std::find_if(begin, end, [this](const std::shared_ptr<FileInfos>& vFile) {  //
+                return vFile != nullptr && vFile->fileNameExt == m_LastSelectedFileName;
+            });
+            if (anchor == end) {
+                anchor                 = target;
+                m_LastSelectedFileName = vInfos->fileNameExt;
+            }
             m_ClearSelection();
-            // we will iterate filelist and get the last selection after the start selection
-            bool startMultiSelection     = false;
-            std::string fileNameToSelect = vInfos->fileNameExt;
-            std::string savedLastSelectedFileName;  // for invert selection mode
-            for (const auto& file : m_FileList) {
-                if (!file.use_count()) {
+            IGFD::Utils::ResetBuffer(fileNameBuffer);
+            const auto last = std::max(anchor, target);
+            for (auto it = std::min(anchor, target); it <= last; ++it) {
+                if (*it == nullptr || (*it)->fileType.isDir() != dLGDirectoryMode) {
                     continue;
                 }
-                bool canTake = true;
-                if (!file->SearchForTag(vFileDialogInternal.searchManager.searchTag)) canTake = false;
-                if (canTake) {  // if not filtered, we will take files who are filtered by the dialog
-                    if (file->fileNameExt == m_LastSelectedFileName) {
-                        startMultiSelection = true;
-                        m_AddFileNameInSelection(m_LastSelectedFileName, false);
-                    } else if (startMultiSelection) {
-                        if (dLGcountSelectionMax == 0) {  // infinite selection
-                            m_AddFileNameInSelection(file->fileNameExt, false);
-                        } else {  // selection limited by size
-                            if (m_SelectedFileNames.size() < dLGcountSelectionMax) {
-                                m_AddFileNameInSelection(file->fileNameExt, false);
-                            } else {
-                                startMultiSelection = false;
-                                if (!savedLastSelectedFileName.empty()) m_LastSelectedFileName = savedLastSelectedFileName;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (file->fileNameExt == fileNameToSelect) {
-                        if (!startMultiSelection) {  // we are before the last Selected FileName, so we must inverse
-                            savedLastSelectedFileName = m_LastSelectedFileName;
-                            m_LastSelectedFileName    = fileNameToSelect;
-                            fileNameToSelect          = savedLastSelectedFileName;
-                            startMultiSelection       = true;
-                            m_AddFileNameInSelection(m_LastSelectedFileName, false);
-                        } else {
-                            startMultiSelection = false;
-                            if (!savedLastSelectedFileName.empty()) m_LastSelectedFileName = savedLastSelectedFileName;
-                            break;
-                        }
-                    }
+                if (dLGcountSelectionMax != 0 && m_SelectedFileNames.size() >= dLGcountSelectionMax) {
+                    break;
                 }
+                m_AddFileNameInSelection((*it)->fileNameExt, false);
             }
         }
     } else {
@@ -2718,7 +2748,7 @@ void IGFD::FileManager::DrawPathComposer(const FileDialogInternal& vFileDialogIn
                 }
 
                 ImGui::PushID(_id++);
-                bool click = IMGUI_PATH_BUTTON((*itPathDecomp).c_str());
+                bool click = inNamePathButton((*itPathDecomp).c_str());
                 ImGui::PopID();
                 if (click) {
                     m_CurrentPath = ComposeNewPath(itPathDecomp);
@@ -2878,9 +2908,11 @@ void IGFD::FileDialogInternal::EndFrame() {
     /* mz800emu: Ctrl+A označí všechny položky jen v dialogu s vícenásobným
      * výběrem. Původně platilo i při countSelectionMax = 1: dialog pro jeden
      * soubor označil všechny řádky a do pole File Name dal "N files Selected",
-     * takže OK pak pracovalo se souborem toho jména. */
-    if (fileManager.dLGcountSelectionMax != 1 && ImGui::IsKeyDown(ImGuiMod_Ctrl)) {
-        if (ImGui::IsKeyDown(SelectAllFilesKey)) {
+     * takže OK pak pracovalo se souborem toho jména.
+     * V textovém poli patří Ctrl+A textu. Pole jména jen pro čtení WantTextInput nenastaví, proto i příznaky polí. */
+    if (fileManager.dLGcountSelectionMax != 1 && ImGui::IsKeyDown(ImGuiMod_Ctrl) && !ImGui::GetIO().WantTextInput &&  //
+        !fileInputIsActive && !searchManager.searchInputIsActive) {
+        if (ImGui::IsKeyPressed(SelectAllFilesKey, false)) {
             fileManager.SelectAllFileNames();
         }
     }
@@ -3309,7 +3341,7 @@ bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogIntern
                                     ImGui::PopStyleColor();
                                     ImGui::SameLine();
                                 }
-                                if (ImGui::Selectable(place_name.c_str(), current_path == place.path || group_ptr->selectedPlaceForEdition == i, ImGuiSelectableFlags_AllowDoubleClick)) {  // select if path is current
+                                if (inNameSelectable(place_name.c_str(), current_path == place.path || group_ptr->selectedPlaceForEdition == i, ImGuiSelectableFlags_AllowDoubleClick)) {  // select if path is current
                                     if (ImGui::IsMouseDoubleClicked(0)) {
                                         group_ptr->selectedPlaceForEdition = -1;  // stop edition
                                         // apply path
@@ -3642,8 +3674,10 @@ bool IGFD::KeyExplorerFeature::m_FlashableSelectable(const char* label, bool sel
     const ImGuiStyle& style = g.Style;
 
     // Submit label or explicit size to ItemSize(), whereas ItemAdd() will submit a larger/spanning rectangle.
-    ImGuiID id        = window->GetID(label);
-    ImVec2 label_size = CalcTextSize(label, NULL, true);
+    // mz800emu: jméno souboru je doslovný text, část od "##" se zobrazí a patří do ID
+    const char* label_end = label + strlen(label);
+    ImGuiID id            = inNameID(label);
+    ImVec2 label_size     = CalcTextSize(label, label_end, false);
     ImVec2 size(size_arg.x != 0.0f ? size_arg.x : label_size.x, size_arg.y != 0.0f ? size_arg.y : label_size.y);
     ImVec2 pos = window->DC.CursorPos;
     pos.y += window->DC.CurrLineTextBaseOffset;
@@ -3798,7 +3832,10 @@ bool IGFD::KeyExplorerFeature::m_FlashableSelectable(const char* label, bool sel
             PopColumnsBackground();
     }
 
-    if (is_visible) RenderTextClipped(text_min, text_max, label, NULL, &label_size, style.SelectableTextAlign, &bb);
+    if (is_visible) {  // mz800emu: RenderTextClipped() bez skrytí části od "##"
+        RenderTextClippedEx(window->DrawList, text_min, text_max, label, label_end, &label_size, style.SelectableTextAlign, &bb);
+        if (g.LogEnabled) LogRenderedText(&text_min, label, label_end);
+    }
 
     // Automatically close popups
     if (pressed && (window->Flags & ImGuiWindowFlags_Popup) && !(flags & ImGuiSelectableFlags_NoAutoClosePopups) && (g.LastItemData.ItemFlags & ImGuiItemFlags_AutoClosePopups)) CloseCurrentPopup();
@@ -4128,7 +4165,7 @@ void IGFD::FileDialog::m_DisplayPathPopup(ImVec2 vSize) {
 
                         if (ImGui::TableNextColumn())  // file name
                         {
-                            if (ImGui::Selectable(infos_ptr->fileNameExt.c_str(), &selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SpanAvailWidth)) {
+                            if (inNameSelectable(infos_ptr->fileNameExt.c_str(), selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SpanAvailWidth)) {
                                 fdi.SetCurrentPath(fdi.ComposeNewPath(fdi.GetCurrentPopupComposedPath()));
                                 fdi.pathClicked = fdi.SelectDirectory(infos_ptr);
                                 ImGui::CloseCurrentPopup();
@@ -4271,7 +4308,7 @@ bool IGFD::FileDialog::m_Selectable(int vRowIdx, const char* vLabel, bool vSelec
     }
 #else   // USE_EXPLORATION_BY_KEYS
     (void)vRowIdx;  // remove a warnings for unused var
-    res = ImGui::Selectable(vLabel, vSelected, vFlags, vSizeArg);
+    res = inNameSelectable(vLabel, vSelected, vFlags, vSizeArg);
 #endif  // USE_EXPLORATION_BY_KEYS
     return res;
 }
@@ -4502,7 +4539,7 @@ void IGFD::FileDialog::m_DrawFileListView(ImVec2 vSize) {
                         if (!infos_ptr->deviceInfos.empty()) {
                             _str += " " + infos_ptr->deviceInfos;
                         }
-                        m_SelectableItem(i, infos_ptr, selected, _str.c_str());
+                        m_SelectableItem(i, infos_ptr, selected, "%s", _str.c_str());  // mz800emu: jméno není formát
                         _rowHovered = ImGui::IsItemHovered();
                         m_DisplayFileInfosTooltip(i, column_id++, infos_ptr);
                     }
@@ -4690,7 +4727,7 @@ void IGFD::FileDialog::m_DrawThumbnailsListView(ImVec2 vSize) {
                         if (!infos_ptr->deviceInfos.empty()) {
                             _str += " " + infos_ptr->deviceInfos;
                         }
-                        m_SelectableItem(i, infos_ptr, selected, _str.c_str());
+                        m_SelectableItem(i, infos_ptr, selected, "%s", _str.c_str());  // mz800emu: jméno není formát
                         m_DisplayFileInfosTooltip(i, column_id++, infos_ptr);
                     }
                     if (ImGui::TableNextColumn()) {  // file type
