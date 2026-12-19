@@ -292,6 +292,11 @@ msgstr "Ostatni blok wychodził poza koniec ścieżki i został pominięty."
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "Niezerowe bajty poza blokami (%u) zostały pominięte."
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "Nie można zapisać pliku na wirtualnym Quick Disku jako '%s': %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "Bloki kopii różnią się od bloków obrazu."

@@ -2329,6 +2329,41 @@ void test_snapshot_load_not_paused_reason(void) {
 
 
 /**
+ * @brief snapshot_save / snapshot_save_buffer: neúspěch uvádí skutečný důvod
+ *        (plný disk není "emu not paused"), radu pauznout jen u běžící emulace.
+ */
+void test_snapshot_save_fail_reason(void) {
+    static const struct {
+        const char *op;   /**< příkaz */
+        const char *line; /**< celý požadavek */
+    } cases[] = {
+        { "snapshot_save", "{\"type\":\"request\",\"req_id\":708,\"cmd\":\"snapshot_save\",\"data\":{\"path\":\"x.mzs\"}}" },
+        { "snapshot_save_buffer", "{\"type\":\"request\",\"req_id\":709,\"cmd\":\"snapshot_save_buffer\",\"data\":{}}" },
+    };
+    static const en_SNAPSHOT_RESULT codes[] = { SNAPSHOT_ERR_IO, SNAPSHOT_ERR_NOT_PAUSED };
+
+    for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
+        for (size_t k = 0; k < G_N_ELEMENTS(codes); k++) {
+            dispatch_stub_reset();
+            g_stub_state.snapshot_save_fail_result = codes[k];
+            st_JSONL_MESSAGE *req = _make_request(cases[i].line);
+            char *resp = NULL;
+            en_MCP_DISPATCH_RESULT rc = mcp_dispatch_request(req, &resp);
+            TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_EMU_ERROR, rc);
+            TEST_ASSERT_NOT_NULL(resp);
+            char *expected = g_strdup_printf("%s failed: %s", cases[i].op, snapshot_result_to_string(codes[k]));
+            TEST_ASSERT_NOT_NULL_MESSAGE(strstr(resp, expected), resp);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(codes[k] == SNAPSHOT_ERR_NOT_PAUSED, strstr(resp, "emu_pause") != NULL, resp);
+            g_free(expected);
+            free(resp);
+            jsonl_msg_free(req);
+        }
+    }
+    dispatch_stub_reset();
+}
+
+
+/**
  * @brief cooperation_hint_set - 3 valid módy + 1 invalid.
  */
 void test_cooperation_hint_set_modes(void) {
@@ -12690,6 +12725,7 @@ int main(void) {
     RUN_TEST(test_replay_goto_params);
     RUN_TEST(test_state_rev_fields_and_conditions);
     RUN_TEST(test_snapshot_load_not_paused_reason);
+    RUN_TEST(test_snapshot_save_fail_reason);
     RUN_TEST(test_cooperation_hint_set_modes);
 
     /* V1.A.2 - Symbol management Tools */

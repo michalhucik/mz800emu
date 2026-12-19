@@ -288,6 +288,11 @@ msgstr "最後のブロックはトラックの終端を越えていたため、
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "ブロック外の非ゼロバイト%u個は省略されました。"
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "仮想 Quick Disk のファイルを '%s' として保存できません: %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "コピーのブロックはイメージのブロックと異なります。"

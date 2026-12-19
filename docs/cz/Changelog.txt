@@ -1,3 +1,9 @@
+	- BUGFIX: Quick Disk - když dva současně spuštěné emulátory ukládaly na virtuální disk se stejným adresářem (Mount Directory..., --qd <adresář>), mohl se uložený soubor ztratit, ačkoli počítač ohlásil úspěch (i ve verzi 2.0.8). Nově má každé uložení vlastní dočasný soubor. Přerušené uložení po sobě v adresáři nic nenechá a jméno, které systém nedovolí, emulátor ohlásí. Viz devices/qdisk.md.
+	
+	- BUGFIX: Souborové dialogy - záložka v panelu Places se znaky ## ve jméně nebo v cestě se po novém spuštění načetla rozdělená a záložky za ní posunuté; totéž způsobila záložka se smazaným jménem (i ve verzi 2.0.8).
+	
+	- BUGFIX: MCP - emu_snapshot_save a emu_snapshot_save_buffer hlásily každý neúspěch jako nepozastavený emulátor, i když byl důvod jiný, například plný disk (i ve verzi 2.0.8). Nově uvádějí skutečný důvod.
+	
 	- BUGFIX: Snapshoty a záznamy vstupů - když dva současně spuštěné emulátory ukládaly ve stejnou chvíli do stejného souboru, mohl po hlášeném úspěchu zůstat soubor, který nešel načíst (i ve verzi 2.0.8). Quick Save v módech Incremental a Rotational si navíc mohl ve dvou emulátorech zvolit stejné číslo a jeden uložený stav přepsat druhým. Nově v souboru zůstane vždy celý stav jednoho z nich a Quick Save obsazené číslo přeskočí.
 	
 	- BUGFIX: Snapshoty a záznamy vstupů - když se při ukládání zaplnil disk, emulátor mohl ohlásit úspěch a předchozí dobrý soubor nahradit neúplným (i ve verzi 2.0.8). Nově ohlásí chybu a předchozí soubor zůstane.

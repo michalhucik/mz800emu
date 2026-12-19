@@ -110,11 +110,14 @@ compatibility and does **not** mean the ID is unknown.
   when the emulation runs slower). The bundled Python wrapper extends
   its timeout with the sequence length. `interrupted: true` in the
   reply means a breakpoint, a pause or a reset cut the sequence short.
-- `emu_run_until_addr`, `emu_snapshot_load` and
-  `emu_snapshot_load_buffer` need a paused emulator. On a running one
+- `emu_run_until_addr`, `emu_snapshot_save`, `emu_snapshot_save_buffer`,
+  `emu_snapshot_load` and `emu_snapshot_load_buffer` need a paused
+  emulator. On a running one
   they return an error saying so (`Emulator is running ...` /
   `... Emulator is not paused ...`) and change nothing; call
-  `emu_pause` and repeat.
+  `emu_pause` and repeat. A snapshot that fails for another reason (full
+  disk, unwritable path, damaged file) returns that reason and
+  `result_code`.
 - `emu_wait_stop` waits at most 25 s per call (below the 30 s limit of
   the bundled wrapper, which extends its own timeout by `timeout_ms`);
   `done: false` is not an error, call it again. The stepping loops

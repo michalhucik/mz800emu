@@ -1068,6 +1068,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_virtual_rom "
                    "(Python ${Python3_VERSION})")
 
+    # Dva emulátory ukládají na virtuální Quick Disk do stejného adresáře:
+    # dočasný soubor má každý svůj a přerušené uložení po sobě nic nenechá.
+    # Dvě pipe, bez TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_qd_virtual_two_emus
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_virtual_two_emus.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_virtual_two_emus PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_virtual_two_emus "
+                   "(Python ${Python3_VERSION})")
+
     # Přístupy monitoru ROM k SIO Quick Disku nad obrazem MZQ (QF, QS, QD, QL):
     # otisk posloupnosti IN/OUT na porty 0F4h až 0F7h a výsledného obrazu
     # zaznamenaný před etapou E4b qd-lib (QDF jako stopa) - emulace MZQ se

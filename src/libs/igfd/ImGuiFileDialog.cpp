@@ -3367,19 +3367,41 @@ bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogIntern
     return res;
 }
 
+/* mz800emu: jméno i cesta záložky smí obsahovat znaky "##" a "###", které zápis používá jako oddělovače. Mezi dva
+ * znaky '#' za sebou, před '#' na začátku a za '#' na konci se vloží znak 1Fh (v textovém poli ani ve jménu souboru ve
+ * Windows být nemůže), prázdný text je samotné 1Fh. Text bez takových '#' se zapíše beze změny, starší zápis se čte stejně. */
+static const char s_PlacesEscape = '\x1F';
+
+/* Jméno nebo cesta záložky pro zápis (viz s_PlacesEscape), výsledek neobsahuje "##" a '#' nemá na kraji. */
+static std::string s_EscapePlaceText(const std::string& vText) {
+    std::string res;
+    for (size_t i = 0; i < vText.size(); i++) {
+        if (vText[i] == '#' && (i == 0 || vText[i - 1] == '#')) res += s_PlacesEscape;
+        res += vText[i];
+    }
+    if (vText.empty() || vText.back() == '#') res += s_PlacesEscape;
+    return res;
+}
+
+/* Opak s_EscapePlaceText(). */
+static std::string s_UnescapePlaceText(std::string vText) {
+    vText.erase(std::remove(vText.begin(), vText.end(), s_PlacesEscape), vText.end());
+    return vText;
+}
+
 std::string IGFD::PlacesFeature::SerializePlaces(const bool /*vForceSerialisationForAll*/) {
     std::string res;
-    size_t idx = 0;
     for (const auto& group : m_Groups) {
         if (group.second->canBeSaved) {
-            // ## is used because reserved by imgui, so an input text cannot have ##
-            res += "###" + group.first + "###";
+            /* mz800emu: skupina bez záložek se vynechá, DeserializePlaces() by další skupiny četla posunuté */
+            std::string places;
             for (const auto& place : group.second->places) {
-                if (place.canBeSaved) {
-                    if (idx++ != 0) res += "##";
-                    res += place.name + "##" + place.path;
+                if (place.canBeSaved && !place.path.empty()) {
+                    if (!places.empty()) places += "##";
+                    places += s_EscapePlaceText(place.name) + "##" + s_EscapePlaceText(place.path);
                 }
             }
+            if (!places.empty()) res += "###" + group.first + "###" + places;
         }
     }
     return res;
@@ -3389,13 +3411,16 @@ void IGFD::PlacesFeature::DeserializePlaces(const std::string& vPlaces) {
     if (!vPlaces.empty()) {
         const auto& groups = IGFD::Utils::SplitStringToVector(vPlaces, "###", false);
         if (groups.size() > 1) {
-            for (size_t i = 0; i < groups.size(); i += 2) {
+            for (size_t i = 0; i + 1 < groups.size(); i += 2) {  // mz800emu: neúplný text se nečte za koncem
                 auto group_ptr = GetPlacesGroupPtr(groups[i]);
                 if (group_ptr != nullptr) {
                     const auto& places = IGFD::Utils::SplitStringToVector(groups[i + 1], "##", false);
                     if (places.size() > 1) {
-                        for (size_t j = 0; j < places.size(); j += 2) {
-                            group_ptr->AddPlace(places[j], places[j + 1], true);  // was saved so we set canBeSaved to true
+                        for (size_t j = 0; j + 1 < places.size(); j += 2) {
+                            /* mz800emu: záložka se smazaným jménem dostane jméno podle cesty, AddPlace() by ji zahodila */
+                            const std::string name = s_UnescapePlaceText(places[j]);
+                            const std::string path = s_UnescapePlaceText(places[j + 1]);
+                            group_ptr->AddPlace(name.empty() ? path : name, path, true);  // was saved so we set canBeSaved to true
                         }
                     }
                 }

@@ -62,6 +62,8 @@
 #include "replay.h"                 /* režim historie: řez při zápisu virtuálního QD */
 #include <stdint.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
@@ -319,12 +321,137 @@ uint8_t qdisk_virt_scan_directory ( void ) {
 }
 
 
+#ifdef COMPILE_FOR_EMULATOR
+/**
+ * @brief Jméno rozpracovaného souboru virtuálního Quick Disku (bez adresáře), NULL = nic se neukládá.
+ *
+ * Nastaví ho qdisk_virt_temp_open(), převezme qdisk_virt_temp_finish();
+ * jinak soubor s tímto jménem smaže qdisk_virt_close_mzf(). Jen emulační
+ * vlákno nebo zásah device_request (jako g_qdisk.mzf_fp).
+ */
+static char *s_virt_temp_name = NULL;
+/** @brief Adresář, ve kterém s_virt_temp_name leží (cesta disku se mezitím může v nastavení změnit). */
+static char *s_virt_temp_dir = NULL;
+/** @brief Cílové jméno posledního neúspěšného uložení, už ohlášené (monitor ROM uložení sám několikrát opakuje); prázdné po úspěchu. */
+static char s_virt_failed_name[sizeof ( ( (st_QDISK*) 0 )->virt_saved_filename )] = "";
+#endif
+
+
+/**
+ * @brief Zavře otevřený soubor MZF virtuálního Quick Disku.
+ *
+ * Rozpracované uložení, které nedokončil qdisk_virt_temp_finish()
+ * (vysunutí disku, vypnutí motoru, reset, ukončení), tím končí a jeho
+ * neúplný dočasný soubor se smaže. Bez otevřeného souboru nic nedělá.
+ *
+ * @post g_qdisk.mzf_fp je NULL.
+ */
 void qdisk_virt_close_mzf ( ) {
     if ( g_qdisk.mzf_fp != NULL ) {
         FS_LAYER_FSYNC ( g_qdisk.mzf_fp );
         FS_LAYER_FCLOSE ( g_qdisk.mzf_fp );
         g_qdisk.mzf_fp = NULL;
     };
+#ifdef COMPILE_FOR_EMULATOR
+    if ( s_virt_temp_name != NULL ) {
+        char *path = g_build_filename ( s_virt_temp_dir, s_virt_temp_name, NULL );
+        if ( 0 != g_remove ( path ) ) {
+            DBGPRINTF ( DBGERR, "remove() error\n" );
+        };
+        g_free ( path );
+        g_clear_pointer ( &s_virt_temp_name, g_free );
+        g_clear_pointer ( &s_virt_temp_dir, g_free );
+    };
+#endif
+}
+
+
+/**
+ * @brief Založí dočasný soubor pro ukládaný MZF a otevře ho do g_qdisk.mzf_fp.
+ *
+ * V emulátoru výhradně nový soubor s jedinečným jménem (g_mkstemp_full(),
+ * O_EXCL); build firmwaru Unicard otevře pevné jméno. Nezdar ohlásí
+ * baseui_error() (jen emulátor).
+ *
+ * @param dirpath Adresář virtuálního disku (UTF-8).
+ * @return true = otevřeno pro zápis i čtení, false = chyba (mzf_fp je NULL).
+ * @pre Předchozí soubor je zavřený (qdisk_virt_close_mzf()).
+ */
+static bool qdisk_virt_temp_open ( const char *dirpath ) {
+#ifdef COMPILE_FOR_EMULATOR
+    char *path = g_build_filename ( dirpath, QDISK_VIRT_TEMP_FNAME, NULL );
+#ifdef _WIN32
+    int fd = g_mkstemp_full ( path, O_RDWR | O_BINARY, 0666 );
+#else
+    int fd = g_mkstemp_full ( path, O_RDWR, 0666 );
+#endif
+    g_qdisk.mzf_fp = ( fd >= 0 ) ? fdopen ( fd, FS_LAYER_FMODE_W ) : NULL;
+    if ( g_qdisk.mzf_fp == NULL ) {
+        int err = errno;
+        if ( fd >= 0 ) {
+            close ( fd );
+            g_remove ( path );
+        };
+        DBGPRINTF ( DBGERR, "fopen()\n" );
+        baseui_error ( "Can't create open file '%s': %s", path, strerror ( err ) );
+    } else {
+        s_virt_temp_name = g_path_get_basename ( path );
+        s_virt_temp_dir = g_strdup ( dirpath );
+    };
+    g_free ( path );
+#else
+    const char *path = baseui_tools_build_filepath ( dirpath, QDISK_VIRT_TEMP_FNAME );
+    if ( FS_LAYER_FR_OK != QDISK_FOPEN ( g_qdisk.mzf_fp, (char*) path, FS_LAYER_FMODE_W ) ) {
+        DBGPRINTF ( DBGERR, "fopen()\n" );
+        g_qdisk.mzf_fp = NULL;
+    };
+    baseui_tools_free_filepath ( path );
+#endif
+    return g_qdisk.mzf_fp != NULL;
+}
+
+
+/**
+ * @brief Dokončí uložení: zavře dočasný soubor a dá mu jméno g_qdisk.virt_saved_filename.
+ *
+ * Soubor stejného jména nahradí. Když přejmenování selže (jméno z počítače
+ * obsahuje znak, který systém nedovolí), dočasný soubor se smaže a emulátor
+ * to ohlásí, u opakovaných pokusů se stejným jménem jen jednou. SIO chybu
+ * počítači předat neumí, monitor ROM ji pozná kontrolním čtením.
+ * Přejmenovává se v adresáři, ve kterém dočasný soubor vznikl.
+ *
+ * @pre Celý soubor je zapsaný, virt_saved_filename obsahuje cílové jméno.
+ * @post g_qdisk.mzf_fp je NULL, žádné uložení není rozpracované.
+ */
+static void qdisk_virt_temp_finish ( void ) {
+#ifdef COMPILE_FOR_EMULATOR
+    /* převzít jméno, aby zavření soubor nesmazalo */
+    char *name = g_steal_pointer ( &s_virt_temp_name );
+    char *dirpath = g_steal_pointer ( &s_virt_temp_dir );
+    qdisk_virt_close_mzf ( );
+    if ( name == NULL ) return; /* založení souboru selhalo, už ohlášeno */
+    if ( 0 != baseui_tools_file_rename ( dirpath, name, g_qdisk.virt_saved_filename ) ) {
+        int err = errno;
+        DBGPRINTF ( DBGERR, "rename() error\n" );
+        char *path = g_build_filename ( dirpath, name, NULL );
+        ( void ) g_remove ( path );
+        g_free ( path );
+        if ( 0 != strcmp ( s_virt_failed_name, g_qdisk.virt_saved_filename ) ) {
+            g_strlcpy ( s_virt_failed_name, g_qdisk.virt_saved_filename, sizeof ( s_virt_failed_name ) );
+            baseui_show_error_message ( _ ( "Can't save the file on the virtual Quick Disk as '%s': %s" ),
+                                        g_qdisk.virt_saved_filename, strerror ( err ) );
+        };
+    } else {
+        s_virt_failed_name[0] = 0x00;
+    };
+    g_free ( name );
+    g_free ( dirpath );
+#else
+    qdisk_virt_close_mzf ( );
+    if ( 0 != baseui_tools_file_rename ( cfgelement_get_text_value ( g_elm_virt_fp ), QDISK_VIRT_TEMP_FNAME, g_qdisk.virt_saved_filename ) ) {
+        DBGPRINTF ( DBGERR, "rename() error\n" );
+    };
+#endif
 }
 
 
@@ -2613,10 +2740,6 @@ static void qd_write_into_drive ( st_QDISK *q, uint8_t value ) {
                         DBGPRINTF ( DBGERR, "fread() error\n" );
                     };
 
-                    qdisk_virt_close_mzf ( );
-
-
-
                     size_t i;
                     for ( i = 0; i < sizeof ( q->virt_saved_filename ) - 4; i++ ) {
                         if ( mzf_fname [ i ] < 0x20 ) break;
@@ -2625,10 +2748,7 @@ static void qd_write_into_drive ( st_QDISK *q, uint8_t value ) {
                     q->virt_saved_filename [ i ] = 0x00;
                     strcat ( q->virt_saved_filename, ".mzf" );
 
-                    char *dirpath = cfgelement_get_text_value ( g_elm_virt_fp );
-                    if ( 0 != baseui_tools_file_rename ( dirpath, QDISK_VIRT_TEMP_FNAME, q->virt_saved_filename ) ) {
-                        DBGPRINTF ( DBGERR, "rename() error\n" );
-                    };
+                    qdisk_virt_temp_finish ( );
 
                     q->virt_status = QDISK_VRTSTS_FREE_FILEAREA;
                 };
@@ -3014,16 +3134,7 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
 
                                             qdisk_virt_close_mzf ( );
 
-                                            char *dirpath = cfgelement_get_text_value ( g_elm_virt_fp );
-                                            const char *filepath = baseui_tools_build_filepath ( dirpath, QDISK_VIRT_TEMP_FNAME );
-
-                                            if ( FS_LAYER_FR_OK != QDISK_FOPEN ( q->mzf_fp, (char*) filepath, FS_LAYER_FMODE_W ) ) {
-                                                DBGPRINTF ( DBGERR, "fopen()\n" );
-#ifdef COMPILE_FOR_EMULATOR
-                                                baseui_error ( "Can't create open file '%s': %s", filepath, strerror ( errno ) );
-#endif
-                                            } else {
-                                                baseui_tools_free_filepath ( filepath );
+                                            if ( qdisk_virt_temp_open ( cfgelement_get_text_value ( g_elm_virt_fp ) ) ) {
                                                 memset ( q->virt_hdr, 0x00, sizeof ( q->virt_hdr ) );
                                                 q->virt_status = QDISK_VRTSTS_WR_MZFHEAD;
                                             };

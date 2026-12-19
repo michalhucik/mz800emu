@@ -5994,6 +5994,46 @@ static char *_obj_str_dup(JsonObject *obj, const char *key) {
 
 
 /**
+ * @brief Sestaví chybovou odpověď neúspěšného uložení nebo načtení snapshotu s důvodem.
+ *
+ * Text důvodu bere ze snapshot_result_to_string() (anglicky, bez
+ * lokalizace). Pro SNAPSHOT_ERR_NOT_PAUSED přidá radu, že je třeba
+ * emulaci nejdřív pauznout (uložení i načtení to vyžadují). Kód 0 =
+ * handler neproběhl (timeout nebo plná fronta dbgapi) - pak jen obecná
+ * zpráva.
+ *
+ * @param[in]  req_id        id requestu
+ * @param[in]  op            jméno operace do zprávy ("snapshot_save", "snapshot_load", ...)
+ * @param[in]  result_code   en_SNAPSHOT_RESULT z st_DBGAPI_SNAPSHOT_PARAM.result
+ * @param[out] out_response  vlastněná odpověď (caller free)
+ * @return výsledek _err_response (MCP_DISPATCH_EMU_ERROR)
+ */
+static en_MCP_DISPATCH_RESULT _snapshot_err_response(int64_t req_id,
+                                                     const char *op,
+                                                     int result_code,
+                                                     char **out_response) {
+    char *msg;
+    if (result_code == SNAPSHOT_ERR_NOT_PAUSED) {
+        msg = g_strdup_printf("%s failed: %s (pause it first, e.g. "
+                              "emu_pause)", op,
+                              snapshot_result_to_string(SNAPSHOT_ERR_NOT_PAUSED));
+    } else if (result_code != SNAPSHOT_OK) {
+        msg = g_strdup_printf("%s failed: %s (result_code %d)", op,
+                              snapshot_result_to_string(
+                                  (en_SNAPSHOT_RESULT)result_code),
+                              result_code);
+    } else {
+        msg = g_strdup_printf("%s failed", op);
+    }
+    en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg,
+                                              MCP_DISPATCH_EMU_ERROR,
+                                              out_response);
+    g_free(msg);
+    return rc;
+}
+
+
+/**
  * @brief `snapshot_save` handler - uloží snapshot do souboru na disk.
  *
  * Parametry v `data` poli:
@@ -6038,8 +6078,8 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_save(const st_JSONL_MESSAGE *req,
     if (!ok) {
         g_free(path);
         g_free(desc);
-        return _err_response(req_id, "snapshot_save failed (emu not paused?)",
-                             MCP_DISPATCH_EMU_ERROR, out_response);
+        return _snapshot_err_response(req_id, "snapshot_save",
+                                      param.result, out_response);
     }
     JsonObject *resp = json_object_new();
     /* Pozn.: echo cesty bereme z lokální path proměnné PŘED jejím
@@ -6090,8 +6130,8 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_save_buffer(const st_JSONL_MESSAG
     g_free(desc);
     if (!ok || !param.buffer || param.buffer_size == 0) {
         if (param.buffer) g_free(param.buffer);
-        return _err_response(req_id, "snapshot_save_buffer failed (emu not paused?)",
-                             MCP_DISPATCH_EMU_ERROR, out_response);
+        return _snapshot_err_response(req_id, "snapshot_save_buffer",
+                                      param.result, out_response);
     }
     gchar *b64 = g_base64_encode(param.buffer, param.buffer_size);
     g_free(param.buffer);
@@ -6106,46 +6146,6 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_save_buffer(const st_JSONL_MESSAG
 
 
 /**
- * @brief Sestaví chybovou odpověď neúspěšného načtení snapshotu s důvodem.
- *
- * Text důvodu bere ze snapshot_result_to_string() (anglicky, bez
- * lokalizace). Pro SNAPSHOT_ERR_NOT_PAUSED přidá radu, že je třeba
- * emulaci nejdřív pauznout (snapshot_load / snapshot_load_buffer to
- * vyžadují, mcp-inbox-fixes). Kód 0 = handler neproběhl (timeout nebo
- * plná fronta dbgapi) - pak jen obecná zpráva.
- *
- * @param[in]  req_id        id requestu
- * @param[in]  op            jméno operace do zprávy ("snapshot_load", ...)
- * @param[in]  result_code   en_SNAPSHOT_RESULT z st_DBGAPI_SNAPSHOT_PARAM.result
- * @param[out] out_response  vlastněná odpověď (caller free)
- * @return výsledek _err_response (MCP_DISPATCH_EMU_ERROR)
- */
-static en_MCP_DISPATCH_RESULT _snapshot_load_err_response(int64_t req_id,
-                                                          const char *op,
-                                                          int result_code,
-                                                          char **out_response) {
-    char *msg;
-    if (result_code == SNAPSHOT_ERR_NOT_PAUSED) {
-        msg = g_strdup_printf("%s failed: %s (pause it first, e.g. "
-                              "emu_pause)", op,
-                              snapshot_result_to_string(SNAPSHOT_ERR_NOT_PAUSED));
-    } else if (result_code != SNAPSHOT_OK) {
-        msg = g_strdup_printf("%s failed: %s (result_code %d)", op,
-                              snapshot_result_to_string(
-                                  (en_SNAPSHOT_RESULT)result_code),
-                              result_code);
-    } else {
-        msg = g_strdup_printf("%s failed", op);
-    }
-    en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg,
-                                              MCP_DISPATCH_EMU_ERROR,
-                                              out_response);
-    g_free(msg);
-    return rc;
-}
-
-
-/**
  * @brief `snapshot_load` handler - načte snapshot ze souboru.
  *
  * Parametry:
@@ -6156,7 +6156,7 @@ static en_MCP_DISPATCH_RESULT _snapshot_load_err_response(int64_t req_id,
  *
  * Předpoklad: emulace v pauze (snapshot_load() jinak vrátí
  * SNAPSHOT_ERR_NOT_PAUSED). Při chybě odpověď uvádí důvod
- * (_snapshot_load_err_response).
+ * (_snapshot_err_response).
  *
  * Response payload (success):
  *   - `path` (string) - echo
@@ -6189,8 +6189,8 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_load(const st_JSONL_MESSAGE *req,
     int  result_code = param.result;
     if (!ok) {
         g_free(path);
-        return _snapshot_load_err_response(req_id, "snapshot_load",
-                                           result_code, out_response);
+        return _snapshot_err_response(req_id, "snapshot_load",
+                                      result_code, out_response);
     }
     JsonObject *resp = json_object_new();
     /* Pozn.: echo path z lokální proměnné před g_free (param.filepath
@@ -6213,7 +6213,7 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_load(const st_JSONL_MESSAGE *req,
  * získal `bytes_b64` z dřívějšího `snapshot_save_buffer` volání.
  *
  * Předpoklad: emulace v pauze (jako snapshot_load). Při chybě odpověď
- * uvádí důvod (_snapshot_load_err_response).
+ * uvádí důvod (_snapshot_err_response).
  *
  * Response payload (success):
  *   - `size` (int) - dekódovaná velikost
@@ -6253,7 +6253,7 @@ static en_MCP_DISPATCH_RESULT _handle_snapshot_load_buffer(const st_JSONL_MESSAG
     bool ok = _submit_dbgapi(DBGAPI_CMD_SNAPSHOT_LOAD_BUFFER, &param, NULL);
     g_free(decoded);
     if (!ok) {
-        return _snapshot_load_err_response(req_id, "snapshot_load_buffer",
+        return _snapshot_err_response(req_id, "snapshot_load_buffer",
                                            param.result, out_response);
     }
     JsonObject *resp = json_object_new();

@@ -281,6 +281,11 @@ msgstr "Poslední blok přesahoval konec stopy a byl vynechán."
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "Nenulové bajty mimo bloky (%u) byly vynechány."
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "Soubor na virtuálním Quick Disku nejde uložit jako '%s': %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "Bloky kopie se liší od bloků obrazu."

@@ -1239,6 +1239,11 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                         p->description ? g_strdup(p->description) : NULL;
                 }
                 p->result = 0;
+                if (cmd == DBGAPI_CMD_SNAPSHOT_SAVE_FILE
+                    && g_stub_state.snapshot_save_fail_result != 0) {
+                    p->result = g_stub_state.snapshot_save_fail_result;
+                    return false;
+                }
                 if (cmd == DBGAPI_CMD_SNAPSHOT_LOAD_FILE
                     && g_stub_state.snapshot_load_fail_result != 0) {
                     p->result = g_stub_state.snapshot_load_fail_result;
@@ -1259,6 +1264,10 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 }
                 g_stub_state.snapshot_last_description =
                     p->description ? g_strdup(p->description) : NULL;
+                if (g_stub_state.snapshot_save_fail_result != 0) {
+                    p->result = g_stub_state.snapshot_save_fail_result;
+                    return false;
+                }
                 size_t n = g_stub_state.snapshot_save_buf_size;
                 if (n == 0) n = 8;
                 p->buffer = (uint8_t *)g_malloc(n);

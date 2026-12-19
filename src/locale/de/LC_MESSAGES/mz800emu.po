@@ -300,6 +300,11 @@ msgstr ""
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "%u Nicht-Null-Bytes außerhalb von Blöcken wurden ausgelassen."
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "Die Datei auf der virtuellen Quick Disk kann nicht als '%s' gespeichert werden: %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "Die Blöcke der Kopie unterscheiden sich von den Blöcken des Images."

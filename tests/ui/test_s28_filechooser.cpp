@@ -653,6 +653,56 @@ void test_s28_igfd_special_names_shown(void)
 }
 
 /*
+ * Záložky se znaky '#' se uloží a načtou beze změny, seznam bez nich má stejný zápis jako dřív.
+ */
+void test_s28_igfd_places_round_trip(void)
+{
+    typedef std::vector<std::pair<std::string, std::string>> Places;
+    const std::vector<Places> sets = {
+        {{"Games", "C:\\Games"}, {"C# tools", "/home/x/C#1"}},
+        {{"a##b", "/p/a##b"}, {"next", "/p/next"}},
+        {{"a###b", "/p/a###b"}, {"#first", "#/p"}, {"last#", "/p/last#"}, {"##", "/p/####"}},
+        {{"/p/no name", "/p/no name"}, {"next", "/p/next"}},
+        {},
+    };
+    const char *g1 = "S28 g1", *g2 = "S28 g2";
+    for (size_t i = 0; i < sets.size(); i++)
+    {
+        IGFD::FileDialog a, b;
+        for (IGFD::FileDialog *d : {&a, &b})
+        {
+            d->AddPlacesGroup(g1, 1, true, true);
+            d->AddPlacesGroup(g2, 2, true, true);
+        }
+        for (const auto &p : sets[i]) a.GetPlacesGroupPtr(g1)->AddPlace(p.first, p.second, true);
+        if (i == 3) a.GetPlacesGroupPtr(g1)->places[0].name.clear(); /* smazané jméno v úpravě záložky */
+        a.GetPlacesGroupPtr(g2)->AddPlace("other", "/other", true);
+        const std::string text = a.SerializePlaces();
+        printf("places %u: '%s'\n", (unsigned)i, text.c_str());
+        if (i == 0) /* pořadí skupin není dané */
+            TEST_ASSERT_TRUE(text.find("###S28 g1###Games##C:\\Games##C# tools##/home/x/C#1") != std::string::npos);
+        b.DeserializePlaces(text);
+        const auto &r = b.GetPlacesGroupPtr(g1)->places;
+        TEST_ASSERT_EQUAL_UINT((unsigned)sets[i].size(), (unsigned)r.size());
+        for (size_t k = 0; k < r.size(); k++)
+        {
+            TEST_ASSERT_EQUAL_STRING(sets[i][k].first.c_str(), r[k].name.c_str());
+            TEST_ASSERT_EQUAL_STRING(sets[i][k].second.c_str(), r[k].path.c_str());
+        }
+        const auto &o = b.GetPlacesGroupPtr(g2)->places;
+        TEST_ASSERT_EQUAL_UINT(1, (unsigned)o.size());
+        TEST_ASSERT_EQUAL_STRING("/other", o[0].path.c_str());
+    }
+
+    /* neúplný text (ručně upravené INI): nic se nečte za koncem */
+    IGFD::FileDialog d;
+    d.AddPlacesGroup(g1, 1, true, true);
+    for (const char *bad : {"###S28 g1###", "###S28 g1###only name", "###S28 g1###a##/a##b", "###unknown###a##/a###S28 g1"})
+        d.DeserializePlaces(bad);
+    TEST_ASSERT_EQUAL_UINT(1, (unsigned)d.GetPlacesGroupPtr(g1)->places.size());
+}
+
+/*
  * Nabídka složek po kliku na oddělovač v cestě ukáže celá jména.
  */
 void test_s28_igfd_special_names_path_popup(void)
@@ -990,6 +1040,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_s28_igfd_no_doubled_separator);
     RUN_TEST(test_s28_igfd_double_click_enters_dir_only);
     RUN_TEST(test_s28_igfd_special_names_shown);
+    RUN_TEST(test_s28_igfd_places_round_trip);
     RUN_TEST(test_s28_igfd_special_names_path_popup);
     RUN_TEST(test_s28_igfd_rows_with_hashes_clickable);
     RUN_TEST(test_s28_igfd_shift_without_anchor);

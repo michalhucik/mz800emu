@@ -129,7 +129,18 @@ typedef enum en_QDISK_NEW_IMAGE
 #define QDISKK_FILENAME_LENGTH 1024
 #endif
 
+/**
+ * @brief Jméno rozpracovaného souboru na virtuálním Quick Disku (v adresáři disku).
+ *
+ * V emulátoru šablona pro g_mkstemp_full(): každé uložení má vlastní soubor,
+ * dva emulátory nad stejným adresářem si ho nepřepíšou. Build firmwaru
+ * Unicard má pevné jméno. Přípona není .mzf, v obsahu disku se neukáže.
+ */
+#ifdef COMPILE_FOR_EMULATOR
+#define QDISK_VIRT_TEMP_FNAME "qd_temp-XXXXXX.tmp"
+#else
 #define QDISK_VIRT_TEMP_FNAME "qd_temp.tmp"
+#endif
 /** @brief Nejvyšší počet souborů virtuálního Quick Disku (254 bloků). */
 #define QDISK_VIRT_MAX_FILES 127
 

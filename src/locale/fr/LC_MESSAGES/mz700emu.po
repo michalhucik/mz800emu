@@ -298,6 +298,11 @@ msgstr "Le dernier bloc dépassait la fin de la piste et a été omis."
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "%u octets non nuls hors des blocs ont été omis."
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "Impossible d'enregistrer le fichier du Quick Disk virtuel sous '%s' : %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "Les blocs de la copie diffèrent des blocs de l'image."

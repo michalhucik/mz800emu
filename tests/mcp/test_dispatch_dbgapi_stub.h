@@ -276,9 +276,11 @@ typedef struct st_DISPATCH_STUB_STATE {
      *                                ověří přes base64 dekódování.
      *   snapshot_load_fail_result - pokud != 0, LOAD_FILE / LOAD_BUFFER
      *                                zapíše tuto hodnotu do param.result
-     *                                (en_SNAPSHOT_RESULT) a vrátí false. */
+     *                                (en_SNAPSHOT_RESULT) a vrátí false.
+     *   snapshot_save_fail_result - totéž pro SAVE_FILE / SAVE_BUFFER. */
     char                *snapshot_last_filepath;
     int                  snapshot_load_fail_result;
+    int                  snapshot_save_fail_result;
     char                *snapshot_last_description;
     size_t               snapshot_load_buf_size;
     uint8_t              snapshot_load_buf_first;

@@ -29,6 +29,13 @@ disk je proto ve Windows i v Linuxu stejný. Při kontrolním čtení, které
 monitor ROM dělá po uložení souboru, je uložený soubor poslední; další
 čtení disku ho vrátí na místo podle jména.
 
+Ukládaný soubor vzniká v adresáři jako `qd_temp-<náhodné znaky>.tmp` a jméno
+`.mzf` dostane, až když je celý. Adresář tak smí používat několik
+spuštěných emulátorů zároveň. Přerušené uložení (vysunutí disku, reset)
+po sobě dočasný soubor smaže. Jméno z počítače se znakem, který systém ve
+jménu souboru nedovolí (ve Windows například `?`), se uložit nedá:
+emulátor to ohlásí a soubor v adresáři nevznikne.
+
 ## Obrazy MZQ a QDF
 
 Režim IMAGE bere dva formáty obrazu. Dialog Mount Image... nabízí obě

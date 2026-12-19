@@ -1,3 +1,9 @@
+	- BUGFIX: Quick Disk - when two emulators running at the same time saved to a virtual disk with the same directory (Mount Directory..., --qd <directory>), a saved file could be lost although the computer reported success (also in version 2.0.8). Each save now has its own temporary file. An interrupted save leaves nothing in the directory, and a name the system does not allow is reported. See devices/qdisk.md.
+	
+	- BUGFIX: File dialogs - a bookmark in the Places panel with the characters ## in its name or path was loaded split after a new start and the bookmarks after it were shifted; a bookmark with its name deleted caused the same (also in version 2.0.8).
+	
+	- BUGFIX: MCP - emu_snapshot_save and emu_snapshot_save_buffer reported every failure as an emulator that is not paused, even when the reason was different, for example a full disk (also in version 2.0.8). They now give the real reason.
+	
 	- BUGFIX: Snapshots and input recordings - when two emulators running at the same time saved to the same file at the same moment, a file that could not be loaded could remain after a reported success (also in version 2.0.8). In addition, Quick Save in the Incremental and Rotational modes could choose the same number in both emulators and overwrite one saved state with the other. The file now always holds the complete state of one of them, and Quick Save skips a number that is taken.
 	
 	- BUGFIX: Snapshots and input recordings - when the disk filled up while saving, the emulator could report success and replace the previous good file with an incomplete one (also in version 2.0.8). It now reports an error and the previous file is kept.

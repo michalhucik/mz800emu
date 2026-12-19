@@ -32,6 +32,14 @@ Windows and on Linux. During the check read the ROM monitor makes after
 saving a file, the saved file is the last one; the next read of the disk
 puts it back to its place by name.
 
+A file being saved is created in the directory as
+`qd_temp-<random characters>.tmp` and gets its `.mzf` name only when it is
+complete, so several running emulators may use the directory at the same
+time. An interrupted save (ejecting the disk, a reset) removes its
+temporary file. A name given by the computer with a character the system
+does not allow in a file name (on Windows for example `?`) cannot be
+saved: the emulator reports it and no file is created in the directory.
+
 ## MZQ and QDF images
 
 IMAGE mode takes two image formats. The Mount Image... dialog offers both

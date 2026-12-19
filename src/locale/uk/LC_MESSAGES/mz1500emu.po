@@ -286,6 +286,11 @@ msgstr "Останній блок виходив за кінець доріжк�
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "Ненульові байти поза блоками (%u) були пропущені."
 
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "Не вдалося зберегти файл на віртуальному Quick Disk як '%s': %s"
+
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
 msgstr "Блоки копії відрізняються від блоків образу."
