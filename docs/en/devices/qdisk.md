@@ -34,9 +34,11 @@ puts it back to its place by name.
 
 A file being saved is created in the directory as
 `qd_temp-<random characters>.tmp` and gets its `.mzf` name only when it is
-complete, so several running emulators may use the directory at the same
-time. An interrupted save (ejecting the disk, a reset) removes its
-temporary file. A name given by the computer with a character the system
+complete, so several running emulators with the same directory do not damage
+each other's files. If another `.mzf` file appears in the directory during
+a save, however, the ROM monitor reports `QD:Hard err` although the whole
+file was saved. An interrupted save (ejecting the disk, a reset) removes
+its temporary file. A name given by the computer with a character the system
 does not allow in a file name (on Windows for example `?`) cannot be
 saved: the emulator reports it and no file is created in the directory.
 

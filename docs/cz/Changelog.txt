@@ -1,4 +1,4 @@
-	- BUGFIX: Quick Disk - když dva současně spuštěné emulátory ukládaly na virtuální disk se stejným adresářem (Mount Directory..., --qd <adresář>), mohl se uložený soubor ztratit, ačkoli počítač ohlásil úspěch (i ve verzi 2.0.8). Nově má každé uložení vlastní dočasný soubor. Přerušené uložení po sobě v adresáři nic nenechá a jméno, které systém nedovolí, emulátor ohlásí. Viz devices/qdisk.md.
+	- BUGFIX: Quick Disk - když dva současně spuštěné emulátory ukládaly na virtuální disk se stejným adresářem (Mount Directory..., --qd <adresář>), mohlo jedno z uložení skončit chybou a na disku zůstat soubor s poškozeným obsahem (i ve verzi 2.0.8). Nově má každé uložení vlastní dočasný soubor a soubory zůstanou v pořádku; když ale během ukládání v adresáři soubor přibude, monitor ROM dál ohlásí chybu. Přerušené uložení po sobě v adresáři nic nenechá a jméno, které systém nedovolí, emulátor ohlásí. Viz devices/qdisk.md.
 	
 	- BUGFIX: Souborové dialogy - záložka v panelu Places se znaky ## ve jméně nebo v cestě se po novém spuštění načetla rozdělená a záložky za ní posunuté; totéž způsobila záložka se smazaným jménem (i ve verzi 2.0.8).
 	

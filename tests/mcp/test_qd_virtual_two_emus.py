@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """E2E test: dva emulátory ukládají na virtuální Quick Disk do stejného adresáře (MCP pipe).
 
-Rozpracovaný soubor měl dřív pevné jméno qd_temp.tmp: druhý emulátor ho
-prvnímu zkrátil a přejmenoval, takže uložení, které monitor ROM ohlásil jako
-úspěšné, zmizelo nebo mělo cizí obsah. Nově má každé uložení vlastní dočasný
+Rozpracovaný soubor měl dřív pevné jméno qd_temp.tmp: ve Windows druhý
+emulátor skončil s QD:Hard err a po dokončení prvního uložení zůstal na disku
+i jeho soubor se smíchanými daty. Nově má každé uložení vlastní dočasný
 soubor a přerušené uložení po sobě nic nenechá:
 
   1  první emulátor zastaví uprostřed QS (dočasný soubor existuje), druhý
      uloží jiný soubor celý, první pak dokončí svůj; oba soubory mají svůj
-     obsah, oba monitory skončily bez chyby a v adresáři nic nezbylo
+     obsah, druhý monitor skončil s OK! a v adresáři nic nezbylo
   2  uložení přerušené vysunutím disku: v adresáři nezůstane dočasný soubor
      ani neúplný MZF
   3  (jen Windows) jméno se znakem, který systém nedovolí: v adresáři po
-     opakovaných pokusech ROM nic nezůstane
+     opakovaných pokusech ROM nic nezůstane a monitor ohlásí chybu
 
 Soubory vyrábí test sám. Procesy izolované (dočasný --cfg-dir a --work-dir,
 --no-save-ini); zabíjí se jen vlastní PID. Výstup anglicky.
@@ -73,12 +73,13 @@ def run_until(emu, cond, what):
     raise TestFailure(f"timeout: {what}")
 
 
-def no_error(emu, label):
-    """Monitor po uložení neukazuje chybu Quick Disku."""
+def qs_result(emu, label, ok):
+    """Monitor po uložení ukazuje OK! (ok = True), nebo chybu Quick Disku "... err" (ok = False)."""
     lines = emu.screen()
     show(label, lines)
     text = "\n".join(lines)
-    check("ERR" not in text.upper(), f"{label}: the monitor reports no error")
+    check(("OK!" in text, " err" in text) == (ok, not ok),
+          f"{label}: the monitor reports {'OK' if ok else 'an error'}")
 
 
 def main():
@@ -111,8 +112,11 @@ def main():
         b.run(600)
         run_until(a, lambda: "AAA.mzf" in names(vdir), "A finishes the save")
         a.run(600)
-        no_error(a, "A")
-        no_error(b, "B")
+        # A: výsledek monitoru se nekontroluje. Když během ukládání přibude
+        # v adresáři jiný soubor (BBB.mzf), ROM ohlásí QD:Hard err, i když je
+        # AAA.mzf v pořádku (docs/cz/devices/qdisk.md).
+        show("A", a.screen())
+        qs_result(b, "B", True)
         for name, data in (("AAA", data_a), ("BBB", data_b)):
             mzf = (vdir / f"{name}.mzf").read_bytes()
             check(mzf[1:1 + len(name)] == name.encode() and mzf[128:] == data,
@@ -134,8 +138,7 @@ def main():
             emus.append(a)
             qs_begin(a, "D?D", data_b[:256])
             a.run(1500)
-            lines = a.screen()
-            show("A: QS D?D", lines)
+            qs_result(a, "A: QS D?D", False)
             check(names(vdir) == ["AAA.mzf", "BBB.mzf"],
                   f"a name the system does not allow leaves nothing ({names(vdir)})")
         ok = True

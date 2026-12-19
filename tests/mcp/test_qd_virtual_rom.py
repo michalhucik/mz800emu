@@ -177,6 +177,8 @@ class Pipe:
 
 def _dc(c):
     """Kód zobrazení -> znak (písmena, číslice, pár znaků; jinak tečka)."""
+    if 0x81 <= c <= 0x9A:
+        return chr(0x61 + c - 0x81)
     if c == 0:
         return " "
     if 0x01 <= c <= 0x1A:
