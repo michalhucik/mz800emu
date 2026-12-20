@@ -401,6 +401,47 @@ static void framebuffer_MZ700_current_row_range ( unsigned from, unsigned to ) {
 }
 
 
+/**
+ * @brief Překreslí poslední buňku režimu MZ-700 před přepnutím do grafiky barvami, které zůstaly v paletě.
+ *
+ * Barvy režimu MZ-700 jdou přes paletové registry. Registr DMD se překlopí
+ * 6 bodů před začátkem buňky a její atribut se do registrů už nenačte: buňka
+ * má vlastní vzor, ale barvy atributu předchozí buňky, buňka 0 barvy bajtu
+ * vzoru znaku 0 (zdroj viz gdg_palette_after_mz700()). Změřeno na MZ-800
+ * (emu-experiments gdg-meas, měření 6, test 3, řádky zápisu DMD 08h -> 00h):
+ * 102 ze 102 průchodů buněk 1 až 39 a 16 ze 16 průchodů buňky 0. C model
+ * netlistu (gdg-mz800 c-whid-0) dává pro buňky 1 až 39 totéž, i při
+ * přepnutí do 640x200, kde je vidět jen začátek buňky [640 na stroji
+ * neměřeno].
+ *
+ * Při přepnutí z DMD 0Ch až 0Fh nedělá nic [chování neověřeno].
+ *
+ * @param x Bod canvasu, od kterého platí grafika (i mimo canvas).
+ * @pre Emu vlákno; aktuální řádek je v canvasu a jeho body před @p x jsou
+ *      nakreslené v režimu MZ-700; g_gdg.regDMD je ještě starý režim;
+ *      paletové registry už nastavila gdg_palette_after_mz700().
+ * @post Mění jen body buňky, ve které leží bod x - 1.
+ */
+static void framebuffer_MZ700_last_cell ( int x ) {
+    if ( x <= 0 ) return;
+    unsigned cell = (unsigned) ( x - 1 ) / 16;
+    if ( cell >= VIDEO_CANVAS_WIDTH / 16 ) return;
+    if ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) return;
+
+    unsigned row = g_gdg.beam_row;
+    unsigned offset = ( g_gdg.row_addr_of_row [ row ] * 40u + cell ) & 0x03ff;
+    unsigned ch = g_memoryVRAM [ 0x1000 + offset ];
+    unsigned set = ( g_memoryVRAM [ 0x1800 + offset ] & 0x80u ) << 4;
+    unsigned pattern = g_memoryVRAM [ set + ch * 8u + ( row - VIDEO_BEAM_CANVAS_FIRST_ROW ) % 8 ];
+
+    uint8_t *p = framebuffer_canvas_row ( row );
+    unsigned i;
+    for ( i = cell * 16; i < (unsigned) x; i++ ) {
+        p[i] = (uint8_t) ( ( ( pattern >> ( ( i & 0x0f ) / 2 ) ) & 1u ) ? g_gdg.regPAL1 : g_gdg.regPAL0 );
+    };
+}
+
+
 /* Řádek v režimu MZ-700 na konci HBLN, viz mz800_framebuffer.h. */
 void framebuffer_update_MZ700_current_screen_row ( void ) {
     /* Řádek už nakreslila změna režimu uprostřed řádku (framebuffer_mode700_switch()). */
@@ -1197,6 +1238,7 @@ void framebuffer_mode700_switch ( int x, int to700, int done ) {
     /* Z režimu MZ-700: část před místem přepnutí v režimu MZ-700 hned,
      * grafika od místa přepnutí až s paprskem (paleta zapsaná potom platí). */
     framebuffer_MZ700_current_row_range ( 0, ux );
+    framebuffer_MZ700_last_cell ( x );
     g_gdg.screen_need_update_from = ux & ~15u;
     g_gdg.canvas_split_x = ux;
 }

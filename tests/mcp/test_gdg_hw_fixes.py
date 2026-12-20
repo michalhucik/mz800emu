@@ -34,6 +34,12 @@ Kroky:
      M-cyklus skončí nejvýš 14 sloupců za hranou; nový režim se ukáže 22
      sloupců po hraně, u MZ-700 -> 640x200 po 12 (měření U7: 340 + 16k,
      resp. 346 + 16k px).
+  7a poslední buňka před přepnutím z režimu MZ-700 do grafiky má vlastní
+     vzor, ale barvy, které zůstaly v paletových registrech: atribut
+     předchozí buňky, u buňky 0 bajt vzoru znaku 0 (měření U3, řádky zápisu:
+     102 ze 102 průchodů buněk 1 až 39, 16 ze 16 průchodů buňky 0; do
+     640x200 podle C modelu netlistu). Totéž pro krátký pulz DMD 00h na
+     konci canvasu (GitHub issue #14).
   8  (A1, A2) režim 640: canvas ve sloupcích 152 až 791 (338 až 977 px),
      border končí o 1 px dřív (sloupec 927 je zatemnění); začátek canvasu
      se řídí režimem v okamžiku hrany (zápis DMD s koncem M-cyklu do
@@ -487,6 +493,70 @@ def _step_mode700_switch(emu):
     emu.call("io_write", {"port": 0xCE, "value": 0x00})
 
 
+def _step_mode700_last_cell(emu):
+    """Krok 7a: barvy poslední buňky před přepnutím z režimu MZ-700 do grafiky."""
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
+    # znak 00h má ve všech řádcích vzor 0Fh: levá půlka buňky popředí, pravá pozadí
+    _run_code(emu, "dbe0" "2100c0" "0608" "360f" "23" "10fb" "dbe1", 2)
+    # v textovém řádku má každý sloupec jiné popředí než sousedé (jako v měření U3)
+    _text_attrs(emu, lambda p: ((1 + p % 40 % 7) << 4) | (p % 40 // 7))
+    line = 120
+
+    def halves(px, cell, row):
+        x = _CANVAS_COL + 16 * cell
+        return px(x + 1, row), px(x + 9, row)
+
+    # (nový DMD, odstup obrazu od hrany, rozsah konce M-cyklu, buňka; None = celý řádek beze změny)
+    cases = (
+        (0x00, 22, 148, 0), (0x00, 22, 158, 0), (0x00, 22, 163, 1), (0x00, 22, 400, None), (0x00, 22, 408, None),
+        (0x00, 22, 771, 39), (0x00, 22, 782, 39), (0x00, 22, 787, 40), (0x00, 22, 795, 40),
+        (0x04, 12, 400, None), (0x04, 12, 408, None), (0x04, 12, 776, 39), (0x04, 12, 787, 40),
+    )
+    for dmd, show, e_min, want_cell in cases:
+        emu.call("io_write", {"port": 0xCE, "value": 0x08})
+        emu.call("run", {"frames": 2})
+        e = _out_at(emu, 0xCE, dmd, line, e_min, e_min + 4)
+        emu.call("run", {"frames": 1})
+        _w, px = _frame(emu)
+        # hrana registru 148 + 16k leží 6 sloupců před začátkem buňky k
+        cell = (_switch_x(e, 0) - 148) // 16
+        if want_cell is not None and cell != want_cell:
+            raise h.TestFailure(f"write ending in column {e}: cell {cell}, expected {want_cell}")
+        what = f"MZ-700 -> {'640x200' if dmd & 4 else '320x200'}, write ending in column {e}"
+        # v režimu 640 končí canvas sloupcem 791, dál je border
+        before = range(_CANVAS_COL, min(_CANVAS_COL + 16 * cell, 792 if dmd & 4 else 794))
+        h.check(all(px(x, line) == px(x, line - 1) for x in before),
+                f"{what}: cells before cell {cell} keep their own colours")
+        if cell > 39:
+            continue
+        stale = halves(px, cell - 1, line - 1) if cell else (bytes(3), b"\xff" * 3)
+        own = halves(px, cell, line - 1)
+        got = halves(px, cell, line)
+        if show == 12:                       # 640x200 začíná už v sedmém bodě buňky
+            stale, own, got = stale[:1], own[:1], got[:1]
+        h.check(got == stale and got != own,
+                f"{what}: cell {cell} has the colours left in the palette "
+                f"({'cell %d' % (cell - 1) if cell else 'pattern of character 0'}), not its own attribute")
+
+    # Pulz DMD 08h -> 00h -> 08h na konci řádku, 15 T mezi zápisy (issue #14).
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
+    emu.call("run", {"frames": 2})
+    pos = h._goto(emu, line, 660)
+    delta = next(d for d in range(0, 200, 5) if 780 <= pos["col"] + 60 + d <= 784 and d not in (5, 10, 15, 25, 45))
+    pad, _n = _pad_hex(delta)
+    emu.call("mem_write", {"addr": _CODE, "data_hex": pad + "ed79" "3e08" "ed79" "18fe"})
+    emu.call("set_register", {"reg": "BC", "value": 0xCE})
+    emu.call("set_register", {"reg": "AF", "value": 0})
+    emu.call("set_register", {"reg": "PC", "value": _CODE})
+    emu.call("run", {"frames": 1})
+    emu.call("set_register", {"reg": "PC", "value": h._LOOP})
+    _w, px = _frame(emu)
+    h.check(_gdg(emu)["regDMD"] == 0x08 and halves(px, 39, line) == halves(px, 38, line - 1)
+            and halves(px, 39, line) != halves(px, 39, line - 1),
+            "short DMD 00h pulse at the end of the line: cell 39 of that line has the colours of cell 38")
+    emu.call("io_write", {"port": 0xCE, "value": 0x00})
+
+
 def _step_geometry_640(emu):
     """Krok 8 (A1, A2): poloha canvasu a borderu v režimech 640."""
     # roviny I a II celé FFh: každý bod canvasu má barvu položky 1 (640) / 3 (320)
@@ -923,6 +993,7 @@ def run(exe):
         _step_open_bus(emu)
         _step_ctc0_phase(emu)
         _step_mode700_switch(emu)
+        _step_mode700_last_cell(emu)
         _step_geometry_640(emu)
         _step_border_end_cksw(emu, tmp)
         _step_scroll_sw(emu)

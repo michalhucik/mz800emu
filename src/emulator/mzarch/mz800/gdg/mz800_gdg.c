@@ -492,8 +492,9 @@ static void gdg_palette_after_mz700(void)
  *
  * @param show Odstup od hrany registru (GDG_DMD700_SHOW_TICKS nebo
  *        GDG_DMD700_TO640_SHOW_TICKS).
- * @return Bod canvasu (může být záporný nebo >= VIDEO_CANVAS_WIDTH);
- *         VIDEO_CANVAS_WIDTH, když M-cyklus končí až v dalším, ještě
+ * @return Bod canvasu (může být záporný nebo >= VIDEO_CANVAS_WIDTH; právě
+ *         VIDEO_CANVAS_WIDTH je přepnutí těsně za buňkou 39);
+ *         VIDEO_CANVAS_WIDTH + 16, když M-cyklus končí až v dalším, ještě
  *         nezpracovaném řádku (aktuální řádek celý ve starém režimu).
  * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu DMD.
  */
@@ -502,7 +503,7 @@ static int gdg_dmd700_switch_x(int show)
     unsigned row;
     unsigned col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &row);
     if (row != g_gdg.beam_row)
-        return VIDEO_CANVAS_WIDTH;
+        return VIDEO_CANVAS_WIDTH + 16;
     int d = (int)col - GDG_DMD_REG_WR_LEAD - GDG_DMD_REG_EDGE_COLUMN;
     int k = (d >= 0) ? ((d + 15) / 16) : -((-d) / 16);
     int edge = GDG_DMD_REG_EDGE_COLUMN + 16 * k;
