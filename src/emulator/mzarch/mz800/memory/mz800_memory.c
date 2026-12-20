@@ -112,14 +112,17 @@ void mz800_memory_set_exvram ( unsigned installed ) {
  */
 #define MEMORY_MZ700_VRAM_OFS(a) ( MEMORY_MZ800_MAP_TEST_DMD0C ? ( ( ( a ) >> 1 ) & 0x1fff ) : ( ( a ) & ~0xe000 ) )
 
-#define MEMORY_VRAM_MZ700_READ_BYTE_SYNC    vramctrl_mz700_memop_read_byte_sync ( MEMORY_MZ700_VRAM_OFS ( addr ) )
-#define MEMORY_VRAM_MZ700_WRITE_BYTE_SYNC   vramctrl_mz700_memop_write_byte_sync ( MEMORY_MZ700_VRAM_OFS ( addr ), value )
+/** @brief Zapíše adresu přístupu CPU do VRAM do latche GDG (st_GDG.cpu_vram_addr); čte proměnnou addr volajícího. */
+#define MEMORY_VRAM_CPU_LATCH               g_gdg.cpu_vram_addr = addr & 0x1fff
+
+#define MEMORY_VRAM_MZ700_READ_BYTE_SYNC    ( MEMORY_VRAM_CPU_LATCH, vramctrl_mz700_memop_read_byte_sync ( MEMORY_MZ700_VRAM_OFS ( addr ) ) )
+#define MEMORY_VRAM_MZ700_WRITE_BYTE_SYNC   { MEMORY_VRAM_CPU_LATCH; vramctrl_mz700_memop_write_byte_sync ( MEMORY_MZ700_VRAM_OFS ( addr ), value ); }
 
 #define MEMORY_VRAM_MZ700_READ_BYTE         vramctrl_mz700_memop_read_byte ( MEMORY_MZ700_VRAM_OFS ( addr ) )
 #define MEMORY_VRAM_MZ700_WRITE_BYTE        vramctrl_mz700_memop_write_byte ( MEMORY_MZ700_VRAM_OFS ( addr ), value )
 
-#define MEMORY_VRAM_MZ800_READ_BYTE_SYNC    vramctrl_mz800_memop_read_byte_sync ( addr & 0x3fff )
-#define MEMORY_VRAM_MZ800_WRITE_BYTE_SYNC   vramctrl_mz800_memop_write_byte_sync ( addr & 0x3fff, value )
+#define MEMORY_VRAM_MZ800_READ_BYTE_SYNC    ( MEMORY_VRAM_CPU_LATCH, vramctrl_mz800_memop_read_byte_sync ( addr & 0x3fff ) )
+#define MEMORY_VRAM_MZ800_WRITE_BYTE_SYNC   { MEMORY_VRAM_CPU_LATCH; vramctrl_mz800_memop_write_byte_sync ( addr & 0x3fff, value ); }
 #define MEMORY_VRAM_MZ800_WRITE_BYTE        vramctrl_mz800_memop_write_byte ( addr & 0x3fff, value )
 
 #define MEMORY_VRAM_MZ800_READ_BYTE         vramctrl_mz800_memop_read_byte ( addr & 0x3fff )

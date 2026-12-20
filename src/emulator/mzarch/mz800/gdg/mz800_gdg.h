@@ -169,6 +169,18 @@ extern "C"
          *  čte. */
         uint64_t vram_wrff_release;
 
+        /** Latch adresy CPU: dolních 13 bitů adresy posledního přístupu CPU
+         *  do VRAM (čtení i zápis, v režimu MZ-800 i MZ-700, bez přepočtu na
+         *  640x200 a HW scroll). Z této adresy GDG v CPU slotech čte, když CPU
+         *  do VRAM nepřistupuje (mz800-knowledge hw/10b-vram-timing.md, čtení
+         *  naprázdno); viz vramctrl_mz800_idle_read_addr(). Přístupy
+         *  debuggeru hodnotu nemění.
+         *
+         *  Reset: gdg_init(), gdg_reset(), načtení snapshotu bez klíče = 0
+         *  (na stroji je latch během resetu průchozí a hodnota po něm
+         *  neměřená). */
+        unsigned cpu_vram_addr;
+
         /** Čítač adresy řádku video fetche: hodnota pro aktuální řádek
          *  beam_row v jednotkách 40 bajtů. GDG má jediný čítač pro grafiku
          *  i režim MZ-700: v grafice se zvětší každým řádkem rastru,

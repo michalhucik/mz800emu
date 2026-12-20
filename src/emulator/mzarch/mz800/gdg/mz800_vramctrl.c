@@ -342,6 +342,13 @@ static inline bool vramctrl_mz800_cpu_scroll_applies(void)
     return (GDG_MZ800_DMD_TEST_VBANK ? 1u : 0u) == g_vramctrl.regWFRF_VBANK;
 }
 
+/* Dokumentace v mz800_vramctrl.h */
+unsigned vramctrl_mz800_idle_read_addr(void)
+{
+    unsigned addr = g_gdg.cpu_vram_addr;
+    return vramctrl_mz800_cpu_scroll_applies() ? hwscroll_shift_addr(addr) : addr;
+}
+
 /**
  * @brief Čtení bajtu z VRAM v režimu MZ-800 podle registru RF.
  *

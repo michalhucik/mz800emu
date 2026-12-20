@@ -31,6 +31,7 @@
 #include "mz800_framebuffer.h"
 #include "mz800_framebuffer_done.h"
 #include "mz800_gdg.h"
+#include "mz800_vramctrl.h"
 #include "mz800_hwscroll.h"
 #include "hw-generic/gdg/video.h"
 #include "memory/memory.h"
@@ -402,42 +403,137 @@ static void framebuffer_MZ700_current_row_range ( unsigned from, unsigned to ) {
 
 
 /**
- * @brief Překreslí poslední buňku režimu MZ-700 před přepnutím do grafiky barvami, které zůstaly v paletě.
+ * @brief IGRB bodu režimu 320x200@4 nebo 320x200@16 z kódu bodu (bity rovin I až IV).
+ * @param dmd DMD režimu (bit 1 = 16 barev).
+ * @param code Bity bodu: bit 0 rovina I, bit 1 rovina II, bit 2 III, bit 3 IV.
+ */
+static inline uint8_t framebuffer_color320 ( unsigned dmd, unsigned code ) {
+    static const unsigned *const pal[4] = { &g_gdg.regPAL0, &g_gdg.regPAL1, &g_gdg.regPAL2, &g_gdg.regPAL3 };
+    if ( dmd & 0x02 ) {
+        if ( g_gdg.regPALGRP == ( ( code >> 2 ) & 0x03 ) ) return (uint8_t) *pal [ code & 0x03 ];
+        return (uint8_t) ( code & 0x0f );
+    };
+    return (uint8_t) *pal [ code & 0x03 ];
+}
+
+
+/**
+ * @brief IGRB bodu režimu 640x200@2 (04h) nebo 640x200@4 (06h) z bitů dvou rovin.
+ * @param dmd DMD režimu (bit 1 = 4 barvy).
+ * @param lo Bit roviny I (sudý bajt) / II (lichý bajt).
+ * @param hi Bit roviny III / IV (jen 06h).
+ */
+static inline uint8_t framebuffer_color640 ( unsigned dmd, unsigned lo, unsigned hi ) {
+    static const unsigned *const pal[4] = { &g_gdg.regPAL0, &g_gdg.regPAL1, &g_gdg.regPAL2, &g_gdg.regPAL3 };
+    unsigned e = ( lo & 1 ) | ( ( dmd & 0x02 ) ? ( ( hi & 1 ) << 1 ) : 0 );
+    return (uint8_t) *pal [ e ];
+}
+
+
+/**
+ * @brief Bajty, které z buňky textu načte video fetch režimu MZ-700.
  *
- * Barvy režimu MZ-700 jdou přes paletové registry. Registr DMD se překlopí
- * 6 bodů před začátkem buňky a její atribut se do registrů už nenačte: buňka
- * má vlastní vzor, ale barvy atributu předchozí buňky, buňka 0 barvy bajtu
- * vzoru znaku 0 (zdroj viz gdg_palette_after_mz700()). Změřeno na MZ-800
- * (emu-experiments gdg-meas, měření 6, test 3, řádky zápisu DMD 08h -> 00h):
- * 102 ze 102 průchodů buněk 1 až 39 a 16 ze 16 průchodů buňky 0. C model
- * netlistu (gdg-mz800 c-whid-0) dává pro buňky 1 až 39 totéž, i při
- * přepnutí do 640x200, kde je vidět jen začátek buňky [640 na stroji
- * neměřeno].
+ * Pořadí odpovídá rovinám grafického režimu: [0] vzor znaku (místo roviny I),
+ * [1] čtvrté čtení (místo roviny II, viz gdg_mz700_fourth_read_addr()), [2]
+ * a [3] tytéž adresy v rozšířené VRAM (místo rovin III a IV).
+ *
+ * @param cell Buňka 0 až 39.
+ * @param out Čtyři bajty, bit 0 vlevo.
+ * @pre Emu vlákno; aktuální řádek je v canvasu.
+ */
+static void framebuffer_MZ700_cell_bytes ( unsigned cell, uint8_t out[4] ) {
+    unsigned row = g_gdg.beam_row;
+    unsigned row_addr = g_gdg.row_addr_of_row [ row ];
+    unsigned r = ( row - VIDEO_BEAM_CANVAS_FIRST_ROW ) % 8;
+    unsigned offset = ( row_addr * 40u + cell ) & 0x03ff;
+    unsigned set = ( g_memoryVRAM_I [ 0x1800 + offset ] & 0x80u ) << 4;
+    unsigned pattern = set + g_memoryVRAM_I [ 0x1000 + offset ] * 8u + r;
+    unsigned fourth = gdg_mz700_fourth_read_addr ( row_addr, r, cell );
+    out[0] = g_memoryVRAM_I [ pattern ];
+    out[1] = g_memoryVRAM_I [ fourth ];
+    out[2] = g_memoryVRAM_III [ pattern ];
+    out[3] = g_memoryVRAM_III [ fourth ];
+}
+
+
+/**
+ * @brief IGRB bodu 320x200 složeného z bajtů framebuffer_MZ700_cell_bytes().
+ * @param dmd Nový režim 00h až 03h.
+ * @param c Čtyři bajty buňky.
+ * @param i Bit 0 až 7 (bod zleva).
+ */
+static uint8_t framebuffer_MZ700_cell_color320 ( unsigned dmd, const uint8_t c[4], unsigned i ) {
+    unsigned lo = ( ( c[0] >> i ) & 1u ) | ( ( ( c[1] >> i ) & 1u ) << 1 );
+    unsigned hi = ( ( c[2] >> i ) & 1u ) | ( ( ( c[3] >> i ) & 1u ) << 1 );
+    /* frame B bere položku palety z rovin III a IV */
+    if ( ( dmd & 0x01 ) && ( !( dmd & 0x02 ) || ( g_gdg.regPALGRP == hi ) ) ) lo = hi;
+    return framebuffer_color320 ( dmd, lo | ( hi << 2 ) );
+}
+
+
+/**
+ * @brief Nakreslí rozhraní přepnutí z režimu MZ-700 do grafiky: konec textu a první buňku grafiky.
+ *
+ * Registr DMD se překlopí 6 bodů před začátkem buňky k. Buňku k už kreslí
+ * nový grafický režim, ale z bajtů, které ještě načetl video fetch režimu
+ * MZ-700 (framebuffer_MZ700_cell_bytes()), a v paletě, kterou po sobě režim
+ * MZ-700 nechal (gdg_palette_after_mz700(): obě liché položky popředí, obě
+ * sudé pozadí předchozí buňky). Buňka tak má vlastní vzor v barvách
+ * předchozí buňky. Novým režimem jdou i poslední body buňky k - 1:
+ * - 320x200: body -4 až -1 (bity 6 a 7), buňka k celá.
+ * - 640x200: vzor se posouvá po 1 bodu; body -5 a -4 jsou bity 6 a 7, bod -3
+ *   je vždy popředí, body -2 až 5 vzor a body 6 až 13 čtvrtý bajt buňky k.
+ *   Bod -6 je ještě bit 5 vzoru buňky k - 1 v rovině I.
+ *
+ * Barvy jsou změřené na MZ-800 pro 320x200 (emu-experiments gdg-meas, měření
+ * 6, test 3, řádky zápisu DMD 08h -> 00h): 102 ze 102 průchodů buněk 1 až 39
+ * a 16 ze 16 průchodů buňky 0. Ostatní je z C modelu netlistu (gdg-mz800
+ * c-whid-0; emu-experiments dmd640-cell, všech osm režimů s náhodným obsahem
+ * VRAM) [na stroji neměřeno].
  *
  * Při přepnutí z DMD 0Ch až 0Fh nedělá nic [chování neověřeno].
  *
  * @param x Bod canvasu, od kterého platí grafika (i mimo canvas).
+ * @param new_dmd Nová hodnota DMD.
  * @pre Emu vlákno; aktuální řádek je v canvasu a jeho body před @p x jsou
  *      nakreslené v režimu MZ-700; g_gdg.regDMD je ještě starý režim;
  *      paletové registry už nastavila gdg_palette_after_mz700().
- * @post Mění jen body buňky, ve které leží bod x - 1.
+ * @post Mění jen body od hrany registru po @p x.
  */
-static void framebuffer_MZ700_last_cell ( int x ) {
+static void framebuffer_MZ700_last_cell ( int x, unsigned new_dmd ) {
     if ( x <= 0 ) return;
     unsigned cell = (unsigned) ( x - 1 ) / 16;
-    if ( cell >= VIDEO_CANVAS_WIDTH / 16 ) return;
+    if ( cell > VIDEO_CANVAS_WIDTH / 16 ) return;
     if ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) return;
 
-    unsigned row = g_gdg.beam_row;
-    unsigned offset = ( g_gdg.row_addr_of_row [ row ] * 40u + cell ) & 0x03ff;
-    unsigned ch = g_memoryVRAM [ 0x1000 + offset ];
-    unsigned set = ( g_memoryVRAM [ 0x1800 + offset ] & 0x80u ) << 4;
-    unsigned pattern = g_memoryVRAM [ set + ch * 8u + ( row - VIDEO_BEAM_CANVAS_FIRST_ROW ) % 8 ];
-
-    uint8_t *p = framebuffer_canvas_row ( row );
+    uint8_t *p = framebuffer_canvas_row ( g_gdg.beam_row ) + cell * 16;
+    const uint8_t col[2] = { (uint8_t) g_gdg.regPAL0, (uint8_t) g_gdg.regPAL1 };
+    unsigned mode640 = new_dmd & REGISTER_DMD_FLAG_SCRW640;
+    unsigned frame = ( new_dmd & 0x01 ) ? 2 : 0;     /* 640x200: roviny I a II, frame B III a IV */
+    uint8_t c[4];
     unsigned i;
-    for ( i = cell * 16; i < (unsigned) x; i++ ) {
-        p[i] = (uint8_t) ( ( ( pattern >> ( ( i & 0x0f ) / 2 ) ) & 1u ) ? g_gdg.regPAL1 : g_gdg.regPAL0 );
+
+    if ( cell > 0 ) {
+        framebuffer_MZ700_cell_bytes ( cell - 1, c );
+        if ( mode640 ) {
+            p[-6] = col [ ( c[0] >> 5 ) & 1u ];
+            p[-5] = col [ ( c[frame] >> 6 ) & 1u ];
+            p[-4] = col [ ( c[frame] >> 7 ) & 1u ];
+            p[-3] = col[1];
+        } else {
+            p[-4] = p[-3] = framebuffer_MZ700_cell_color320 ( new_dmd, c, 6 );
+            p[-2] = p[-1] = framebuffer_MZ700_cell_color320 ( new_dmd, c, 7 );
+        };
+    };
+    if ( cell >= VIDEO_CANVAS_WIDTH / 16 ) return;
+    framebuffer_MZ700_cell_bytes ( cell, c );
+    for ( i = 0; i < 8; i++ ) {
+        if ( mode640 ) {
+            p [ (int) i - 2 ] = col [ ( c[frame] >> i ) & 1u ];
+            p [ i + 6 ] = col [ ( c[frame + 1] >> i ) & 1u ];
+        } else {
+            p [ i * 2 ] = p [ i * 2 + 1 ] = framebuffer_MZ700_cell_color320 ( new_dmd, c, i );
+        };
     };
 }
 
@@ -1131,34 +1227,6 @@ void framebuffer_MZ800_current_screen_row_fill ( unsigned last_pixel ) {
 }
 
 
-/**
- * @brief IGRB bodu režimu 320x200@4 nebo 320x200@16 z kódu bodu (bity rovin I až IV).
- * @param dmd DMD režimu (bit 1 = 16 barev).
- * @param code Bity bodu: bit 0 rovina I, bit 1 rovina II, bit 2 III, bit 3 IV.
- */
-static inline uint8_t framebuffer_color320 ( unsigned dmd, unsigned code ) {
-    static const unsigned *const pal[4] = { &g_gdg.regPAL0, &g_gdg.regPAL1, &g_gdg.regPAL2, &g_gdg.regPAL3 };
-    if ( dmd & 0x02 ) {
-        if ( g_gdg.regPALGRP == ( ( code >> 2 ) & 0x03 ) ) return (uint8_t) *pal [ code & 0x03 ];
-        return (uint8_t) ( code & 0x0f );
-    };
-    return (uint8_t) *pal [ code & 0x03 ];
-}
-
-
-/**
- * @brief IGRB bodu režimu 640x200@2 (04h) nebo 640x200@4 (06h) z bitů dvou rovin.
- * @param dmd DMD režimu (bit 1 = 4 barvy).
- * @param lo Bit roviny I (sudý bajt) / II (lichý bajt).
- * @param hi Bit roviny III / IV (jen 06h).
- */
-static inline uint8_t framebuffer_color640 ( unsigned dmd, unsigned lo, unsigned hi ) {
-    static const unsigned *const pal[4] = { &g_gdg.regPAL0, &g_gdg.regPAL1, &g_gdg.regPAL2, &g_gdg.regPAL3 };
-    unsigned e = ( lo & 1 ) | ( ( dmd & 0x02 ) ? ( ( hi & 1 ) << 1 ) : 0 );
-    return (uint8_t) *pal [ e ];
-}
-
-
 /* Body na rozhraní přepnutí 320 / 640, viz mz800_framebuffer.h. */
 void framebuffer_MZ800_resolution_switch ( unsigned old_dmd, unsigned new_dmd, unsigned lead ) {
     if ( ( ( old_dmd ^ new_dmd ) & 0x0c ) != 0x04 ) return;          /* jen 320 <-> 640 v režimu MZ-800 */
@@ -1211,8 +1279,76 @@ void framebuffer_row_state_reset ( void ) {
 }
 
 
+/**
+ * @brief Nakreslí rozhraní přepnutí z grafiky do režimu MZ-700: konec grafiky a první buňku.
+ *
+ * Registr DMD se překlopí 6 bodů před začátkem buňky c a obsah režimu
+ * MZ-700 začíná až buňkou c + 1. Buňka c už jde cestou režimu MZ-700, ale
+ * s bajty načtenými ještě v grafice: vzor je grafický bajt roviny I buňky c
+ * a atribut to, co zůstalo v latchi roviny II. V 320x200 je to bajt roviny
+ * II na adrese posledního přístupu CPU do VRAM (čtení naprázdno ve slotu CPU,
+ * vramctrl_mz800_idle_read_addr()), v 640x200 bajt roviny II předchozí
+ * buňky. Konec grafiky před buňkou: v 320x200 jdou body -4 až -1
+ * jen z roviny I (položky 0 a 1), v 640x200 body -6 až -1 nesou bity 5, 6
+ * a 7 lichého bajtu po dvou bodech, poslední dva v položkách 0 a 1.
+ *
+ * Zdroj: C model netlistu (gdg-mz800 c-whid-0, emu-experiments dmd640-cell,
+ * náhodný obsah VRAM). Na MZ-800 potvrzena barva buňky po přepnutí z 320x200
+ * (měření 4 až 7, roviny I = 0Fh a II = 33h: celá buňka Bh) a závislost
+ * atributu na posledním přístupu CPU (hwtest/dmd_edge: po čtení 0D000h černá,
+ * i když na adrese 0 nula není); vzor, konec grafiky a 640x200 jsou jen
+ * z modelu [na stroji neměřeno]. Atribut pro slot, ve kterém CPU právě čte
+ * nebo zapisuje VRAM, model nezkoušel.
+ *
+ * @param x Bod canvasu, od kterého platí obsah režimu MZ-700 (i mimo canvas).
+ * @pre Emu vlákno; aktuální řádek je v canvasu a grafika je v něm nakreslená
+ *      až po @p x; g_gdg.regDMD je ještě grafický režim.
+ * @post Mění jen body x - 22 až x - 1.
+ */
+static void framebuffer_MZ700_first_cell ( int x ) {
+    int start = x - 16;
+    if ( ( start < 0 ) || ( start > VIDEO_CANVAS_WIDTH ) ) return;
+
+    unsigned dmd = g_gdg.regDMD;
+    unsigned row = g_gdg.beam_row;
+    unsigned cell = (unsigned) start / 16;
+    unsigned line = g_gdg.row_addr_of_row [ row ] * 40u;
+    uint8_t *p = framebuffer_canvas_row ( row ) + start;
+    const uint8_t col[2] = { (uint8_t) g_gdg.regPAL0, (uint8_t) g_gdg.regPAL1 };
+    unsigned attr;
+
+    if ( cell > 0 ) {
+        unsigned addr = hwscroll_shift_addr ( line + cell - 1 );
+        unsigned b1 = g_memoryVRAM_I [ addr ], b2 = g_memoryVRAM_II [ addr ], b4 = g_memoryVRAM_IV [ addr ];
+        attr = b2;
+        if ( dmd & REGISTER_DMD_FLAG_SCRW640 ) {
+            p[-6] = p[-5] = framebuffer_color640 ( dmd, ( ( dmd & 0x01 ) ? b4 : b2 ) >> 5, b4 >> 5 );
+            p[-4] = p[-3] = col [ ( b2 >> 6 ) & 1u ];
+            p[-2] = p[-1] = col [ ( b2 >> 7 ) & 1u ];
+        } else {
+            p[-4] = p[-3] = col [ ( b1 >> 6 ) & 1u ];
+            p[-2] = p[-1] = col [ ( b1 >> 7 ) & 1u ];
+        };
+    } else {
+        /* buňka 0: naposledy se četla buňka 39 předchozího řádku rastru */
+        attr = g_memoryVRAM_II [ hwscroll_shift_addr ( g_gdg.row_addr_of_row [ row - 1 ] * 40u + 39 ) ];
+    };
+    if ( !( dmd & REGISTER_DMD_FLAG_SCRW640 ) ) attr = g_memoryVRAM_II [ vramctrl_mz800_idle_read_addr ( ) ];
+    if ( cell >= VIDEO_CANVAS_WIDTH / 16 ) return;
+
+    unsigned pattern = g_memoryVRAM_I [ hwscroll_shift_addr ( line + cell ) ];
+    unsigned f = ( attr >> 4 ) & 0x07, b = attr & 0x07;
+    uint8_t fg = (uint8_t) ( f ? ( f | 0x08 ) : 0 ), bg = (uint8_t) ( b ? ( b | 0x08 ) : 0 );
+    unsigned i;
+    for ( i = 0; i < 16; i++ ) {
+        p[i] = ( ( pattern >> ( i / 2 ) ) & 1u ) ? fg : bg;
+    };
+}
+
+
 /* Přepnutí z a do režimu MZ-700, viz mz800_framebuffer.h. */
-void framebuffer_mode700_switch ( int x, int to700, int done ) {
+void framebuffer_mode700_switch ( int x, unsigned new_dmd, int done ) {
+    int to700 = ( new_dmd & REGISTER_DMD_FLAG_MZ700 ) ? 1 : 0;
     g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED;
     unsigned row = g_gdg.beam_row;
     if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
@@ -1223,6 +1359,7 @@ void framebuffer_mode700_switch ( int x, int to700, int done ) {
         if ( !done ) {
             /* Před změnou DMD: grafika po místo přepnutí. */
             framebuffer_MZ800_current_screen_row_fill ( ux );
+            if ( !( new_dmd & REGISTER_DMD_FLAG_SCRW640 ) ) framebuffer_MZ700_first_cell ( x );
             return;
         };
         /* Po změně DMD: zbytek řádku v režimu MZ-700 hned; HBLN_END tohoto
@@ -1238,7 +1375,7 @@ void framebuffer_mode700_switch ( int x, int to700, int done ) {
     /* Z režimu MZ-700: část před místem přepnutí v režimu MZ-700 hned,
      * grafika od místa přepnutí až s paprskem (paleta zapsaná potom platí). */
     framebuffer_MZ700_current_row_range ( 0, ux );
-    framebuffer_MZ700_last_cell ( x );
+    framebuffer_MZ700_last_cell ( x, new_dmd );
     g_gdg.screen_need_update_from = ux & ~15u;
     g_gdg.canvas_split_x = ux;
 }

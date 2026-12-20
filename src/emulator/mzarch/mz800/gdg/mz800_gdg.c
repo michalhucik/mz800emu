@@ -154,6 +154,7 @@ void gdg_init(void)
 
     /* Model WAIT u VRAM - žádný rozpracovaný zápis. */
     g_gdg.vram_wrff_release = 0;
+    g_gdg.cpu_vram_addr = 0;
 
 #ifdef MZ800EMU_CFG_CLK1M1_SLOW
     g_gdg.ctc0clk = 0;
@@ -369,20 +370,16 @@ static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
  * běží dál: pod canvasem textový řádek 25 (buňky 24 až 39 přetékají na
  * offset 0 až 15), pak další přes konec snímku až po začátek canvasu.
  *
- * Mimo okno je zdrojem bajt CG-RAM znaku 0 (rovina I, offset r, adresa
- * 0C000h + r v režimu MZ-700), kde r je řádek vzoru posledního řádku
- * rastru, jehož okno už proběhlo: před oknem řádek vzoru předchozího řádku
- * rastru, za oknem řádek vzoru tohoto řádku. Bajt se dekóduje jako atribut
- * (bity 6 až 4 popředí, 2 až 0 pozadí). Pravidlo je z C modelu netlistu GDG
- * (gdg-mz800 c-whid-0; emu-experiments sapo-regress/model) a sedí se všemi
- * měřeními: v měřeních 5 až 9 (oddíly 16 a 17) ležela v CG-RAM výplň 0Fh
- * a stroj dal 0, 0, F, F (položky 3, 1, 2, 0); v měření 14 (oddíl 19) nuly
- * a stroj dal černou, jen po řádku rastru se vzorem 01h na 0C000h barvu 9
- * v sudých položkách. Model čte buňku DRAM se sloupcovým bitem 7 = 1, kterou
- * CPU nezapíše; na stroji je to táž buňka jako 0C000h + r (paměť sloupcové
- * bity 0 a 7 nerozlišuje, viz čtvrté čtení v DMD 0Ch). Kód znaku 0 mimo okno
- * je doložený modelem; měření ho nevyvrací, ale samo ho neurčí
- * (v měření 14 byly kódy všech znaků 00h) [neověřeno na stroji s jinými kódy].
+ * Mimo okno je zdrojem bajt čtvrtého video čtení buňky 39 (viz
+ * gdg_mz700_fourth_read_addr()) posledního řádku rastru, jehož okno už
+ * proběhlo: před oknem předchozí řádek rastru, za oknem tento řádek. Bajt se
+ * dekóduje jako atribut (bity 6 až 4 popředí, 2 až 0 pozadí). Pravidlo je
+ * z C modelu netlistu GDG (gdg-mz800 c-whid-0; emu-experiments dmd640-cell,
+ * náhodný obsah VRAM, 13 řádků) a sedí s měřeními: v měřeních 5 až 9 (oddíly
+ * 16 a 17) ležela v CG-RAM výplň 0Fh a stroj dal 0, 0, F, F (položky 3, 1, 2,
+ * 0); v měření 14 (oddíl 19), kde měly všechny znaky kód 0, nuly a stroj dal
+ * černou, jen po řádku rastru se vzorem 01h na 0C000h barvu 9 v sudých
+ * položkách. [Na stroji neměřeno s různými znaky.]
  *
  * Nedokumentované režimy DMD 0Ch až 0Fh: v registrech je bajt čtvrtého čtení
  * F buňky (adresa viz framebuffer_DMD0C_row_render()), dekódovaný stejně.
@@ -413,10 +410,19 @@ static void gdg_palette_after_mz700(void)
     int inside = (row == g_gdg.beam_row) && !before
                  && (col - GDG_PALRET_LEAD_TICKS <= VIDEO_BEAM_CANVAS_LAST_COLUMN);
 
-    if ((g_gdg.regDMD & 0x0c) == 0x0c)
+    if (inside && ((g_gdg.regDMD & 0x0c) != 0x0c))
     {
-        /* DMD 0Ch až 0Fh: bajt čtvrtého čtení buňky pod paprskem; mimo okno
-         * buňky 39 posledního řádku rastru, jehož okno už proběhlo. */
+        /* v okně: atribut právě zobrazované buňky */
+        unsigned x = (col - GDG_PALRET_LEAD_TICKS - VIDEO_BEAM_CANVAS_FIRST_COLUMN) / 16;
+        unsigned offset = (g_gdg.row_addr * 40u + x) & 0x03ff;
+        src = g_memoryVRAM[0x1800 + offset];
+    }
+    else
+    {
+        /* Bajt čtvrtého čtení: v okně (DMD 0Ch až 0Fh) buňky pod paprskem,
+         * mimo okno buňky 39 posledního řádku rastru, jehož okno už proběhlo.
+         * Když M-cyklus končí až v dalším, ještě nezpracovaném řádku, je tím
+         * řádkem beam_row. */
         unsigned x = inside ? (col - GDG_PALRET_LEAD_TICKS - VIDEO_BEAM_CANVAS_FIRST_COLUMN) / 16 : 39;
         unsigned row_addr = g_gdg.row_addr;
         unsigned r = g_gdg.char_row;
@@ -426,23 +432,6 @@ static void gdg_palette_after_mz700(void)
             r = (r + 7) & 0x07;
         };
         src = g_memoryVRAM[gdg_mz700_fourth_read_addr(row_addr, r, x)];
-    }
-    else if (inside)
-    {
-        /* v okně: atribut právě zobrazované buňky */
-        unsigned x = (col - GDG_PALRET_LEAD_TICKS - VIDEO_BEAM_CANVAS_FIRST_COLUMN) / 16;
-        unsigned offset = (g_gdg.row_addr * 40u + x) & 0x03ff;
-        src = g_memoryVRAM[0x1800 + offset];
-    }
-    else
-    {
-        /* mimo okno: vzor znaku 0 z CG-RAM, řádek vzoru posledního řádku
-         * rastru, jehož okno už proběhlo. Když M-cyklus končí až v dalším,
-         * ještě nezpracovaném řádku, je tím řádkem beam_row. */
-        unsigned r = g_gdg.char_row;
-        if (before)
-            r = (r + 7) & 0x07;
-        src = g_memoryVRAM[r];
     };
     unsigned f = (src >> 4) & 0x07;
     unsigned b = src & 0x07;
@@ -482,10 +471,12 @@ static void gdg_palette_after_mz700(void)
  * 320 -> 700, 640 -> 700 a 700 -> 320 od 340 + 16k px, tedy 22 px po hraně
  * registru; 700 -> 640 od 346 + 16k px, 12 px po hraně (C model 22,5, 20,5
  * a 12,0 CLK0; rozdíl 1,5 px je posun proudu pixelů modelu v režimech 320
- * a MZ-700).
+ * a MZ-700). V bodě 346 + 16k px začíná druhý bajt první buňky grafiky, ale
+ * ještě s daty načtenými v režimu MZ-700; data nového režimu jdou až od
+ * další buňky, 20 px po hraně (C model, emu-experiments dmd640-cell).
  */
 #define GDG_DMD700_SHOW_TICKS 22
-#define GDG_DMD700_TO640_SHOW_TICKS 12
+#define GDG_DMD700_TO640_SHOW_TICKS 20
 
 /**
  * @brief Bod canvasu aktuálního řádku, od kterého se ukáže přepnutí z nebo do režimu MZ-700.
@@ -494,7 +485,7 @@ static void gdg_palette_after_mz700(void)
  *        GDG_DMD700_TO640_SHOW_TICKS).
  * @return Bod canvasu (může být záporný nebo >= VIDEO_CANVAS_WIDTH; právě
  *         VIDEO_CANVAS_WIDTH je přepnutí těsně za buňkou 39);
- *         VIDEO_CANVAS_WIDTH + 16, když M-cyklus končí až v dalším, ještě
+ *         VIDEO_CANVAS_WIDTH + 32, když M-cyklus končí až v dalším, ještě
  *         nezpracovaném řádku (aktuální řádek celý ve starém režimu).
  * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu DMD.
  */
@@ -503,7 +494,7 @@ static int gdg_dmd700_switch_x(int show)
     unsigned row;
     unsigned col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &row);
     if (row != g_gdg.beam_row)
-        return VIDEO_CANVAS_WIDTH + 16;
+        return VIDEO_CANVAS_WIDTH + 32;
     int d = (int)col - GDG_DMD_REG_WR_LEAD - GDG_DMD_REG_EDGE_COLUMN;
     int k = (d >= 0) ? ((d + 15) / 16) : -((-d) / 16);
     int edge = GDG_DMD_REG_EDGE_COLUMN + 16 * k;
@@ -556,9 +547,9 @@ static void gdg_write_regDMD(uint8_t value)
         if (value & REGISTER_DMD_FLAG_MZ700)
         {
             int x = gdg_dmd700_switch_x(GDG_DMD700_SHOW_TICKS);
-            framebuffer_mode700_switch(x, 1, 0);
+            framebuffer_mode700_switch(x, value, 0);
             gdg_set_regDMD(value, gdg_get_insigeop_ticks());
-            framebuffer_mode700_switch(x, 1, 1);
+            framebuffer_mode700_switch(x, value, 1);
             return;
         }
         else
@@ -581,7 +572,7 @@ static void gdg_write_regDMD(uint8_t value)
             framebuffer_mode700_switch(gdg_dmd700_switch_x((value & REGISTER_DMD_FLAG_SCRW640)
                                                                ? GDG_DMD700_TO640_SHOW_TICKS
                                                                : GDG_DMD700_SHOW_TICKS),
-                                       0, 0);
+                                       value, 0);
         };
     };
     gdg_set_regDMD(value, gdg_get_insigeop_ticks());
@@ -640,6 +631,7 @@ void gdg_reset(void)
 
     /* Model WAIT u VRAM - žádný rozpracovaný zápis. */
     g_gdg.vram_wrff_release = 0;
+    g_gdg.cpu_vram_addr = 0;
 
     g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED;
 }

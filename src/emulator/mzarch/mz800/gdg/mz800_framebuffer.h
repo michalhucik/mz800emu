@@ -92,7 +92,9 @@ extern void framebuffer_update_MZ700_current_screen_row(void);
  * s @p done = 0: nakreslí část řádku před @p x v režimu MZ-700 a grafiku od
  * @p x nechá na kreslení s paprskem (g_gdg.canvas_split_x). Poslední buňka
  * před @p x má vlastní vzor, ale barvy z paletových registrů, tedy atribut
- * předchozí buňky (u buňky 0 bajt vzoru znaku 0).
+ * předchozí buňky (u buňky 0 viz gdg_palette_after_mz700()); do 640x200 je
+ * užší. Při přechodu do režimu MZ-700 má první buňka grafický bajt jako vzor
+ * a bajt roviny II jako atribut.
  *
  * Část řádku v režimu MZ-700 se kreslí hned, s obsahem VRAM v okamžiku
  * zápisu DMD (zápis CPU do textové VRAM se na stroji ve viditelné části
@@ -102,13 +104,13 @@ extern void framebuffer_update_MZ700_current_screen_row(void);
  *          >= VIDEO_CANVAS_WIDTH: celý řádek nový, resp. starý režim).
  *          VIDEO_CANVAS_WIDTH při přechodu z režimu MZ-700 znamená přepnutí
  *          hned za buňkou 39, ta má tedy barvy z paletových registrů.
- * @param to700 Nenulové = přechod do režimu MZ-700.
+ * @param new_dmd Nová hodnota DMD; bit MZ-700 určuje směr přechodu.
  * @param done Nenulové = volání po změně registru DMD.
  * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu DMD. Při přechodu
  *      z režimu MZ-700 jsou paletové registry už po gdg_palette_after_mz700().
  * @post g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED.
  */
-extern void framebuffer_mode700_switch(int x, int to700, int done);
+extern void framebuffer_mode700_switch(int x, unsigned new_dmd, int done);
 
 /**
  * @brief Zapomene stav kreslení vázaný na jeden řádek rastru.

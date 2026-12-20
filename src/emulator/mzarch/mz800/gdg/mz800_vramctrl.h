@@ -147,6 +147,20 @@ extern "C"
     extern void vramctrl_mz700_write_wf(uint16_t addr, uint8_t value);
 
     /**
+     * @brief Adresa v rovině, ze které GDG čte v CPU slotu, když CPU do VRAM nepřistupuje.
+     *
+     * Adresa posledního přístupu CPU (st_GDG.cpu_vram_addr) posunutá HW scrollem za
+     * stejných podmínek jako přístup CPU (podle WF/RF bitu B/A a DMD).
+     *
+     * Zdroj: C model netlistu (emu-experiments dmd640-cell, probe_latch.c); že jde
+     * o adresu posledního přístupu, sedí s obrazem MZ-800 (hwtest/dmd_edge).
+     *
+     * @return Offset v rovině (0000h až 1FFFh).
+     * @pre Platí pro režimy 320x200; bez vedlejších efektů.
+     */
+    extern unsigned vramctrl_mz800_idle_read_addr(void);
+
+    /**
      * @brief Kam by zápis do VRAM v režimu MZ-700 zapsal (bez zápisu a bez vedlejších efektů).
      *
      * Stejné rozhodnutí jako vramctrl_mz700_write_wf(); pro záznam zápisů debuggeru.

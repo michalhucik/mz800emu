@@ -32,14 +32,20 @@ Kroky:
   7  (A7) přepnutí z a do režimu MZ-700 uprostřed řádku: registr DMD se
      taktuje ve sloupcích 148 + 16k (334 + 16k px) a převezme zápis, jehož
      M-cyklus skončí nejvýš 14 sloupců za hranou; nový režim se ukáže 22
-     sloupců po hraně, u MZ-700 -> 640x200 po 12 (měření U7: 340 + 16k,
-     resp. 346 + 16k px).
+     sloupců po hraně (měření U7: 340 + 16k px), u MZ-700 -> 640x200 po
+     20; v obsahu měření U7 (vzor FFh, na adrese čtvrtého čtení 0) se
+     barva mění už po 12 (346 + 16k px).
   7a poslední buňka před přepnutím z režimu MZ-700 do grafiky má vlastní
      vzor, ale barvy, které zůstaly v paletových registrech: atribut
-     předchozí buňky, u buňky 0 bajt vzoru znaku 0 (měření U3, řádky zápisu:
+     předchozí buňky, u buňky 0 čtvrté čtení buňky 39 předchozího řádku
+     rastru (měření U3, řádky zápisu:
      102 ze 102 průchodů buněk 1 až 39, 16 ze 16 průchodů buňky 0; do
      640x200 podle C modelu netlistu). Totéž pro krátký pulz DMD 00h na
      konci canvasu (GitHub issue #14).
+  7b celé rozhraní mezi režimem MZ-700 a všemi režimy 00h až 07h, oba směry,
+     s náhodným obsahem všech rovin: první buňku grafiky kreslí nový režim
+     z bajtů načtených v režimu MZ-700 a naopak. Pravidlo (_edge_*) je z C
+     modelu netlistu, kde sedí bod po bodu ve všech 41 buňkách.
   8  (A1, A2) režim 640: canvas ve sloupcích 152 až 791 (338 až 977 px),
      border končí o 1 px dřív (sloupec 927 je zatemnění); začátek canvasu
      se řídí režimem v okamžiku hrany (zápis DMD s koncem M-cyklu do
@@ -80,6 +86,7 @@ Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (žádná binárka).
 """
 
 import base64
+import random
 import gettext
 import re
 import sys
@@ -219,7 +226,7 @@ def _step_row_counter_700_to_320(emu):
         emu.call("run", {"frames": 2})
         row = _CANVAS_ROW + s
         e = _out_at(emu, 0xCE, 0x00, row, 80, 100)
-        # zbytková paleta po návratu mimo okno závisí na CG-RAM znaku 0 (tady pravítko, tedy černá);
+        # zbytková paleta po návratu mimo okno závisí na CG-RAM (čtvrté čtení buňky 39, viz krok 7b);
         # pravítko potřebuje položku 0 bílou a položku 1 černou ještě před canvasem řádku S
         emu.call("io_write", {"port": 0xF0, "value": 0x0F})
         emu.call("io_write", {"port": 0xF0, "value": 0x10})
@@ -303,7 +310,7 @@ def _step_palette_window(emu):
     """Krok 3 (A9)."""
     emu.call("io_write", {"port": 0xCE, "value": 0x08})
     _text_attrs(emu, _attr_cell)
-    # mimo okno zůstanou v paletě barvy bajtu vzoru znaku 0 z CG-RAM (0C000h + řádek vzoru):
+    # mimo okno zůstanou v paletě barvy čtvrtého čtení buňky 39; pro znak 0 se vzorem 0Fh je to týž bajt:
     # výplň 0Fh dá 0, 0, F, F jako v měřeních 5 až 9; po kroku se vrátí nuly z _fill_ruler()
     _cg0_fill(emu, 0x0F)
     emu.call("run", {"frames": 2})
@@ -469,7 +476,6 @@ def _step_mode700_switch(emu):
         (0x00, 0x08, 22, "320x200 -> MZ-700"),
         (0x04, 0x08, 22, "640x200 -> MZ-700"),
         (0x08, 0x00, 22, "MZ-700 -> 320x200"),
-        (0x08, 0x04, 12, "MZ-700 -> 640x200"),
     )
     for before, after, show, what in cases:
         seen = []
@@ -490,6 +496,22 @@ def _step_mode700_switch(emu):
                     f"{what}: write ending in column {e}, new mode from column {first}, expected {want} "
                     f"(DMD edge 148 + 16k at most 14 columns before the end, +{show})")
         h.check(len({_switch_x(e, 0) for e in seen}) >= 2, f"{what}: writes cover two DMD edges ({seen})")
+
+    # Obsah měření U7: znak 00h má vzor FFh, jinak je CG-RAM (i adresa čtvrtého
+    # čtení 0C700h + r) nulová. Na stroji se barva změnila v 346 + 16k px.
+    _run_code(emu, "dbe0" "3e01d3cc" "210080" "3600" "110180" "013f1f" "edb0"
+                   "210080" "0608" "36ff" "23" "10fb" "dbe1", 8)
+    for e_min in (400, 410, 420):
+        emu.call("io_write", {"port": 0xCE, "value": 0x08})
+        _text_attrs(emu, lambda p: 0x71)
+        emu.call("run", {"frames": 2})
+        e = _out_at(emu, 0xCE, 0x04, line, e_min, e_min + 4)
+        emu.call("run", {"frames": 1})
+        _w, px = _frame(emu)
+        first = next((x for x in range(154, 781) if px(x, line) != px(154, line)), None)
+        h.check(first == _switch_x(e, 12),
+                f"MZ-700 -> 640x200 with the contents measured on the real MZ-800: write ending in column {e}, "
+                f"colour changes in column {first}, expected {_switch_x(e, 12)} (346 + 16k px)")
     emu.call("io_write", {"port": 0xCE, "value": 0x00})
 
 
@@ -510,7 +532,7 @@ def _step_mode700_last_cell(emu):
     cases = (
         (0x00, 22, 148, 0), (0x00, 22, 158, 0), (0x00, 22, 163, 1), (0x00, 22, 400, None), (0x00, 22, 408, None),
         (0x00, 22, 771, 39), (0x00, 22, 782, 39), (0x00, 22, 787, 40), (0x00, 22, 795, 40),
-        (0x04, 12, 400, None), (0x04, 12, 408, None), (0x04, 12, 776, 39), (0x04, 12, 787, 40),
+        (0x04, 20, 400, None), (0x04, 20, 408, None), (0x04, 20, 776, 39), (0x04, 20, 787, 40),
     )
     for dmd, show, e_min, want_cell in cases:
         emu.call("io_write", {"port": 0xCE, "value": 0x08})
@@ -523,8 +545,9 @@ def _step_mode700_last_cell(emu):
         if want_cell is not None and cell != want_cell:
             raise h.TestFailure(f"write ending in column {e}: cell {cell}, expected {want_cell}")
         what = f"MZ-700 -> {'640x200' if dmd & 4 else '320x200'}, write ending in column {e}"
-        # v režimu 640 končí canvas sloupcem 791, dál je border
-        before = range(_CANVAS_COL, min(_CANVAS_COL + 16 * cell, 792 if dmd & 4 else 794))
+        # v režimu 640 končí canvas sloupcem 791, dál je border; posledních 6 bodů
+        # před buňkou kreslí už nový režim (krok 7b)
+        before = range(_CANVAS_COL, min(_CANVAS_COL + 16 * cell - (6 if dmd & 4 else 0), 792 if dmd & 4 else 794))
         h.check(all(px(x, line) == px(x, line - 1) for x in before),
                 f"{what}: cells before cell {cell} keep their own colours")
         if cell > 39:
@@ -532,11 +555,11 @@ def _step_mode700_last_cell(emu):
         stale = halves(px, cell - 1, line - 1) if cell else (bytes(3), b"\xff" * 3)
         own = halves(px, cell, line - 1)
         got = halves(px, cell, line)
-        if show == 12:                       # 640x200 začíná už v sedmém bodě buňky
+        if dmd & 4:                          # 640x200: druhou půlku buňky tvoří čtvrté čtení, viz krok 7b
             stale, own, got = stale[:1], own[:1], got[:1]
         h.check(got == stale and got != own,
                 f"{what}: cell {cell} has the colours left in the palette "
-                f"({'cell %d' % (cell - 1) if cell else 'pattern of character 0'}), not its own attribute")
+                f"({'cell %d' % (cell - 1) if cell else 'fourth read of cell 39'}), not its own attribute")
 
     # Pulz DMD 08h -> 00h -> 08h na konci řádku, 15 T mezi zápisy (issue #14).
     emu.call("io_write", {"port": 0xCE, "value": 0x08})
@@ -554,6 +577,143 @@ def _step_mode700_last_cell(emu):
     h.check(_gdg(emu)["regDMD"] == 0x08 and halves(px, 39, line) == halves(px, 38, line - 1)
             and halves(px, 39, line) != halves(px, 39, line - 1),
             "short DMD 00h pulse at the end of the line: cell 39 of that line has the colours of cell 38")
+    emu.call("io_write", {"port": 0xCE, "value": 0x00})
+
+
+#: IGRB 0 až 15 v RGB výchozího barevného schématu emulátoru.
+_SCHEME = ("000000 4040ac d03400 b40c8c 406c00 24ccff e8d430 d0d0d0 "
+           "848484 008ce8 ff0000 f054cc 54ff54 80ffff ffff28 ffffff").split()
+
+#: Paleta kroku 7b (položky 0 až 3).
+_EDGE_PAL = (4, 2, 1, 15)
+
+
+def _edge_attr(at):
+    """Barvy atributu režimu MZ-700: (pozadí, popředí)."""
+    fg, bg = (at >> 4) & 7, at & 7
+    return (bg | 8 if bg else 0), (fg | 8 if fg else 0)
+
+
+def _edge_gfx(dmd, c, pal, i):
+    """16 bodů grafického režimu dmd z bajtů rovin c = (I, II, III, IV); vrátí barvu bodu i."""
+    f = 2 if dmd & 1 else 0
+    if dmd & 4:
+        lo = c[f + i // 8] >> (i % 8) & 1
+        hi = c[(f | 2) + i // 8] >> (i % 8) & 1
+        return pal[lo | (hi << 1 if dmd & 2 else 0)]
+    b = [x >> (i // 2) & 1 for x in c]
+    lo, hi = b[0] | b[1] << 1, b[2] | b[3] << 1
+    if not dmd & 2:
+        return pal[hi if dmd & 1 else lo]
+    return pal[hi if dmd & 1 else lo] if hi == 0 else lo | hi << 2     # PALGRP 0
+
+
+def _step_mode700_edges(emu):
+    """Krok 7b: rozhraní mezi režimem MZ-700 a grafikou s náhodným obsahem rovin, bod po bodu."""
+    rnd = random.Random(14)
+    planes = [bytes(rnd.randrange(256) for _ in range(8192)) for _ in range(4)]
+    emu.call("io_write", {"port": 0xCE, "value": 0x00})
+    for i, data in enumerate(planes):
+        for o in range(0, 8192, 2048):
+            emu.call("mem_write", {"addr": 0x6000, "data_hex": data[o:o + 2048].hex()})
+            dst = 0x8000 + o
+            _run_code(emu, "dbe0" "3e%02xd3cc" % (1 << i) + "210060" "11%02x%02x" % (dst & 255, dst >> 8)
+                      + "010008" "edb0" "dbe1", 3)
+    rgb = {bytes.fromhex(c): i for i, c in enumerate(_SCHEME)}
+
+    def text(row_addr, r, cell):
+        """(bajty načtené v režimu MZ-700 místo rovin I až IV, atribut)."""
+        o = (40 * row_addr + cell) & 0x3ff
+        ch, at = planes[0][0x1000 + o], planes[0][0x1800 + o]
+        s = (at >> 7) * 0x800
+        a = s + ch * 8 + r
+        f = s + (planes[0][a] >> 5) * 0x100 + ((ch * 8 + r) & 0xff)
+        return (planes[0][a], planes[0][f], planes[2][a], planes[2][f]), at
+
+    def gfx(addr):
+        return tuple(p[addr] for p in planes)
+
+    s_row = 59                                  # řádek canvasu přepnutí
+    line = _CANVAS_ROW + s_row
+    r = s_row % 8
+    for dmd in range(8):
+        for cell in (0, 1, 22, 39, 40):
+            for to700 in (False, True):
+                want = {}                       # bod od začátku buňky -> IGRB
+                last_cpu = rnd.randrange(0x8000, 0xA000)
+                if to700:
+                    old = gfx(40 * s_row + cell - 1)
+                    for i in range(-16, 0):
+                        want[i] = _edge_gfx(dmd, old, _EDGE_PAL, i + 16)
+                    if dmd & 4:
+                        # 640: posun o 2 body vlevo, pak bity 5 až 7 lichého bajtu po dvou bodech
+                        for i in range(-16, -6):
+                            want[i] = _edge_gfx(dmd, old, _EDGE_PAL, i + 18)
+                        want[-6] = want[-5] = _edge_gfx(dmd, old, _EDGE_PAL, 13)
+                        odd = old[1]
+                    else:
+                        odd = old[0]
+                    want[-4] = want[-3] = _EDGE_PAL[odd >> 6 & 1]
+                    want[-2] = want[-1] = _EDGE_PAL[odd >> 7 & 1]
+                    if cell < 40:
+                        # 640 u buňky 0: naposledy načtená buňka 39 předchozího řádku rastru
+                        # 320: čtení naprázdno ve slotu CPU z adresy jeho posledního přístupu
+                        at = planes[1][40 * s_row + cell - 1 if dmd & 4 else last_cpu & 0x1fff]
+                        pat = planes[0][40 * s_row + cell]
+                        for i in range(16):
+                            want[i] = _edge_attr(at)[pat >> (i // 2) & 1]
+                    if cell < 39:
+                        c, at = text(s_row, r, cell + 1)
+                        for i in range(16):
+                            want[16 + i] = _edge_attr(at)[c[0] >> (i // 2) & 1]
+                else:
+                    row_addr = s_row // 8
+                    if cell:
+                        prev, at = text(row_addr, r, cell - 1)
+                        pal = _edge_attr(at) * 2
+                    else:
+                        c39, _at = text((s_row - 1) // 8, (s_row - 1) % 8, 39)
+                        prev, pal = (0, 0, 0, 0), _edge_attr(c39[1]) * 2
+                    own, _at = text(row_addr, r, cell) if cell < 40 else ((0, 0, 0, 0), 0)
+                    for i in range(-16, 0):
+                        want[i] = pal[prev[0] >> ((i + 16) // 2) & 1]
+                    if dmd & 4:
+                        f = 2 if dmd & 1 else 0
+                        want[-5], want[-4], want[-3] = pal[prev[f] >> 6 & 1], pal[prev[f] >> 7], pal[1]
+                        for i in range(16 if cell < 40 else 0):
+                            want[i - 2] = _edge_gfx(dmd, own, pal, i)
+                        nxt = gfx(40 * row_addr + cell + 1)
+                        for i in range(16 if cell < 39 else 0):
+                            want[i + 14] = _edge_gfx(dmd, nxt, pal, i)
+                    else:
+                        for i in range(-4, 0):
+                            want[i] = _edge_gfx(dmd, prev, pal, i + 16)
+                        for i in range(16 if cell < 40 else 0):
+                            want[i] = _edge_gfx(dmd, own, pal, i)
+                        nxt = gfx(40 * row_addr + cell + 1)
+                        for i in range(16 if cell < 39 else 0):
+                            want[i + 16] = _edge_gfx(dmd, nxt, pal, i)
+                before, after = (dmd, 0x08) if to700 else (0x08, dmd)
+                emu.call("io_write", {"port": 0xCE, "value": 0})
+                for i, c in enumerate(_EDGE_PAL):
+                    emu.call("io_write", {"port": 0xF0, "value": i << 4 | c})
+                _run_code(emu, "dbe0" "3a%02x%02x" "dbe1" % (last_cpu & 255, last_cpu >> 8), 1)
+                emu.call("io_write", {"port": 0xCE, "value": before})
+                emu.call("run", {"frames": 2})
+                edge = 148 + 16 * cell
+                e = _out_at(emu, 0xCE, after, line, edge + 6, edge + 14)
+                if (_switch_x(e, 0) - 148) // 16 != cell:
+                    raise h.TestFailure(f"write ending in column {e} does not hit cell {cell}")
+                emu.call("run", {"frames": 1})
+                _w, px = _frame(emu)
+                last = 791 if dmd & 4 else 793
+                bad = []
+                for i, c in sorted(want.items()):
+                    x = _CANVAS_COL + 16 * cell + i
+                    if _CANVAS_COL <= x <= last and rgb.get(bytes(px(x, line))) != c:
+                        bad.append((i, rgb.get(bytes(px(x, line))), c))
+                h.check(not bad, f"DMD {before:02X}h -> {after:02X}h at cell {cell}: "
+                                 f"{len(want)} points around the switch, mismatches (point, got, expected) {bad[:8]}")
     emu.call("io_write", {"port": 0xCE, "value": 0x00})
 
 
@@ -1003,6 +1163,7 @@ def run(exe):
         _step_palette_after_dmd0c(emu)
         _step_iorqlog_pulse(emu)
         _step_snapshot_row_counter(emu, tmp)
+        _step_mode700_edges(emu)
         _step_exvram(emu, exe, tmp)
         emu.call("io_write", {"port": 0xCE, "value": 0x00})
         emu.call("io_write", {"port": 0xE0, "value": 0})

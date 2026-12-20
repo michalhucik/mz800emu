@@ -172,6 +172,10 @@ static en_SNAPSHOT_RESULT snap_gdg_save(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_write_uint(w, "row_addr_next", g_gdg.row_addr_next);
         snapshot_xml_write_uint(w, "char_row_next", g_gdg.char_row_next);
         snapshot_xml_close_element(w);
+
+        /* Latch adresy CPU (st_GDG.cpu_vram_addr). Není součástí otisku:
+         * starší záznamy ho neznají a ovlivní jen obraz. */
+        snapshot_xml_write_uint(w, "cpu_vram_addr", g_gdg.cpu_vram_addr);
     }
 #endif
 
@@ -418,6 +422,13 @@ static en_SNAPSHOT_RESULT snap_gdg_load(st_SNAPSHOT_CONTEXT *ctx)
     snapshot_xml_read_uint(r, "tempo_rows", &g_gdg.tempo_rows);
     if (g_gdg.tempo_rows != GDG_TEMPO_DIVIDER_ROWS_LEGACY)
         g_gdg.tempo_rows = GDG_TEMPO_DIVIDER_ROWS;
+#endif
+
+#if MZARCH == 800
+    /* Latch adresy CPU: starší snapshoty klíč nemají, pak 0. */
+    g_gdg.cpu_vram_addr = 0;
+    snapshot_xml_read_uint(r, "cpu_vram_addr", &g_gdg.cpu_vram_addr);
+    g_gdg.cpu_vram_addr &= 0x1fff;
 #endif
 
     /* Synchronizační signály */
