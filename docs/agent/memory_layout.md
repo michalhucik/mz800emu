@@ -105,7 +105,7 @@ Memory-mapped I/O in MZ-700 mode (only when upper ROM is active):
 |---------|----------|
 | `0xE000..0xE003` | 8255 PIO (PA, PB, PC, control word) |
 | `0xE004..0xE007` | 8253 CTC (counter 0, 1, 2, control) |
-| `0xE008` | OUT bit 0 = GATE0 (audio); IN = status register |
+| `0xE008` | OUT bit 0 = GATE0 (audio); IN = status register. MZ-800: only in MZ-700 mode; in MZ-800 mode a write to `0xE000..0xE008` is ignored, reads give `0xFF` and GATE0 is always 1 (the bit keeps its value for the return to MZ-700 mode) |
 
 ## MZ-800 native layout
 

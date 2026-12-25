@@ -252,6 +252,9 @@ def _nmi_with_line(emu, nmi_hex):
     Vrací registry po jednom snímku běhu.
     """
     emu.call("pause")
+    # Režim MZ-700 (po resetu ho jinak zapne až ROM), jen v něm jsou
+    # 8255 a 8253 na 0E000h.
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
     emu.call("mem_write", {"addr": PROG_LINE, "data_hex": PROG_LINE_HEX})
     emu.call("set_register", {"reg": "SP", "value": STACK})
     emu.call("set_register", {"reg": "PC", "value": PROG_LINE})

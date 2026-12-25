@@ -2280,6 +2280,26 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Zápis na mapované porty v režimu MZ-800 (pipe)
+    # -----------------------------------------------------------
+    # Měřicí program tests/data/gate800/gate800.mzf dal na skutečném MZ-800
+    # (2026-12-25): v režimu MZ-800 se zápis na 0E003h, 0E004h a 0E008h
+    # neprovede, bit GATE0 přepnutí režimů přežije.
+    add_test(
+        NAME    mcp_gate800
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gate800.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gate800 PROPERTIES
+        LABELS  "e2e;mcp;pipe;gdg"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gate800 "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Pásky TMZ ve Virtual CMT a načtení MZF ROM na všech platformách (pipe)
     # -----------------------------------------------------------
     # Data v tests/data/cmt/ (kontroluje je unit test cmt_testdata):

@@ -1054,9 +1054,26 @@ uint8_t memory_read_byte_no_se ( uint16_t addr ) {
 #define memory_internal_write_f000_ffff(a) { if ( 0x0f == a ) { if ( ( ! MEMORY_MZ800_MAP_TEST_PROHIBITED ) && ( ! MEMORY_MZ800_MAP_TEST_ROM_E000 ) ) MEMORY_RAM_WRITE_BYTE; return; } }
 
 
+/**
+ * @brief Zápis na 0E000h až 0EFFFh s připojenou horní ROM (synchronní cesta CPU).
+ *
+ * V režimu MZ-700 jde zápis na 0E000h až 0E008h do mapovaných portů (8255,
+ * 8253, bit GATE0 na 0E008h). V režimu MZ-800 (DMD bit 3 = 0) se zápis
+ * neprovede, ani do RAM pod ROM: změřeno na MZ-800 2026-12-25 pro 0E003h,
+ * 0E004h a 0E008h (tests/data/gate800), u ostatních adres podle modelu
+ * netlistu GDG, který v tomto režimu 8255 ani 8253 nevybere. Nad 0E008h
+ * zápis nedělá nic.
+ *
+ * @param addr  Adresa v prostoru CPU, 0E000h až 0EFFFh.
+ * @param value Zapisovaný bajt.
+ * @pre Horní ROM je připojená a není zákaz (testuje volající makro).
+ */
 static inline void memory_internal_write_rom_e000_sync ( uint16_t addr, uint8_t value ) {
 
     if ( addr > 0xe008 ) return;
+
+    /* Režim MZ-800: mapované porty neexistují. */
+    if ( ! GDG_MZ800_DMD_TEST_MZ700 ) return;
 
     mzarch_main_insideop_mreq_e00x ( );
 
@@ -1084,9 +1101,26 @@ static inline void memory_internal_write_rom_e000_sync ( uint16_t addr, uint8_t 
 }
 
 
+/**
+ * @brief Zápis na 0E000h až 0EFFFh s připojenou horní ROM bez synchronizace.
+ *
+ * V režimu MZ-700 jde zápis na 0E000h až 0E008h do mapovaných portů (8255,
+ * 8253, bit GATE0 na 0E008h). V režimu MZ-800 (DMD bit 3 = 0) se zápis
+ * neprovede, ani do RAM pod ROM: změřeno na MZ-800 2026-12-25 pro 0E003h,
+ * 0E004h a 0E008h (tests/data/gate800), u ostatních adres podle modelu
+ * netlistu GDG, který v tomto režimu 8255 ani 8253 nevybere. Nad 0E008h
+ * zápis nedělá nic.
+ *
+ * @param addr  Adresa v prostoru CPU, 0E000h až 0EFFFh.
+ * @param value Zapisovaný bajt.
+ * @pre Horní ROM je připojená a není zákaz (testuje volající makro).
+ */
 static inline void memory_internal_write_rom_e000 ( uint16_t addr, uint8_t value ) {
 
     if ( addr > 0xe008 ) return;
+
+    /* Režim MZ-800: mapované porty neexistují. */
+    if ( ! GDG_MZ800_DMD_TEST_MZ700 ) return;
 
     if ( addr == 0xe008 ) {
         gdg_write_byte ( addr, value );

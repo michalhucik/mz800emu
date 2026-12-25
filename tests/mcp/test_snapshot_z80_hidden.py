@@ -68,8 +68,8 @@ _PROG_Q_END = _PROG + 5
 #: Trvalé INT z CTC2: DI; IM 2; I = 32h; PC2 = 0; CT1 režim 2, N = 2
 #: (CLK1 = HSYNC); CT2 režim 0, N = 1 (OUT2 po dočítání zůstane 1);
 #: PC2 = 1; čekací smyčka DJNZ (INT linka se mezitím aktivuje); EI;
-#: INC C třikrát; JR $. 8253 a 8255 přes 0E003h-0E007h (po resetu je
-#: MZ-800 v režimu MZ-700, porty 0D0h-0D7h tam nejsou připojené).
+#: INC C třikrát; JR $. 8253 a 8255 přes 0E003h-0E007h (MZ-800 do režimu
+#: MZ-700 přepne test, porty 0D0h-0D7h tam nejsou připojené).
 _PROG_INT = bytes.fromhex(
     "F3" "ED5E" "3E32" "ED47"
     "3E04" "3203E0"
@@ -342,6 +342,9 @@ def case_ei_pending_int(emu, snap):
     """Scénář 3: snapshot hned po EI s aktivní linkou INT."""
     emu.call("reset")
     _load_program(emu, _PROG_INT)
+    # MZ-800: režim MZ-700 (po resetu ho jinak zapne až ROM), jen v něm jsou
+    # 8255 a 8253 na 0E000h. Na ostatních strojích port 0CEh nic nedělá.
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
     emu.call("mem_write", {"addr": _IM2_TABLE, "data_hex": "34" * 257})
     emu.call("mem_write", {"addr": _ISR, "data_hex": _ISR_CODE.hex()})
     _step_to(emu, _PROG_INT_EI, 800)

@@ -347,6 +347,8 @@ def goto(emu, t):
 def scenario_goto(emu):
     """Bod 14: emu_replay_goto na ose historie."""
     emu.call("pause")
+    # Režim MZ-700: jen v něm program nastaví 8253 a 8255 na 0E000h.
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
     tt_programs.load(emu, tt_programs.HALT_IM2)
     emu.call("run", {"frames": 60}, timeout=60)
     a, a_parts = point(emu)[:3], parts(emu)
@@ -429,6 +431,8 @@ def same_run(exe, tmp, history, first):
         emu.call("set_speed", {"mode": "max"})
         emu.call("pause")
         if first:
+            # Režim MZ-700: jen v něm program nastaví 8253 a 8255 na 0E000h.
+            emu.call("io_write", {"port": 0xCE, "value": 0x08})
             tt_programs.load(emu, tt_programs.HALT_IM2)
             emu.call("snapshot_save", {"path": str(snap)})
         else:

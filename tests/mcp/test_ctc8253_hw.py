@@ -17,7 +17,7 @@ vidět jen v běžícím stroji:
   3  CTC0 v režimu 0 a GATE0: hradlo v 0 čítání pozastaví, po návratu do 1
      čítač pokračuje od místa zastavení (OUT0 nejde do 1 hned).
 
-Stroj MZ-800 po resetu (režim MZ-700): 8253 a 8255 na 0E003h-0E008h.
+Stroj MZ-800 po resetu, přepnutý do režimu MZ-700: 8253 a 8255 na 0E003h-0E008h.
 Proces běží izolovaně (dočasný ``--cfg-dir``/``--work-dir``); zabíjí se jen
 vlastní PID. Výstup anglicky.
 
@@ -107,6 +107,9 @@ def _run_program(emu, prog, frames, audio=False):
         emu.call("audio_capture_start", {"frames": frames + 5, "events": False, "psg_writes": False,
                                          "reference_wav": False, "sdl_wav": False, "pcm": []})
         emu.call("run", {"frames": 1})
+    # Režim MZ-700 (po resetu ho jinak zapne až ROM), jen v něm jsou
+    # 8255 a 8253 na 0E000h.
+    emu.call("io_write", {"port": 0xCE, "value": 0x08})
     emu.call("mem_write", {"addr": _PROG, "data_hex": prog.hex()})
     emu.call("mem_write", {"addr": _IM2_TABLE, "data_hex": "34" * 257})
     emu.call("mem_write", {"addr": _ISR, "data_hex": _ISR_CODE.hex()})
