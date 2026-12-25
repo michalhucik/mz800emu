@@ -618,6 +618,84 @@ void test_record_refused_while_autotype_runs(void)
 }
 
 
+/* Osa historie i záznam: klávesa okna VKBD jde cestou záznamu a zpět,
+ * klávesa z MCP zůstane ve vkbd_matrix; výsledná matice se přechodem nemění. */
+static void check_effective(uint8_t col2, uint8_t col0, const char *msg)
+{
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(col2, g_pio8255.keyboard_matrix[2] & g_pio8255.vkbd_matrix[2], msg);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(col0, g_pio8255.keyboard_matrix[0] & g_pio8255.vkbd_matrix[0], msg);
+}
+
+static void hold_window_and_mcp_key(void)
+{
+    uint8_t m[10];
+    idle_matrix(m, -1, 0);
+    replay_host_keyboard_submit(m, -1, 0xFF);
+    pio8255_vkbd_matrix_reset();
+    replay_host_vkbd_set(2, 1, true);
+    replay_on_paused();
+    PIO8255_VKBDBIT_RESET(0, 0); /* input_press_key */
+    check_effective(0xFD, 0xFE, "stisk");
+}
+
+void test_window_and_mcp_keys_across_recording(void)
+{
+    char *path = tmp_path("in.mzr");
+    hold_window_and_mcp_key();
+    replay_request_record(path, 5, NULL);
+    replay_on_paused();
+    TEST_ASSERT_EQUAL_INT(REPLAY_MODE_RECORDING, g_replay_mode);
+    check_effective(0xFD, 0xFE, "start záznamu");
+    next_frame();
+    check_effective(0xFD, 0xFE, "snímek záznamu");
+    PIO8255_VKBDBIT_SET(0, 0); /* input_release_key */
+    next_frame();
+    check_effective(0xFD, 0xFF, "puštění z MCP při záznamu");
+    replay_request_stop();
+    replay_on_paused();
+    check_effective(0xFD, 0xFF, "konec záznamu");
+    replay_host_vkbd_set(2, 1, false);
+    replay_on_paused();
+    check_effective(0xFF, 0xFF, "puštění v okně po záznamu");
+
+    /* Klávesa okna stisknutá před záznamem jde pustit i během něj. */
+    hold_window_and_mcp_key();
+    replay_request_record(path, 5, NULL);
+    replay_on_paused();
+    replay_host_vkbd_set(2, 1, false);
+    next_frame();
+    check_effective(0xFF, 0xFE, "puštění v okně při záznamu");
+    PIO8255_VKBDBIT_SET(0, 0);
+    replay_request_stop();
+    replay_on_paused();
+    check_effective(0xFF, 0xFF, "konec druhého záznamu");
+    g_free(path);
+}
+
+void test_window_and_mcp_keys_across_history(void)
+{
+    char err[128] = "";
+    hold_window_and_mcp_key();
+    TEST_ASSERT_NULL(replay_hist_config(1, 0, 0, false, -1, err, sizeof(err)));
+    replay_on_paused();
+    TEST_ASSERT_TRUE_MESSAGE(replay_hist_active(), "osa historie běží");
+    check_effective(0xFD, 0xFE, "start osy");
+    next_frame();
+    check_effective(0xFD, 0xFE, "snímek osy");
+    replay_hist_note_cut("reset");
+    replay_on_paused();
+    check_effective(0xFD, 0xFE, "řez: konec osy a start nové");
+    PIO8255_VKBDBIT_SET(0, 0); /* input_release_key */
+    replay_host_vkbd_set(2, 1, false);
+    next_frame();
+    check_effective(0xFF, 0xFF, "puštění obou kláves po řezu");
+    TEST_ASSERT_NULL(replay_hist_config(0, 0, 0, false, -1, err, sizeof(err)));
+    replay_on_paused();
+    TEST_ASSERT_FALSE(replay_hist_active());
+    check_effective(0xFF, 0xFF, "konec osy");
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -634,6 +712,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_host_joystick_hold_recorded_as_idle);
     RUN_TEST(test_rtc_seconds_before_start);
     RUN_TEST(test_rtc_follows_emulated_time);
+    RUN_TEST(test_window_and_mcp_keys_across_recording);
+    RUN_TEST(test_window_and_mcp_keys_across_history);
     int result = UNITY_END();
 
     char *p = tmp_path("in.mzr");

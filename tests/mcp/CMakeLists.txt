@@ -3472,6 +3472,23 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Klávesa držená z MCP přes zastavení, start a řez osy historie,
+    # krok zpět a záznam vstupů (input_press_key / input_release_key).
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_key_hold
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_key_hold.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_key_hold PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+    )
+    message(STATUS "  tests/mcp: registered mcp_key_hold "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Zpětný Step Over, Step Out a Run to Cursor nad osou historie (pipe):
     # zrcadlo step_over, rekurze, přerušení, triky se zásobníkem, mez.
     # -----------------------------------------------------------

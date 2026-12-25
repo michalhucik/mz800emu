@@ -173,6 +173,9 @@ static uint8_t s_last_kbd[REPLAY_KBD_COLS]; /**< Záznam: poslední zapsaná mat
 static uint8_t s_last_joy[REPLAY_JOY_PORTS]; /**< Záznam: poslední zapsaný stav joysticku. */
 static uint8_t s_play_kbd[REPLAY_KBD_COLS];  /**< Přehrávání: aktuální matice. */
 static uint8_t s_play_joy[REPLAY_JOY_PORTS]; /**< Přehrávání: aktuální stav joysticku. */
+static uint8_t s_fed_kbd[REPLAY_KBD_COLS];   /**< Matice, kterou do `keyboard_matrix` naposledy zapsal záznam, osa nebo přehrávač. */
+static uint8_t s_win_vkbd[REPLAY_KBD_COLS];  /**< Mimo záznam: klávesy ve `vkbd_matrix`, které drží okno VKBD (0 = drží); ostatní patří MCP a startu z kazety. */
+static uint8_t s_hist_vkbd[REPLAY_KBD_COLS]; /**< `vkbd_matrix` při vstupu osy do minulosti (přehrávání ji maže). */
 static bool s_deviated = false;          /**< Přehrávání odchýleno. */
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static bool s_applying = false;          /**< Přehrávač právě provádí uloženou událost `dbg`. */
@@ -423,6 +426,9 @@ void replay_init(void)
 {
     memset(&s_status, 0, sizeof(s_status));
     memset(s_ui_vkbd, 0xFF, sizeof(s_ui_vkbd));
+    memset(s_win_vkbd, 0xFF, sizeof(s_win_vkbd));
+    memset(s_hist_vkbd, 0xFF, sizeof(s_hist_vkbd));
+    memset(s_fed_kbd, 0xFF, sizeof(s_fed_kbd));
     memset(s_host_kbd, 0xFF, sizeof(s_host_kbd));
     replay_cfg_init();
     replay_hist_wake();
@@ -1724,6 +1730,55 @@ static void replay_ui_off_clear_locked(void)
 
 
 /**
+ * @brief Převede klávesy okna VKBD do cesty záznamu (`s_ui_vkbd`).
+ *
+ * Volá se na začátku záznamu a osy historie. Přesune jen klávesy, které drží
+ * okno VKBD (`s_win_vkbd`); klávesy držené z MCP (`input_press_key`, HID
+ * skript) a při startu z kazety zůstanou ve `vkbd_matrix`, protože jejich
+ * uvolnění mění jen ji. Výsledná matice se nezmění: přesunuté klávesy se
+ * hned promítnou do `keyboard_matrix`, jako by je převzal bod B_f.
+ *
+ * @pre Emu vlákno, drží s_lock; `s_host_kbd` už má matici hostitele.
+ */
+static void replay_vkbd_take_locked(void)
+{
+    for (int i = 0; i < REPLAY_KBD_COLS; i++)
+    {
+        /* klávesu okna mohlo mezitím pustit "uvolnit vše" z MCP */
+        uint8_t win = s_win_vkbd[i] | g_pio8255.vkbd_matrix[i];
+        s_ui_vkbd[i] = win;
+        g_pio8255.vkbd_matrix[i] |= (uint8_t)~win;
+        g_pio8255.keyboard_matrix[i] &= win;
+    };
+    memset(s_win_vkbd, 0xFF, sizeof(s_win_vkbd));
+    memcpy(s_fed_kbd, g_pio8255.keyboard_matrix, sizeof(s_fed_kbd));
+}
+
+
+/**
+ * @brief Vrátí klávesy okna VKBD z cesty záznamu do `vkbd_matrix`.
+ *
+ * Opak replay_vkbd_take_locked() na konci záznamu a osy historie. Klávesy
+ * držené z MCP ve `vkbd_matrix` zůstanou. `keyboard_matrix` dostane zpět
+ * jen matici hostitele, jinak by v ní klávesa okna (nebo klávesa
+ * z přehrané minulosti) zůstala stisknutá do dalšího skenu; matici, kterou
+ * mezitím zapsal někdo jiný (načtený snapshot), nemění.
+ *
+ * @pre Emu vlákno, drží s_lock.
+ */
+static void replay_vkbd_give_locked(void)
+{
+    if (memcmp(g_pio8255.keyboard_matrix, s_fed_kbd, sizeof(s_fed_kbd)) == 0)
+    {
+        memcpy(g_pio8255.keyboard_matrix, s_host_kbd, sizeof(s_host_kbd));
+    };
+    for (int i = 0; i < REPLAY_KBD_COLS; i++) g_pio8255.vkbd_matrix[i] &= s_ui_vkbd[i];
+    memcpy(s_win_vkbd, s_ui_vkbd, sizeof(s_win_vkbd));
+    memset(s_ui_vkbd, 0xFF, sizeof(s_ui_vkbd));
+}
+
+
+/**
  * @brief Provede (nebo zahodí) vstupy z UI čekající mimo záznam.
  *
  * Autotype, nové prodlevy autotype, změny okna VKBD a sken klávesnice
@@ -1793,6 +1848,7 @@ static void replay_ui_off_drain(bool apply)
         for (int i = 0; i < REPLAY_KBD_COLS; i++)
         {
             g_pio8255.vkbd_matrix[i] = (uint8_t)((g_pio8255.vkbd_matrix[i] & ~press[i]) | release[i]);
+            s_win_vkbd[i] = (uint8_t)((s_win_vkbd[i] & ~press[i]) | release[i]);
         };
     };
     g_free(at_text);
@@ -1871,6 +1927,7 @@ static void replay_rec_boundary(void)
     if (do_reset) replay_rec_reset(REPLAY_AT_BOUNDARY);
 
     memcpy(g_pio8255.keyboard_matrix, host, sizeof(host));
+    memcpy(s_fed_kbd, host, sizeof(s_fed_kbd));
 #ifdef HAVE_JOY
     if (joy_dev >= 0 && joy_dev < JOY_DEVID_COUNT) g_joy.dev[joy_dev].state = joy_state;
 #else
@@ -2042,7 +2099,7 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
         s_host_joy_dev = s_off_host_joy_dev;
         s_host_joy_state = s_off_host_joy_state;
     };
-    memset(s_ui_vkbd, 0xFF, sizeof(s_ui_vkbd));
+    replay_vkbd_take_locked();
     s_pending_reset = false;
     s_pending_autotype = false;
     g_free(s_pending_autotype_text);
@@ -2104,6 +2161,9 @@ static const char *replay_rec_stop(bool at_boundary, char *errbuf, size_t errsiz
     s_rec = NULL;
     replay_ckpt_end();
     replay_joy_latch(false);
+    g_mutex_lock(&s_lock);
+    replay_vkbd_give_locked();
+    g_mutex_unlock(&s_lock);
     replay_set_mode(REPLAY_MODE_OFF);
     replay_hist_wake();
     replay_publish();
@@ -2206,6 +2266,7 @@ void replay_note_external_write(const char *what)
 static void replay_play_apply_inputs(void)
 {
     memcpy(g_pio8255.keyboard_matrix, s_play_kbd, sizeof(s_play_kbd));
+    memcpy(s_fed_kbd, s_play_kbd, sizeof(s_fed_kbd));
     memset(g_pio8255.vkbd_matrix, 0xFF, sizeof(g_pio8255.vkbd_matrix));
 #ifdef HAVE_JOY
     for (int d = 0; d < REPLAY_JOY_PORTS && d < JOY_DEVID_COUNT; d++)
@@ -3180,9 +3241,7 @@ static bool replay_hist_start(const char *reason, bool at_boundary)
         s_host_joy_dev = s_off_host_joy_dev;
         s_host_joy_state = s_off_host_joy_state;
     };
-    /* klávesy okna VKBD přejdou do cesty záznamu (jako s_ui_vkbd) */
-    memcpy(s_ui_vkbd, g_pio8255.vkbd_matrix, sizeof(s_ui_vkbd));
-    memset(g_pio8255.vkbd_matrix, 0xFF, sizeof(g_pio8255.vkbd_matrix));
+    replay_vkbd_take_locked();
     replay_ui_off_clear_locked();
     replay_ui_hook_refresh_locked();
     g_mutex_unlock(&s_lock);
@@ -3321,6 +3380,7 @@ static uint64_t replay_hist_axis_begin(guint i)
 
 
 static void replay_hist_enter_past(void);
+static void replay_hist_vkbd_restore(void);
 
 
 /**
@@ -3429,10 +3489,9 @@ static void replay_hist_stop_ex(const char *why, en_REPLAY_HIST_STOP mode)
     s_play = NULL;
     replay_joy_latch(false);
     replay_rtc_set_base(NULL, 0);
-    /* klávesy okna VKBD zpět do cesty mimo záznam */
+    if (s_hist_past) replay_hist_vkbd_restore();
     g_mutex_lock(&s_lock);
-    memcpy(g_pio8255.vkbd_matrix, s_ui_vkbd, sizeof(g_pio8255.vkbd_matrix));
-    memset(s_ui_vkbd, 0xFF, sizeof(s_ui_vkbd));
+    replay_vkbd_give_locked();
     g_mutex_unlock(&s_lock);
     s_hist_on = false;
     g_atomic_int_set(&s_hist_on_flag, 0);
@@ -3470,7 +3529,28 @@ static void replay_hist_enter_past(void)
     s_rec = NULL;
     s_deviated = false;
     s_record_count = 0;
+    memcpy(s_hist_vkbd, g_pio8255.vkbd_matrix, sizeof(s_hist_vkbd));
     replay_hist_set_past(true);
+}
+
+
+/**
+ * @brief Vrátí do `vkbd_matrix` klávesy držené z MCP před vstupem do minulosti.
+ *
+ * Přehrávání osy `vkbd_matrix` maže. Vrátí se jen klávesy, které program
+ * drží i v tomto bodě minulosti: výsledná matice se tak uprostřed snímku
+ * nezmění a uvolnění z MCP dál platí. Klávesa stisknutá až později patří
+ * k zahozené budoucnosti. Každá se vrátí jen jednou (`s_hist_vkbd` se
+ * vyprázdní), aby další volání nepřepsalo uvolnění, které přišlo mezitím.
+ *
+ * @pre Emu vlákno, osa v poloze past.
+ */
+static void replay_hist_vkbd_restore(void)
+{
+    uint8_t eff[REPLAY_KBD_COLS];
+    replay_effective_kbd(eff);
+    for (int i = 0; i < REPLAY_KBD_COLS; i++) g_pio8255.vkbd_matrix[i] &= (uint8_t)(s_hist_vkbd[i] | eff[i]);
+    memset(s_hist_vkbd, 0xFF, sizeof(s_hist_vkbd));
 }
 
 
@@ -3513,6 +3593,7 @@ static void replay_hist_go_live(void)
     };
     if (any) replay_ckpt_ring_truncate_after(&s_ckpt, keep);
     else replay_ckpt_ring_clear(&s_ckpt);
+    replay_hist_vkbd_restore();
     memcpy(s_last_kbd, s_play_kbd, sizeof(s_last_kbd));
     memcpy(s_last_joy, s_play_joy, sizeof(s_last_joy));
     s_cmthack_count = (int)s_cmthack_cursor;
@@ -4967,7 +5048,13 @@ bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
         if (cls == REPLAY_DBG_ALLOW) return true;
         bool here = !EMULATOR_TEST_PAUSED || replay_paused_at_boundary();
         if (cls == REPLAY_DBG_FORBIDDEN) s_hist_dbg_cut = replay_hist_forbidden_reason(cmd);
-        else if (!here) s_hist_dbg_cut = "state_changed";
+        else if (!here)
+        {
+            s_hist_dbg_cut = "state_changed";
+            /* Stisk a uvolnění v minulosti musí měnit klávesy držené z MCP,
+             * ne matici vymazanou přehráváním; osa přejde do live až řezem. */
+            if (s_hist_past && cls == REPLAY_DBG_INPUT) replay_hist_vkbd_restore();
+        }
         else if (s_hist_past)
         {
             replay_hist_note_drop("truncated");
@@ -5008,6 +5095,12 @@ void replay_dbg_after(struct st_DBGAPI_CMDRQ *rq, bool was_paused)
         const char *why = s_hist_dbg_cut;
         s_hist_dbg_cut = NULL;
         if (rq->success) replay_hist_note_cut(why);
+        else if (s_hist_past && cls == REPLAY_DBG_INPUT)
+        {
+            /* příkaz selhal, osa zůstává v minulosti: držené klávesy zpět do úschovy */
+            memcpy(s_hist_vkbd, g_pio8255.vkbd_matrix, sizeof(s_hist_vkbd));
+            memset(g_pio8255.vkbd_matrix, 0xFF, sizeof(g_pio8255.vkbd_matrix));
+        };
         return;
     };
 
