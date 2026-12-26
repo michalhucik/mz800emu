@@ -207,7 +207,7 @@ extern "C"
 
         /** row_addr a char_row pro řádek beam_row + 1. Spočítá je
          *  gdg_row_counter_advance() v události MZEVENT_GDG_HBLN_START
-         *  podle DMD v tom okamžiku, převezme gdg_row_counter_enter_row()
+         *  podle režimu na hranách registru DMD před ní, převezme gdg_row_counter_enter_row()
          *  na začátku dalšího řádku. */
         unsigned row_addr_next;
         unsigned char_row_next;
@@ -261,6 +261,11 @@ extern "C"
      * není); přesný okamžik je [neověřeno]. Před prvním řádkem canvasu
      * čítač i řádek znaku vynuluje, jinak se řádek znaku zvětší o 1 mod 8
      * a čítač o 1 v grafice, v režimu MZ-700 jen při přetečení řádku znaku.
+     * Režim se nebere z registru DMD v okamžiku události: čítač stojí jen
+     * tehdy, když režim MZ-700 platil na obou hranách registru DMD ve
+     * sloupcích 756 a 772 (942 a 958 px); zápis DMD s koncem M-cyklu za
+     * sloupcem 786 krok na konci tohoto řádku nemění (C model netlistu GDG,
+     * emu-experiments gdg-fuzz nález N5) [na stroji neměřeno].
      *
      * @pre Emu vlákno; g_gdg.beam_row je řádek, jehož HBLN začíná.
      * @post g_gdg.row_addr_next a g_gdg.char_row_next platí pro řádek

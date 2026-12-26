@@ -176,6 +176,54 @@ static inline unsigned gdg_rows_from_canvas(unsigned row)
 }
 
 
+/**
+ * @name Režim, jak ho vidí čítač adresy řádku
+ *
+ * O kroku čítače na konci řádku nerozhoduje registr DMD v jediném okamžiku.
+ * Podle C modelu netlistu GDG (emu-experiments gdg-fuzz, nález N5, meze po
+ * 1 px) čítač v řádku, který není osmým řádkem znaku, stojí jen tehdy, když
+ * režim MZ-700 platil na hraně registru DMD 942 px (sloupec 756) i na hraně
+ * 958 px (sloupec 772); grafika na kterékoli z nich čítač posune. Proměnné
+ * drží bit MZ-700 registru DMD k těmto dvěma hranám aktuálního řádku.
+ * [Na stroji neměřeno; měření čítače, mz800-knowledge hw-measurement/vysledky.md
+ * oddíly 18 a 19, polohu meze neurčuje.]
+ *
+ * Invariant: mimo okno sloupců 771 až 789 jsou obě rovny bitu MZ-700
+ * registru DMD. Do snapshotu se neukládají, gdg_row_counter_rebuild() je
+ * nastaví podle DMD.
+ * @{
+ */
+static unsigned s_rowcnt_mz700_e756; /**< Bit MZ-700 na hraně registru ve sloupci 756. */
+static unsigned s_rowcnt_mz700_e772; /**< Bit MZ-700 na hraně registru ve sloupci 772. */
+/** @} */
+
+/** Nejzazší konec M-cyklu zápisu DMD (sloupec), který převezme hrana registru ve sloupci 756
+ *  (hrana + GDG_DMD_REG_WR_LEAD). */
+#define GDG_ROWCNT_E756_LAST_E 770u
+/** Totéž pro hranu registru ve sloupci 772. */
+#define GDG_ROWCNT_E772_LAST_E 786u
+
+/**
+ * @brief Promítne zápis DMD do režimu, jak ho vidí čítač adresy řádku.
+ * @param value Nová hodnota DMD.
+ * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu.
+ * @post Zápis s koncem M-cyklu za sloupcem 786 nebo až v dalším řádku krok
+ *       čítače na konci aktuálního řádku nemění.
+ */
+static void gdg_row_counter_dmd_written(uint8_t value)
+{
+    unsigned row;
+    unsigned col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &row);
+    if (row != g_gdg.beam_row)
+        return;
+    unsigned m = (value & REGISTER_DMD_FLAG_MZ700) ? 1u : 0u;
+    if (col <= GDG_ROWCNT_E756_LAST_E)
+        s_rowcnt_mz700_e756 = m;
+    if (col <= GDG_ROWCNT_E772_LAST_E)
+        s_rowcnt_mz700_e772 = m;
+}
+
+
 /* Posun čítače adresy řádku, viz mz800_gdg.h. */
 void gdg_row_counter_advance(void)
 {
@@ -187,7 +235,7 @@ void gdg_row_counter_advance(void)
         return;
     };
     g_gdg.char_row_next = (g_gdg.char_row + 1) & 0x07;
-    if (!(g_gdg.regDMD & REGISTER_DMD_FLAG_MZ700) || (g_gdg.char_row_next == 0))
+    if (!s_rowcnt_mz700_e756 || !s_rowcnt_mz700_e772 || (g_gdg.char_row_next == 0))
     {
         g_gdg.row_addr_next = g_gdg.row_addr + 1;
     }
@@ -204,6 +252,8 @@ void gdg_row_counter_enter_row(void)
     g_gdg.row_addr = g_gdg.row_addr_next;
     g_gdg.char_row = g_gdg.char_row_next;
     g_gdg.row_addr_of_row[g_gdg.beam_row] = (uint16_t)g_gdg.row_addr;
+    /* Nový řádek: čítač vidí režim podle registru DMD. */
+    s_rowcnt_mz700_e756 = s_rowcnt_mz700_e772 = (g_gdg.regDMD & REGISTER_DMD_FLAG_MZ700) ? 1u : 0u;
 }
 
 
@@ -284,6 +334,9 @@ void gdg_geometry_row_start(void)
  *    u změřených hran) [uvnitř rozmezí neověřeno];
  *  - konec borderu: hrana 1102 px (sloupec 916), E <= 930. Na stroji rozmezí
  *    P 1087,5 až 1106,5 px, C model 1102,5 / 1103,5 [uvnitř rozmezí neověřeno].
+ *    Na řádku zkráceném bitem CKSW (g_gdg.row_shrink = 16) leží hrana o 16 px
+ *    dřív, E <= 914 (C model netlistu, emu-experiments gdg-fuzz; na stroji
+ *    neměřeno).
  * Mezistavy uvnitř konce canvasu (zápis kolem 950 až 970 px) se neemulují.
  */
 #define GDG_GEOM_CS_LAST_E 162u
@@ -310,8 +363,14 @@ static void gdg_geometry_dmd_written(uint8_t value)
         g_gdg.geom640_cs = g;
     if (col <= GDG_GEOM_CE_LAST_E)
         g_gdg.geom640_ce = g;
-    if (col <= GDG_GEOM_BE_LAST_E)
+    if (col + g_gdg.row_shrink <= GDG_GEOM_BE_LAST_E)
+    {
+        unsigned old_be = g_gdg.geom640_be;
         g_gdg.geom640_be = g;
+        /* Viditelná část řádku už může být nakreslená se starým koncem borderu. */
+        if (old_be != g)
+            framebuffer_border_end_refresh();
+    }
 }
 
 
@@ -327,6 +386,7 @@ void gdg_row_counter_rebuild(void)
     };
     g_gdg.row_addr = g_gdg.row_addr_of_row[g_gdg.beam_row];
     g_gdg.char_row = gdg_rows_from_canvas(g_gdg.beam_row) & 0x07;
+    s_rowcnt_mz700_e756 = s_rowcnt_mz700_e772 = (unsigned)mode700;
     gdg_row_counter_advance();
 }
 
@@ -535,6 +595,7 @@ static void gdg_write_regDMD(uint8_t value)
      * nakreslený s jinou geometrií pozná framebuffer sám na konci jeho
      * viditelné části (framebuffer_row_geometry_check()). */
     gdg_geometry_dmd_written(value);
+    gdg_row_counter_dmd_written(value);
 
     if (!GDG_MZ800_DMD_TEST_MZ700)
     {

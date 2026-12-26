@@ -109,6 +109,10 @@ extern void framebuffer_update_MZ700_current_screen_row(void);
  * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu DMD. Při přechodu
  *      z režimu MZ-700 jsou paletové registry už po gdg_palette_after_mz700().
  * @post g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED.
+ *
+ * Přepnutí do režimu MZ-700 a zpět na jednom řádku: režim MZ-700 platí jen
+ * mezi oběma místy přepnutí, body před prvním zůstávají v grafice (místo
+ * prvního přepnutí si funkce pamatuje do konce řádku).
  */
 extern void framebuffer_mode700_switch(int x, unsigned new_dmd, int done);
 
@@ -253,34 +257,61 @@ extern void framebuffer_MZ800_reg_write_begin(unsigned lead, int align16);
 extern void framebuffer_MZ800_reg_write_end(void);
 
 /**
- * @brief Body na rozhraní při přepnutí 320x200 / 640x200 uprostřed řádku.
+ * @brief Body na rozhraní při přepnutí mezi grafickými režimy (DMD 00h až 07h) uprostřed řádku.
  *
- * Volá se po framebuffer_MZ800_reg_write_end() u zápisu DMD, který mění jen
- * bit 2 (00h <-> 04h, 02h <-> 06h). Přepnutí platí v buňce k (hranice
- * 340 + 16k px, sloupec 154 + 16k, viz GDG_DMD_WR_LEAD_TICKS); podle C modelu
- * netlistu GDG (emu-experiments hw-fixes/research/sw640/SPEC.md) se mění
- * sloupce 148 + 16k až 153 + 16k:
+ * Volá se po framebuffer_MZ800_reg_write_end() u zápisu DMD mezi režimy
+ * MZ-800. Přepnutí platí v buňce k (hranice 340 + 16k px, sloupec
+ * 154 + 16k, viz GDG_DMD_WR_LEAD_TICKS), ale dekodér barev přejde na nový
+ * režim dřív, než se načte buňka k: posuvné registry všech čtyř rovin nesou
+ * ještě bajty buňky k - 1. Mění se sloupce 148 + 16k až 153 + 16k:
+ * - 320 -> 320 (jiné roviny nebo počet barev): 150 až 153 jsou body 6 a 7
+ *   buňky k - 1 dekódované novým režimem (C model netlistu GDG,
+ *   emu-experiments gdg-fuzz nález N2) [na stroji neměřeno];
  * - 640 -> 320: 148, 149 barva starého režimu pro bit 4 lichého bajtu o buňky
- *   k - 1 (rovina II, v 06h s rovinou IV), 150, 151 nový režim s bity
+ *   k - 1 (rovina II, s rovinou IV), 150, 151 nový režim s bity
  *   (o5, o5, o3_5, o3_5), 152, 153 totéž s bitem 6. Úsek položky 3 je
- *   2 px za každý jedničkový bit o5 a o6 (U19: 00h / FFh 4 px, AAh / 55h
- *   2 px, sedí přesně). Model netlistu dává o jeden posun navíc; varianta
- *   bez něj sedí s měřením (výklad, že na čipu chybí hrana z multiplexeru
- *   hodin, je hypotéza);
- * - 320 -> 640: 148 zůstává, 149 a 150 bity 6 a 7 bajtu roviny I (v 06h
- *   s rovinou III) buňky k - 1 v barvách 640, 151 položka 1 (04h) nebo 3
- *   (06h), od 152 normální 640 buňky k (U19: přechod 2 px černá, 1 px
- *   modrá, sedí).
- * Frame B (bit 0) a přepnutí v první buňce canvasu neověřeno, beze změny.
+ *   2 px za každý jedničkový bit o5 a o6 (U19 pro 04h -> 00h: 00h / FFh 4 px,
+ *   AAh / 55h 2 px, sedí přesně). Model netlistu dává o jeden posun navíc;
+ *   varianta bez něj sedí s měřením (výklad, že na čipu chybí hrana
+ *   z multiplexeru hodin, je hypotéza). Pro ostatní dvojice režimů je totéž
+ *   pravidlo převzaté bez měření;
+ * - 320 -> 640: 148 zůstává, 149 a 150 bity 6 a 7 sudého bajtu (roviny I
+ *   a III) buňky k - 1 v barvách nového režimu, 151 barva dvou jedniček
+ *   (položka 1 v 04h a 05h, 3 v 06h a 07h), od 152 normální 640 buňky k
+ *   (U19 pro 00h -> 04h: přechod 2 px černá, 1 px modrá, sedí; ostatní
+ *   dvojice podle C modelu);
+ * - 640 -> 640 (jiné roviny nebo počet barev): 149 až 151 jsou body 13 až 15
+ *   buňky k - 1 a 152, 153 body 0 a 1 buňky k dekódované novým režimem
+ *   (C model) [na stroji neměřeno].
+ * Platí i pro poslední hranu registru v canvasu (sloupec 788): mění se jen
+ * body buňky 39, buňka k už neexistuje.
+ * Přepnutí v první buňce canvasu neověřeno, beze změny.
  *
  * @param old_dmd DMD před zápisem.
  * @param new_dmd DMD po zápisu.
  * @param lead GDG_DMD_WR_LEAD_TICKS (jako u framebuffer_MZ800_reg_write_begin()).
  * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu; řádek je dokreslený po místo přepnutí.
+ * @post Nedělá nic, pokud je některý z režimů MZ-700 (bit 3) nebo místo přepnutí leží mimo canvas.
  */
 extern void framebuffer_MZ800_resolution_switch(unsigned old_dmd, unsigned new_dmd, unsigned lead);
 
 extern void framebuffer_border_current_row_fill(void);
+
+/**
+ * @brief Opraví konec borderu aktuálního řádku po změně geometrie, která přišla až po jeho nakreslení.
+ *
+ * O konci borderu (1114 px, v režimech 640 1113 px) rozhodne i zápis DMD,
+ * jehož M-cyklus končí až ve sloupcích 928 až 930 (GDG_GEOM_BE_LAST_E), tedy
+ * po uzavření viditelné části řádku. Funkce nastaví poslední bod borderu
+ * podle g_gdg.geom640_be (border, nebo zatemnění) a zapíše geometrii řádku.
+ * C model netlistu GDG (emu-experiments gdg-fuzz, nález N6); na stroji
+ * změřeno jen rozmezí.
+ *
+ * @pre Emu vlákno; g_gdg.geom640_be už má novou hodnotu.
+ * @post Nedělá nic, pokud viditelná část aktuálního řádku ještě není uzavřená
+ *       nebo řádek není vidět.
+ */
+extern void framebuffer_border_end_refresh(void);
 
 /**
  * @brief Nakreslí border a zatemnění všech řádků podle současného DMD, CKSW a barvy borderu.

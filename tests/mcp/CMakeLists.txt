@@ -1224,6 +1224,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_gdg_cksw "
                    "(Python ${Python3_VERSION})")
 
+    # Obraz a čekací takty GDG ve scénářích shodných s C modelem netlistu GDG
+    # (emu-experiments gdg-fuzz): zápisy do registrů GDG a do VRAM v dané
+    # poloze řádku, otisk snímku a délky cyklů. Pipe, bez TCP. Bez binárky 77.
+    add_test(
+        NAME    mcp_gdg_netlist_golden
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gdg_netlist_golden.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gdg_netlist_golden PROPERTIES
+        LABELS  "e2e;mcp;pipe;gdg"
+        TIMEOUT 600
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gdg_netlist_golden "
+                   "(Python ${Python3_VERSION})")
+
     # Chování GDG podle měření analyzátorem na skutečném MZ-800: čtení
     # 0E008h bez bitu CKSW, TEMPO po 228 řádcích, snapshot starší verze
     # drží periodu 229 řádků. Pipe, bez TCP. Bez binárky 77.

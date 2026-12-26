@@ -120,7 +120,7 @@ static inline void gdg_process_events(void)
          * /HSYNC (sloupec 0) a hranice zápisu vychází na stejném místě
          * s přesností půl pixelu. */
         g_gdg.row_shrink = g_gdg.cksw * GDG_CKSW_ROW_SHRINK;
-        /* Čítač adresy řádku pro další řádek podle DMD v tomto okamžiku. */
+        /* Čítač adresy řádku pro další řádek (režim viz gdg_row_counter_advance()). */
         gdg_row_counter_advance();
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
         /* trace-suite hwlog: HBLN start edge (decimovaný). */

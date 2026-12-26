@@ -239,11 +239,27 @@ static unsigned s_row640_done;
  *  Nuluje framebuffer_row_state_reset() na konci řádku a po načtení snapshotu. */
 static unsigned s_row640_row = ~0u;
 
+/** DMD (bity 0 až 2), se kterým se s_row640 naposled kreslil. Po změně režimu uvnitř řádku se
+ *  rozpracovaná buňka načte znovu od začátku bajtu: nový režim může brát jiné roviny. */
+static unsigned s_row640_dmd;
+
 /** Řádek a sloupec canvasu přepnutí 320 -> 640 v aktuálním řádku (framebuffer_MZ800_resolution_switch()):
  *  grafika 640 tam začíná už bodem s indexem sloupce (sloupec framebufferu 152 + x), ne x + 2.
  *  ~0u = v tomto řádku nebylo; nuluje framebuffer_row_state_reset(). */
 static unsigned s_sw640_row = ~0u;
 static unsigned s_sw640_x;
+
+/** Řádek a bod canvasu, od kterého je aktuální řádek nakreslený v režimu MZ-700 po přepnutí
+ *  z grafiky uprostřed řádku (framebuffer_mode700_switch()); body před ním patří grafice a návrat
+ *  do grafiky na témže řádku je nesmí přepsat. ~0u = v tomto řádku se do režimu MZ-700 nepřepnulo;
+ *  nuluje framebuffer_row_state_reset(). */
+static unsigned s_to700_row = ~0u;
+static unsigned s_to700_x;
+
+/** Řádek, ve kterém jsou body 0 a 1 režimu 640 (sloupce 152 a 153) už nakreslené se starou hodnotou
+ *  registru (framebuffer_MZ800_lead640_fill()); další kreslení řádku je nepřepíše. ~0u = žádný;
+ *  nuluje framebuffer_row_state_reset(). */
+static unsigned s_lead640_row = ~0u;
 
 /** Sloupec framebufferu prvního bodu canvasu v režimu 640 (338 px). */
 #define FB_CANVAS640_FIRST_COLUMN ( VIDEO_BEAM_CANVAS_FIRST_COLUMN - 2 )
@@ -392,13 +408,20 @@ static inline void framebuffer_update_MZ700_screen_row ( unsigned beam_row ) {
 
 /**
  * @brief Nakreslí v režimu MZ-700 jen body canvasu @p from až @p to - 1 aktuálního řádku.
- * @param from První bod canvasu (0 až VIDEO_CANVAS_WIDTH).
+ *
+ * V DMD 0Ch až 0Fh leží bod i řádku ve sloupci 152 + i (poloha jako
+ * 640x200, viz framebuffer_DMD0C_row_render()), body @p from až @p to - 1
+ * jsou tedy o 2 sloupce vlevo; sloupce 792 a 793 (pravý border geometrie 640)
+ * se nemění.
+ *
+ * @param from První bod (0 až VIDEO_CANVAS_WIDTH).
  * @param to Bod za posledním (0 až VIDEO_CANVAS_WIDTH).
  */
 static void framebuffer_MZ700_current_row_range ( unsigned from, unsigned to ) {
     if ( from >= to ) return;
+    int shift = ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) ? -2 : 0;
     framebuffer_MZ700_row_render ( g_gdg.beam_row, s_row_tmp );
-    memcpy ( framebuffer_canvas_row ( g_gdg.beam_row ) + from, s_row_tmp + from, to - from );
+    memcpy ( framebuffer_canvas_row ( g_gdg.beam_row ) + (int) from + shift, s_row_tmp + (int) from + shift, to - from );
 }
 
 
@@ -418,14 +441,27 @@ static inline uint8_t framebuffer_color320 ( unsigned dmd, unsigned code ) {
 
 
 /**
- * @brief IGRB bodu režimu 640x200@2 (04h) nebo 640x200@4 (06h) z bitů dvou rovin.
- * @param dmd DMD režimu (bit 1 = 4 barvy).
+ * @brief IGRB bodu režimů 640x200 (04h až 07h) z bitů dvou řetězců rovin.
+ *
+ * 04h: položka z bitu rovin I / II; 05h (frame B): z bitu rovin III / IV;
+ * 06h: bit I / II a bit III / IV jako bity 0 a 1 položky; 07h: bit III / IV
+ * v obou bitech položky (položka 0 nebo 3). Shodné s ustáleným kreslením
+ * framebuffer_MZ800_screen_row_fill_pixels().
+ *
+ * @param dmd DMD režimu (bit 0 = frame B, bit 1 = 4 barvy).
  * @param lo Bit roviny I (sudý bajt) / II (lichý bajt).
- * @param hi Bit roviny III / IV (jen 06h).
+ * @param hi Bit roviny III (sudý bajt) / IV (lichý bajt).
  */
 static inline uint8_t framebuffer_color640 ( unsigned dmd, unsigned lo, unsigned hi ) {
     static const unsigned *const pal[4] = { &g_gdg.regPAL0, &g_gdg.regPAL1, &g_gdg.regPAL2, &g_gdg.regPAL3 };
-    unsigned e = ( lo & 1 ) | ( ( dmd & 0x02 ) ? ( ( hi & 1 ) << 1 ) : 0 );
+    unsigned e;
+    lo &= 1;
+    hi &= 1;
+    if ( dmd & 0x01 ) {
+        e = ( dmd & 0x02 ) ? ( hi | ( hi << 1 ) ) : hi;
+    } else {
+        e = lo | ( ( dmd & 0x02 ) ? ( hi << 1 ) : 0 );
+    };
     return (uint8_t) *pal [ e ];
 }
 
@@ -554,7 +590,38 @@ void framebuffer_update_MZ700_all_rows ( void ) {
 }
 
 
-/* 
+/**
+ * @brief Zatemní část prvního a posledního řádku obrazu, ve které stroj border nekreslí.
+ *
+ * Svislé okno borderu se na stroji otevírá a zavírá uprostřed řádku, ve
+ * sloupci konce canvasu: první řádek obrazu (řádek rastru 22) má border až
+ * od 978 px po sestupné hraně /HSYN (977 px v režimech 640) a poslední
+ * (řádek 309) jen do téhož místa; zbytek obou řádků je zatemnění (mz800-knowledge
+ * hw/08a-video-timing.md, hw-measurement/vysledky.md oddíl 12; C model
+ * netlistu GDG totéž, emu-experiments gdg-fuzz nález N1). Sloupec 0
+ * framebufferu = 186 px, hrana je tedy ve sloupci 792, resp. 791.
+ * O 1 px dřívější hraně rozhoduje u právě kresleného řádku geometrie konce
+ * borderu (g_gdg.geom640_be), u ostatních DMD (hypotéza: který okamžik
+ * rozhoduje při změně režimu uvnitř řádku, se neměřilo).
+ *
+ * @param beam_row Řádek framebufferu; jiný než první a poslední nemění.
+ * @pre Emu vlákno; řádek je ve framebufferu nakreslený.
+ * @post Řádek 0 má sloupce před hranou černé (IGRB 0), poslední řádek sloupce od hrany.
+ */
+static void framebuffer_border_vblank_mask ( unsigned beam_row ) {
+    if ( ( beam_row != 0 ) && ( beam_row != VIDEO_BEAM_DISPLAY_LAST_ROW ) ) return;
+    unsigned g640 = ( beam_row == g_gdg.beam_row ) ? g_gdg.geom640_be : GDG_DMD_IS_GEOM640 ( g_gdg.regDMD );
+    unsigned edge = VIDEO_BEAM_BORDER_RIGHT_FIRST_COLUMN - 2 - ( g640 ? 1u : 0u );
+    uint8_t *p = g_framebuffer.pixels + beam_row * VIDEO_DISPLAY_WIDTH;
+    if ( beam_row == 0 ) {
+        memset ( p, 0x00, edge );
+    } else {
+        memset ( p + edge, 0x00, VIDEO_DISPLAY_WIDTH - edge );
+    };
+}
+
+
+/*
  * 
  * Na konci viditelneho radku zaktualizujeme aktualni radek borderu ve framebufferu.
  * 
@@ -587,6 +654,21 @@ void framebuffer_border_current_row_fill ( void ) {
     if ( end < VIDEO_DISPLAY_WIDTH ) {
         memset ( &p [ end ], 0x00, VIDEO_DISPLAY_WIDTH - end );
     };
+    framebuffer_border_vblank_mask ( beam_row );
+}
+
+
+/* Oprava konce borderu po pozdní změně geometrie, viz mz800_framebuffer.h. */
+void framebuffer_border_end_refresh ( void ) {
+    unsigned beam_row = g_gdg.beam_row;
+    if ( beam_row > VIDEO_BEAM_DISPLAY_LAST_ROW ) return;
+    /* Viditelná část řádku ještě není uzavřená: nakreslí se s novou geometrií sama. */
+    if ( g_gdg.last_updated_border_pixel != VIDEO_BEAM_DISPLAY_LAST_COLUMN + 1 ) return;
+    unsigned end320 = framebuffer_visible_end_of ( g_gdg.row_shrink, 0 );
+    uint8_t *p = g_framebuffer.pixels + beam_row * VIDEO_DISPLAY_WIDTH;
+    p [ end320 - 1 ] = (uint8_t) ( g_gdg.geom640_be ? 0x00 : g_gdg.regBOR );
+    framebuffer_border_vblank_mask ( beam_row );
+    if ( framebuffer_row_geometry_update ( ) ) g_framebuffer.border_changes = SCRSTS_THIS_IS_CHANGED;
 }
 
 
@@ -610,6 +692,7 @@ static void framebuffer_border_repaint ( unsigned beam_row, unsigned col, unsign
 
     if ( ( beam_row <= VIDEO_BEAM_BORDER_TOP_LAST_ROW ) || ( beam_row >= VIDEO_BEAM_BORDER_BOTOM_FIRST_ROW ) ) {
         memset ( &p [ col ], value, end - col );
+        framebuffer_border_vblank_mask ( beam_row );
         return;
     };
     unsigned left_end_col = framebuffer_border_left_end ( beam_row );
@@ -1333,6 +1416,8 @@ static void framebuffer_MZ800_fill_640 ( unsigned from, unsigned last_pixel, uns
         s_row640_done = 0;
     };
     unsigned first = ( ( from == 0 ) && g_gdg.geom640_cs && ( keep == 0 ) ) ? 0 : from + 2;
+    /* Body 0 a 1 už nakreslil zápis do registru se starou hodnotou. */
+    if ( ( first == 0 ) && ( s_lead640_row == beam_row ) ) first = 2;
     /* Po přepnutí 320 -> 640 v tomto řádku začíná režim 640 už ve sloupci
      * 152 + x bodem x (C model netlistu, hw-fixes/research/sw640/SPEC.md). */
     if ( ( s_sw640_row == beam_row ) && ( from == s_sw640_x ) && ( from > 0 ) ) first = from;
@@ -1340,7 +1425,8 @@ static void framebuffer_MZ800_fill_640 ( unsigned from, unsigned last_pixel, uns
     if ( end > VIDEO_CANVAS_WIDTH ) end = VIDEO_CANVAS_WIDTH;
     if ( first < end ) {
         /* Souvislé pokračování, jinak nové načtení od začátku bajtu. */
-        unsigned render_from = ( first == s_row640_done ) ? s_row640_done : ( first & ~15u );
+        unsigned render_from = ( ( first == s_row640_done ) && ( s_row640_dmd == ( g_gdg.regDMD & 0x07u ) ) ) ? s_row640_done : ( first & ~15u );
+        s_row640_dmd = g_gdg.regDMD & 0x07u;
         if ( render_from < end ) {
             unsigned saved = g_gdg.screen_need_update_from;
             g_gdg.screen_need_update_from = render_from;
@@ -1393,11 +1479,12 @@ void framebuffer_MZ800_current_screen_row_fill ( unsigned last_pixel ) {
 }
 
 
-/* Body na rozhraní přepnutí 320 / 640, viz mz800_framebuffer.h. */
+/* Body na rozhraní přepnutí mezi grafickými režimy, viz mz800_framebuffer.h. */
 void framebuffer_MZ800_resolution_switch ( unsigned old_dmd, unsigned new_dmd, unsigned lead ) {
-    if ( ( ( old_dmd ^ new_dmd ) & 0x0c ) != 0x04 ) return;          /* jen 320 <-> 640 v režimu MZ-800 */
-    if ( ( ( old_dmd ^ new_dmd ) & 0x03 ) != 0 ) return;             /* bity 0 a 1 beze změny */
-    if ( old_dmd & 0x01 ) return;                                    /* frame B neověřeno */
+    if ( ( old_dmd | new_dmd ) & REGISTER_DMD_FLAG_MZ700 ) return;   /* jen mezi režimy MZ-800 */
+    old_dmd &= 0x07;
+    new_dmd &= 0x07;
+    if ( old_dmd == new_dmd ) return;
 
     unsigned row;
     unsigned col = gdg_get_beam_pos ( g_gdg.total_elapsed.ticks, &row );
@@ -1405,35 +1492,61 @@ void framebuffer_MZ800_resolution_switch ( unsigned old_dmd, unsigned new_dmd, u
     if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
     if ( col <= lead + VIDEO_BEAM_CANVAS_FIRST_COLUMN ) return;
     unsigned x = ( col - lead - VIDEO_BEAM_CANVAS_FIRST_COLUMN + 15u ) & ~15u;
-    if ( ( x < 16 ) || ( x >= VIDEO_CANVAS_WIDTH ) ) return;
+    /* x == šířka canvasu: poslední hrana registru v canvasu, buňka k už neexistuje. */
+    if ( ( x < 16 ) || ( x > VIDEO_CANVAS_WIDTH ) ) return;
+    unsigned last = ( x == VIDEO_CANVAS_WIDTH );
 
-    /* Bajty buňky c = k - 1 (k = x / 16) téhož řádku VRAM. */
-    unsigned addr = hwscroll_shift_addr ( g_gdg.row_addr_of_row [ row ] * 40u + ( x / 16 ) - 1 );
+    /* Bajty buňky c = k - 1 (k = x / 16) téhož řádku VRAM, roviny I až IV. */
+    unsigned line = g_gdg.row_addr_of_row [ row ] * 40u;
+    unsigned addr = hwscroll_shift_addr ( line + ( x / 16 ) - 1 );
+    const uint8_t b[4] = { g_memoryVRAM_I [ addr ], g_memoryVRAM_II [ addr ], g_memoryVRAM_III [ addr ], g_memoryVRAM_IV [ addr ] };
     uint8_t *p = framebuffer_canvas_row ( row ) + x - 6;              /* sloupec 148 + 16k */
-    unsigned m = old_dmd & 0x02;
+    unsigned n;
 
-    if ( old_dmd & 0x04 ) {
-        /* 640 -> 320: lichý bajt o (rovina II, s rovinou IV v 06h) buňky c. */
-        unsigned o = g_memoryVRAM_II [ addr ], o3 = g_memoryVRAM_IV [ addr ];
-        uint8_t c4 = framebuffer_color640 ( old_dmd, o >> 4, o3 >> 4 );
-        unsigned b5 = ( o >> 5 ) & 1, b5h = ( o3 >> 5 ) & 1, b6 = ( o >> 6 ) & 1, b6h = ( o3 >> 6 ) & 1;
-        uint8_t c5 = framebuffer_color320 ( new_dmd, b5 | ( b5 << 1 ) | ( ( m ? b5h : 0 ) << 2 ) | ( ( m ? b5h : 0 ) << 3 ) );
-        uint8_t c6 = framebuffer_color320 ( new_dmd, b6 | ( b6 << 1 ) | ( ( m ? b6h : 0 ) << 2 ) | ( ( m ? b6h : 0 ) << 3 ) );
-        p[0] = c4; p[1] = c4;
-        p[2] = c5; p[3] = c5;
-        p[4] = c6; p[5] = c6;
+    if ( !( old_dmd & 0x04 ) && !( new_dmd & 0x04 ) ) {
+        /* 320 -> 320: body 6 a 7 buňky c už dekóduje nový režim. */
+        p[2] = p[3] = framebuffer_MZ700_cell_color320 ( new_dmd, b, 6 );
+        p[4] = p[5] = framebuffer_MZ700_cell_color320 ( new_dmd, b, 7 );
         return;
     };
 
-    /* 320 -> 640: sloupec 148 zůstává (bod 5 režimu 320), 149 a 150 bity 6
-     * a 7 bajtu roviny I (s rovinou III v 06h) buňky c v barvách 640, 151
-     * položka 1 (04h) nebo 3 (06h); od 152 normální 640 buňky k. */
-    unsigned i1 = g_memoryVRAM_I [ addr ], i3 = g_memoryVRAM_III [ addr ];
-    p[1] = framebuffer_color640 ( new_dmd, i1 >> 6, i3 >> 6 );
-    p[2] = framebuffer_color640 ( new_dmd, i1 >> 7, i3 >> 7 );
-    p[3] = framebuffer_color640 ( new_dmd, 1, 1 );
-    s_sw640_row = row;
-    s_sw640_x = x;
+    if ( !( old_dmd & 0x04 ) ) {
+        /* 320 -> 640: sloupec 148 zůstává (bod 5 režimu 320), 149 a 150 bity 6
+         * a 7 sudého bajtu buňky c v barvách nového režimu, 151 barva dvou
+         * jedniček; od 152 normální 640 buňky k. */
+        p[1] = framebuffer_color640 ( new_dmd, b[0] >> 6, b[2] >> 6 );
+        p[2] = framebuffer_color640 ( new_dmd, b[0] >> 7, b[2] >> 7 );
+        p[3] = framebuffer_color640 ( new_dmd, 1, 1 );
+        if ( !last ) {
+            s_sw640_row = row;
+            s_sw640_x = x;
+        };
+        return;
+    };
+
+    if ( !( new_dmd & 0x04 ) ) {
+        /* 640 -> 320: bit 4 lichého bajtu buňky c ještě starým režimem přes dva
+         * sloupce, bity 5 a 6 už novým; řetězec rovin I / II dává oba dolní
+         * bity bodu, řetězec III / IV oba horní. */
+        p[0] = p[1] = framebuffer_color640 ( old_dmd, b[1] >> 4, b[3] >> 4 );
+        for ( n = 5; n <= 6; n++ ) {
+            const uint8_t c[4] = { (uint8_t) ( b[1] >> n ), (uint8_t) ( b[1] >> n ), (uint8_t) ( b[3] >> n ), (uint8_t) ( b[3] >> n ) };
+            p [ 2 * n - 8 ] = p [ 2 * n - 7 ] = framebuffer_MZ700_cell_color320 ( new_dmd, c, 0 );
+        };
+        return;
+    };
+
+    /* 640 -> 640: body 13 až 15 buňky c (lichý bajt, bity 5 až 7) a body 0 a 1
+     * buňky k už dekóduje nový režim; zbytek buňky k kreslí
+     * framebuffer_MZ800_fill_640() od začátku bajtu znovu. */
+    for ( n = 5; n <= 7; n++ ) {
+        p [ n - 4 ] = framebuffer_color640 ( new_dmd, b[1] >> n, b[3] >> n );
+    };
+    if ( last ) return;
+    unsigned addr2 = hwscroll_shift_addr ( line + ( x / 16 ) );
+    for ( n = 0; n <= 1; n++ ) {
+        p [ n + 4 ] = framebuffer_color640 ( new_dmd, g_memoryVRAM_I [ addr2 ] >> n, g_memoryVRAM_III [ addr2 ] >> n );
+    };
 }
 
 
@@ -1442,6 +1555,8 @@ void framebuffer_row_state_reset ( void ) {
     s_row640_row = ~0u;
     s_row640_done = 0;
     s_sw640_row = ~0u;
+    s_to700_row = ~0u;
+    s_lead640_row = ~0u;
 }
 
 
@@ -1533,14 +1648,28 @@ void framebuffer_mode700_switch ( int x, unsigned new_dmd, int done ) {
         if ( ux > 0 ) {
             framebuffer_MZ700_current_row_range ( ux, VIDEO_CANVAS_WIDTH );
             g_gdg.mz700_skip_row = row + 1;
+            s_to700_row = row;
+            s_to700_x = ux;
         };
         return;
     };
 
     if ( done ) return;
     /* Z režimu MZ-700: část před místem přepnutí v režimu MZ-700 hned,
-     * grafika od místa přepnutí až s paprskem (paleta zapsaná potom platí). */
-    framebuffer_MZ700_current_row_range ( 0, ux );
+     * grafika od místa přepnutí až s paprskem (paleta zapsaná potom platí).
+     * Začal-li režim MZ-700 až uprostřed tohoto řádku, zůstává před jeho
+     * začátkem grafika, kterou paprsek nakreslil před prvním zápisem. */
+    unsigned from700 = ( s_to700_row == row ) ? s_to700_x : 0u;
+    if ( from700 >= ux ) {
+        /* Oba zápisy převzala táž hrana registru: režim MZ-700 se na řádku
+         * neukáže (hypotéza, v modelu nezkoušeno); grafika se dokreslí od
+         * buňky před místem přepnutí. */
+        s_to700_row = ~0u;
+        g_gdg.screen_need_update_from = ( ux >= 16u ) ? ( ( ux - 16u ) & ~15u ) : 0u;
+        return;
+    };
+    s_to700_row = ~0u;
+    framebuffer_MZ700_current_row_range ( from700, ux );
     framebuffer_MZ700_last_cell ( x, new_dmd );
     g_gdg.screen_need_update_from = ux & ~15u;
     g_gdg.canvas_split_x = ux;
@@ -1549,6 +1678,31 @@ void framebuffer_mode700_switch ( int x, unsigned new_dmd, int done ) {
 
 /** Kam byl řádek nakreslený před vrácením kreslení ve framebuffer_MZ800_reg_write_begin(); 0 = nic. */
 static unsigned s_reg_write_refill_to;
+
+
+/**
+ * @brief Nakreslí body 0 a 1 řádku režimu 640 (sloupce 152 a 153) se současnou hodnotou registrů.
+ *
+ * Canvas režimu 640 začíná o 2 sloupce dřív než mřížka bajtů režimu 320
+ * (sloupec 154). Zápis do palety, jehož změna vychází právě na sloupec 154,
+ * proto nesmí změnit první dva body: paprsek je nakreslil se starou paletou
+ * (C model netlistu GDG, emu-experiments gdg-fuzz nález N16; na stroji
+ * neměřeno).
+ *
+ * @pre Emu vlákno; aktuální řádek je v canvasu; volá se před změnou registru.
+ * @post Nedělá nic mimo režim 640x200 s geometrií 640 na začátku canvasu
+ *       a nic, pokud je z řádku už něco nakreslené nebo část patří režimu MZ-700.
+ */
+static void framebuffer_MZ800_lead640_fill ( void ) {
+    unsigned beam_row = g_gdg.beam_row;
+    if ( ( g_gdg.regDMD & ( REGISTER_DMD_FLAG_SCRW640 | REGISTER_DMD_FLAG_MZ700 ) ) != REGISTER_DMD_FLAG_SCRW640 ) return;
+    if ( !g_gdg.geom640_cs || ( g_gdg.screen_need_update_from != 0 ) || ( g_gdg.canvas_split_x != 0 ) ) return;
+    if ( ( s_row640_row == beam_row ) && ( s_row640_done != 0 ) ) return;
+    s_row640_row = beam_row;
+    s_row640_done = framebuffer_MZ800_screen_row_fill ( beam_row, 2, s_row640 );
+    memcpy ( g_framebuffer.pixels + beam_row * VIDEO_DISPLAY_WIDTH + FB_CANVAS640_FIRST_COLUMN, s_row640, 2 );
+    s_lead640_row = beam_row;
+}
 
 
 /* Začátek zápisu do registru měnícího canvas, viz mz800_framebuffer.h. */
@@ -1563,9 +1717,15 @@ void framebuffer_MZ800_reg_write_begin ( unsigned lead, int align16 ) {
      * místo změny leží v zatemnění nebo v levém borderu, canvas se nemění. */
     if ( row != g_gdg.beam_row ) return;
     if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
-    if ( col <= lead + VIDEO_BEAM_CANVAS_FIRST_COLUMN ) return;
+    if ( col <= lead + VIDEO_BEAM_CANVAS_FIRST_COLUMN ) {
+        /* Změna přesně na začátku mřížky bajtů: v režimu 640 už jsou před ní dva body. */
+        if ( !align16 && ( col == lead + VIDEO_BEAM_CANVAS_FIRST_COLUMN ) ) framebuffer_MZ800_lead640_fill ( );
+        return;
+    };
 
     unsigned x = col - lead - VIDEO_BEAM_CANVAS_FIRST_COLUMN;
+    /* Změna o 1 sloupec dál se v režimu 640 kreslí od téhož sudého bodu. */
+    if ( !align16 && ( x < 2 ) ) framebuffer_MZ800_lead640_fill ( );
     if ( align16 ) x = ( x + 15u ) & ~15u;
     /* Změna na konci canvasu nebo za ním: celý řádek patří staré hodnotě. */
     if ( x > VIDEO_CANVAS_WIDTH ) x = VIDEO_CANVAS_WIDTH;
@@ -1632,6 +1792,12 @@ void framebuffer_border_all_rows_fill ( void ) {
             memset ( p + right_first, g_gdg.regBOR, vis_end - right_first );
         };
         if ( vis_end < VIDEO_DISPLAY_WIDTH ) memset ( p + vis_end, 0x00, VIDEO_DISPLAY_WIDTH - vis_end );
+        /* první a poslední řádek obrazu jsou zčásti zatemnění; hrana podle DMD */
+        if ( ( i == 0 ) || ( i == VIDEO_DISPLAY_HEIGHT - 1 ) ) {
+            unsigned edge = VIDEO_BEAM_BORDER_RIGHT_FIRST_COLUMN - 2 - ( g640 ? 1u : 0u );
+            if ( i == 0 ) memset ( p, 0x00, edge );
+            else memset ( p + edge, 0x00, VIDEO_DISPLAY_WIDTH - edge );
+        };
     };
     /* Všechny řádky teď mají geometrii podle DMD a CKSW. */
     framebuffer_row_geometry_assume_steady ( );
