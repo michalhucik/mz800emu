@@ -29,6 +29,11 @@
 #   souborů s open_files_kind() v src/app/open_files.c. Nástroje macOS
 #   nevolá, běží na všech systémech.
 
+# collect_licenses_py - sběr licencí přibalených DLL pro balík Windows
+#   (tools/collect-licenses.sh) nad dočasným stromem s náhradním pacmanem:
+#   podsložky licencí, knihovna bez balíku, balík bez licencí, úklid starých
+#   licencí. Bez bash vrací 77 (SKIP).
+
 # Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
 # add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
 mz_tests_unicard_net_offline()
@@ -71,6 +76,18 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
     add_test(
+        NAME    collect_licenses_py
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_collect_licenses.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(collect_licenses_py PROPERTIES
+        LABELS           "tools;dist;python"
+        TIMEOUT          120
+        SKIP_RETURN_CODE 77
+        ENVIRONMENT      "PYTHONDONTWRITEBYTECODE=1"
+    )
+    add_test(
         NAME    macos_app_py
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test_macos_app.py
@@ -82,7 +99,7 @@ if(Python3_FOUND)
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     )
 else()
-    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py, check_dist_py and macos_app_py "
+    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py, check_dist_py, collect_licenses_py and macos_app_py "
                    "SKIPPED (Python3 interpreter not found)")
 endif()
 

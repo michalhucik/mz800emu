@@ -341,10 +341,19 @@ def bundle_libraries(program, source, frameworks):
     return done
 
 
-def library_notices(sources):
+#: Licence, které v balíku Homebrew chybí: Homebrew instaluje jen soubory z kořene
+#: zdrojů a licence přibalené knihovny bývá hlouběji (gettext má v kořeni GPL 3
+#: programů, text LGPL knihovny libintl je až v gettext-runtime/intl). Složka má
+#: podsložku pojmenovanou podle balíku, její obsah se přidá k licencím z balíku.
+EXTRA_NOTICES = ROOT / "tools" / "macos_licenses"
+
+
+def library_notices(sources, extra=EXTRA_NOTICES):
     """Najde licence přibalených knihoven v jejich balících Homebrew.
 
-    Vrátí slovník cesta v Resources -> soubor. Knihovna bez nalezené licence je chyba."""
+    K souborům z balíku přidá soubory ze složky extra/<balík> i s podsložkami
+    (viz EXTRA_NOTICES). Vrátí slovník cesta v Resources -> soubor. Knihovna
+    bez nalezené licence je chyba."""
     files = {}
     missing = []
     for source in sources:
@@ -364,6 +373,10 @@ def library_notices(sources):
             missing.append(f"{source} (keg has: {listing})")
         for notice in found:
             files[f"licenses/{keg.parent.name}/{notice.name}"] = notice
+        added = extra / keg.parent.name
+        if added.is_dir():
+            for notice in sorted(p for p in added.rglob("*") if p.is_file()):
+                files[f"licenses/{keg.parent.name}/{notice.relative_to(added).as_posix()}"] = notice
     if missing:
         raise ValueError("Missing library notices: " + ", ".join(missing))
     return files

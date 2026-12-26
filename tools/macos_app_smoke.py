@@ -10,7 +10,9 @@ Každou ze čtyř aplikací spustí z kořene disku (tak ji spouští Finder) a 
   2. nenačetl žádnou knihovnu z Homebrew (DYLD_PRINT_LIBRARIES),
   3. našel své zdroje ve složce Resources (žádná hláška o chybějícím ui_resources),
   4. po ukončení leží nastavení v ~/Library/Application Support/<program>/,
-  5. do aplikace se nic nezapsalo: její podpis dál platí.
+  5. do aplikace se nic nezapsalo: její podpis dál platí,
+  6. každá přibalená knihovna má ve složce Resources/licenses soubor licence a knihovna libintl (balík gettext)
+     text LGPL, který v balíku Homebrew není.
 
 U mz800emu navíc předá soubor MZF přes `open -a`, tedy stejnou cestou jako dvojklik a puštění na ikonu: poprvé
 aplikaci s ním spustí, podruhé ho dostane běžící aplikace. Že emulátor program zavedl, pozná podle jeho těla
@@ -194,6 +196,24 @@ def check_after(program, app, before):
     print(f"  settings in {support}: {', '.join(sorted(p.name for p in support.iterdir()))}")
 
 
+def check_licenses(program, app):
+    """Licence přibalených knihoven: každý balík má aspoň jeden soubor, gettext i text LGPL knihovny libintl."""
+    licenses = app / "Contents" / "Resources" / "licenses"
+    packages = sorted(p for p in licenses.iterdir() if p.is_dir()) if licenses.is_dir() else []
+    if not packages:
+        raise Failure(f"{program}: no licenses of the bundled libraries in {licenses}")
+    listing = []
+    for package in packages:
+        files = sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file())
+        if not files:
+            raise Failure(f"{program}: no license file for the bundled package {package.name}")
+        listing.append(f"{package.name} ({', '.join(files)})")
+    lgpl = licenses / "gettext" / "gettext-runtime" / "intl" / "COPYING.LIB"
+    if (licenses / "gettext").is_dir() and "LESSER GENERAL PUBLIC LICENSE" not in lgpl.read_text(errors="replace")[:200]:
+        raise Failure(f"{program}: the LGPL text of libintl is missing ({lgpl})")
+    return "; ".join(listing)
+
+
 def screenshot(out, name):
     """Snímek obrazovky runneru; když ho systém nepovolí, nic se neděje."""
     subprocess.run(["screencapture", "-x", str(out / name)], capture_output=True)
@@ -288,6 +308,9 @@ def main():
         for index, program in enumerate(PROGRAMS):
             print(f"{program}.app")
             direct_start(folder, out, program, PORT + index)
+            listing = check_licenses(program, folder / f"{program}.app")
+            if index == 0:
+                print(f"::notice::Licenses of the bundled libraries: {listing}")
         print("mz800emu.app, files through open -a")
         open_files(folder, out, "mz800emu", PORT + len(PROGRAMS), first, second)
     except (Failure, OSError, subprocess.CalledProcessError) as error:

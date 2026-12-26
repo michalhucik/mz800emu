@@ -747,6 +747,8 @@ ifeq ($(MZ_PLATFORM),Windows)
 	        echo "  $$bin"; \
 	        bash tools/collect-dlls.sh "$$bin" "$(DIST_DIR)"; \
 	    done
+	@echo "Collecting licenses of the bundled DLLs (tools/collect-licenses.sh)"
+	$(QUIET)bash tools/collect-licenses.sh "$(DIST_DIR)" "$(MZ_TOOLCHAIN_DIR)"
 endif
 	@echo "Checking distribution contents (tools/check_dist.sh)"
 	$(QUIET)bash tools/check_dist.sh package $(DIST_DIR) $(I18N_LOCALE_DIR) \

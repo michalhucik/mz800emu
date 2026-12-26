@@ -28,6 +28,7 @@ import plistlib
 import re
 import struct
 import sys
+import tempfile
 import unittest
 import zlib
 
@@ -179,6 +180,41 @@ class Notices(unittest.TestCase):
         for name in ("README.md", "NEWS", "INSTALL_RECEIPT.json", "sbom.spdx.json", "ChangeLog", "AUTHORS",
                      "TODO.txt", "MITIGATIONS.txt", "lib", "share"):
             self.assertFalse(macos_app.NOTICES.fullmatch(name), name)
+
+    def test_keg_and_extra_files(self):
+        """Licence z kořene balíku, ze složky LICENSES a přidané soubory i s podsložkami."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cellar = tmp / "opt" / "homebrew" / "Cellar"
+            for path, text in (("gettext/1.0/COPYING", "GPL 3"), ("gettext/1.0/README", "readme"),
+                               ("gettext/1.0/lib/libintl.8.dylib", "lib"),
+                               ("glib/2.90.2/LICENSES/LGPL-2.1-or-later.txt", "LGPL"),
+                               ("glib/2.90.2/NEWS", "news"), ("glib/2.90.2/lib/libglib-2.0.0.dylib", "lib")):
+                (cellar / path).parent.mkdir(parents=True, exist_ok=True)
+                (cellar / path).write_text(text)
+            extra = tmp / "extra"
+            (extra / "gettext" / "gettext-runtime" / "intl").mkdir(parents=True)
+            (extra / "gettext" / "gettext-runtime" / "intl" / "COPYING.LIB").write_text("LGPL 2.1")
+            (extra / "unused" / "x").mkdir(parents=True)
+            (extra / "unused" / "x" / "LICENSE").write_text("unused")
+            sources = [cellar / "gettext/1.0/lib/libintl.8.dylib", cellar / "glib/2.90.2/lib/libglib-2.0.0.dylib"]
+            files = macos_app.library_notices(sources, extra)
+            self.assertEqual({k: v.read_text() for k, v in files.items()},
+                             {"licenses/gettext/COPYING": "GPL 3",
+                              "licenses/gettext/gettext-runtime/intl/COPYING.LIB": "LGPL 2.1",
+                              "licenses/glib/LGPL-2.1-or-later.txt": "LGPL"})
+            (cellar / "bare/1.0/lib").mkdir(parents=True)
+            with self.assertRaises(ValueError) as error:
+                macos_app.library_notices([cellar / "bare/1.0/lib/libbare.dylib"], extra)
+            self.assertIn("libbare.dylib", str(error.exception))
+
+    def test_gettext_lgpl(self):
+        """Balík gettext v Homebrew má jen GPL 3; text LGPL knihovny libintl přikládá repozitář."""
+        folder = macos_app.EXTRA_NOTICES / "gettext" / "gettext-runtime"
+        text = (folder / "intl" / "COPYING.LIB").read_text(encoding="utf-8")
+        self.assertIn("GNU LESSER GENERAL PUBLIC LICENSE", text.splitlines()[0])
+        self.assertIn("Version 2.1", text.splitlines()[1])
+        self.assertIn("intl/COPYING.LIB", (folder / "COPYING").read_text(encoding="utf-8"))
 
 
 class Plist(unittest.TestCase):
