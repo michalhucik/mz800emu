@@ -316,6 +316,14 @@ jako na skutečné kartě: data, která program mezitím pošle, karta opakuje a
 zapojení odejdou; když se je nepodaří doručit ani po dvanáctém opakování,
 karta spojení zruší. Nečinné spojení zůstane.
 
+**Časové meze karty běží v čase emulace.** Karta 0.37 čeká na data ze
+serveru cloudu nejdéle 10 s a na odpověď relay nejdéle 15 s; obojí se
+počítá v čase emulovaného počítače, ne podle hodin vašeho počítače. Při
+rychlosti emulace nad 100 % má proto skutečný server na odpověď úměrně
+méně času: v režimu MAX SPEED může z 10 s zbýt jen zlomek sekundy a
+požadavek pak skončí chybou, i když je síť v pořádku. Programy, které
+pracují se sítí, pouštějte v běžné rychlosti.
+
 Co karta pošle do sítě sama a co na pokyn programu:
 
 | Firmware | Kdy | Co |

@@ -351,6 +351,15 @@ the card and leave after plugging in; when they cannot be delivered even
 after the twelfth repetition, the card drops the connection. An idle
 connection stays.
 
+**The time limits of the card run in emulated time.** The card with
+firmware 0.37 waits for data from the cloud server for 10 s at most and
+for the reply of the relay for 15 s at most; both are counted in the time
+of the emulated computer, not by the clock of your computer. With the
+emulation speed above 100 % a real server therefore has proportionally
+less time to answer: in MAX SPEED mode only a fraction of a second may be
+left of the 10 s, and the request then ends with an error even though the
+network is fine. Run programs that use the network at normal speed.
+
 What the card sends into the network on its own and on the program's
 request:
 
