@@ -898,7 +898,7 @@ typedef enum en_DBGAPI_CMD
  * Poslední příkaz v dávce nemá BLOCKING flag — emulátor se vrátí do normálu.
  * ============================================================================ */
 
-#define DBGAPI_CMDFLAG_BLOCKING (1 << 31)
+#define DBGAPI_CMDFLAG_BLOCKING ((int) (1u << 31))
 
 /* Maska pro extrakci příkazu bez flagů */
 #define DBGAPI_CMD_MASK 0x0000FFFF

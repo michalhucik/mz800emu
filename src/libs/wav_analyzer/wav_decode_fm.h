@@ -453,6 +453,9 @@ extern "C" {
      *       2. kopie nehlásí jako další leader.
      * @post Při fsize 0 se tělo nečte ani neověřuje: out_body_result má
      *       crc_status WAV_CRC_NOT_AVAILABLE, ostatní pole nezměněná.
+     * @post Při chybě (mimo WAV_ANALYZER_ERROR_INVALID_PARAM) mají out_header_result
+     *       a out_body_result pole data NULL a data_size 0: volající nic neuvolňuje.
+     *       Ostatní pole výsledků mohou být zčásti vyplněná.
      */
     extern en_WAV_ANALYZER_ERROR wav_decode_fm_decode_mzf (
         const st_WAV_PULSE_SEQUENCE *seq,

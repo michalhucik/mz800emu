@@ -3837,6 +3837,9 @@ int uc3_037_repo_state_load ( st_UNICARD_STATE_R *r ) {
     off = unicard_state_get_u32 ( r );
     g_copy_dst = ( off == STATE_PTR_NULL || off >= sizeof ( MZFrepo.buf_byte ) ) ? NULL : (char*) &MZFrepo.buf_byte[off];
     g_copy_len = unicard_state_get_u32 ( r );
+    /* kus COPY leží v REPODISK a zapisuje se odtud v délce g_copy_len:
+     * větší délka z poškozeného bloku by četla za polem */
+    if ( g_copy_len > COPY_CHUNK ) r->err = 1;
     g_copy_due_ms = unicard_state_get_u64 ( r );
     if ( g_copy_active && ( !g_copy_in.fs || !g_copy_out.fs ) ) g_copy_active = 0;
 
@@ -3868,6 +3871,12 @@ int uc3_037_repo_state_load ( st_UNICARD_STATE_R *r ) {
     g_cfg_count = unicard_state_get_u8 ( r );
     off = unicard_state_get_u32 ( r );
     g_cfg_ptr = ( off == STATE_PTR_NULL || off > sizeof ( REPODISK ) ) ? NULL : &REPODISK[off];
+    /* GETCONFIG: obsah je v REPODISK a cfg_next() v něm čte od g_cfg_pos do
+     * g_cfg_len; běžící proud čte g_cfg_count bajtů od g_cfg_ptr. Hodnoty
+     * z poškozeného bloku by četly za polem (nebo přes NULL). Mez délky je
+     * celé pole (volnější než CFG_FILE_MAX, stačí pro bezpečnost paměti). */
+    if ( ( g_cfg_len > sizeof ( REPODISK ) ) || ( g_cfg_pos > g_cfg_len ) ) r->err = 1;
+    if ( g_cfg_active && ( !g_cfg_ptr || ( 0 == g_cfg_count ) || ( off + g_cfg_count > sizeof ( REPODISK ) ) ) ) r->err = 1;
 
     unicard_state_get_bytes ( r, rkey_buf, sizeof ( rkey_buf ) );
     rkey_r = unicard_state_get_u8 ( r );

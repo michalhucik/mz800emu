@@ -1,10 +1,12 @@
 /**
  * @file   cmt_vstream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.0
+ * @version 2.1.1
  * @brief  Implementace vstream formátu — pulzně-délkové kódování CMT signálu.
  *
  * @par Changelog:
+ * - 2026-12-25: datová oblast roste po mocninách dvou místo realokace po každém
+ *   eventu; při chybě alokace zůstává vstream platný (2.1.1).
  * - 2026-11-10: cmt_vstream_add_value_long() - běh delší než jeden event (2.1.0).
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
  *
@@ -40,6 +42,28 @@
 #include "cmt_vstream.h"
 #include "cmt_bitstream.h"
 #include "cmt_stream.h"
+
+
+/** @brief Nejmenší kapacita datové oblasti vstreamu v bajtech. */
+#define CMT_VSTREAM_MIN_CAPACITY 64
+
+
+/**
+ * @brief Kapacita datové oblasti pro danou velikost.
+ *
+ * Kapacita se neukládá, je funkcí velikosti: nejbližší mocnina dvou, která
+ * velikost pojme (nejméně CMT_VSTREAM_MIN_CAPACITY). Datovou oblast proto smí
+ * alokovat a zvětšovat jen cmt_vstream_new() a cmt_vstream_grow().
+ *
+ * @param size Velikost datové oblasti v bajtech.
+ * @return Kapacita v bajtech; pro size nad 2 GiB 0xFFFFFFFF.
+ */
+static inline uint32_t cmt_vstream_capacity ( uint32_t size ) {
+    uint32_t cap = CMT_VSTREAM_MIN_CAPACITY;
+    if ( size > 0x80000000u ) return 0xffffffffu;
+    while ( cap < size ) cap <<= 1;
+    return cap;
+}
 
 
 /**
@@ -91,7 +115,8 @@ st_CMT_VSTREAM* cmt_vstream_new ( uint32_t rate, en_CMT_VSTREAM_BYTELENGTH min_b
     stream->start_value = value & 1;
     stream->polarity = polarity;
 
-    stream->data = baseui_tools_mem_alloc0 ( min_byte_length );
+    /* kapacita je funkcí velikosti, viz cmt_vstream_capacity() */
+    stream->data = baseui_tools_mem_alloc0 ( cmt_vstream_capacity ( min_byte_length ) );
     if ( !stream->data ) {
         fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, (unsigned) min_byte_length );
         cmt_vstream_destroy ( stream );
@@ -125,6 +150,34 @@ static inline uint32_t cmt_vstream_get_last_event ( st_CMT_VSTREAM *cmt_vstream 
 }
 
 
+/**
+ * @brief Zvětší datovou oblast vstreamu o add bajtů (size se nemění).
+ *
+ * Realokuje jen při překročení kapacity, takže přidání N eventů stojí
+ * O(N) kopírování, ne O(N^2) jako realokace po každém eventu.
+ *
+ * @param cmt_vstream Vstream. Nesmí být NULL.
+ * @param add Počet bajtů, o které volající následně zvýší size.
+ * @return EXIT_SUCCESS; EXIT_FAILURE při chybě alokace nebo přetečení velikosti
+ *         (hlášení na stderr). Při chybě zůstává vstream beze změny a platný.
+ */
+static int cmt_vstream_grow ( st_CMT_VSTREAM *cmt_vstream, uint32_t add ) {
+    if ( add > 0xffffffffu - cmt_vstream->size ) {
+        fprintf ( stderr, "%s():%d: Error: vstream size overflow.\n", __func__, __LINE__ );
+        return EXIT_FAILURE;
+    }
+    uint32_t new_cap = cmt_vstream_capacity ( cmt_vstream->size + add );
+    if ( new_cap == cmt_vstream_capacity ( cmt_vstream->size ) ) return EXIT_SUCCESS;
+    uint8_t *data = baseui_tools_mem_realloc ( cmt_vstream->data, new_cap );
+    if ( !data ) {
+        fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, new_cap );
+        return EXIT_FAILURE;
+    }
+    cmt_vstream->data = data;
+    return EXIT_SUCCESS;
+}
+
+
 /*
  * Zapíše délku posledního eventu (od konce datové oblasti).
  * Pokud hodnota přesáhne kapacitu aktuální šířky, automaticky
@@ -140,9 +193,7 @@ static inline int cmt_vstream_set_last_event ( st_CMT_VSTREAM *cmt_vstream, uint
             return EXIT_SUCCESS;
         } else {
             cmt_vstream->data[pos] = 0xff;
-            cmt_vstream->data = baseui_tools_mem_realloc ( cmt_vstream->data, cmt_vstream->size + sizeof ( uint16_t ) );
-            if ( !cmt_vstream->data ) {
-                fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, cmt_vstream->size + (uint32_t) sizeof ( uint16_t ) );
+            if ( EXIT_SUCCESS != cmt_vstream_grow ( cmt_vstream, (uint32_t) sizeof ( uint16_t ) ) ) {
                 return EXIT_FAILURE;
             }
             cmt_vstream->last_event_byte_length = sizeof ( uint16_t );
@@ -158,9 +209,7 @@ static inline int cmt_vstream_set_last_event ( st_CMT_VSTREAM *cmt_vstream, uint
             return EXIT_SUCCESS;
         } else {
             cmt_vstream_write_u16 ( cmt_vstream->data, pos, (uint16_t) 0xffff );
-            cmt_vstream->data = baseui_tools_mem_realloc ( cmt_vstream->data, cmt_vstream->size + sizeof ( uint32_t ) );
-            if ( !cmt_vstream->data ) {
-                fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, cmt_vstream->size + (uint32_t) sizeof ( uint32_t ) );
+            if ( EXIT_SUCCESS != cmt_vstream_grow ( cmt_vstream, (uint32_t) sizeof ( uint32_t ) ) ) {
                 return EXIT_FAILURE;
             }
             cmt_vstream->last_event_byte_length = sizeof ( uint32_t );
@@ -204,9 +253,7 @@ int cmt_vstream_add_value ( st_CMT_VSTREAM *cmt_vstream, int value, uint32_t cou
     }
 
     /* jiná hodnota — nový event */
-    cmt_vstream->data = baseui_tools_mem_realloc ( cmt_vstream->data, cmt_vstream->size + cmt_vstream->min_byte_length );
-    if ( !cmt_vstream->data ) {
-        fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, cmt_vstream->size + (uint32_t) cmt_vstream->min_byte_length );
+    if ( EXIT_SUCCESS != cmt_vstream_grow ( cmt_vstream, (uint32_t) cmt_vstream->min_byte_length ) ) {
         return EXIT_FAILURE;
     }
 
@@ -228,9 +275,7 @@ int cmt_vstream_add_value ( st_CMT_VSTREAM *cmt_vstream, int value, uint32_t cou
  * @return EXIT_SUCCESS, nebo EXIT_FAILURE při chybě alokace.
  */
 static int cmt_vstream_add_empty_event ( st_CMT_VSTREAM *cmt_vstream ) {
-    cmt_vstream->data = baseui_tools_mem_realloc ( cmt_vstream->data, cmt_vstream->size + cmt_vstream->min_byte_length );
-    if ( !cmt_vstream->data ) {
-        fprintf ( stderr, "%s():%d: Error: can't allocate memory (%u B).\n", __func__, __LINE__, cmt_vstream->size + (uint32_t) cmt_vstream->min_byte_length );
+    if ( EXIT_SUCCESS != cmt_vstream_grow ( cmt_vstream, (uint32_t) cmt_vstream->min_byte_length ) ) {
         return EXIT_FAILURE;
     }
     cmt_vstream->last_set_value = ~cmt_vstream->last_set_value & 1;

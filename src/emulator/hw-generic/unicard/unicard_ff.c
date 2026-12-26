@@ -647,7 +647,11 @@ static FRESULT ff_create_name ( const st_UNICARD_FF *vol, const char **path, uin
         if ( di >= vol->par.max_lfn ) return FR_INVALID_NAME;
         lfn[di++] = wc;
     }
-    while ( *p == '/' || *p == '\\' ) p++;
+    /* Za ukončovací nulou už cesta nepokračuje: oddělovače se přeskakují jen
+     * po oddělovači, jinak by se četl bajt za koncem řetězce. */
+    if ( wc >= ' ' ) {
+        while ( *p == '/' || *p == '\\' ) p++;
+    }
     *path = (const char*) p;
     uint8_t c = ( wc < ' ' ) ? NS_LAST : 0;
 

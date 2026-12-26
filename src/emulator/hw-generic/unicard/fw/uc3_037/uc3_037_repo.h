@@ -170,6 +170,10 @@ extern "C" {
      * @return 0 obnoveno; 1 obnoveno, ale soubor nebo adresář na hostiteli chybí
      *         (zůstal zavřený); -1 poškozený blok.
      * @pre uc3_037_repo_power_on_nowrite() (svazek připojený, nic otevřené).
+     * @note Hodnoty mimo rozsah nastaví `r->err` (volající pak kartu vrátí do
+     *       stavu po zapnutí): stav cloudu, délka kusu COPY nad COPY_CHUNK,
+     *       poloha a délka obsahu GETCONFIG mimo REPODISK a běžící proud
+     *       GETCONFIG bez platného ukazatele a počtu.
      */
     extern int uc3_037_repo_state_load ( st_UNICARD_STATE_R *r );
 

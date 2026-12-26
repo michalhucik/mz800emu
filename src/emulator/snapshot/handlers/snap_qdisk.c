@@ -445,8 +445,11 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
 
             /* Adresa registru */
             unsigned uval;
+            /* REG_addr indexuje Wreg[8] při zápisu řídicího portu; čip má na
+             * číslo registru tři bity (stejná maska jako při zápisu WR0),
+             * větší hodnota z poškozeného snapshotu by zapsala mimo pole */
             if (snapshot_xml_read_uint(r, "REG_addr", &uval))
-                g_qdisk.channel[ch].REG_addr = (en_QDSIO_REGADRR)uval;
+                g_qdisk.channel[ch].REG_addr = (en_QDSIO_REGADRR)(uval & 0x07);
 
             snapshot_xml_leave_element(r); /* channel_N */
         }

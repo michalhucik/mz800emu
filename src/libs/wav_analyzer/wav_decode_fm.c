@@ -1115,7 +1115,14 @@ en_WAV_ANALYZER_ERROR wav_decode_fm_decode_mzf (
 }
 
 
-en_WAV_ANALYZER_ERROR wav_decode_fm_decode_mzf_ex (
+/**
+ * @brief Vlastní dekódování pro wav_decode_fm_decode_mzf_ex().
+ *
+ * Parametry a návratová hodnota jsou stejné jako u wav_decode_fm_decode_mzf_ex().
+ * Na rozdíl od ní smí při chybě nechat v out_header_result->data a
+ * out_body_result->data alokovaná data; uvolní je obal.
+ */
+static en_WAV_ANALYZER_ERROR fm_decode_mzf_impl (
     const st_WAV_PULSE_SEQUENCE *seq,
     const st_WAV_LEADER_INFO *leader,
     const st_WAV_FM_DECODE_OPTIONS *opts,
@@ -1567,4 +1574,35 @@ create_mzf_no_body:
 
     *out_mzf = mzf;
     return WAV_ANALYZER_OK;
+}
+
+
+en_WAV_ANALYZER_ERROR wav_decode_fm_decode_mzf_ex (
+    const st_WAV_PULSE_SEQUENCE *seq,
+    const st_WAV_LEADER_INFO *leader,
+    const st_WAV_FM_DECODE_OPTIONS *opts,
+    st_MZF **out_mzf,
+    st_WAV_DECODE_RESULT *out_header_result,
+    st_WAV_DECODE_RESULT *out_body_result,
+    st_WAV_FM_DECODE_INFO *out_info
+) {
+    en_WAV_ANALYZER_ERROR err = fm_decode_mzf_impl ( seq, leader, opts, out_mzf, out_header_result,
+                                                    out_body_result, out_info );
+    if ( err != WAV_ANALYZER_OK && err != WAV_ANALYZER_ERROR_INVALID_PARAM ) {
+        /*
+         * Hlavička se do výsledku kopíruje dřív, než se hledá tělo. Když tělo
+         * selže, volající výsledek nepoužije a data by nikdo neuvolnil.
+         */
+        if ( out_header_result ) {
+            free ( out_header_result->data );
+            out_header_result->data = NULL;
+            out_header_result->data_size = 0;
+        }
+        if ( out_body_result ) {
+            free ( out_body_result->data );
+            out_body_result->data = NULL;
+            out_body_result->data_size = 0;
+        }
+    }
+    return err;
 }

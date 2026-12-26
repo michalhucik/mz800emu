@@ -199,6 +199,14 @@ static void snap_ramdisk_load_ext(st_SNAPSHOT_CONTEXT *ctx)
 }
 
 
+/**
+ * @brief Načte stav RAM disků z položky `devices/ramdisk.xml` (a obsah z binárních položek).
+ * @param ctx Kontext snapshotu.
+ * @return SNAPSHOT_OK (i bez položky); chyba čtení položky nebo SNAPSHOT_ERR_XML_PARSE.
+ * @post Velikost uživatelského média MZ-1R18 je 0 až RAMDISK_SIZE_16M
+ *       (hodnota mimo rozsah se nepřevezme), buffer jí odpovídá a banka je
+ *       omezená na aktivní médium (ramdisk_fit_buffers_after_load()).
+ */
 static en_SNAPSHOT_RESULT snap_ramdisk_load(st_SNAPSHOT_CONTEXT *ctx)
 {
     /* čekající odpojení overlay (R07) patří stavu před načtením (E22);
@@ -263,7 +271,15 @@ static en_SNAPSHOT_RESULT snap_ramdisk_load(st_SNAPSHOT_CONTEXT *ctx)
             unsigned ini_size = (unsigned)u->size;
             snapshot_xml_read_uint(r, "connected", &u->connected);
             if (snapshot_xml_read_int(r, "type", &ival)) u->type = (en_RAMDISK_TYPE)ival;
-            if (snapshot_xml_read_int(r, "size", &ival)) u->size = (en_RAMDISK_BANKMASK)ival;
+            /* size je maska čísla banky (největší RAMDISK_SIZE_16M = 0FFh) a z ní
+             * se počítá délka bufferu, (size + 1) * 64 KB. Záporná hodnota
+             * z poškozeného snapshotu dá délku 0 (nebo přetečení), ale banku
+             * do 0FFh: přístup mimo buffer. Hodnota mimo 0 až 0FFh se proto
+             * nepřevezme a zůstane velikost z nastavení. */
+            if (snapshot_xml_read_int(r, "size", &ival)) {
+                if (ival >= 0 && ival <= (int)RAMDISK_SIZE_16M) u->size = (en_RAMDISK_BANKMASK)ival;
+                else SNAP_WARN("ramdisk", "RAM disk size %d out of range, keeping the configured size", ival);
+            }
             snapshot_config_pin_ini_value("RAMDISK", "mr1r18_pluged", ini_connected);
             snapshot_config_pin_ini_value("RAMDISK", "mr1r18_type", ini_type);
             snapshot_config_pin_ini_value("RAMDISK", "mr1r18_size", ini_size);

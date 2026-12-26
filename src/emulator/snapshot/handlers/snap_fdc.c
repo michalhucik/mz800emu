@@ -311,6 +311,19 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
  * Load (NEW)
  * ============================================================ */
 
+/**
+ * @brief Načte stav jednoho řadiče (registry, přenos, mechaniky, buffer).
+ * @param ctx       Kontext snapshotu.
+ * @param r         Vstup XML na elementu `fdc_state`.
+ * @param fdc       Řadič.
+ * @param buf_entry Položka se základní částí bufferu.
+ * @param ext_entry Položka s částí bufferu za WD279X_BUFFER_BASE_SIZE.
+ * @return SNAPSHOT_OK, nebo chyba čtení položky.
+ * @post Běžící přenos mimo READ TRACK a WRITE TRACK leží celý v bufferu
+ *       (`buffer_pos + data_counter <= WD279X_BUFFER_SIZE`), jinak je
+ *       zrušený; u WRITE TRACK je `buffer_pos <= WD279X_BUFFER_BASE_SIZE`
+ *       a `data_counter <= WD279X_BUFFER_SIZE`. Platné hodnoty se nemění.
+ */
 static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
                                                  snapshot_xml_reader_t *r,
                                                  st_FDC *fdc, const char *buf_entry, const char *ext_entry)
@@ -344,6 +357,30 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         if (snapshot_xml_read_hex16(r, "buffer_pos", &hval16)) fdc->wd279x.buffer_pos = hval16;
         if (snapshot_xml_read_hex16(r, "data_counter", &hval16)) fdc->wd279x.data_counter = hval16;
         if (snapshot_xml_read_hex16(r, "current_sector_size", &hval16)) fdc->wd279x.current_sector_size = hval16;
+        /* Poloha a zbývající délka přenosu indexují chip->buffer při každém
+         * čtení a zápisu datového portu. Poškozený snapshot je může mít mimo
+         * buffer:
+         *  - READ TRACK (E0h až EFh): poloha je místo v proudu stopy, čtení
+         *    hlídá rt_synth_byte(), nechává se;
+         *  - WRITE TRACK (F0h až FFh): zápis hlídá mez základní části
+         *    bufferu, hodnoty se jen omezí na největší možné;
+         *  - ostatní příkazy: běžící přenos musí celý ležet v bufferu, jinak
+         *    se zruší (stav po resetu čipu: přenos neběží). */
+        {
+            st_WD279X *chip = &fdc->wd279x;
+            const uint8_t cmd = chip->regCOMMAND & 0xF0;
+            if (cmd == 0xF0) {
+                if (chip->buffer_pos > WD279X_BUFFER_BASE_SIZE) chip->buffer_pos = WD279X_BUFFER_BASE_SIZE;
+                if (chip->data_counter > WD279X_BUFFER_SIZE) chip->data_counter = WD279X_BUFFER_SIZE;
+            } else if (cmd != 0xE0 && chip->data_counter > 0
+                       && (chip->buffer_pos > WD279X_BUFFER_SIZE
+                           || chip->data_counter > WD279X_BUFFER_SIZE - chip->buffer_pos)) {
+                SNAP_WARN("fdc", "Data transfer outside the sector buffer (pos 0x%04X, count 0x%04X), transfer cancelled",
+                          chip->buffer_pos, chip->data_counter);
+                chip->buffer_pos = 0;
+                chip->data_counter = 0;
+            }
+        }
 
         if (snapshot_xml_read_int(r, "status_mode", &ival)) {
             fdc->wd279x.status_mode = (en_WD279X_STATUS_MODE)ival;

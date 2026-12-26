@@ -33,7 +33,8 @@ extern "C" {
 
 #include <stdint.h>
 
-#define UNICARD_MGR_V24_MZF_SIZE 5790
+/** @brief Délka pole c_UNICARD_MGR_V24_MZF v bajtech (hlavička MZF 128 B + tělo 5658 B); hlídá _Static_assert v MGR_V24_MZF.c. */
+#define UNICARD_MGR_V24_MZF_SIZE 5786
 
     extern const uint8_t c_UNICARD_MGR_V24_MZF[];
 

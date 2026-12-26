@@ -221,7 +221,7 @@ static void apply_delta(st_GIDE_RTC *r, int64_t delta)
  * zmrazení. Rozdíl 0 číslice nemění.
  * @param r Hodiny.
  */
-static void sync(st_GIDE_RTC *r)
+static void rtc_sync(st_GIDE_RTC *r)
 {
     if (is_frozen(r))
         return;
@@ -236,7 +236,7 @@ static void sync(st_GIDE_RTC *r)
 /**
  * @brief Nastaví řídicí bity D a F a provede přechody (uvolnění HOLD, STOP, RESET).
  *
- * Předpoklad: volající už provedl @ref sync podle starého stavu.
+ * Předpoklad: volající už provedl @ref rtc_sync podle starého stavu.
  * HOLD 1 -> 0 přičte 1 s, pokud od zmrazení uplynula aspoň jedna sekunda zdroje
  * a není nastaven STOP ani RESET (ani před, ani po změně; manuál: zadržená
  * inkrementace se doplní jednou). Uvolnění STOP nebo RESET nic nedohání.
@@ -286,7 +286,7 @@ void gide_rtc_init(st_GIDE_RTC *r, gide_rtc_now_cb now, void *user)
 
 void gide_rtc_reset(st_GIDE_RTC *r)
 {
-    sync(r);
+    rtc_sync(r);
     apply_ctl(r, (uint8_t)(r->cd & ~GIDE_RTC_D_HOLD), (uint8_t)(r->cf & ~GIDE_RTC_F_RESET));
 }
 
@@ -316,7 +316,7 @@ static uint8_t reg_value(const st_GIDE_RTC *r, unsigned reg)
 uint8_t gide_rtc_read(st_GIDE_RTC *r, unsigned reg)
 {
     reg &= 0x0F;
-    sync(r);
+    rtc_sync(r);
     return reg_value(r, reg);
 }
 
@@ -324,7 +324,7 @@ void gide_rtc_write(st_GIDE_RTC *r, unsigned reg, uint8_t v)
 {
     reg &= 0x0F;
     v &= 0x0F;
-    sync(r);
+    rtc_sync(r);
     if (reg < GIDE_RTC_DIGITS) {
         r->digit[reg] = (uint8_t)(v & k_digit_mask[reg]);
     } else if (reg == 0xD) {

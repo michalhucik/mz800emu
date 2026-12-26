@@ -8,6 +8,8 @@
  * Licence: GPLv3
  */
 
+#include <stdint.h>
+
 #include "mztest.h"
 #include "debugger/bp_expr.h"
 #include "debugger/breakpoints.h"
@@ -236,6 +238,44 @@ void test_div_by_zero_returns_zero ( void ) {
     /* Tolerantní eval - dělení nulou = 0 (NEcrash). */
     TEST_ASSERT_EQUAL_INT32 ( 0, eval_simple ( "10 / 0" ) );
     TEST_ASSERT_EQUAL_INT32 ( 0, eval_simple ( "10 % 0" ) );
+}
+
+
+/* Hluboké vnoření a příliš dlouhý výraz se odmítnou (rekurze by přetekla zásobník). */
+void test_nesting_and_length_limits ( void ) {
+    char errbuf[128];
+    static char src[70000];
+
+    /* 60 závorek projde */
+    memset ( src, '(', 60 ); src[60] = '1'; memset ( src + 61, ')', 60 ); src[121] = 0;
+    bp_expr_t *e = bp_expr_parse ( src, errbuf, sizeof ( errbuf ) );
+    TEST_ASSERT_NOT_NULL ( e );
+    bp_expr_free ( e );
+
+    /* 2000 závorek ne */
+    memset ( src, '(', 2000 ); src[2000] = '1'; memset ( src + 2001, ')', 2000 ); src[4001] = 0;
+    TEST_ASSERT_NULL ( bp_expr_parse ( src, errbuf, sizeof ( errbuf ) ) );
+
+    /* 2000 unárních minus ne */
+    memset ( src, '-', 2000 ); src[2000] = '1'; src[2001] = 0;
+    TEST_ASSERT_NULL ( bp_expr_parse ( src, errbuf, sizeof ( errbuf ) ) );
+
+    /* řetěz 30 000 sčítání je delší než mez délky */
+    for ( int i = 0; i < 30000; i++ ) { src[2 * i] = '1'; src[2 * i + 1] = '+'; };
+    src[60000] = '1'; src[60001] = 0;
+    TEST_ASSERT_NULL ( bp_expr_parse ( src, errbuf, sizeof ( errbuf ) ) );
+}
+
+
+void test_arith_overflow_wraps ( void ) {
+    /* Přetečení se ořízne na 32 bitů; INT32_MIN / -1 nesmí shodit proces. */
+    TEST_ASSERT_EQUAL_INT32 ( INT32_MIN, eval_simple ( "0x7FFFFFFF + 1" ) );
+    TEST_ASSERT_EQUAL_INT32 ( INT32_MAX, eval_simple ( "(1 << 31) - 1" ) );
+    TEST_ASSERT_EQUAL_INT32 ( 0, eval_simple ( "0x10000 * 0x10000" ) );
+    TEST_ASSERT_EQUAL_INT32 ( INT32_MIN, eval_simple ( "(1 << 31) / -1" ) );
+    TEST_ASSERT_EQUAL_INT32 ( 0, eval_simple ( "(1 << 31) % -1" ) );
+    TEST_ASSERT_EQUAL_INT32 ( INT32_MIN, eval_simple ( "-(1 << 31)" ) );
+    TEST_ASSERT_EQUAL_INT32 ( 1215752191, eval_simple ( "99999999999" ) );
 }
 
 
@@ -966,6 +1006,8 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_unary );
     RUN_TEST ( test_shifts );
     RUN_TEST ( test_div_by_zero_returns_zero );
+    RUN_TEST ( test_arith_overflow_wraps );
+    RUN_TEST ( test_nesting_and_length_limits );
 
     /* Short-circuit && / || */
     RUN_TEST ( test_logical_and_basic );

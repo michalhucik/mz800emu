@@ -1,3 +1,13 @@
+	- BUGFIX: Debugger - výraz breakpointu s tisíci vnořených závorek nebo operátorů, například z poškozeného souboru .bpt, mohl emulátor shodit (i ve verzi 2.0.8). Výraz může mít nově nejvýš 4096 znaků a 64 úrovní vnoření závorek a unárních operátorů; delší nebo hlubší se odmítne s chybou.
+	
+	- BUGFIX: Debugger - výraz v podmínce nebo akci breakpointu, který dělil nejmenší 32bitové číslo číslem -1, například (1 << 31) / -1 nebo se zbytkem % -1, shodil emulátor (i ve verzi 2.0.8). Nově se výsledek ořízne na 32 bitů, stejně jako u sčítání, odčítání a násobení, která přetečou.
+	
+	- BUGFIX: Souborové dialogy - panel s informacemi o souboru MZF četl u souboru kratšího než 128 bajtů data za jeho koncem a ukázal náhodné hodnoty; emulátor při tom mohl spadnout (i ve verzi 2.0.8). Stačilo takový soubor v dialogu označit. Nově se u něj zobrazí jen velikost.
+	
+	- BUGFIX: Unicard - soubor správce karty, který emulátor zakládá na SD kartě pro firmware uc1, měl na konci 4 bajty navíc (i ve verzi 2.0.8). Nově má délku podle hlavičky MZF. Už založený soubor se nemění.
+	
+	- BUGFIX: Snapshoty - poškozený nebo ručně upravený snapshot s hodnotami mimo rozsah (PSG, MemExt, Z80 PIO, FDC, Quick Disk, GDG, RAM disk, Unicard 0.37) mohl po načtení zapsat nebo číst mimo paměť emulátoru a shodit ho (i ve verzi 2.0.8). Nově se takové hodnoty při načtení opraví na platné nebo se stav daného zařízení nepřevezme.
+	
 	- Rychlost - emulace v režimu MAX SPEED je na MZ-800 o 73 až 84 % rychlejší (měřeno na pěti programech), na MZ-700 PAL o 26 % a na MZ-1500 o 112 % (monitor v klidu). Chování emulace se nemění.
 	
 	- BUGFIX: MCP - emulátor spuštěný v režimu --mcp-pipe (tak ho pouští i obal mcp_server.py) trvale vytěžoval jedno jádro procesoru, i když emulace stála nebo běžela běžnou rychlostí (i ve verzi 2.0.8). Hlavní vlákno se bez okna točilo naprázdno. Nově čeká na události stejně jako v režimu --headless.

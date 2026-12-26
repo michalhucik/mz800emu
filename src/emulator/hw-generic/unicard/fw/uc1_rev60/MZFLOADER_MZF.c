@@ -25,6 +25,8 @@
 
 #include <stdint.h>
 
+#include "MZFLOADER_MZF.h"
+
 
 
 
@@ -123,3 +125,6 @@ const uint8_t c_UNICARD_MZFLOADER_MZF [] = {
                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x45, 0x52, 0x52, 0x4f, 0x52, 0x21,
                                       0x0d
 };
+
+/* Konstanta délky se používá při převodu pole do obrazu MZQ: musí sedět na bajt. */
+_Static_assert ( sizeof ( c_UNICARD_MZFLOADER_MZF ) == UNICARD_MZFLOADER_MZF_SIZE, "UNICARD_MZFLOADER_MZF_SIZE must match the array size" );

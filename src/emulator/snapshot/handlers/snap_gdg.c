@@ -299,6 +299,19 @@ static void snap_gdg_event_resync(void)
     g_gdg.event.ticks = gdg_get_event_ticks(g_gdgevent[MZEVENT_GDG_SCREEN_ROW_END].event_column);
 }
 
+/**
+ * @brief Načte stav GDG z položky `hw/gdg.xml`.
+ * @param ctx Kontext snapshotu.
+ * @return SNAPSHOT_OK; chyba čtení položky, SNAPSHOT_ERR_XML_PARSE, nebo
+ *         SNAPSHOT_ERR_CORRUPTED (řádek paprsku nebo časování CKSW mimo
+ *         rozsah) - stav GDG je pak přepsaný jen zčásti.
+ * @post Hodnoty, které indexují framebuffer nebo VRAM, jsou v rozsahu:
+ *       `beam_row < VIDEO_SCREEN_HEIGHT`, `screen_need_update_from <=
+ *       VIDEO_CANVAS_WIDTH`, `last_updated_border_pixel <=
+ *       VIDEO_BEAM_DISPLAY_LAST_COLUMN + 1` (obě polohy mimo rozsah se
+ *       nahradí 0), na MZ-800 i čítač adresy řádku. Platné hodnoty se
+ *       nemění.
+ */
 static en_SNAPSHOT_RESULT snap_gdg_load(st_SNAPSHOT_CONTEXT *ctx)
 {
     /* Zkrácení řádků bitem CKSW ve stavu před načtením: rozhoduje o termínu
@@ -447,6 +460,19 @@ static en_SNAPSHOT_RESULT snap_gdg_load(st_SNAPSHOT_CONTEXT *ctx)
                             &g_gdg.screen_need_update_from);
     snapshot_xml_read_uint(r, "last_updated_border_pixel",
                             &g_gdg.last_updated_border_pixel);
+    /* Obě polohy jsou sloupce aktuálního řádku framebufferu a kreslení
+     * z nich počítá délku (memset do konce řádku, dokreslení canvasu):
+     * hodnota za koncem řádku z poškozeného snapshotu by zapsala mimo
+     * framebuffer. Nahradí se stavem na začátku řádku (0), řádek se pak
+     * nakreslí celý znovu. */
+    if (g_gdg.screen_need_update_from > VIDEO_CANVAS_WIDTH) {
+        SNAP_WARN("gdg", "screen_need_update_from %u out of range, resetting to 0", g_gdg.screen_need_update_from);
+        g_gdg.screen_need_update_from = 0;
+    }
+    if (g_gdg.last_updated_border_pixel > VIDEO_BEAM_DISPLAY_LAST_COLUMN + 1) {
+        SNAP_WARN("gdg", "last_updated_border_pixel %u out of range, resetting to 0", g_gdg.last_updated_border_pixel);
+        g_gdg.last_updated_border_pixel = 0;
+    }
 
 #if MZARCH == 1500
     /* MZ-1500 specifické: barevná paleta */

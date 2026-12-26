@@ -119,3 +119,11 @@ mz_add_test(snapshot-ide8
     SOURCES  test_snapshot_ide8.c
     LABELS   "emu;snapshot"
 )
+
+# Hodnoty mimo rozsah ve snapshotu: pole, která indexují paměť (PSG, MemExt,
+# Z80 PIO, FDC, Quick Disk, GDG, RAM disk), jsou po načtení v bezpečném rozsahu.
+mz_add_test(snapshot-sanitize
+    TYPE     EMU
+    SOURCES  test_snapshot_sanitize.c
+    LABELS   "emu;snapshot"
+)

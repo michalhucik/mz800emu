@@ -26,6 +26,8 @@
 
 #include <stdint.h>
 
+#include "MGR_V24_MZF.h"
+
 
 
 
@@ -394,3 +396,6 @@ const uint8_t c_UNICARD_MGR_V24_MZF [] = {
                                       0x30, 0x2e, 0x63, 0x66, 0x67, 0x0d, 0x0d, 0x00, 0x00, 0x00
 };
 
+
+/* Konstanta délky se používá při zápisu pole na SD kartu: musí sedět na bajt. */
+_Static_assert ( sizeof ( c_UNICARD_MGR_V24_MZF ) == UNICARD_MGR_V24_MZF_SIZE, "UNICARD_MGR_V24_MZF_SIZE must match the array size" );

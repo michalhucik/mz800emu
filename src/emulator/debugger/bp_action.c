@@ -1184,6 +1184,8 @@ static bool parse_if_stmt ( const char *args_str,
     if ( !parse_stmt ( then_buf, child, errbuf, errbuf_size ) ) {
         free ( then_buf );
         bp_expr_free ( cond );
+        /* neúspěšný rozbor mohl část příkazu už alokovat */
+        bp_action_stmt_free_inner ( child );
         free ( child );
         return false;
     };
@@ -1207,6 +1209,7 @@ static bool parse_if_stmt ( const char *args_str,
             return ac_err ( errbuf, errbuf_size, "out of memory" );
         };
         if ( !parse_stmt ( else_src, else_child, errbuf, errbuf_size ) ) {
+            bp_action_stmt_free_inner ( else_child );
             free ( else_child );
             bp_action_stmt_free_inner ( child );
             free ( child );
@@ -1431,6 +1434,8 @@ bp_action_t* bp_action_parse ( const char *source,
         bp_action_stmt_t s;
         memset ( &s, 0, sizeof ( s ) );
         if ( !parse_stmt ( stmt_src, &s, errbuf, errbuf_size ) ) {
+            /* neúspěšný rozbor mohl část příkazu už alokovat (řetězec, výrazy) */
+            bp_action_stmt_free_inner ( &s );
             free ( stmt_src );
             bp_action_free ( act );
             return NULL;
@@ -1762,15 +1767,20 @@ static int find_bp_id_by_name ( const char *name ) {
 /**
  * @brief Aplikuje var_assign_op na current+rhs, vrátí novou hodnotu.
  *
- * Dělení nulou → 0 (= konzistentní s bp_expr eval).
+ * Dělení nulou → 0 (= konzistentní s bp_expr eval). Sčítání, odčítání,
+ * násobení a dělení -1 se počítají bez znaménka a oříznou na 32 bitů.
  */
 static int32_t apply_var_op ( var_assign_op_t op, int32_t cur, int32_t rhs ) {
     switch ( op ) {
         case VA_SET: return rhs;
-        case VA_ADD: return cur + rhs;
-        case VA_SUB: return cur - rhs;
-        case VA_MUL: return cur * rhs;
-        case VA_DIV: return ( rhs == 0 ) ? 0 : cur / rhs;
+        /* bez znaménka a oříznuto na 32 bitů, jako bp_expr eval */
+        case VA_ADD: return (int32_t) ( (uint32_t) cur + (uint32_t) rhs );
+        case VA_SUB: return (int32_t) ( (uint32_t) cur - (uint32_t) rhs );
+        case VA_MUL: return (int32_t) ( (uint32_t) cur * (uint32_t) rhs );
+        case VA_DIV:
+            if ( rhs == 0 ) return 0;
+            if ( rhs == -1 ) return (int32_t) ( 0u - (uint32_t) cur );  /* INT32_MIN / -1 by shodilo proces */
+            return cur / rhs;
         case VA_SHL: return (int32_t) ( (uint32_t) cur << ( rhs & 31 ) );
         case VA_SHR: return (int32_t) ( (uint32_t) cur >> ( rhs & 31 ) );
         case VA_AND: return cur & rhs;

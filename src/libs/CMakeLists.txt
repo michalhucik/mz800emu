@@ -50,7 +50,7 @@ mz_add_lib(mzlib_vram_sim         SOURCES vram_sim/vram_sim.c
 mz_add_lib(mzlib_mz_vcode         SOURCES mz_vcode/mz_vcode.c)
 mz_add_lib(mzlib_mzglyphs         SOURCES mzglyphs/mzglyphs.c)
 mz_add_lib(mzlib_wav              SOURCES wav/wav.c
-                                  DEPS    mz::glib)
+                                  DEPS    mz::glib mzlib_generic_driver mzlib_endianity)
 mz_add_lib(mzlib_avirec           SOURCES avirec/zmbv_enc.c
                                   avirec/avi_writer.c
                                   DEPS    ZLIB::ZLIB)
@@ -64,7 +64,7 @@ mz_add_lib(mzlib_cfgfile          SOURCES cfgfile/cfgelement.c
 mz_add_lib(mzlib_cmt_stream       SOURCES cmt_stream/cmt_bitstream.c
                                           cmt_stream/cmt_stream.c
                                           cmt_stream/cmt_vstream.c
-                                  DEPS    mz::glib mzlib_wav)
+                                  DEPS    mz::glib mzlib_wav mzlib_generic_driver)
 
 mz_add_lib(mzlib_cmtspeed         SOURCES cmtspeed/cmtspeed.c)
 
@@ -111,10 +111,12 @@ mz_add_lib(mzlib_mz1p16           SOURCES ../emulator/hw-generic/mz1p16/mz1p16_r
 # Souborové formáty
 # ----------------------------------------------------------------------------
 mz_add_lib(mzlib_dsk              SOURCES dsk/dsk.c
-                                          dsk/dsk_tools.c)
+                                          dsk/dsk_tools.c
+                                  DEPS    mzlib_generic_driver)
 
 mz_add_lib(mzlib_mzf              SOURCES mzf/mzf.c
-                                          mzf/mzf_tools.c)
+                                          mzf/mzf_tools.c
+                                  DEPS    mzlib_generic_driver mzlib_endianity mzlib_sharpmz_ascii)
 
 # Quick Disk: obrazy MZQ a QDF (jádro, rozbor stopy, MZQ, QDF, převody, soubory); čisté C nad generic_driver a mzf.
 mz_add_lib(mzlib_qd               SOURCES qd/qd.c
@@ -124,10 +126,11 @@ mz_add_lib(mzlib_qd               SOURCES qd/qd.c
                                   DEPS    mzlib_generic_driver mzlib_mzf)
 
 mz_add_lib(mzlib_mztape           SOURCES mztape/mztape.c
-                                  DEPS    mzlib_mzf mzlib_cmt_stream)
+                                  DEPS    mzlib_mzf mzlib_cmt_stream mzlib_generic_driver mzlib_cmtspeed
+                                          mzlib_endianity)
 
 mz_add_lib(mzlib_zxtape           SOURCES zxtape/zxtape.c
-                                  DEPS    mzlib_cmt_stream)
+                                  DEPS    mzlib_cmt_stream mzlib_cmtspeed)
 
 # ----------------------------------------------------------------------------
 # TapeMZ: TZX/TMZ, kodeky mzcmt_*, analyzátor WAV, přehrávač TMZ

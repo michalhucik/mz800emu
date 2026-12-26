@@ -137,6 +137,9 @@ bus latch there. For the value the CPU would read now use `emu_bus_peek`
 
 Notes:
 - Division / modulo by zero -> 0 (tolerant, no exception).
+- Arithmetic wraps to the low 32 bits on overflow.
+- An expression is limited to 4096 characters and 64 levels of nested
+  parentheses and unary operators; anything beyond is a parse error.
 - Shift count masked to 5 bits.
 - Single `=` rejected with parser error.
 - Short-circuit is useful to guard memory reads: `HL >= 0x8000 && [HL] == 0xFF`.

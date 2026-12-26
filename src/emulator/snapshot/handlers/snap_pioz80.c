@@ -103,6 +103,15 @@ static en_SNAPSHOT_RESULT snap_pioz80_save(st_SNAPSHOT_CONTEXT *ctx)
 }
 
 
+/**
+ * @brief Načte stav Z80 PIO z položky `hw/pioz80.xml`.
+ * @param ctx Kontext snapshotu.
+ * @return SNAPSHOT_OK; chyba čtení položky nebo SNAPSHOT_ERR_XML_PARSE.
+ * @post `interrupt_port_id` a `icena_event_port_id` jsou PIOZ80_PORT_A,
+ *       PIOZ80_PORT_B nebo PIOZ80_PORT_NONE; přerušení v obsluze a čekající
+ *       událost ICENA bez platného portu se zruší; `icena_event.event_name`
+ *       je vždy MZEVENT_PIOZ80. Platné hodnoty se nemění.
+ */
 static en_SNAPSHOT_RESULT snap_pioz80_load(st_SNAPSHOT_CONTEXT *ctx)
 {
     char *xml = NULL;
@@ -158,6 +167,28 @@ static en_SNAPSHOT_RESULT snap_pioz80_load(st_SNAPSHOT_CONTEXT *ctx)
             g_pioz80.icena_event_port_id = (en_PIOZ80_PORT_ID)uval;
         snapshot_xml_leave_element(r);
     }
+
+    /* Čísla portů indexují g_pioz80.port[] (návrat z přerušení, odložená
+     * událost ICENA): hodnota mimo A, B a NONE z poškozeného snapshotu se
+     * nahradí NONE a s ní se zruší i to, co by na port sáhlo - stav jako
+     * po resetu čipu. */
+    if (g_pioz80.interrupt_port_id != PIOZ80_PORT_A && g_pioz80.interrupt_port_id != PIOZ80_PORT_B) {
+        g_pioz80.interrupt_port_id = PIOZ80_PORT_NONE;
+        if (g_pioz80.interrupt == PIOZ80_INTERRUPT_RECEIVED) {
+            SNAP_WARN("pioz80", "Interrupt in service without a valid port, interrupt state reset");
+            g_pioz80.interrupt = PIOZ80_INTERRUPT_NONE;
+        }
+    }
+    if (g_pioz80.icena_event_port_id != PIOZ80_PORT_A && g_pioz80.icena_event_port_id != PIOZ80_PORT_B) {
+        g_pioz80.icena_event_port_id = PIOZ80_PORT_NONE;
+        if ((int)g_pioz80.icena_event.ticks != -1) {
+            SNAP_WARN("pioz80", "Pending ICENA event without a valid port, event cancelled");
+            g_pioz80.icena_event.ticks = -1;
+        }
+    }
+    /* Jméno události není stav: plánovač podle něj volá obsluhu a jméno
+     * události GDG by ho na téhle události zacyklilo. */
+    g_pioz80.icena_event.event_name = MZEVENT_PIOZ80;
 
     snapshot_xml_leave_element(r); /* pioz80_state */
     snapshot_xml_reader_free(r);

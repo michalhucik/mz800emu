@@ -1,7 +1,7 @@
 /**
  * @file   wav.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Implementace knihovny pro čtení a zápis WAV souborů.
  *
  * Parsování hlavičky:
@@ -28,6 +28,9 @@
  *   vzorků sjednocen do wav_decode_sample().
  * - 2026-11-10 (2.1.1): hledání chunku v 64 bitech - velikost chunku z
  *   nedůvěryhodného souboru nepřeteče (dřív nekonečná smyčka).
+ * - 2026-12-25 (2.1.2): hlavička s block_size menším než channels *
+ *   bits_per_sample / 8 je WAV_ERROR_CORRUPT_HEADER (dřív čtení za koncem dat
+ *   při dekódování posledních vzorků).
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -315,8 +318,12 @@ static en_WAV_ERROR wav_read_simple_header ( st_HANDLER *h, st_WAV_SIMPLE_HEADER
         return WAV_ERROR_UNSUPPORTED_BPS;
     }
 
-    /* ochrana proti dělení nulou — block_size nesmí být 0 */
-    if ( block_size == 0 ) {
+    /*
+     * Rámec musí pojmout vzorky všech kanálů. Menší block_size by znamenal, že
+     * čtení posledních vzorků (wav_decode_sample() nad bufferem dat) sáhne za
+     * konec dat. Nulový block_size by navíc níže dělil nulou.
+     */
+    if ( block_size == 0 || (uint32_t) block_size < (uint32_t) channels * ( bits_per_sample / 8 ) ) {
         return WAV_ERROR_CORRUPT_HEADER;
     }
 

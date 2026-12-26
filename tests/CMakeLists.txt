@@ -181,3 +181,4 @@ message(STATUS "  tests: ${_mz_full_count} tests labeled 'full' (only in make te
 if(_mz_full_missing)
     message(STATUS "  tests: not registered, cannot label 'full': ${_mz_full_missing}")
 endif()
+add_subdirectory(fuzz)

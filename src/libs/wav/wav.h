@@ -1,7 +1,7 @@
 /**
  * @file   wav.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Veřejné API knihovny pro čtení a zápis WAV souborů (RIFF WAVE).
  *
  * Knihovna pro čtení a zápis souborů ve formátu WAV (RIFF WAVE).
@@ -78,7 +78,7 @@ extern "C" {
         WAV_ERROR_NO_DATA_CHUNK,            /**< chybí povinný "data" chunk */
         WAV_ERROR_UNSUPPORTED_CODEC,        /**< nepodporovaný formátový kód (jen PCM a IEEE float, i v EXTENSIBLE) */
         WAV_ERROR_UNSUPPORTED_BPS,          /**< nepodporovaná bitová hloubka */
-        WAV_ERROR_CORRUPT_HEADER,           /**< nekonzistentní hlavička (block_size=0 apod.) */
+        WAV_ERROR_CORRUPT_HEADER,           /**< nekonzistentní hlavička (block_size 0 nebo menší než vzorky všech kanálů apod.) */
         WAV_ERROR_ALLOC,                    /**< selhání alokace paměti */
         WAV_ERROR_INVALID_PARAM,            /**< neplatný parametr (NULL, pozice mimo rozsah) */
     } en_WAV_ERROR;
@@ -150,7 +150,7 @@ extern "C" {
         uint16_t channels;          /**< počet kanálů */
         uint32_t sample_rate;       /**< vzorkovací frekvence (Hz) */
         uint32_t bytes_per_sec;     /**< datový tok (B/s) */
-        uint16_t block_size;        /**< velikost jednoho rámce v bajtech */
+        uint16_t block_size;        /**< velikost jednoho rámce v bajtech; po úspěšném rozboru hlavičky nejméně channels * bits_per_sample / 8 */
         uint32_t blocks;            /**< celkový počet rámců (vzorků) */
         uint16_t bits_per_sample;   /**< bitová hloubka */
         uint32_t real_data_offset;  /**< offset datové oblasti v souboru (bajty) */
@@ -325,7 +325,7 @@ extern "C" {
 
 
     /** @brief Verze knihovny wav. */
-#define WAV_VERSION "2.1.1"
+#define WAV_VERSION "2.1.2"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny wav.

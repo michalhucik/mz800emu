@@ -1,7 +1,7 @@
 /**
  * @file   cmt_vstream.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.0
+ * @version 2.1.1
  * @brief  Variable-length stream (vstream) — pulzně-délkové kódování CMT signálu.
  *
  * Ukládá délku setrvání signálu v jednom stavu pomocí variabilně-šířkového
@@ -77,7 +77,7 @@ extern "C" {
         uint64_t last_read_position_sample;     /**< pozice čtení — počet vzorků před aktuální pozicí */
         int last_read_value;                    /**< aktuální hodnota při čtení (0|1) */
         en_CMT_STREAM_POLARITY polarity;        /**< polarita signálu */
-        uint8_t *data;                          /**< datová oblast */
+        uint8_t *data;                          /**< datová oblast; alokuje a zvětšuje ji jen knihovna (kapacita je funkcí size), neměnit zvenku */
     } st_CMT_VSTREAM;
 
 

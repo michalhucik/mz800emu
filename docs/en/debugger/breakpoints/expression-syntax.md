@@ -375,6 +375,11 @@ None of these situations crash the evaluator or the BP enforcement.
 
 - No loops / iteration in the expression.
 - No user-defined functions (= only built-ins).
+- An expression can have at most 4096 characters and 64 levels of nested
+  parentheses and unary operators; a longer or deeper one is rejected
+  with an error.
+- A result of addition, subtraction or multiplication that does not fit
+  in 32 bits is truncated to the low 32 bits.
 - No strings or arrays (only scalar `int32_t`).
 - `Cycle` returns GDG pixel ticks, not a pure Z80 T-state counter, and
   wraps after about 121 s of emulated time (PAL); within a frame use

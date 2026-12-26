@@ -113,8 +113,11 @@ static en_SNAPSHOT_RESULT snap_memext_load(st_SNAPSHOT_CONTEXT *ctx)
             char elem_name[16];
             uint32_t hval32;
             snprintf(elem_name, sizeof(elem_name), "entry_%d", i);
+            /* Číslo 4 KB banky má osm bitů (bit 7 = FLASH, zbytek index do
+             * RAM nebo FLASH o 80h bankách); větší hodnota z poškozeného
+             * snapshotu by při přepojení paměti ukázala mimo g_memext.RAM. */
             if (snapshot_xml_read_hex32(r, elem_name, &hval32))
-                g_memext.map[i] = hval32;
+                g_memext.map[i] = hval32 & 0xff;
         }
         snapshot_xml_leave_element(r); /* map */
     }

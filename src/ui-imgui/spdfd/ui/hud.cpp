@@ -141,8 +141,8 @@ static constexpr FontGlyph FONT[] = {
     {{0b00000, 0b00000, 0b00000, 0b00000, 0b11111}},
 };
 
-static constexpr int CHAR_WIDTH = 6;  // 5px + 1px mezera
-static constexpr int CHAR_HEIGHT = 5;
+static constexpr int HUD_CHAR_WIDTH = 6;  // 5px + 1px mezera
+static constexpr int HUD_CHAR_HEIGHT = 5;
 
 static void draw_char(Renderer& renderer, char c, float x, float y,
                        uint8_t r, uint8_t g, uint8_t b) {
@@ -168,7 +168,7 @@ void Hud::draw_text(Renderer& renderer, const char* text,
     float cx = x;
     for (const char* p = text; *p; ++p) {
         draw_char(renderer, *p, cx, y, r, g, b);
-        cx += CHAR_WIDTH;
+        cx += HUD_CHAR_WIDTH;
     }
 }
 
@@ -182,7 +182,7 @@ void Hud::draw_text_centered(Renderer& renderer, const char* text,
 int Hud::text_width(const char* text) {
     int len = static_cast<int>(std::strlen(text));
     if (len == 0) return 0;
-    return len * CHAR_WIDTH - 1; // bez mezery za posledním znakem
+    return len * HUD_CHAR_WIDTH - 1; // bez mezery za posledním znakem
 }
 
 void Hud::draw_cannon_hp(Renderer& renderer, float cannon_x, int hp, int max_hp) {

@@ -360,6 +360,10 @@ Evaluator je tolerantní:
 
 - Žádné loops / iteration ve výrazu.
 - Žádné uživatelsky definované funkce (= jen built-iny).
+- Výraz může mít nejvýš 4096 znaků a 64 úrovní vnoření závorek a unárních
+  operátorů; delší nebo hlubší se odmítne s chybou.
+- Výsledek sčítání, odčítání a násobení, který se nevejde do 32 bitů, se
+  ořízne na dolních 32 bitů.
 - Žádné stringy nebo arrays (jen skalární `int32_t`).
 - `Cycle` vrací GDG pixel ticks, ne čistý Z80 T-state counter, a asi po
   121 s emulovaného času (PAL) přeteče; v rámci snímku použijte

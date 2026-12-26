@@ -1,0 +1,9 @@
+# Potlačení pro ThreadSanitizer (TSAN_OPTIONS=suppressions=tests/sanitize/tsan.supp).
+# GLib a SDL nejsou přeložené s TSan a GLib zamyká futexem mimo pthread:
+# alokace a uvolnění uvnitř jejich front a seznamů se jeví jako souběh.
+called_from_lib:libglib-2.0.so
+called_from_lib:libgobject-2.0.so
+called_from_lib:libgio-2.0.so
+called_from_lib:libSDL3.so
+# Pořadí zámků uvnitř SDL (video a zvuk při startu).
+deadlock:libSDL3.so

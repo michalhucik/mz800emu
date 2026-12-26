@@ -20,6 +20,7 @@
 #   DEBUG=0                 release build s -O2 -DNDEBUG
 #   FORCE_CONSOLE=1         Windows: zachovat console subsystem
 #   MSYSTEM=MINGW64|UCRT64  Windows: vybrat MSYS2 toolchain (default UCRT64)
+#   SANITIZE=address|undefined|thread   build se sanitizérem (Linux; default vypnuto)
 #   QUIET=                  podrobný výpis (default tichý)
 #   GENERATOR=...           CMake generator (auto: Ninja > Make)
 
@@ -198,6 +199,16 @@ ifneq ($(NO_MCP),)
 endif
 ifneq ($(NO_MCP_TCP),)
     CMAKE_CONFIGURE_FLAGS += -DMZ_NO_MCP_TCP=$(NO_MCP_TCP)
+endif
+
+# SANITIZE propagace: `make SANITIZE=address` (nebo undefined, thread,
+# address,undefined) přeloží a slinkuje vše s -fsanitize=<hodnota>. Výchozí
+# build (bez proměnné) se nemění. Sanitizéry potřebují běhové knihovny
+# překladače: GCC a clang v Linuxu je mají, GCC v MSYS2 (MinGW) ne. Hodnota
+# se ukládá do cache CMake, proto měj pro každý sanitizér vlastní klon nebo
+# před změnou pusť `make mrproper`. Popis: devdoc/testing/sanitizery.md.
+ifneq ($(SANITIZE),)
+    CMAKE_CONFIGURE_FLAGS += -DMZ_SANITIZE=$(SANITIZE)
 endif
 
 # CMAKE_MAKE_PROGRAM se přidává jen pokud máme explicitní cestu k ninja

@@ -257,7 +257,8 @@ static int lex_read_dec ( bp_lexer_t *lex, int32_t *out ) {
     while ( lex->pos < lex->len ) {
         char c = lex->src[lex->pos];
         if ( c < '0' || c > '9' ) break;
-        v = v * 10 + ( c - '0' );
+        /* násobení bez znaménka: dlouhý literál se ořízne na 32 bitů bez nedefinovaného chování */
+        v = (int32_t) ( (uint32_t) v * 10u + (uint32_t) ( c - '0' ) );
         lex->pos++;
         n++;
     };
@@ -617,7 +618,20 @@ typedef struct {
     bp_lexer_t lex;
     bp_tok_t   cur;
     bool       had_error;
+    int        depth;       /**< Hloubka vnoření (závorky, unární operátory); mez BP_EXPR_MAX_DEPTH */
 } bp_parser_t;
+
+/**
+ * @brief Největší délka zdrojového textu výrazu ve znacích.
+ *
+ * Rozbor, vyhodnocení i uvolnění stromu jsou rekurzivní; řetěz operátorů
+ * dá strom hluboký jako počet operátorů. Mez drží hloubku rekurze pod
+ * velikostí zásobníku vlákna i u výrazu z poškozeného souboru .bpt.
+ */
+#define BP_EXPR_MAX_SOURCE_LEN 4096
+
+/** @brief Největší hloubka vnoření závorek a unárních operátorů. */
+#define BP_EXPR_MAX_DEPTH 64
 
 
 /* Forward decl. */
@@ -831,7 +845,23 @@ static bp_node_t* parse_primary ( bp_parser_t *p ) {
 
 
 /* unary := ('+' | '-' | '!' | '~')* primary */
+static bp_node_t* parse_unary_inner ( bp_parser_t *p );
+
+/* Hlídá hloubku vnoření: každá závorka i unární operátor sem vstoupí znovu. */
 static bp_node_t* parse_unary ( bp_parser_t *p ) {
+    if ( p->depth >= BP_EXPR_MAX_DEPTH ) {
+        bp_err ( &p->lex, "expression nested too deeply" );
+        p->had_error = true;
+        return NULL;
+    };
+    p->depth++;
+    bp_node_t *n = parse_unary_inner ( p );
+    p->depth--;
+    return n;
+}
+
+
+static bp_node_t* parse_unary_inner ( bp_parser_t *p ) {
     if ( p->cur.kind == TOK_PLUS || p->cur.kind == TOK_MINUS ||
          p->cur.kind == TOK_BANG || p->cur.kind == TOK_TILDE ) {
         un_op_t op = UN_PLUS;
@@ -1171,7 +1201,7 @@ static int32_t eval_unary ( const bp_node_t *n, const bp_expr_ctx_t *ctx ) {
     int32_t v = eval_node ( n->un.child, ctx );
     switch ( n->un.op ) {
         case UN_PLUS:  return v;
-        case UN_MINUS: return -v;
+        case UN_MINUS: return (int32_t) ( 0u - (uint32_t) v );  /* -INT32_MIN bez přetečení */
         case UN_NOT:   return v ? 0 : 1;
         case UN_BNOT:  return ~v;
     };
@@ -1183,11 +1213,16 @@ static int32_t eval_binop ( const bp_node_t *n, const bp_expr_ctx_t *ctx ) {
     int32_t l = eval_node ( n->bin.l, ctx );
     int32_t r = eval_node ( n->bin.r, ctx );
     switch ( n->bin.op ) {
-        case OP_MUL: return l * r;
-        case OP_DIV: return ( r == 0 ) ? 0 : l / r;  /* div by zero → 0 (tolerant) */
-        case OP_MOD: return ( r == 0 ) ? 0 : l % r;
-        case OP_ADD: return l + r;
-        case OP_SUB: return l - r;
+        /* Aritmetika se počítá bez znaménka a ořízne na 32 bitů: přetečení se
+         * znaménkem je v C nedefinované a INT32_MIN / -1 na x86 shodí proces. */
+        case OP_MUL: return (int32_t) ( (uint32_t) l * (uint32_t) r );
+        case OP_DIV:
+            if ( r == 0 ) return 0;  /* div by zero → 0 (tolerant) */
+            if ( r == -1 ) return (int32_t) ( 0u - (uint32_t) l );
+            return l / r;
+        case OP_MOD: return ( r == 0 || r == -1 ) ? 0 : l % r;
+        case OP_ADD: return (int32_t) ( (uint32_t) l + (uint32_t) r );
+        case OP_SUB: return (int32_t) ( (uint32_t) l - (uint32_t) r );
         case OP_SHL: return (int32_t) ( (uint32_t) l << ( r & 31 ) );
         case OP_SHR: return (int32_t) ( (uint32_t) l >> ( r & 31 ) );
         case OP_LT:  return l <  r ? 1 : 0;
@@ -1339,6 +1374,10 @@ bp_expr_t* bp_expr_parse ( const char *source, char *errbuf, size_t errbuf_size 
     p.lex.src = source;
     p.lex.pos = 0;
     p.lex.len = strlen ( source );
+    if ( p.lex.len > BP_EXPR_MAX_SOURCE_LEN ) {
+        if ( errbuf && errbuf_size > 0 ) snprintf ( errbuf, errbuf_size, "expression too long (max %d characters)", BP_EXPR_MAX_SOURCE_LEN );
+        return NULL;
+    };
     p.lex.prev_was_value = false;
     p.lex.errbuf = errbuf;
     p.lex.errbuf_size = errbuf_size;

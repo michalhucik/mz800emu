@@ -452,6 +452,13 @@ void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantCon
             ImGui::Text("\n");
             ImGui::SeparatorText("MZF Header");
 
+            // Soubor kratší než hlavička MZF není co rozebírat (čtení polí
+            // hlavičky by šlo za konec načtených dat): zůstane jen velikost.
+            if (fileSize < sizeof(st_MZF_HEADER)) return;
+
+            // Hlavička stačí: tělo se nezobrazuje a soubor může být velký.
+            fileSize = sizeof(st_MZF_HEADER);
+
             // Otevřeme soubor
             FILE *file = g_fopen(fullPath.c_str(), "rb");
             if (!file)
@@ -460,7 +467,7 @@ void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantCon
                 return;
             };
 
-            // Cely soubor nacteme do pameti
+            // Načteme jen hlavičku
             uint8_t *buffer = (uint8_t *)malloc(fileSize);
             if (!buffer)
             {

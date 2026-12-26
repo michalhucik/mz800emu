@@ -155,6 +155,9 @@ extern "C" {
      *
      * @param source Zdrojový text výrazu (UTF-8, NULL-terminated).
      *               NULL nebo prázdný řetězec → chyba.
+     *               Text delší než 4096 znaků a vnoření závorek nebo unárních
+     *               operátorů hlubší než 64 → chyba (rozbor i vyhodnocení
+     *               jsou rekurzivní).
      * @param errbuf Buffer pro chybovou hlášku (může být NULL).
      * @param errbuf_size Velikost errbuf v bajtech.
      * @return Vlastněný AST handle, nebo NULL při chybě (pak je v errbuf

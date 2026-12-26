@@ -115,6 +115,44 @@ if(MZ_RAM_FASTPATH_VERIFY)
 endif()
 
 # ----------------------------------------------------------------------------
+# Sanitizéry (volitelné)
+#
+# MZ_SANITIZE - hodnota pro -fsanitize=: address, undefined, thread, případně
+# kombinace oddělená čárkou (address,undefined). Prázdná hodnota (výchozí)
+# nepřidá nic a běžný build se nemění. Volba platí pro knihovny, emulátory
+# i testy. -fno-omit-frame-pointer dává čitelné zásobníky volání.
+# -fno-sanitize-recover se záměrně nepoužívá: UBSan nález vypíše a pokračuje,
+# takže jeden běh sady testů ukáže všechna místa.
+#
+# Zapni přes `make SANITIZE=address`. Popis: devdoc/testing/sanitizery.md.
+# ----------------------------------------------------------------------------
+set(MZ_SANITIZE "" CACHE STRING "Build with -fsanitize=<value> (address, undefined, thread; empty = off)")
+if(NOT MZ_SANITIZE STREQUAL "")
+    add_compile_options(-fsanitize=${MZ_SANITIZE} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${MZ_SANITIZE})
+    message(STATUS "  MZ_SANITIZE:   ${MZ_SANITIZE}")
+    # ThreadSanitizer nevidí zámky GLib (futex mimo pthread): anotace přes
+    # vynucenou hlavičku, viz src/tsan_glib_annot.h.
+    if(MZ_SANITIZE MATCHES "thread")
+        add_compile_options(-include ${CMAKE_SOURCE_DIR}/src/tsan_glib_annot.h)
+    endif()
+endif()
+
+# MZ_FUZZ - přeloží fuzzovací cíle z tests/fuzz/ jako programy libFuzzeru
+# (fuzz_<jméno> v build-fuzz/). Vyžaduje clang. Všechen kód dostane
+# instrumentaci pokrytí (-fsanitize=fuzzer-no-link), samotný libFuzzer se
+# linkuje jen k cílům. Obvykle spolu s -DMZ_SANITIZE=address,undefined.
+option(MZ_FUZZ "Build libFuzzer targets from tests/fuzz (clang only)" OFF)
+if(MZ_FUZZ)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "MZ_FUZZ needs clang (libFuzzer), got ${CMAKE_C_COMPILER_ID}")
+    endif()
+    add_compile_options(-fsanitize=fuzzer-no-link)
+    add_link_options(-fsanitize=fuzzer-no-link)
+    message(STATUS "  MZ_FUZZ:       ON (libFuzzer targets in build-fuzz/)")
+endif()
+
+# ----------------------------------------------------------------------------
 # Debugger subsystem opt-out (volitelne)
 #
 # MZ_NO_DEBUGGER - vypne MZ800EMU_CFG_DEBUGGER_ENABLED direktivu pres

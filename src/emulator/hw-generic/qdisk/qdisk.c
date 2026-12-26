@@ -2453,7 +2453,8 @@ void qdisk_track_io_after_load ( int have_tio ) {
  */
 static uint8_t qd_read_from_drive ( st_QDISK *q ) {
     unsigned int readlen;
-    uint8_t retval;
+    /* 0FFh i tam, kde čtení souboru virtuálního disku selže (useknutý MZF) */
+    uint8_t retval = 0xff;
 
     /* pokud neni pripojen img - jdeme pryc */
     if ( 0 == ( q->status & QDSTS_IMG_READY ) ) {

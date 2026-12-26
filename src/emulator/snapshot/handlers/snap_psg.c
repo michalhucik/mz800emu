@@ -56,13 +56,25 @@ static void snap_psg_save_instance(snapshot_xml_writer_t *w, const st_PSG *psg)
 
 
 /**
- * Načtení jedné PSG instance z XML
+ * @brief Načtení jedné PSG instance z XML.
+ *
+ * Hodnoty, které čip drží jen v několika bitech, se po načtení ořežou
+ * stejnou maskou jako při zápisu na port (psg_write_byte()): poškozený
+ * snapshot by jinak indexoval mimo pole kanálů nebo posouval o víc bitů,
+ * než má typ.
+ * @param r   Vstup XML na elementu instance.
+ * @param psg Instance PSG.
+ * @post latch_cs < PSG_CHANNELS_COUNT, attn 0 až 15, noise.div_type 0 až 3,
+ *       noise.type 0 nebo 1. Platné hodnoty se nemění.
  */
 static void snap_psg_load_instance(snapshot_xml_reader_t *r, st_PSG *psg)
 {
     unsigned uval;
 
     snapshot_xml_read_uint(r, "latch_cs", &psg->latch_cs);
+    /* latch_cs indexuje psg->channel[] při zápisu datového bajtu: čip má
+     * na číslo kanálu dva bity */
+    psg->latch_cs &= 0x03;
     if (snapshot_xml_read_uint(r, "latch_attn", &uval)) psg->latch_attn = uval;
 
     for (int ch = 0; ch < PSG_CHANNELS_COUNT; ch++) {
@@ -76,15 +88,19 @@ static void snap_psg_load_instance(snapshot_xml_reader_t *r, st_PSG *psg)
 
         if (snapshot_xml_read_uint(r, "type", &uval)) channel->type = (en_PSG_CHTYPE)uval;
         snapshot_xml_read_uint(r, "timer", &channel->timer);
-        if (snapshot_xml_read_uint(r, "attn", &uval)) channel->attn = (en_ATTENUATOR)uval;
+        /* útlum má čtyři bity; větší hodnota by při výpočtu úrovně zvuku
+         * (AUDIO_MAXVAL_PER_CHANNEL - attn) podtekla */
+        if (snapshot_xml_read_uint(r, "attn", &uval)) channel->attn = (en_ATTENUATOR)(uval & 0x0f);
 
         /* Tónový generátor */
         snapshot_xml_read_uint(r, "tone_divider", &channel->tone.divider);
         snapshot_xml_read_uint(r, "tone_latch_divider", &channel->tone.latch_divider);
 
         /* Šumový generátor */
-        if (snapshot_xml_read_uint(r, "noise_div_type", &uval)) channel->noise.div_type = (en_NOISE_DIV_TYPE)uval;
-        if (snapshot_xml_read_uint(r, "noise_type", &uval)) channel->noise.type = (en_NOISE_TYPE)uval;
+        /* div_type je počet bitů posunu děliče šumu (dva bity registru),
+         * type jeden bit - stejné masky jako při zápisu na port */
+        if (snapshot_xml_read_uint(r, "noise_div_type", &uval)) channel->noise.div_type = (en_NOISE_DIV_TYPE)(uval & 0x03);
+        if (snapshot_xml_read_uint(r, "noise_type", &uval)) channel->noise.type = (en_NOISE_TYPE)(uval & 0x01);
         if (snapshot_xml_read_uint(r, "noise_last_type", &uval)) channel->noise.last_noise_type = (en_NOISE_TYPE)uval;
         if (snapshot_xml_read_hex16(r, "noise_shiftregister", &hval)) channel->noise.shiftregister = hval;
         /* Snapshoty z verzí s 16bitovým registrem šumu: ořízni na 15 bitů;

@@ -903,6 +903,39 @@ static void test_corrupt_zero_block_size ( void ) {
 }
 
 
+/*
+ * block_size menší než vzorky všech kanálů (16bitové stereo s rámcem 3 B)
+ * musí vrátit WAV_ERROR_CORRUPT_HEADER: dekódování posledního rámce by
+ * jinak četlo za koncem dat.
+ */
+static void test_corrupt_small_block_size ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER *h = create_test_wav_8bit_mono ( 10, 44100, 128 );
+    TEST_ASSERT_NOT_NULL ( h );
+
+    /* channels na offsetu 22, block_size 32, bits_per_sample 34 */
+    uint16_t channels = endianity_bswap16_LE ( 2 );
+    uint16_t block = endianity_bswap16_LE ( 3 );
+    uint16_t bits = endianity_bswap16_LE ( 16 );
+    write_raw_bytes ( h, 22, &channels, 2 );
+    write_raw_bytes ( h, 32, &block, 2 );
+    write_raw_bytes ( h, 34, &bits, 2 );
+
+    en_WAV_ERROR err;
+    st_WAV_SIMPLE_HEADER *sh = wav_simple_header_new_from_handler ( h, &err );
+    TEST_ASSERT_NULL ( sh );
+    TEST_ASSERT_EQUAL_INT ( WAV_ERROR_CORRUPT_HEADER, err );
+
+    /* rámec přesně na vzorky všech kanálů projde */
+    block = endianity_bswap16_LE ( 4 );
+    write_raw_bytes ( h, 32, &block, 2 );
+    sh = wav_simple_header_new_from_handler ( h, &err );
+    TEST_ASSERT_NOT_NULL ( sh );
+    wav_simple_header_destroy ( sh );
+}
+
+
 /* ========================================================================
  * main
  * ======================================================================== */
@@ -954,6 +987,7 @@ int main ( int argc, char *argv[] ) {
     /* Robustnost */
     RUN_TEST ( test_empty_wav );
     RUN_TEST ( test_corrupt_zero_block_size );
+    RUN_TEST ( test_corrupt_small_block_size );
 
     int result = UNITY_END ();
     mztest_teardown ();

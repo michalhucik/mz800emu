@@ -1,3 +1,13 @@
+	- BUGFIX: Debugger - a breakpoint expression with thousands of nested parentheses or operators, for example from a damaged .bpt file, could crash the emulator (also in version 2.0.8). An expression can now have at most 4096 characters and 64 levels of nested parentheses and unary operators; a longer or deeper one is rejected with an error.
+	
+	- BUGFIX: Debugger - an expression in a breakpoint condition or action that divided the smallest 32-bit number by -1, for example (1 << 31) / -1 or the remainder % -1, crashed the emulator (also in version 2.0.8). The result is now truncated to 32 bits, as with additions, subtractions and multiplications that overflow.
+	
+	- BUGFIX: File dialogs - for a file shorter than 128 bytes, the panel with MZF file information read data past its end and showed random values; the emulator could crash while doing so (also in version 2.0.8). Selecting such a file in the dialog was enough. Only the size is now shown for it.
+	
+	- BUGFIX: Unicard - the card manager file that the emulator creates on the SD card for the uc1 firmware had 4 extra bytes at the end (also in version 2.0.8). It now has the length given by the MZF header. A file that already exists is not changed.
+	
+	- BUGFIX: Snapshots - a damaged or hand-edited snapshot with values out of range (PSG, MemExt, Z80 PIO, FDC, Quick Disk, GDG, RAM disk, Unicard 0.37) could write or read outside the emulator's memory after loading and crash it (also in version 2.0.8). Such values are now corrected to valid ones when loading, or the state of that device is not taken over.
+	
 	- Speed - emulation at MAX SPEED is 73 to 84 % faster on MZ-800 (measured on five programs), 26 % on MZ-700 PAL and 112 % on MZ-1500 (monitor idle). The emulated behaviour does not change.
 	
 	- BUGFIX: MCP - the emulator started in --mcp-pipe mode (the mcp_server.py wrapper starts it this way too) kept one CPU core fully busy, even when the emulation was stopped or ran at normal speed (also in version 2.0.8). The main thread was spinning idle without a window. It now waits for events as in --headless mode.
