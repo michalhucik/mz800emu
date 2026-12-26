@@ -256,6 +256,14 @@ static unsigned s_sw640_x;
 static unsigned s_to700_row = ~0u;
 static unsigned s_to700_x;
 
+/** Zápis do textové VRAM režimu MZ-700 těsně před canvasem (framebuffer_MZ700_text_write_before()):
+ *  řádek rastru, offset ve VRAM a bajt, který tam byl před zápisem. Buňku 0 toho řádku stroj četl
+ *  ještě se starým bajtem. ~0u = žádný; ruší framebuffer_update_MZ700_current_screen_row()
+ *  a framebuffer_row_state_reset(). */
+static unsigned s_late700_row = ~0u;
+static uint16_t s_late700_addr;
+static uint8_t s_late700_old;
+
 /** Řádek, ve kterém jsou body 0 a 1 režimu 640 (sloupce 152 a 153) už nakreslené se starou hodnotou
  *  registru (framebuffer_MZ800_lead640_fill()); další kreslení řádku je nepřepíše. ~0u = žádný;
  *  nuluje framebuffer_row_state_reset(). */
@@ -576,9 +584,35 @@ static void framebuffer_MZ700_last_cell ( int x, unsigned new_dmd ) {
 
 /* Řádek v režimu MZ-700 na konci HBLN, viz mz800_framebuffer.h. */
 void framebuffer_update_MZ700_current_screen_row ( void ) {
+    unsigned late = ( s_late700_row == g_gdg.beam_row );
+    s_late700_row = ~0u;
     /* Řádek už nakreslila změna režimu uprostřed řádku (framebuffer_mode700_switch()). */
     if ( g_gdg.mz700_skip_row == g_gdg.beam_row + 1 ) return;
     framebuffer_update_MZ700_screen_row ( g_gdg.beam_row );
+    if ( late && !( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) ) {
+        /* Zápis těsně před canvasem do znaku nebo atributu buňky 0 tohoto řádku: stroj buňku 0
+         * přečetl dřív, kreslí ji se starým bajtem (viz framebuffer_MZ700_text_write_before()). */
+        unsigned ofs = ( g_gdg.row_addr_of_row [ g_gdg.beam_row ] * 40u ) & 0x03ff;
+        if ( ( s_late700_addr == 0x1000 + ofs ) || ( s_late700_addr == 0x1800 + ofs ) ) {
+            uint8_t cur = g_memoryVRAM [ s_late700_addr ];
+            g_memoryVRAM [ s_late700_addr ] = s_late700_old;
+            framebuffer_MZ700_row_render ( g_gdg.beam_row, s_row_tmp );
+            g_memoryVRAM [ s_late700_addr ] = cur;
+            memcpy ( framebuffer_canvas_row ( g_gdg.beam_row ), s_row_tmp, 16 );
+        };
+    };
+}
+
+
+/* Zápis do textové VRAM režimu MZ-700 těsně před canvasem, viz mz800_framebuffer.h. */
+void framebuffer_MZ700_text_write_before ( uint16_t addr ) {
+    unsigned row = g_gdg.beam_row;
+    if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
+    unsigned col = gdg_get_beam_col ( );
+    if ( ( col < FB_MZ700_CELL0_READ_E ) || ( col >= VIDEO_BEAM_CANVAS_FIRST_COLUMN ) ) return;
+    s_late700_row = row;
+    s_late700_addr = addr;
+    s_late700_old = g_memoryVRAM [ addr ];
 }
 
 
@@ -728,11 +762,14 @@ static inline void framebuffer_border_paint ( int write, unsigned new_value ) {
     /* Pokud jsme na radku, ktery je mimo viditelnou oblast, tak neni potreba aktualizovat framebuffer. */
     if ( beam_row > VIDEO_BEAM_DISPLAY_LAST_ROW ) return;
 
-    /* Barva se mění už během zápisového pulzu, na sudém sloupci. Změna před
-     * sloupcem 0 padla do zatemnění na konci předchozího řádku: celý tento
-     * řádek má novou barvu a není co dokreslovat. */
+    /* Barva se mění už během zápisového pulzu: v 320x200 a v režimu MZ-700
+     * na sudém sloupci, v režimech s bitem 2 registru DMD (640x200, 0Ch až
+     * 0Fh) v rastru 1 px vždy o GDG_BORDER_WR_LEAD_TICKS + 1 před koncem
+     * M-cyklu. Změna před sloupcem 0 padla do zatemnění na konci předchozího
+     * řádku: celý tento řádek má novou barvu a není co dokreslovat. */
     if ( write ) {
-        unsigned lead = GDG_BORDER_WR_LEAD_TICKS + ( ( beam_col + GDG_BORDER_WR_LEAD_TICKS ) & 1u );
+        unsigned lead = GDG_BORDER_WR_LEAD_TICKS
+                        + ( ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) ? 1u : ( ( beam_col + GDG_BORDER_WR_LEAD_TICKS ) & 1u ) );
         if ( beam_col <= lead ) return;
         beam_col -= lead;
     };
@@ -1557,6 +1594,7 @@ void framebuffer_row_state_reset ( void ) {
     s_sw640_row = ~0u;
     s_to700_row = ~0u;
     s_lead640_row = ~0u;
+    s_late700_row = ~0u;
 }
 
 

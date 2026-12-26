@@ -244,6 +244,8 @@ extern "C"
      * Zápis jde přes jednobajtový buffer GDG: čeká jen, dokud se nezapíše
      * předchozí zápis (ve viditelné části řádku tedy druhý zápis čeká
      * do jejího konce). Model mz800_vramwait.h, rozvrh slotů MZ-700.
+     * Zápis do textové části (offset od 1000h) se před provedením hlásí
+     * framebufferu (framebuffer_MZ700_text_write_before()).
      *
      * @param addr Offset ve VRAM/CG-RAM (MEMORY_MZ700_VRAM_OFS(): v DMD 08h až 0Bh adresa bez bitů 0E000h, v 0Ch až 0Fh (adresa >> 1) & 1FFFh).
      * @param value Zapisovaný bajt.
@@ -253,6 +255,10 @@ extern "C"
     {                                                               \
         mzarch_main_insideop_mreq();                                \
         mzarch_main_insideop_mreq_mz800_vramctrl_write();           \
+        if ((addr) >= 0x1000)                                       \
+        {                                                           \
+            framebuffer_MZ700_text_write_before(addr);              \
+        };                                                          \
         vramctrl_mz700_memop_write_byte_internal(addr, value);      \
     }
 

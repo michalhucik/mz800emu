@@ -416,6 +416,29 @@ static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
 #define GDG_PALRET_LEAD_TICKS 9u
 
 /**
+ * @brief Nejmenší sloupec konce M-cyklu zápisu DMD s bitem 3, od kterého se
+ *        v řádku z režimu MZ-700 neukáže už žádný bod okna canvasu.
+ *
+ * Plyne z gdg_dmd700_switch_x(): zápis s koncem M-cyklu E >= 771 převezme
+ * hrana registru 788 nebo pozdější a první bod režimu MZ-700 leží za buňkou
+ * 39. Používá gdg_palette_after_mz700() k rozlišení, zda v režimu MZ-700
+ * proběhlo okno aspoň jednoho řádku. Na stroji změřeno jen pro E 795 až 799
+ * a 817 až 821 a pro zápis před oknem dalšího řádku (emu-experiments
+ * gdg-meas, měření 19 test 3 a měření 20); sama mez 771 [neověřeno].
+ */
+#define GDG_MZ700_NO_WINDOW_COLUMN 771u
+
+/**
+ * @brief Čas (gdg_compute_total_ticks()) konce M-cyklu posledního zápisu DMD,
+ *        který zapnul režim MZ-700.
+ *
+ * Neukládá se do snapshotu; po startu a po načtení snapshotu je 0 (režim
+ * MZ-700 trvá "odjakživa"), takže první návrat z režimu MZ-700 bere paletu
+ * podle pravidla pro režim, ve kterém okno proběhlo.
+ */
+static uint64_t s_mz700_entry_total_ticks = 0;
+
+/**
  * @brief Nastaví paletové registry tak, jak je zanechá režim MZ-700 při návratu do režimu MZ-800.
  *
  * V režimu MZ-700 jdou barvy přes paletové registry: liché položky (1, 3)
@@ -457,6 +480,17 @@ static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
  * v sondě emu-experiments, v modelu dál nerozebráno [neověřeno].
  * [Celý přechod z 0Ch až 0Fh na stroji neměřen.]
  *
+ * Krátký pobyt v režimu MZ-700 mimo okno: když režim MZ-700 (DMD 08h) začal
+ * až za oknem řádku, jehož buňka 39 by jinak byla zdrojem (konec M-cyklu
+ * zápisu DMD ve sloupci GDG_MZ700_NO_WINDOW_COLUMN nebo později), a skončil
+ * před oknem dalšího řádku, je zdrojem bajt roviny II na offsetu 1000h,
+ * dekódovaný jako atribut. Změřeno na MZ-800 (emu-experiments gdg-meas,
+ * VYSLEDKY19.md a VYSLEDKY20.md: 120 průchodů, bajty 13h, 25h a 61h, řádky
+ * rastru 110 až 192; roviny I, III a IV a zbytek roviny II výsledek nemění).
+ * C model netlistu tu dává jinou paletu (F, C, F, C pro obsah měření 19).
+ * Pro DMD 0Ch až 0Fh a pro pobyt, který začal ve svislém zatemnění,
+ * [neměřeno]; DMD 0Ch až 0Fh zůstává u pravidla výše.
+ *
  * @pre Emu vlákno; g_gdg.regDMD má ještě bit MZ-700; čas GDG je konec
  *      M-cyklu zápisu DMD.
  * @post g_gdg.regPAL0 až regPAL3 nastavené; PALGRP se nemění.
@@ -476,6 +510,14 @@ static void gdg_palette_after_mz700(void)
         unsigned x = (col - GDG_PALRET_LEAD_TICKS - VIDEO_BEAM_CANVAS_FIRST_COLUMN) / 16;
         unsigned offset = (g_gdg.row_addr * 40u + x) & 0x03ff;
         src = g_memoryVRAM[0x1800 + offset];
+    }
+    else if (!inside && ((g_gdg.regDMD & 0x0c) != 0x0c)
+             && (col + ((before || (row != g_gdg.beam_row)) ? VIDEO_SCREEN_WIDTH : 0u) >= GDG_MZ700_NO_WINDOW_COLUMN)
+             && (gdg_compute_total_ticks(g_gdg.total_elapsed.ticks) - s_mz700_entry_total_ticks
+                 <= (uint64_t)col + ((before || (row != g_gdg.beam_row)) ? VIDEO_SCREEN_WIDTH : 0u) - GDG_MZ700_NO_WINDOW_COLUMN))
+    {
+        /* režim MZ-700 začal až za oknem posledního řádku: bajt roviny II na offsetu 1000h */
+        src = g_memoryVRAM_II[0x1000];
     }
     else
     {
@@ -608,6 +650,7 @@ static void gdg_write_regDMD(uint8_t value)
         if (value & REGISTER_DMD_FLAG_MZ700)
         {
             int x = gdg_dmd700_switch_x(GDG_DMD700_SHOW_TICKS);
+            s_mz700_entry_total_ticks = gdg_compute_total_ticks(g_gdg.total_elapsed.ticks);
             framebuffer_mode700_switch(x, value, 0);
             gdg_set_regDMD(value, gdg_get_insigeop_ticks());
             framebuffer_mode700_switch(x, value, 1);

@@ -81,6 +81,36 @@ extern void framebuffer_MZ800_all_screen_rows_fill(void);
 extern void framebuffer_update_MZ700_current_screen_row(void);
 
 /**
+ * @brief Nejmenší konec M-cyklu zápisu (sloupec), po kterém buňka 0 řádku režimu MZ-700 zápis už neukáže.
+ *
+ * Na MZ-800 se znak zapsaný do buňky 0 řádku ukáže ještě s T1 zápisu ve
+ * sloupci 113, od 114 už ne (emu-experiments gdg-meas, měření 19, test 5:
+ * 115 průchodů, shodně s C modelem netlistu). Konec M-cyklu zápisu bez
+ * čekání je T1 + 15.
+ */
+#define FB_MZ700_CELL0_READ_E 129u
+
+/**
+ * @brief Ohlásí zápis do textové VRAM režimu MZ-700 (znak nebo atribut) před jeho provedením.
+ *
+ * Řádek režimu MZ-700 se kreslí najednou na konci HBLN (sloupec 154)
+ * s obsahem VRAM v tu chvíli. Stroj ale buňku 0 čte dřív: zápis, jehož
+ * M-cyklus končí ve sloupcích FB_MZ700_CELL0_READ_E až 153 řádku canvasu, se
+ * v buňce 0 toho řádku neukáže (ukáže se až na dalším řádku). Funkce si
+ * takový zápis zapamatuje (řádek, offset, původní bajt) a
+ * framebuffer_update_MZ700_current_screen_row() pak buňku 0 nakreslí
+ * s původním bajtem, pokud zápis mířil na její znak nebo atribut.
+ * Další buňky řádku se neupravují (buňka 1 pro T1 130 až 134 [neověřeno]).
+ * V DMD 0Ch až 0Fh se neuplatní (neměřeno).
+ *
+ * @param addr Offset ve VRAM (1000h až 1FFFh: znaky od 1000h, atributy od 1800h).
+ * @pre Emu vlákno; čas GDG je synchronizovaný na konec M-cyklu zápisu;
+ *      bajt na @p addr ještě není přepsaný.
+ * @post Zapamatovaný zápis platí jen pro aktuální řádek.
+ */
+extern void framebuffer_MZ700_text_write_before(uint16_t addr);
+
+/**
  * @brief Obraz aktuálního řádku při přepnutí DMD z režimu MZ-800 do MZ-700
  *        nebo zpět.
  *
@@ -344,7 +374,11 @@ extern void framebuffer_border_changed(void);
  * po sestupné hraně /IORQ a jen na sudém px od hrany HSYNC (měření
  * analyzátorem, emu-experiments gdg-meas, první měření: 1846 přechodů).
  * V mřížce emulátoru je to sudý ze sloupců o GDG_BORDER_WR_LEAD_TICKS
- * a GDG_BORDER_WR_LEAD_TICKS + 1 před koncem M-cyklu.
+ * a GDG_BORDER_WR_LEAD_TICKS + 1 před koncem M-cyklu. To platí pro 320x200
+ * a režim MZ-700. V režimech s bitem 2 registru DMD (640x200, 0Ch až 0Fh)
+ * má změna rastr 1 px a padne vždy o GDG_BORDER_WR_LEAD_TICKS + 1 před
+ * konec M-cyklu (emu-experiments gdg-meas, měření 19, test 4: DMD 04h, 06h
+ * a 0Ch, 30 průchodů; 0Dh až 0Fh neměřeno, podle modelu netlistu).
  *
  * Do místa změny nakreslí starou barvu. Když je řádek ve framebufferu už
  * uzavřený (konec viditelné části se zpracoval mezi místem změny a koncem
@@ -360,7 +394,8 @@ extern void framebuffer_border_write(unsigned new_value);
 /**
  * @brief O kolik tiků před koncem M-cyklu zápisu na 06CFh se změní barva borderu.
  *
- * Změna padne na sudý sloupec: o tuto hodnotu, nebo o 1 víc. Viz
+ * V 320x200 a v režimu MZ-700 padne změna na sudý sloupec: o tuto hodnotu,
+ * nebo o 1 víc; v režimech s bitem 2 registru DMD vždy o 1 víc. Viz
  * framebuffer_border_write().
  */
 #define GDG_BORDER_WR_LEAD_TICKS 13u
