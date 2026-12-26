@@ -1,3 +1,7 @@
+	- Rychlost - emulace v režimu MAX SPEED je na MZ-800 o 73 až 84 % rychlejší (měřeno na pěti programech), na MZ-700 PAL o 26 % a na MZ-1500 o 112 % (monitor v klidu). Chování emulace se nemění.
+	
+	- BUGFIX: MCP - emulátor spuštěný v režimu --mcp-pipe (tak ho pouští i obal mcp_server.py) trvale vytěžoval jedno jádro procesoru, i když emulace stála nebo běžela běžnou rychlostí (i ve verzi 2.0.8). Hlavní vlákno se bez okna točilo naprázdno. Nově čeká na události stejně jako v režimu --headless.
+	
 	- BUGFIX: MCP - klávesu drženou přes emu_input_press_key nešlo po zastavení na adrese nebo breakpointu pustit (emu_input_release_key hlásil úspěch) a stisk zadaný po zastavení uprostřed snímku se mohl ztratit (i ve verzi 2.0.8). Příčinou byla historie pro krok zpět, která při zastavení začíná. Nově stisk i puštění platí i po zastavení, po kroku zpět a při záznamu vstupů.
 	
 	- BUGFIX: MZ-800 - v režimu MZ-800 s připojenou horní ROM se zápis na adresy 0E000h až 0E008h dostal do obvodů 8255 a 8253 a do hradla zvuku GATE0 (i ve verzi 2.0.8). Skutečný MZ-800 takový zápis ignoruje. Program, který zapsal 1 na 0E008h jen v režimu MZ-800, proto po návratu do režimu MZ-700 v emulátoru hrál zvuk z obvodu 8253, ale na skutečném počítači mlčel. Změřeno na skutečném MZ-800.

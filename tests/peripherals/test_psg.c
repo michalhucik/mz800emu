@@ -587,6 +587,87 @@ void test_psg_tone_divider_zero_and_one(void)
     TEST_ASSERT_EQUAL_UINT(5001, steps_until_level(PSG_CHANNEL_0, 0, 5000));
 }
 
+/**
+ * @brief Pseudonáhodné číslo pro testy (lineární kongruentní generátor, stálé semínko).
+ *
+ * @param state Stav generátoru (mění se).
+ * @return 15 bitů.
+ */
+static unsigned psg_test_rand(unsigned *state)
+{
+    *state = *state * 1103515245u + 12345u;
+    return (*state >> 16) & 0x7fffu;
+}
+
+/* PSG - tiché kroky naráz (psg_instance_skip_quiet) dají stejný stav jako
+ * krokování po jednom a během nich se výstup žádného kanálu nezmění.
+ * Stav čipu se nastavuje přímo (zápis přes psg_write_byte() by posouval čas
+ * emulace): náhodné děliče včetně 000h a 001h, náhodné čítače a výstupy,
+ * všechny rychlosti a oba druhy šumu včetně rychlosti "podle tónu 2". */
+void test_psg_skip_quiet_matches_steps(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+
+    unsigned seed = 20261225u;
+    unsigned skipped_total = 0;
+    unsigned fixed_seen = 0;
+    for (int round = 0; round < 400; round++) {
+        st_PSG psg;
+        memset(&psg, 0, sizeof(psg));
+        psg_instance_init(&psg);
+        for (unsigned ch = 0; ch < 3; ch++) {
+            unsigned div = psg_test_rand(&seed) & 0x3ffu;
+            unsigned pick = psg_test_rand(&seed) % 8;
+            if (pick == 0) div = 0;
+            if (pick == 1) div = 1;
+            if (pick == 2) div = 2 + (psg_test_rand(&seed) % 6);
+            psg.channel[ch].tone.divider = div;
+            psg.channel[ch].tone.latch_divider = div;
+            psg.channel[ch].timer = psg_test_rand(&seed) % 1024;
+            psg.channel[ch].output_signal = psg_test_rand(&seed) & 1;
+            if (div == 1) fixed_seen++;
+        }
+        st_PSG_CHANNEL *nch = &psg.channel[PSG_CHANNEL_3];
+        nch->noise.div_type = (en_NOISE_DIV_TYPE) (psg_test_rand(&seed) & 3);
+        nch->noise.type = (psg_test_rand(&seed) & 1) ? NOISE_TYPE_WHITE : NOISE_TYPE_PERIODIC;
+        nch->noise.last_noise_type = nch->noise.type;
+        nch->noise.shiftregister = (uint16_t) ((psg_test_rand(&seed) & PSG_NOISE_SR_MASK) | 1u);
+        nch->timer = psg_test_rand(&seed) % 2048;
+        nch->output_signal = nch->noise.shiftregister & 1u;
+
+        for (int iter = 0; iter < 200; iter++) {
+            /* náhodný posun stavu krokováním po jednom */
+            unsigned adv = psg_test_rand(&seed) % 40;
+            for (unsigned i = 0; i < adv; i++) psg_instance_step(&psg);
+
+            unsigned quiet = psg_instance_quiet_steps(&psg);
+            if (quiet == 0) continue;
+            unsigned steps = (quiet > 3000u) ? 3000u : quiet;
+            if (psg_test_rand(&seed) & 1) steps = 1 + (psg_test_rand(&seed) % steps);
+
+            st_PSG ref = psg;      /* krokování po jednom */
+            st_PSG fast = psg;     /* kroky naráz */
+            for (unsigned i = 0; i < steps; i++) {
+                psg_instance_step(&ref);
+                for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ch++) {
+                    TEST_ASSERT_EQUAL_UINT(psg.channel[ch].output_signal, ref.channel[ch].output_signal);
+                }
+            }
+            psg_instance_skip_quiet(&fast, steps);
+            TEST_ASSERT_EQUAL_MEMORY(&ref, &fast, sizeof(st_PSG));
+            /* krok po tichých krocích je zase správně spočítaný */
+            psg_instance_step(&ref);
+            psg_instance_step(&fast);
+            TEST_ASSERT_EQUAL_MEMORY(&ref, &fast, sizeof(st_PSG));
+            psg = fast;
+            skipped_total += steps;
+        }
+    }
+    /* test musí rychlou cestu skutečně projít, i s kanály se stálým výstupem */
+    TEST_ASSERT_TRUE(skipped_total > 100000u);
+    TEST_ASSERT_TRUE(fixed_seen > 50u);
+}
+
 /* ================================================================
  * ZVUKOVÁ CESTA PODLE MĚŘENÍ NA HW (2026-11-18)
  * ================================================================ */
@@ -873,6 +954,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_psg_noise_white_sequence);
     RUN_TEST(test_psg_noise_reset_on_write);
     RUN_TEST(test_psg_tone_divider_zero_and_one);
+    RUN_TEST(test_psg_skip_quiet_matches_steps);
 
     /* zvuková cesta podle měření na HW */
     RUN_TEST(test_psg_muted_tone_counter_runs);

@@ -503,9 +503,11 @@ typedef struct z80_s {
      *
      * Page-table 16 záznamů (1 / 4 KiB stránka, index addr>>12). Každá stránka
      * je BUĎ přímý ukazatel na bázi 4 KiB RAM banku (přístup ptr[addr&0xFFF]),
-     * NEBO NULL = "NEEDS_CALLBACK" (VRAM/CGRAM/ROM/mapped-ports/PROHIBITED) -
-     * tehdy RD/WR makro spadne na původní mread_cb/mwrite_cb (přesný GDG sync,
-     * regDBUS_latch, CDL logging zachovány).
+     * NEBO NULL = "NEEDS_CALLBACK" (VRAM/CGRAM/mapped-ports/PROHIBITED, zápis
+     * do ROM) - tehdy RD/WR makro spadne na původní mread_cb/mwrite_cb (přesný
+     * GDG sync, regDBUS_latch, CDL logging zachovány). Tabulka čtení smí
+     * ukazovat i na stránku ROM, pokud pro ni platí invariant níže (mz800:
+     * stránky 0000h, 1000h a 0F000h); tabulka zápisu je pro ni NULL.
      *
      * Tabulky plní a invaliduje mzarch vrstva (mz800: z80_ram_fastpath_rebuild)
      * při každém banking switchi (cold path). Jádro je arch-independent - jen

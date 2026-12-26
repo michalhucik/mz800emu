@@ -111,7 +111,10 @@ static gpointer fake_emu_thread(gpointer user_data)
 
 /**
  * @brief Vrátí true, pokud je stránka v RAM fast-path tabulce CPU jako
- *        přímý RAM přístup (non-NULL).
+ *        přímý RAM přístup (non-NULL v tabulce zápisu).
+ *
+ * Rozhoduje tabulka zápisu: v tabulce čtení je přímý ukazatel i u stránek
+ * ROM (0000h, 1000h, 0F000h), zápis jde přímo jen do RAM.
  *
  * Bez MZ800EMU_CFG_RAM_FASTPATH tabulka neexistuje; pak vrací
  * @p expected, aby kontrola nic neovlivnila.
@@ -123,7 +126,7 @@ static bool fastpath_page_is_ram(int page, bool expected)
 {
 #ifdef MZ800EMU_CFG_RAM_FASTPATH
     (void)expected;
-    return g_mzarch_main.cpu->ram_fp_read[page] != NULL;
+    return g_mzarch_main.cpu->ram_fp_write[page] != NULL;
 #else
     (void)page;
     return expected;

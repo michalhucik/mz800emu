@@ -78,6 +78,7 @@ static inline st_AUDIO_LOG *audio_log_create(uint64_t first_timestamp, bool ster
         st_AUDIO_SOURCE_LOG *src = (st_AUDIO_SOURCE_LOG *)malloc(sizeof(st_AUDIO_SOURCE_LOG));
         src->samples = NULL;
         src->samples_count = 0;
+        src->samples_cap = 0;
         src->last_timestamp = first_timestamp;
         src->last_value = 0;
         log->src[src_id] = src;
@@ -633,6 +634,29 @@ void audio_exit(void)
     };
 }
 
+/**
+ * @brief Výchozí počet prvků pole úseků kanálu zvukového logu.
+ *
+ * Pole se při zaplnění zdvojnásobuje (audio_changed()). Hodnota jen omezuje
+ * počet prvních zvětšení; musí být aspoň 2.
+ */
+#define AUDIO_LOG_SAMPLES_INITIAL_CAP 64u
+
+/**
+ * @brief Zapíše změnu hodnoty kanálu do zvukového logu.
+ *
+ * Uzavře otevřený úsek kanálu (doplní jeho délku) a otevře nový s hodnotou
+ * `value`. Stejná hodnota jako dosud nic nemění. U živého logu
+ * (`log == g_audio.log`) navíc posune střídavou vazbu výstupu a předá změnu
+ * video záznamu a zachycení zvuku.
+ *
+ * @param log Zvukový log (živý, nebo nový log při přesunu událostí).
+ * @param audio_source Kanál.
+ * @param value Nová hodnota kanálu (0 až 31).
+ * @param total_event_ticks Čas změny (tiky GDG), nejméně čas poslední změny kanálu.
+ * @pre Vlákno emulátoru.
+ * @note Při nedostatku paměti se změna zahodí a vypíše se chyba na stderr.
+ */
 static inline void audio_changed(st_AUDIO_LOG *log, en_AUDIO_SOURCE audio_source, AUDIO_BUF_t value, uint64_t total_event_ticks)
 {
     // st_AUDIO_LOG *log = g_audio.log;
@@ -646,11 +670,28 @@ static inline void audio_changed(st_AUDIO_LOG *log, en_AUDIO_SOURCE audio_source
         return;
     };
 
+    /* Pole úseků roste po násobcích: změn bývají za snímek tisíce (PSG se
+     * krokuje 110,8 kHz) a realloc() po jednom prvku byl v profilu běhu
+     * MAX SPEED jednou z nejdražších položek vlákna emulátoru. První změna
+     * kanálu potřebuje dva prvky (uzavíraný úsek a nový). */
+    unsigned need = src->samples_count + ((src->samples_count == 0) ? 2u : 1u);
+    if (need > src->samples_cap)
+    {
+        unsigned new_cap = (src->samples_cap == 0) ? AUDIO_LOG_SAMPLES_INITIAL_CAP : src->samples_cap * 2u;
+        st_AUDIO_LOG_EVENT *new_samples = (st_AUDIO_LOG_EVENT *)realloc(src->samples, new_cap * sizeof(st_AUDIO_LOG_EVENT));
+        if (new_samples == NULL)
+        {
+            fprintf(stderr, "%s():%d - Failed to reallocate memory for audio log\n", __func__, __LINE__);
+            return;
+        };
+        src->samples = new_samples;
+        src->samples_cap = new_cap;
+    };
+
     st_AUDIO_LOG_EVENT *last_sample = NULL;
 
     if (src->samples_count == 0)
     {
-        src->samples = (st_AUDIO_LOG_EVENT *)malloc(sizeof(st_AUDIO_LOG_EVENT));
         last_sample = &src->samples[0];
         src->samples_count = 1;
         last_sample->value = src->last_value;
@@ -663,13 +704,6 @@ static inline void audio_changed(st_AUDIO_LOG *log, en_AUDIO_SOURCE audio_source
     last_sample->count_ticks = total_event_ticks - src->last_timestamp;
     src->last_timestamp = total_event_ticks;
 
-    st_AUDIO_LOG_EVENT *new_samples = (st_AUDIO_LOG_EVENT *)realloc(src->samples, (src->samples_count + 1) * sizeof(st_AUDIO_LOG_EVENT));
-    if (new_samples == NULL)
-    {
-        fprintf(stderr, "%s():%d - Failed to reallocate memory for audio log\n", __func__, __LINE__);
-        return;
-    };
-    src->samples = new_samples;
     st_AUDIO_LOG_EVENT *sample = &src->samples[src->samples_count];
     src->samples_count++;
 
@@ -779,11 +813,42 @@ static inline AUDIO_BUF_t audio_psg_channel_log_value(const st_PSG_CHANNEL *chan
 }
 #endif /* HAVE_PSG >= 1 */
 
+#if HAVE_PSG >= 1
+/**
+ * @brief Odpovídají poslední hodnoty kanálů PSG ve zvukovém logu stavu PSG?
+ *
+ * @param log Živý zvukový log.
+ * @return true, když by krok PSG beze změny výstupů do logu nic nezapsal
+ *         (hodnota každého kanálu podle audio_psg_channel_log_value() je
+ *         shodná s poslední hodnotou kanálu v logu; druhý PSG jen ve stereu).
+ * @pre Vlákno emulátoru; log == g_audio.log.
+ */
+static inline bool audio_log_psg_in_sync(const st_AUDIO_LOG *log)
+{
+    for (int channel = 0; channel < PSG_CHANNELS_COUNT; channel++)
+    {
+        if (log->src[audio_source_id((en_AUDIO_SOURCE)(AUDIO_SOURCE_FLAG_PSG0 | channel))]->last_value
+            != audio_psg_channel_log_value(&g_psg.channel[channel]))
+            return false;
+#if HAVE_PSG == 2
+        if (g_psg_module.stereo
+            && (log->src[audio_source_id((en_AUDIO_SOURCE)(AUDIO_SOURCE_FLAG_PSG1 | channel))]->last_value
+                != audio_psg_channel_log_value(&g_psg_module.psg[1].channel[channel])))
+            return false;
+#endif
+    };
+    return true;
+}
+#endif /* HAVE_PSG >= 1 */
+
 /**
  * @brief Dokrokuje PSG do zadaného času a zapíše úrovně kanálů do zvukového logu.
  *
  * PSG se krokuje po PSG_DIVIDER ticích od last_psg_timestamp logu; po každém
  * kroku se do logu zapíše hodnota každého kanálu (audio_psg_channel_log_value()).
+ * Kroky, při kterých se výstup žádného kanálu nemění, se provedou naráz
+ * (psg_instance_skip_quiet()); stav PSG i obsah logu je shodný jako při
+ * krokování po jednom.
  * Bez PSG (MZ-700) jen posune last_psg_timestamp.
  *
  * @param total_event_ticks Čas, do kterého se má PSG dokrokovat (tiky GDG).
@@ -800,8 +865,45 @@ void audio_log_fill_psg(uint64_t total_event_ticks)
 #else
     st_AUDIO_LOG *log = g_audio.log;
 
+    /* Souhlasí hodnoty kanálů v logu se stavem PSG? Po kroku zapsaném do logu
+     * ano; na vstupu se to ověří (zápis do registru PSG mezi voláními mění
+     * hodnotu kanálu, do logu se dostane až dalším krokem). */
+    bool synced = audio_log_psg_in_sync(log);
+
     while ((total_event_ticks - log->last_psg_timestamp) >= PSG_DIVIDER)
     {
+        if (synced)
+        {
+            /* Kroky, při kterých se výstup žádného kanálu nezmění, do logu
+             * nic nezapíšou: provedou se naráz. Stav PSG i logu je shodný
+             * jako po krocích jednotlivě (výstup se mění nejvýš jednou za
+             * 16 až 1024 kroků, krokování po jednom bylo v profilu běhu
+             * MAX SPEED nejdražší položkou zvuku). */
+            unsigned quiet = psg_instance_quiet_steps(&g_psg);
+#if HAVE_PSG == 2
+            if (g_psg_module.stereo)
+            {
+                unsigned quiet1 = psg_instance_quiet_steps(&g_psg_module.psg[1]);
+                if (quiet1 < quiet)
+                    quiet = quiet1;
+            };
+#endif
+            if (quiet)
+            {
+                uint64_t steps = (total_event_ticks - log->last_psg_timestamp) / PSG_DIVIDER;
+                if (steps > quiet)
+                    steps = quiet;
+                psg_instance_skip_quiet(&g_psg, (unsigned)steps);
+#if HAVE_PSG == 2
+                if (g_psg_module.stereo)
+                    psg_instance_skip_quiet(&g_psg_module.psg[1], (unsigned)steps);
+#endif
+                log->last_psg_timestamp += steps * PSG_DIVIDER;
+                continue;
+            };
+        };
+        synced = true;
+
         psg_step();   /* Steppuje PSG0 (a PSG1 pokud stereo) */
 
         for (int channel = 0; channel < PSG_CHANNELS_COUNT; channel++)

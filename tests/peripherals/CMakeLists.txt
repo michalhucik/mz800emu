@@ -112,6 +112,14 @@ mz_add_test(hwscroll
     LABELS   "emu;peripherals"
 )
 
+# Kreslení řádku grafiky MZ-800: celé buňky naráz dají stejný obraz jako
+# kreslení bod po bodu (všech osm režimů DMD, paleta, scroll).
+mz_add_test(fb_rowfill
+    TYPE     EMU
+    SOURCES  test_fb_rowfill.c
+    LABELS   "emu;peripherals"
+)
+
 # Bootstrap --run-mzf (MZ-800 mód) nastavuje DMD cestou OUT CEh
 # (GATE0 CTC0), ne přímým zápisem g_gdg.regDMD.
 mz_add_test(mz800_bootstrap_dmd

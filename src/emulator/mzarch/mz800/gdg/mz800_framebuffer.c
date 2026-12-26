@@ -767,23 +767,37 @@ void framebuffer_MZ800_screen_changed ( void ) {
 
 
 /**
- * @brief Nakreslí řádek canvasu v grafickém režimu od g_gdg.screen_need_update_from po @p last_pixel.
+ * @name Rozpracovaný bajt řádku grafiky
  *
- * Data bajtu se drží ve statických proměnných: pokračování od bodu uvnitř
- * bajtu předpokládá, že předchozí volání pro tentýž řádek bajt načetlo.
+ * Bajty rovin VRAM právě kreslené buňky (16 bodů canvasu), posouvané vpravo
+ * o bit za každý nakreslený bod (pár bodů v režimu 320). Platí přes volání:
+ * pokračování od bodu uvnitř buňky předpokládá, že předchozí volání pro
+ * tentýž řádek buňku načetlo. Po dokreslení celé buňky jsou roviny, které
+ * režim načítá, nulové; ostatní si drží hodnotu z dřívějška.
+ * @{
+ */
+static unsigned s_fb_vram_data1 = 0; /**< Rovina I. */
+static unsigned s_fb_vram_data2 = 0; /**< Rovina II. */
+static unsigned s_fb_vram_data3 = 0; /**< Rovina III. */
+static unsigned s_fb_vram_data4 = 0; /**< Rovina IV. */
+/** @} */
+
+
+/**
+ * @brief Nakreslí část řádku canvasu v grafickém režimu bod po bodu.
+ *
+ * Obecná cesta: začíná i končí kdekoli uvnitř buňky. Celé buňky kreslí
+ * rychleji framebuffer_MZ800_screen_row_fill(), která tuto funkci volá jen
+ * pro neúplnou buňku na začátku a na konci.
  *
  * @param beam_row Řádek rastru v canvasu.
+ * @param pos_X První kreslený bod canvasu.
  * @param last_pixel Bod canvasu za posledním kresleným (sudý).
  * @param dst Cíl: první bod canvasu řádku (framebuffer nebo pomocný řádek).
  * @return Bod canvasu, kam se dokreslilo.
+ * @pre Emu vlákno; při pos_X uvnitř buňky platí s_fb_vram_data1 až 4.
  */
-static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, unsigned last_pixel, uint8_t *dst ) {
-    static unsigned vram_data1 = 0;
-    static unsigned vram_data2 = 0;
-    static unsigned vram_data3 = 0;
-    static unsigned vram_data4 = 0;
-
-    unsigned pos_X = g_gdg.screen_need_update_from;
+static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_row, unsigned pos_X, unsigned last_pixel, uint8_t *dst ) {
 
     uint8_t *p = dst + pos_X;
 
@@ -807,11 +821,11 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
+                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
                 };
 
-                plt_code = BIT0POS ( vram_data2, 1 ) | BIT0POS ( vram_data1, 0 );
+                plt_code = BIT0POS ( s_fb_vram_data2, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
 
                 switch ( plt_code ) {
                     case 0:
@@ -831,8 +845,8 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
                 *p++ = IGRB_output;
                 *p++ = IGRB_output;
 
-                vram_data1 = vram_data1 >> 1;
-                vram_data2 = vram_data2 >> 1;
+                s_fb_vram_data1 = s_fb_vram_data1 >> 1;
+                s_fb_vram_data2 = s_fb_vram_data2 >> 1;
 
                 pos_X += 2;
             };
@@ -845,11 +859,11 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
-                plt_code = BIT0POS ( vram_data4, 1 ) | BIT0POS ( vram_data3, 0 );
+                plt_code = BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data3, 0 );
 
                 switch ( plt_code ) {
                     case 0:
@@ -869,8 +883,8 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
                 *p++ = IGRB_output;
                 *p++ = IGRB_output;
 
-                vram_data3 = vram_data3 >> 1;
-                vram_data4 = vram_data4 >> 1;
+                s_fb_vram_data3 = s_fb_vram_data3 >> 1;
+                s_fb_vram_data4 = s_fb_vram_data4 >> 1;
 
                 pos_X += 2;
             };
@@ -882,13 +896,13 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
             while ( pos_X < last_pixel ) {
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
+                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
-                plt_code = BIT0POS ( vram_data4, 3 ) | BIT0POS ( vram_data3, 2 ) | BIT0POS ( vram_data2, 1 ) | BIT0POS ( vram_data1, 0 );
+                plt_code = BIT0POS ( s_fb_vram_data4, 3 ) | BIT0POS ( s_fb_vram_data3, 2 ) | BIT0POS ( s_fb_vram_data2, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
 
                 if ( g_gdg.regPALGRP == ( ( plt_code >> 2 ) & 0x03 ) ) {
                     switch ( plt_code & 0x03 ) {
@@ -912,10 +926,10 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
                 *p++ = IGRB_output;
                 *p++ = IGRB_output;
 
-                vram_data1 = vram_data1 >> 1;
-                vram_data2 = vram_data2 >> 1;
-                vram_data3 = vram_data3 >> 1;
-                vram_data4 = vram_data4 >> 1;
+                s_fb_vram_data1 = s_fb_vram_data1 >> 1;
+                s_fb_vram_data2 = s_fb_vram_data2 >> 1;
+                s_fb_vram_data3 = s_fb_vram_data3 >> 1;
+                s_fb_vram_data4 = s_fb_vram_data4 >> 1;
 
                 pos_X += 2;
             };
@@ -928,16 +942,16 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
+                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
-                if ( g_gdg.regPALGRP == ( BIT0POS ( vram_data4, 1 ) | BIT0POS ( vram_data3, 0 ) ) ) {
-                    plt_code = BIT0POS ( vram_data4, 3 ) | BIT0POS ( vram_data3, 2 ) | BIT0POS ( vram_data4, 1 ) | BIT0POS ( vram_data3, 0 );
+                if ( g_gdg.regPALGRP == ( BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data3, 0 ) ) ) {
+                    plt_code = BIT0POS ( s_fb_vram_data4, 3 ) | BIT0POS ( s_fb_vram_data3, 2 ) | BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data3, 0 );
                 } else {
-                    plt_code = BIT0POS ( vram_data4, 3 ) | BIT0POS ( vram_data3, 2 ) | BIT0POS ( vram_data2, 1 ) | BIT0POS ( vram_data1, 0 );
+                    plt_code = BIT0POS ( s_fb_vram_data4, 3 ) | BIT0POS ( s_fb_vram_data3, 2 ) | BIT0POS ( s_fb_vram_data2, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
                 };
 
                 if ( g_gdg.regPALGRP == ( ( plt_code >> 2 ) & 0x03 ) ) {
@@ -962,10 +976,10 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
                 *p++ = IGRB_output;
                 *p++ = IGRB_output;
 
-                vram_data1 = vram_data1 >> 1;
-                vram_data2 = vram_data2 >> 1;
-                vram_data3 = vram_data3 >> 1;
-                vram_data4 = vram_data4 >> 1;
+                s_fb_vram_data1 = s_fb_vram_data1 >> 1;
+                s_fb_vram_data2 = s_fb_vram_data2 >> 1;
+                s_fb_vram_data3 = s_fb_vram_data3 >> 1;
+                s_fb_vram_data4 = s_fb_vram_data4 >> 1;
 
                 pos_X += 2;
             };
@@ -978,18 +992,18 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
+                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
                     /* sudy bajt */
-                    plt_code = BIT0POS ( vram_data1, 0 );
-                    vram_data1 = vram_data1 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data1, 0 );
+                    s_fb_vram_data1 = s_fb_vram_data1 >> 1;
                 } else {
                     /* lichy bajt */
-                    plt_code = BIT0POS ( vram_data2, 0 );
-                    vram_data2 = vram_data2 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data2, 0 );
+                    s_fb_vram_data2 = s_fb_vram_data2 >> 1;
                 };
 
                 switch ( plt_code ) {
@@ -1014,18 +1028,18 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
                     /* sudy bajt */
-                    plt_code = BIT0POS ( vram_data3, 0 );
-                    vram_data3 = vram_data3 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data3, 0 );
+                    s_fb_vram_data3 = s_fb_vram_data3 >> 1;
                 } else {
                     /* lichy bajt */
-                    plt_code = BIT0POS ( vram_data4, 0 );
-                    vram_data4 = vram_data4 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data4, 0 );
+                    s_fb_vram_data4 = s_fb_vram_data4 >> 1;
                 };
 
                 switch ( plt_code ) {
@@ -1050,22 +1064,22 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
+                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
                     /* sudy bajt */
-                    plt_code = BIT0POS ( vram_data3, 1 ) | BIT0POS ( vram_data1, 0 );
-                    vram_data1 = vram_data1 >> 1;
-                    vram_data3 = vram_data3 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data3, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
+                    s_fb_vram_data1 = s_fb_vram_data1 >> 1;
+                    s_fb_vram_data3 = s_fb_vram_data3 >> 1;
                 } else {
                     /* lichy bajt */
-                    plt_code = BIT0POS ( vram_data4, 1 ) | BIT0POS ( vram_data2, 0 );
-                    vram_data2 = vram_data2 >> 1;
-                    vram_data4 = vram_data4 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data2, 0 );
+                    s_fb_vram_data2 = s_fb_vram_data2 >> 1;
+                    s_fb_vram_data4 = s_fb_vram_data4 >> 1;
                 };
 
                 switch ( plt_code ) {
@@ -1096,18 +1110,18 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
                     unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
+                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
                     /* sudy bajt */
-                    plt_code = BIT0POS ( vram_data3, 1 ) | BIT0POS ( vram_data3, 0 );
-                    vram_data3 = vram_data3 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data3, 1 ) | BIT0POS ( s_fb_vram_data3, 0 );
+                    s_fb_vram_data3 = s_fb_vram_data3 >> 1;
                 } else {
                     /* lichy bajt */
-                    plt_code = BIT0POS ( vram_data4, 1 ) | BIT0POS ( vram_data4, 0 );
-                    vram_data4 = vram_data4 >> 1;
+                    plt_code = BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data4, 0 );
+                    s_fb_vram_data4 = s_fb_vram_data4 >> 1;
                 };
 
                 switch ( plt_code ) {
@@ -1130,6 +1144,158 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
                 pos_X++;
             };
             break;
+    };
+    return pos_X;
+}
+
+
+
+
+/**
+ * @brief Rozloží bity bajtu do osmi bajtů (bit i do bajtu i, hodnota 0 nebo 1).
+ *
+ * @param b Bajt roviny VRAM (bit 0 = první bod zleva).
+ * @return Osm bajtů v pořadí bodů: nejnižší bajt patří prvnímu bodu.
+ */
+static inline uint64_t framebuffer_spread_bits ( unsigned b ) {
+    uint64_t x = ( (uint64_t) ( b & 0xffu ) * 0x0101010101010101ULL ) & 0x8040201008040201ULL;
+    return ( ( x + 0x7f7f7f7f7f7f7f7fULL ) >> 7 ) & 0x0101010101010101ULL;
+}
+
+
+/**
+ * @brief Nakreslí řádek canvasu v grafickém režimu od g_gdg.screen_need_update_from po @p last_pixel.
+ *
+ * Celé buňky (16 bodů canvasu od hranice buňky) kreslí naráz: kódy osmi bodů
+ * složí z bajtů rovin a barvy vezme z tabulky sestavené z palety. Neúplnou
+ * buňku na začátku a na konci kreslí framebuffer_MZ800_screen_row_fill_pixels().
+ * Výsledek včetně stavu rozpracovaného bajtu (s_fb_vram_data1 až 4) je shodný
+ * s kreslením bod po bodu; kreslení řádku bod po bodu bylo v profilu běhu
+ * MAX SPEED u grafických programů nejdražší položkou vlákna emulátoru.
+ *
+ * @param beam_row Řádek rastru v canvasu.
+ * @param last_pixel Bod canvasu za posledním kresleným (sudý).
+ * @param dst Cíl: první bod canvasu řádku (framebuffer nebo pomocný řádek).
+ * @return Bod canvasu, kam se dokreslilo.
+ * @pre Emu vlákno; paleta, DMD a scroll se během volání nemění.
+ */
+static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, unsigned last_pixel, uint8_t *dst ) {
+    unsigned pos_X = g_gdg.screen_need_update_from;
+
+    /* neúplná buňka na začátku */
+    if ( ( pos_X & 0x0f ) && ( pos_X < last_pixel ) ) {
+        unsigned head_end = ( pos_X + 15u ) & ~15u;
+        if ( head_end > last_pixel ) head_end = last_pixel;
+        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, head_end, dst );
+    };
+
+    if ( ( 0 == ( pos_X & 0x0f ) ) && ( pos_X + 16u <= last_pixel ) ) {
+        const unsigned mode = g_gdg.regDMD & 0x07;
+        unsigned vram_addr = ( pos_X / 16 ) + ( g_gdg.row_addr_of_row [ beam_row ] * 40 );
+        uint8_t *p = dst + pos_X;
+
+        /* Barva bodu podle jeho kódu. Režimy se 4 barvami a 640x200: paleta.
+         * 320x200 @ 16: kód ve skupině palety (regPALGRP) jde přes paletu,
+         * jinak je barvou přímo kód. */
+        uint8_t lut [ 16 ];
+        lut [ 0 ] = (uint8_t) g_gdg.regPAL0;
+        lut [ 1 ] = (uint8_t) g_gdg.regPAL1;
+        lut [ 2 ] = (uint8_t) g_gdg.regPAL2;
+        lut [ 3 ] = (uint8_t) g_gdg.regPAL3;
+        if ( ( mode == 0x02 ) || ( mode == 0x03 ) ) {
+            uint8_t lut16 [ 16 ];
+            for ( unsigned c = 0; c < 16; c++ ) {
+                lut16 [ c ] = ( g_gdg.regPALGRP == ( ( c >> 2 ) & 0x03 ) ) ? lut [ c & 0x03 ] : (uint8_t) c;
+            };
+            for ( unsigned c = 0; c < 16; c++ ) {
+                unsigned plt_code = c;
+                /* nedokumentovaný režim: ve skupině palety nahradí roviny I a II roviny III a IV */
+                if ( ( mode == 0x03 ) && ( g_gdg.regPALGRP == ( ( c >> 2 ) & 0x03 ) ) ) plt_code = ( c & 0x0c ) | ( ( c >> 2 ) & 0x03 );
+                lut [ c ] = lut16 [ plt_code ];
+            };
+        };
+
+        do {
+            unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
+            uint64_t codes_a;
+            uint64_t codes_b = 0;
+
+            switch ( mode ) {
+                case 0x00: /* 320x200 @ 4/A */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_I [ real_vram_addr ] )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_II [ real_vram_addr ] ) << 1 );
+                    s_fb_vram_data1 = 0;
+                    s_fb_vram_data2 = 0;
+                    break;
+                case 0x01: /* 320x200 @ 4/B */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_III [ real_vram_addr ] )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_IV [ real_vram_addr ] ) << 1 );
+                    s_fb_vram_data3 = 0;
+                    s_fb_vram_data4 = 0;
+                    break;
+                case 0x02: /* 320x200 @ 16 */
+                case 0x03: /* 320x200 @ 16 undoc */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_I [ real_vram_addr ] )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_II [ real_vram_addr ] ) << 1 )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_III [ real_vram_addr ] ) << 2 )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_IV [ real_vram_addr ] ) << 3 );
+                    s_fb_vram_data1 = 0;
+                    s_fb_vram_data2 = 0;
+                    s_fb_vram_data3 = 0;
+                    s_fb_vram_data4 = 0;
+                    break;
+                case 0x04: /* 640x200 @ 2/A */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_I [ real_vram_addr ] );
+                    codes_b = framebuffer_spread_bits ( g_memoryVRAM_II [ real_vram_addr ] );
+                    s_fb_vram_data1 = 0;
+                    s_fb_vram_data2 = 0;
+                    break;
+                case 0x05: /* 640x200 @ 2/B */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_III [ real_vram_addr ] );
+                    codes_b = framebuffer_spread_bits ( g_memoryVRAM_IV [ real_vram_addr ] );
+                    s_fb_vram_data3 = 0;
+                    s_fb_vram_data4 = 0;
+                    break;
+                case 0x06: /* 640x200 @ 4 */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_I [ real_vram_addr ] )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_III [ real_vram_addr ] ) << 1 );
+                    codes_b = framebuffer_spread_bits ( g_memoryVRAM_II [ real_vram_addr ] )
+                            | ( framebuffer_spread_bits ( g_memoryVRAM_IV [ real_vram_addr ] ) << 1 );
+                    s_fb_vram_data1 = 0;
+                    s_fb_vram_data2 = 0;
+                    s_fb_vram_data3 = 0;
+                    s_fb_vram_data4 = 0;
+                    break;
+                default: /* 0x07: 640x200 @ 4 undoc - oba bity kódu z téže roviny */
+                    codes_a = framebuffer_spread_bits ( g_memoryVRAM_III [ real_vram_addr ] ) * 3u;
+                    codes_b = framebuffer_spread_bits ( g_memoryVRAM_IV [ real_vram_addr ] ) * 3u;
+                    s_fb_vram_data3 = 0;
+                    s_fb_vram_data4 = 0;
+                    break;
+            };
+
+            if ( mode & 0x04 ) {
+                /* 640: bod na bit, sudý bajt a po něm lichý */
+                for ( unsigned i = 0; i < 8; i++ ) {
+                    p [ i ] = lut [ ( codes_a >> ( 8 * i ) ) & 0x0f ];
+                    p [ 8 + i ] = lut [ ( codes_b >> ( 8 * i ) ) & 0x0f ];
+                };
+            } else {
+                /* 320: dva body na bit */
+                for ( unsigned i = 0; i < 8; i++ ) {
+                    uint8_t v = lut [ ( codes_a >> ( 8 * i ) ) & 0x0f ];
+                    p [ 2 * i ] = v;
+                    p [ 2 * i + 1 ] = v;
+                };
+            };
+            p += 16;
+            pos_X += 16;
+        } while ( pos_X + 16u <= last_pixel );
+    };
+
+    /* neúplná buňka na konci (nebo kreslení od lichého bodu, které hranici buňky nepotká) */
+    if ( pos_X < last_pixel ) {
+        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, last_pixel, dst );
     };
     return pos_X;
 }

@@ -1,3 +1,7 @@
+	- Speed - emulation at MAX SPEED is 73 to 84 % faster on MZ-800 (measured on five programs), 26 % on MZ-700 PAL and 112 % on MZ-1500 (monitor idle). The emulated behaviour does not change.
+	
+	- BUGFIX: MCP - the emulator started in --mcp-pipe mode (the mcp_server.py wrapper starts it this way too) kept one CPU core fully busy, even when the emulation was stopped or ran at normal speed (also in version 2.0.8). The main thread was spinning idle without a window. It now waits for events as in --headless mode.
+	
 	- BUGFIX: MCP - a key held with emu_input_press_key could not be released after a stop at an address or a breakpoint (emu_input_release_key reported success), and a press made after a stop inside a frame could be lost (also in version 2.0.8). The cause was the step-back history, which starts at the stop. Press and release now also work after a stop, after a step back and while recording inputs.
 	
 	- BUGFIX: MZ-800 - in MZ-800 mode with the upper ROM mapped, a write to the addresses 0E000h to 0E008h reached the 8255, the 8253 and the sound gate GATE0 (also in version 2.0.8). A real MZ-800 ignores such a write. A program that wrote 1 to 0E008h only in MZ-800 mode therefore played sound from the 8253 after returning to MZ-700 mode in the emulator, but was silent on the real computer. Measured on a real MZ-800.

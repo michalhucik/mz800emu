@@ -331,9 +331,11 @@ void memory_reconnect_ram ( void ) {
  * Pro kazdou ze 16 stranek (4 KiB) urci podle aktualniho mapovaciho stavu
  * (memmap_query), zda je to cista DRAM. Pokud ano, do read/write fast-path
  * tabulky zapise bazi banku (z g_memory.memram_read/write, ktere uz reflektuji
- * pripadny memext banking). Pokud ne (ROM/CG-ROM/VRAM/CGRAM/mapped-ports/
- * PROHIBITED), zapise NULL = "NEEDS_CALLBACK" -> jadro spadne na memory_*_cb
- * (presny GDG sync, regDBUS_latch, CDL).
+ * pripadny memext banking). Pokud ne (VRAM/CGRAM/mapped-ports/PROHIBITED),
+ * zapise NULL = "NEEDS_CALLBACK" -> jadro spadne na memory_*_cb
+ * (presny GDG sync, regDBUS_latch, CDL). Stránky ROM (monitor, CG-ROM,
+ * horní ROM od 0F000h) mají rychlou cestu jen pro čtení, zápis jde přes
+ * callback.
  *
  * Volat pri KAZDE zmene mapovani (banking switch OUT E0-E6, DMD switch 700/800)
  * a pri zmene read/write callbacku (logging on/off) - viz
@@ -368,6 +370,17 @@ void mz800_ram_fastpath_rebuild ( void ) {
             write_table[i] = NULL;
         };
     };
+
+    /* Čtení z ROM bez vedlejších účinků jde také rychlou cestou: monitor
+     * 0000h-0FFFh, CG-ROM 1000h-1FFFh a horní ROM 0F000h-0FFFFh (bez zákazu
+     * po OUT 0E5h). memory_internal_read_sync() u nich jen vrátí bajt
+     * g_memory.ROM[addr & 3FFFh] a MZ-800 při čtení z ROM nečeká (změřeno
+     * 2026-11-25, mz800-knowledge hw-measurement/vysledky.md, oddíl 27).
+     * Stránka 0E000h sem nepatří (0E000h-0E00Fh má zvláštní pravidla).
+     * Zápis zůstává na callbacku (zápis do DRAM pod ROM se neprovádí). */
+    if ( MEMORY_MZ800_MAP_TEST_ROM_0000 ) read_table[0x00] = &g_memory.ROM[0x0000];
+    if ( MEMORY_MZ800_MAP_TEST_ROM_1000 ) read_table[0x01] = &g_memory.ROM[0x1000];
+    if ( ( !MEMORY_MZ800_MAP_TEST_PROHIBITED ) && MEMORY_MZ800_MAP_TEST_ROM_E000 ) read_table[0x0f] = &g_memory.ROM[0x3000];
 
     /*
      * Gating: fast-path aktivni jen pro cisty memory_read_cb. Pri jakemkoli
@@ -773,7 +786,17 @@ uint8_t memory_read_cb ( z80_t *cpu, uint16_t addr, int m1_state, void *user_dat
     /* Model WAIT u VRAM rozlišuje M1 (4 T) od ostatních čtení (3 T). */
     g_mzarch_main.mreq_m1 = m1_state;
     ( void ) user_data;
-    uint8_t retval = memory_internal_read_sync ( addr );
+    uint8_t retval;
+    if ( ( addr >= 0xe010 ) && ( addr < 0xf000 )
+         && ( ( g_memory.map & ( MEMORY_MZ800_MAP_FLAG_PROHIBITED | MEMORY_MZ800_MAP_FLAG_ROM_E000 ) ) == MEMORY_MZ800_MAP_FLAG_ROM_E000 ) ) {
+        /* Horní ROM 0E010h-0EFFFh: nejčastější čtení, které nemá rychlou
+         * cestu v jádru (stránka 0E000h má na 0E000h-0E00Fh zvláštní pravidla,
+         * viz mz800_ram_fastpath_rebuild()). Výsledek je týž jako
+         * z memory_internal_read_sync(), jen bez řady testů stránky. */
+        retval = MEMORY_ROM_READ_BYTE;
+    } else {
+        retval = memory_internal_read_sync ( addr );
+    };
     g_mzarch_main.regDBUS_latch = retval;
     return retval;
 }

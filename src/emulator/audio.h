@@ -324,12 +324,23 @@ extern "C"
         AUDIO_BUF_t value;    /**< Hodnota kanálu (0 až 31). */
     } st_AUDIO_LOG_EVENT;
 
+    /**
+     * @brief Log jednoho zvukového kanálu za jeden snímek: řada úseků stálé hodnoty.
+     *
+     * Invarianty: `samples_count <= samples_cap`; `samples` je NULL právě
+     * tehdy, když `samples_cap` je 0; platných je prvních `samples_count`
+     * prvků, poslední z nich je otevřený úsek (jeho `count_ticks` doplní
+     * další změna nebo konec snímku).
+     *
+     * Vlastnictví: pole `samples` patří logu, uvolňuje ho audio_log_destroy().
+     */
     typedef struct st_AUDIO_SOURCE_LOG
     {
-        uint64_t last_timestamp;
-        AUDIO_BUF_t last_value;
-        st_AUDIO_LOG_EVENT *samples;
-        unsigned samples_count;
+        uint64_t last_timestamp;     /**< Čas začátku otevřeného úseku (tiky GDG). */
+        AUDIO_BUF_t last_value;      /**< Hodnota otevřeného úseku. */
+        st_AUDIO_LOG_EVENT *samples; /**< Úseky v pořadí času. */
+        unsigned samples_count;      /**< Počet platných úseků. */
+        unsigned samples_cap;        /**< Počet alokovaných prvků pole `samples`. */
     } st_AUDIO_SOURCE_LOG;
 
     typedef struct st_AUDIO_LOG

@@ -1654,7 +1654,10 @@ static inline void mzzarch_main_do_emulator_paused(void)
         APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
         bool do_reset = g_mzarch_main.reset_request;
         if (do_reset)
+        {
             g_mzarch_main.reset_request = false;
+            g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
+        };
         APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
         if (do_reset)
             mzarch_main_reset();
@@ -2038,6 +2041,7 @@ void mzarch_main_hw_reset_request(void)
     };
     APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
     g_mzarch_main.reset_request = true;
+    g_atomic_int_set(&g_mzarch_main.reset_request_hint, 1);
     s_hw_reset = true;
     APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
 }
@@ -2147,17 +2151,26 @@ void mzarch_main(void)
 
     while (1)
     {
-        // Neprisel reset?
-        APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
-        if (g_mzarch_main.reset_request)
+        /* Nepřišel reset? Před každou instrukcí jen atomické čtení nápovědy;
+         * mutex se zamyká, až když ji některé vlákno nastavilo (zámek na
+         * každou instrukci stál v běhu MAX SPEED měřitelnou část času).
+         * Žádost z vlákna emulátoru (karta Unicard) nastaví nápovědu uvnitř
+         * instrukce, reset tedy dál proběhne před další instrukcí. */
+        if (G_UNLIKELY(g_atomic_int_get(&g_mzarch_main.reset_request_hint)))
         {
-            g_mzarch_main.reset_request = false;
-            APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
-            mzarch_main_reset();
-        }
-        else
-        {
-            APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
+            APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
+            if (g_mzarch_main.reset_request)
+            {
+                g_mzarch_main.reset_request = false;
+                g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
+                APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
+                mzarch_main_reset();
+            }
+            else
+            {
+                g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
+                APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
+            };
         };
 
         g_mzarch_main.instruction_addr = g_mzarch_main.cpu->pc;

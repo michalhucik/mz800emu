@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <glib.h>
 #include "app/app_thread.h"
 
 #include "mzarch_config.h"
@@ -105,7 +106,14 @@ typedef struct st_mzarch_main
 #endif /* MZARCH != 700 */
 
     app_mutex_t *reset_request_mutex;
-    bool reset_request;
+    bool reset_request;         /**< Čeká reset stroje; čte a mění se jen pod reset_request_mutex. */
+    /** Nápověda pro hlavní smyčku, že reset_request může být true (0 / 1,
+     *  atomicky přes g_atomic_int_*). Nastavuje se pod reset_request_mutex
+     *  spolu s reset_request a nuluje se s ním. Hlavní smyčka ji čte bez
+     *  zámku před každou instrukcí a mutex zamyká jen při nenulové hodnotě,
+     *  takže běžná instrukce zámek nestojí. Invariant: reset_request == true
+     *  implikuje reset_request_hint == 1 (opačně platit nemusí). */
+    gint reset_request_hint;
     unsigned reset_count;       /**< Inkrementuje se při každém dokončeném resetu. UI vlákno detekuje reset přes porovnání s předchozí hodnotou - umožňuje sync focus_addr na nové PC i při resetu z paused stavu (= bez normálního pause→run→pause přechodu). */
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED

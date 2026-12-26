@@ -167,6 +167,7 @@ void mzarch_platform_fn_init(void)
     g_mzarch_main.instruction_insideop_sync_ticks = 0;
 
     g_mzarch_main.reset_request = false;
+    g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
     APP_MUTEX_CREATE(g_mzarch_main.reset_request_mutex);
 
     mz800_main_cursor_timer_reset();
@@ -255,6 +256,7 @@ void mzarch_platform_fn_reset_request(void)
     };
     APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
     g_mzarch_main.reset_request = true;
+    g_atomic_int_set(&g_mzarch_main.reset_request_hint, 1);
     APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
 }
 

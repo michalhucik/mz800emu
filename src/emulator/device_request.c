@@ -189,10 +189,17 @@ uint32_t device_request_submit_host_overwrite(const char *name, device_request_f
 }
 
 
-void device_request_poll(void)
+/**
+ * @brief Vyřídí čekající zásahy do zařízení (tělo device_request_poll()).
+ *
+ * Oddělené od device_request_poll() a nevkládané do ní: funkce má velký
+ * zásobníkový rámec a jeho příprava (kontrola zásobníku) by se jinak platila
+ * při každém volání z hlavní smyčky emulace, i když žádný zásah nečeká.
+ *
+ * @pre Vlákno emulátoru, bod mezi instrukcemi; s_pending_count bylo nenulové.
+ */
+static G_GNUC_NO_INLINE void device_request_poll_pending(void)
 {
-    if (!g_atomic_int_get(&s_pending_count)) return;
-
     /* UI právě kreslí zařízení: zkusit při dalším volání (emu vlákno na UI
      * nečeká). */
     if (!g_mutex_trylock(&s_state_lock)) return;
@@ -298,6 +305,13 @@ void device_request_poll(void)
 
     g_atomic_pointer_set(&s_state_lock_owner, NULL);
     g_mutex_unlock(&s_state_lock);
+}
+
+
+void device_request_poll(void)
+{
+    if (!g_atomic_int_get(&s_pending_count)) return;
+    device_request_poll_pending();
 }
 
 

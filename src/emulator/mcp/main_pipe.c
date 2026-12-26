@@ -722,7 +722,7 @@ int mcp_pipe_main(int argc, char *argv[])
      *     (= request shutdown).
      *
      * V GUI módu je sdlapp_run() volán z main(); v pipe módu ho
-     * voláme zde my. V headless módu je smyčka prakticky no-op
+     * voláme zde my. V headless módu smyčka nemá co kreslit
      * (žádná okna -> manager->process_render = no-op, žádné SDL
      * eventy v normálním provozu).
      *
@@ -732,7 +732,13 @@ int mcp_pipe_main(int argc, char *argv[])
      *
      * Stdin reader thread běží paralelně a posílá příkazy přes
      * dispatch -> dbgapi -> emu thread, takže I/O není zablokované.
+     *
+     * Smyčka musí čekat na události (SDLAPP_LOOP_WAIT_TIMEOUT) stejně
+     * jako v main() s --headless: ve výchozím SDLAPP_LOOP_POLL by se bez
+     * okna točila naprázdno na celém jádru procesoru. Timeout omezuje
+     * jen dobu, než si smyčka všimne sdlapp_quit() z jiného vlákna.
      */
+    sdlapp_set_loop_mode(g_sdlapp, SDLAPP_LOOP_WAIT_TIMEOUT, MAIN_HEADLESS_LOOP_WAIT_MS);
     sdlapp_run(g_sdlapp);
 
     /* Pojistka: pokud sdlapp_run vyskočil z jiné příčiny (např. SDL

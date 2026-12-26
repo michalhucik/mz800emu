@@ -174,6 +174,64 @@ extern "C"
     extern void psg_write_byte(unsigned channel, uint8_t value);
     extern void psg_step(void);
 
+    /**
+     * @brief Počet kroků, po které se výstup žádného kanálu PSG nezmění.
+     *
+     * Kanál s čítačem (tón s děličem jiným než 001h, šum mimo režim
+     * "podle tónu 2 s děličem 001h") změní výstup nejdřív v kroku, na jehož
+     * začátku je čítač 0; do té doby proběhne `timer` kroků beze změny.
+     * Kanál se stálým výstupem (dělič 001h) se nemění, pokud už výstup 1 má;
+     * jinak ho první krok nastaví, tedy 0 tichých kroků.
+     *
+     * @param psg Instance PSG.
+     * @return Počet kroků psg_instance_step(), které nezmění `output_signal`
+     *         žádného kanálu (UINT_MAX = žádný kanál s čítačem neběží).
+     * @pre Volá se z vlákna emulátoru.
+     */
+    static inline unsigned psg_instance_quiet_steps(const st_PSG *psg)
+    {
+        unsigned quiet = ~0u;
+        for (unsigned cs = 0; cs < PSG_CHANNELS_COUNT; cs++)
+        {
+            const st_PSG_CHANNEL *channel = &psg->channel[cs];
+            bool fixed;
+            if (channel->type == PSG_CHTYPE_TONE)
+                fixed = (channel->tone.divider == 1);
+            else
+                fixed = (channel->noise.div_type == NOISE_DIV_TYPE3) && (psg->channel[PSG_CHANNEL_2].tone.divider == 1);
+            unsigned q = fixed ? ((channel->output_signal == 1) ? ~0u : 0u) : channel->timer;
+            if (q < quiet)
+                quiet = q;
+        };
+        return quiet;
+    }
+
+    /**
+     * @brief Provede naráz `steps` kroků PSG, při kterých se nemění žádný výstup.
+     *
+     * Výsledný stav je shodný se `steps` voláními psg_instance_step():
+     * čítače běžících kanálů klesnou o `steps`, výstupy a posuvný registr
+     * šumu se nemění.
+     *
+     * @param psg Instance PSG.
+     * @param steps Počet kroků.
+     * @pre steps <= psg_instance_quiet_steps(psg). Volá se z vlákna emulátoru.
+     */
+    static inline void psg_instance_skip_quiet(st_PSG *psg, unsigned steps)
+    {
+        for (unsigned cs = 0; cs < PSG_CHANNELS_COUNT; cs++)
+        {
+            st_PSG_CHANNEL *channel = &psg->channel[cs];
+            bool fixed;
+            if (channel->type == PSG_CHTYPE_TONE)
+                fixed = (channel->tone.divider == 1);
+            else
+                fixed = (channel->noise.div_type == NOISE_DIV_TYPE3) && (psg->channel[PSG_CHANNEL_2].tone.divider == 1);
+            if (!fixed)
+                channel->timer -= steps;
+        };
+    }
+
     /* ===================================================================== */
     /* Debug/UI mirror API - side-effect free čtení stavu PSG.               */
     /*                                                                       */
