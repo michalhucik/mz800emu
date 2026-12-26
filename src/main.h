@@ -4,8 +4,22 @@
 #include <stdbool.h>
 #include "mzarch/mzarch_config.h"
 #include "app/app.h"
-#include "libs/sdlapp/sdlapp.h"
+/**
+ * @brief Aplikace sdlapp (hlavní smyčka, okna, cesty); úplný typ je v libs/sdlapp/sdlapp.h.
+ *
+ * main.h záměrně nevkládá libs/sdlapp/sdlapp.h: ta vkládá SDL3/SDL.h a s ním
+ * (v MinGW) hlavičky procesorových rozšíření, což zhruba zdvojnásobí dobu
+ * překladu každého souboru jádra. Kdo volá sdlapp_*() nebo čte členy
+ * g_sdlapp, vloží si libs/sdlapp/sdlapp.h sám.
+ */
+typedef struct SdlApp SdlApp;
 
+/**
+ * @brief Jediná instance aplikace sdlapp.
+ *
+ * Definuje ji main.c (NULL, dokud ji main() nebo mcp_pipe_main() nevytvoří
+ * voláním sdlapp_new()); testy mají vlastní definici ve frameworku.
+ */
 extern SdlApp *g_sdlapp;
 
 /**

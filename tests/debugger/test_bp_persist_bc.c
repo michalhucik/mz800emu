@@ -22,6 +22,7 @@
 #include "debugger/bp_event.h"
 #include "debugger/bp_vars.h"
 #include "main.h"  /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 #include <string.h>

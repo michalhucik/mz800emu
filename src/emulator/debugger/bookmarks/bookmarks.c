@@ -45,6 +45,7 @@
 #include "debugger/symbols/sym_db.h"
 #include "cfgmain.h"
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 

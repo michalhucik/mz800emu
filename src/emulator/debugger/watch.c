@@ -53,6 +53,7 @@
 #include "watch.h"
 #include "cfgmain.h"
 #include "main.h"   /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "libs/sharpmz_ascii/sharpmz_ascii.h"
 #include "hw-generic/memory/memory.h"

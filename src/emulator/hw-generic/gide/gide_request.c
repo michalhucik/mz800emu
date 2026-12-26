@@ -11,6 +11,7 @@
  */
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include <stdbool.h>
 #include <glib.h>
 

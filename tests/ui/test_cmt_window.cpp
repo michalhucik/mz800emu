@@ -178,6 +178,7 @@ extern "C" {
 #include "ui-imgui/uikit/ui_window.h"
 #include "ui-imgui/uikit/ui_scale.h"
 #include "i18n.h"
+#include "i18n_textdomain.h"
 
 /**
  * @brief Je v obdélníku vrchol kresby s danou barvou (výplň tlačítka, krok 13b)?

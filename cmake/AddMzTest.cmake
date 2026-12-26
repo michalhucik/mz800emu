@@ -275,6 +275,7 @@ function(mz_add_test name)
     endif()
 
     set(target test_${name})
+    set_property(GLOBAL APPEND PROPERTY MZ_TEST_TARGETS ${target})
     # mztest_fatal_ctor.c: konstruktor, který před main() zapne neinteraktivní
     # režim chyb (assert, abort a pád bez dialogu, kód 70 až 72). Překládá se
     # přímo do každého testu (ne z knihovny, odkud by ho linker vynechal)
@@ -360,4 +361,128 @@ function(mz_add_test name)
     if(ARG_LABELS)
         set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
     endif()
+endfunction()
+
+# ----------------------------------------------------------------------------
+# Sdílení objektů mezi testy
+#
+# Mnoho testů uvádí v SOURCES tytéž zdroje produktu (src/ui-imgui/uikit/*.cpp,
+# overlay_style.cpp, ...), aby je přeložily se skutečným jádrem a vlastními
+# stuby. Bez sdílení se každý takový zdroj překládá pro každý test znovu
+# (uikit více než 40krát).
+#
+# mz_tests_share_objects() se volá jednou na konci konfigurace (odloženě
+# z tests/CMakeLists.txt). Projde všechny cíle z mz_add_test() a zdroj, který
+# se ve dvou a více testech překládá se shodným nastavením, přesune do
+# společné knihovny OBJECT (cíl mzts_<otisk>). Testy pak místo zdroje linkují
+# její objekt.
+#
+# Shodné nastavení = shodné vlastnosti cíle COMPILE_DEFINITIONS (bez
+# MZTEST_FATAL_TAG), INCLUDE_DIRECTORIES, COMPILE_OPTIONS, LINK_LIBRARIES
+# a standard jazyka. Přeložený objekt je tedy stejný, jako by ho test
+# přeložil sám; co se liší třeba jen jednou definicí, se nesdílí.
+#
+# Omezení:
+#   - MZTEST_FATAL_TAG smí číst jen mztest_fatal_ctor.c (ten se nesdílí).
+#   - Vlastnosti zdrojových souborů (set_source_files_properties) se
+#     v tests/ nepoužívají; sdílený objekt by je nepřevzal.
+#   - Nastavení na úrovni adresáře (add_compile_definitions, ...) je jen
+#     v kořenovém CMakeLists.txt, platí tedy pro testy i sdílené knihovny.
+#
+# Vypnutí: -DMZ_TEST_SHARE_OBJECTS=OFF (každý test překládá vše sám).
+# ----------------------------------------------------------------------------
+option(MZ_TEST_SHARE_OBJECTS "Share identical object files between tests" ON)
+
+# Vlastnosti cíle, které určují překlad zdroje (klíč sdílení).
+set(_MZ_TEST_SHARE_PROPS
+    COMPILE_DEFINITIONS INCLUDE_DIRECTORIES COMPILE_OPTIONS LINK_LIBRARIES
+    C_STANDARD C_STANDARD_REQUIRED C_EXTENSIONS
+    CXX_STANDARD CXX_STANDARD_REQUIRED CXX_EXTENSIONS)
+
+# _mz_test_share_key(<out_var> <target>)
+#
+# Vrátí v <out_var> otisk nastavení překladu cíle <target> (viz výše).
+function(_mz_test_share_key out_var target)
+    set(_key "")
+    foreach(_p IN LISTS _MZ_TEST_SHARE_PROPS)
+        get_target_property(_v ${target} ${_p})
+        if(_p STREQUAL "COMPILE_DEFINITIONS" AND _v)
+            list(FILTER _v EXCLUDE REGEX "^MZTEST_FATAL_TAG=")
+        endif()
+        string(APPEND _key "${_p}=${_v}|")
+    endforeach()
+    string(SHA1 _hash "${_key}")
+    set(${out_var} ${_hash} PARENT_SCOPE)
+endfunction()
+
+# mz_tests_share_objects()
+#
+# Viz popis výše. Volat jednou, až jsou definované všechny testy a nastavené
+# jejich vlastnosti (target_compile_definitions po mz_add_test()).
+function(mz_tests_share_objects)
+    if(NOT MZ_TEST_SHARE_OBJECTS)
+        return()
+    endif()
+    get_property(_targets GLOBAL PROPERTY MZ_TEST_TARGETS)
+
+    # 1. průchod: kolikrát se který zdroj překládá s kterým nastavením
+    foreach(_t IN LISTS _targets)
+        _mz_test_share_key(_key ${_t})
+        set(_key_${_t} ${_key})
+        get_target_property(_srcs ${_t} SOURCES)
+        get_target_property(_dir ${_t} SOURCE_DIR)
+        set(_abs_${_t} "")
+        foreach(_s IN LISTS _srcs)
+            if(_s MATCHES "^\\$<")
+                list(APPEND _abs_${_t} "${_s}")
+                continue()
+            endif()
+            get_filename_component(_a "${_s}" ABSOLUTE BASE_DIR "${_dir}")
+            list(APPEND _abs_${_t} "${_a}")
+            string(SHA1 _id "${_key}|${_a}")
+            if(DEFINED _count_${_id})
+                math(EXPR _count_${_id} "${_count_${_id}} + 1")
+            else()
+                set(_count_${_id} 1)
+            endif()
+        endforeach()
+    endforeach()
+
+    # 2. průchod: opakované zdroje nahradit objektem společné knihovny
+    set(_n_libs 0)
+    set(_n_saved 0)
+    foreach(_t IN LISTS _targets)
+        set(_new "")
+        foreach(_a IN LISTS _abs_${_t})
+            if(_a MATCHES "^\\$<" OR _a MATCHES "/mztest_fatal_ctor\\.c$")
+                list(APPEND _new "${_a}")
+                continue()
+            endif()
+            string(SHA1 _id "${_key_${_t}}|${_a}")
+            if(_count_${_id} LESS 2)
+                list(APPEND _new "${_a}")
+                continue()
+            endif()
+            string(SUBSTRING ${_id} 0 16 _short)
+            set(_lib mzts_${_short})
+            if(NOT TARGET ${_lib})
+                add_library(${_lib} OBJECT "${_a}")
+                foreach(_p IN LISTS _MZ_TEST_SHARE_PROPS)
+                    get_target_property(_v ${_t} ${_p})
+                    if(_p STREQUAL "COMPILE_DEFINITIONS" AND _v)
+                        list(FILTER _v EXCLUDE REGEX "^MZTEST_FATAL_TAG=")
+                    endif()
+                    if(NOT _v MATCHES "-NOTFOUND$")
+                        set_property(TARGET ${_lib} PROPERTY ${_p} "${_v}")
+                    endif()
+                endforeach()
+                math(EXPR _n_libs "${_n_libs} + 1")
+            else()
+                math(EXPR _n_saved "${_n_saved} + 1")
+            endif()
+            list(APPEND _new "$<TARGET_OBJECTS:${_lib}>")
+        endforeach()
+        set_property(TARGET ${_t} PROPERTY SOURCES "${_new}")
+    endforeach()
+    message(STATUS "Tests: ${_n_libs} shared object files, ${_n_saved} compilations saved")
 endfunction()

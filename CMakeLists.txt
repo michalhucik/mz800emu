@@ -290,6 +290,8 @@ include(cmake/WindowsRC.cmake)
 # Per-target helper
 # ----------------------------------------------------------------------------
 include(cmake/UnicardFw.cmake)
+option(MZ_COMMON_PROBE "Try to compile all shared sources as architecture independent (devtools/update-common-sources.py)" OFF)
+include(cmake/CommonSources.cmake)
 include(cmake/AddMzEmu.cmake)
 
 # ----------------------------------------------------------------------------

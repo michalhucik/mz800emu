@@ -59,6 +59,7 @@ extern "C" {
 #include "libs/sdlapp/sdlapp_paths.h"
 }
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 
 #include "ui-imgui/devices/media_exit_dialog.h"
 

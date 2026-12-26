@@ -56,6 +56,7 @@
 #include "libs/generic_driver/memory_driver.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "main.h"                         /* g_sdlapp: adresář profilu testu */
+#include "libs/sdlapp/sdlapp.h"
 #include "debugger/dbgapi_cmdrq.h"
 #include "debugger/dbgapi_emu.h"
 

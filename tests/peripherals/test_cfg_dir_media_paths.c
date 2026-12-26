@@ -19,6 +19,7 @@
 #include <glib/gstdio.h>
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/memory/memext.h"

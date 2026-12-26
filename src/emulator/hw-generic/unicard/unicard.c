@@ -85,6 +85,7 @@
 #include "device_request.h"
 #include "recent_media/recent_media.h"
 #include "main.h"   /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 st_UNICARD g_unicard;

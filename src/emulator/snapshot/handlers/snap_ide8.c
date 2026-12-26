@@ -32,6 +32,7 @@
 #include <glib.h>
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "baseui/baseui.h"
 #include "device_request.h"
 #include "hw-generic/ide8/ide8.h"

@@ -39,6 +39,7 @@
 
 #include "cfgmain.h"
 #include "main.h"   /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED

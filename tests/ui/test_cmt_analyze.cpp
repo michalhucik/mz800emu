@@ -108,6 +108,7 @@ extern "C" {
 #include "ui-imgui/filechooser/res/CustomFont.cpp"
 #include "ui-imgui/filechooser/res/CustomFont.h"
 #include "i18n.h"
+#include "i18n_textdomain.h"
 
 #ifndef MZTEST_FONT_DIR
 #define MZTEST_FONT_DIR ""

@@ -78,6 +78,7 @@
 #include "watch_emu_cache.h"  /* V1.D.2.C: dispatch-side thread-safe mirror */
 #include "libs/sdlapp/sdlapp_options.h"
 #include "main.h"   /* g_sdlapp pro sdlapp_paths_resolve_* */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/cfgfile/cfgtools.h"
 #include "hw-generic/gdg/framebuffer.h"
 #include "hw-generic/gdg/framebuffer_done.h"

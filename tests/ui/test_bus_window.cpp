@@ -90,6 +90,7 @@ extern "C" {
 #include "ui-imgui/uikit/ui_widgets.h"
 #include "ui-imgui/uikit/ui_window.h"
 #include "i18n.h"
+#include "i18n_textdomain.h"
 
 #ifndef MZTEST_FONT_DIR
 #define MZTEST_FONT_DIR ""

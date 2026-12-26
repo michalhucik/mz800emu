@@ -24,6 +24,7 @@
 #include <glib/gstdio.h>
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "cfgmain.h"
 #include "device_request.h"
 #include "media_exit.h"

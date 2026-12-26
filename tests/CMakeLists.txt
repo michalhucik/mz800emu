@@ -182,3 +182,7 @@ if(_mz_full_missing)
     message(STATUS "  tests: not registered, cannot label 'full': ${_mz_full_missing}")
 endif()
 add_subdirectory(fuzz)
+
+# Sdílení objektů mezi testy (cmake/AddMzTest.cmake): až na konci konfigurace,
+# kdy jsou definované všechny testy i jejich vlastnosti.
+cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL mz_tests_share_objects)

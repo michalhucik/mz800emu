@@ -42,6 +42,7 @@
 #include "cfgmain.h"
 #include "automation.h" /* automatický běh: bez výchozí sady, akce exit */
 #include "main.h"   /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 /* V1.5.A8.5 - IRQ_SIG enforce potřebuje MZARCH_INTERRUPT_* a (volitelně)

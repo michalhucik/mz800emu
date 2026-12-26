@@ -10,6 +10,7 @@
 #include "mztest.h"
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include <glib.h>
 #include <stdlib.h>
 #include <string.h>

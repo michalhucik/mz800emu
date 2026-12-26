@@ -1,4 +1,5 @@
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #ifdef WINDOWS
 #include <windows.h>
 #endif

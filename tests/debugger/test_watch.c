@@ -20,6 +20,7 @@
 #include "debugger/watch_cache.h"  /* Phase E */
 #include "debugger/symbols/sym_db.h"
 #include "main.h"  /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "hw-generic/memory/memory.h"
 

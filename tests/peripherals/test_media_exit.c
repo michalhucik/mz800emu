@@ -72,6 +72,7 @@
 #include "libs/generic_driver/memory_driver.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "main.h"                         /* g_sdlapp: adresář profilu testu */
+#include "libs/sdlapp/sdlapp.h"
 
 /** @brief Délka obrazu Quick Disku v testu (64 KiB). */
 #define QD_LEN (64u * 1024u)

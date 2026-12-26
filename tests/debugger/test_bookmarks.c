@@ -17,6 +17,7 @@
 #include "debugger/bookmarks/bookmarks.h"
 #include "debugger/symbols/sym_db.h"
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 #include <string.h>

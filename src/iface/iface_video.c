@@ -7,6 +7,7 @@
  * hlavní smyčky (iface_video_main_loop_started()).
  */
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>

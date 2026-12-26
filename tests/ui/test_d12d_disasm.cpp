@@ -44,6 +44,7 @@ extern "C" {
 }
 
 #include "i18n.h"
+#include "i18n_textdomain.h"
 #include "debugger/debugger.h"
 #include "debugger/breakpoints.h"
 #include "mzarch/mzarch.h"

@@ -8,6 +8,7 @@
  */
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include <stdio.h>
 #include <string.h>
 #include <glib.h>

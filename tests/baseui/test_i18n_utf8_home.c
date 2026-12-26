@@ -35,6 +35,7 @@
 #include <glib/gstdio.h>
 
 #include "i18n.h"
+#include "i18n_textdomain.h"
 #include "emulator/i18n_lang.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"

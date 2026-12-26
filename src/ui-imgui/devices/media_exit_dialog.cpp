@@ -28,6 +28,7 @@
 
 #include "baseui/baseui_filechooser.h"
 #include "main.h" /* g_sdlapp, sdlapp_quit() */
+#include "libs/sdlapp/sdlapp.h"
 
 extern "C" {
 #include "media_exit.h"

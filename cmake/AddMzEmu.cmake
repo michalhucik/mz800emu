@@ -144,9 +144,53 @@ function(mz_add_emulator target mzarch tvsys)
         ${MZ_BUILD_REVISION_C}
     )
 
+    # ---- Společné zdroje přeložené jednou pro všechny emulátory ------------
+    #
+    # Zdroje ze seznamu MZ_COMMON_SOURCES (cmake/CommonSources.cmake) na
+    # architektuře ani televizní normě nezávisí. Překládají se jednou do
+    # knihovny OBJECT mz_emu_common a její objekty se linkují do každého
+    # emulátoru. Nezávislost hlídá překladač: knihovna nemá definovaná makra
+    # MZARCH, MZARCH_NAME, MZTVSYS a MZTVSYS_NAME a hlavička
+    # src/emulator/mzarch/mzarch_common_guard.h, vložená před každý zdroj,
+    # jejich použití zakazuje (chyba překladu).
+    #
+    # MZ_COMMON_PROBE=ON zkusí jako společné všechny zdroje mimo adresáře
+    # jednotlivých architektur; slouží jen skriptu
+    # devtools/update-common-sources.py k sestavení seznamu.
+    set(_common "")
+    if(MZ_COMMON_PROBE)
+        set(_common ${_all_sources})
+        list(REMOVE_ITEM _common ${_sources_arch} ${MZ_BUILD_REVISION_C})
+    else()
+        foreach(_rel IN LISTS MZ_COMMON_SOURCES)
+            if(NOT EXISTS "${CMAKE_SOURCE_DIR}/${_rel}")
+                message(FATAL_ERROR "cmake/CommonSources.cmake: ${_rel} does not exist")
+            endif()
+            if("${CMAKE_SOURCE_DIR}/${_rel}" IN_LIST _all_sources)
+                list(APPEND _common "${CMAKE_SOURCE_DIR}/${_rel}")
+            endif()
+        endforeach()
+    endif()
+    if(_common)
+        list(REMOVE_ITEM _all_sources ${_common})
+    endif()
+
+    # Cíle, které dostanou cesty k hlavičkám a knihovny: emulátor a při prvním
+    # volání (kdy společná knihovna vzniká) i mz_emu_common.
+    set(_cfg_targets ${target})
+    if(_common AND NOT TARGET mz_emu_common)
+        add_library(mz_emu_common OBJECT ${_common})
+        target_compile_options(mz_emu_common PRIVATE
+            -include ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mzarch_common_guard.h)
+        list(APPEND _cfg_targets mz_emu_common)
+    endif()
+
     # ---- Vytvoření executable ----------------------------------------------
 
     add_executable(${target} ${_all_sources})
+    if(_common)
+        target_sources(${target} PRIVATE $<TARGET_OBJECTS:mz_emu_common>)
+    endif()
 
     # build_revision.c se generuje custom targetem - musí proběhnout dřív
     add_dependencies(${target} mz_build_revision)
@@ -164,11 +208,13 @@ function(mz_add_emulator target mzarch tvsys)
 
     # ---- Include paths -----------------------------------------------------
 
-    target_include_directories(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/src/emulator
-        ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic
-    )
+    foreach(_ct IN LISTS _cfg_targets)
+        target_include_directories(${_ct} PRIVATE
+            ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/src/emulator
+            ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic
+        )
+    endforeach()
 
     # Headers adresáře (src/**/headers) - z Makefile HEADER_DIRS
     # POZN: file(GLOB_RECURSE ... LIST_DIRECTORIES true ...) ignoruje pattern
@@ -182,22 +228,26 @@ function(mz_add_emulator target mzarch tvsys)
     list(FILTER _header_dirs INCLUDE REGEX "/headers$")
     foreach(_hd IN LISTS _header_dirs)
         if(IS_DIRECTORY ${_hd})
-            target_include_directories(${target} PRIVATE ${_hd})
+            foreach(_ct IN LISTS _cfg_targets)
+                target_include_directories(${_ct} PRIVATE ${_hd})
+            endforeach()
         endif()
     endforeach()
 
     # ---- Linkování ---------------------------------------------------------
 
-    target_link_libraries(${target} PRIVATE
-        mz::libs
-        mz::sdl3
-        mz::glib
-        mz::json_glib
-        mz::minizip
-        mz::libcurl
-        mz::opengl
-        mz::platform
-    )
+    foreach(_ct IN LISTS _cfg_targets)
+        target_link_libraries(${_ct} PRIVATE
+            mz::libs
+            mz::sdl3
+            mz::glib
+            mz::json_glib
+            mz::minizip
+            mz::libcurl
+            mz::opengl
+            mz::platform
+        )
+    endforeach()
 
     # POZN: dříve jsme tu měli -static-libstdc++ -static-libgcc jako workaround
     # pro `std::codecvt_utf8_utf16` linker chyby. Zjistilo se ale, že skutečnou

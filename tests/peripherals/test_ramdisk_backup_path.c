@@ -22,6 +22,7 @@
 #include <locale.h>
 
 #include "main.h"
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "hw-generic/ramdisk/ramdisk.h"
 

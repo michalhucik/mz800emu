@@ -2,7 +2,10 @@
  * i18n.h — centrální header pro lokalizaci (gettext)
  *
  * Nahrazuje lokální #define _() ve všech souborech.
- * Textová doména se odvozuje z MZARCH_NAME: "mz800emu", "mz700emu", "mz1500emu".
+ * Na architektuře nezávisí: makra překladu používají výchozí doménu, kterou
+ * nastaví i18n_init(). Jméno domény (závislé na MZARCH_NAME) je zvlášť
+ * v i18n_textdomain.h, aby tuto hlavičku mohl vkládat i společný kód
+ * (cmake/CommonSources.cmake).
  */
 
 #ifndef I18N_H
@@ -69,13 +72,6 @@ static inline const char* _L(const char* text) {
     snprintf(buf, 512, "%s##%s", _(text), text);
     return buf;
 }
-#endif
-
-/* textová doména — odvozena z MZARCH_NAME ("mz800" → "mz800emu") */
-#ifdef MZARCH_NAME
-#define I18N_TEXTDOMAIN MZARCH_NAME "emu"
-#else
-#define I18N_TEXTDOMAIN "mz800emu"
 #endif
 
 /* inicializace gettext — volat jednou v main() PO sdlapp_new (potřebuje paths).

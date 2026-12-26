@@ -14,6 +14,7 @@
 #include <glib.h>
 
 #include "main.h"                        /* g_sdlapp (adresář profilu) */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 

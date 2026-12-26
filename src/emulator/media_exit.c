@@ -60,6 +60,7 @@
 #include "audio_capture.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "main.h" /* g_sdlapp (cesty vůči konfiguračnímu adresáři) */
+#include "libs/sdlapp/sdlapp.h"
 
 
 /** @brief Zámek výsledku a konečného rozhodnutí (statický GMutex nepotřebuje init). */

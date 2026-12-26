@@ -170,6 +170,7 @@
 #include "ui-imgui/overlay/overlay_widgets.h"
 #include "ui-imgui/overlay/res/IconsLucide.h"
 #include "i18n.h"
+#include "i18n_textdomain.h"
 
 /* Písma aplikace a katalogy překladů (tests/ui/CMakeLists.txt); prázdné = nejsou. */
 #ifndef MZTEST_FONT_DIR

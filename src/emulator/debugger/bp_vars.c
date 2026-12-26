@@ -47,6 +47,7 @@
 #include "automation.h" /* automation_is_active */
 #include "cfgmain.h"
 #include "main.h"   /* g_sdlapp */
+#include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 
 

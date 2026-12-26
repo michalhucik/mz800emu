@@ -11,6 +11,7 @@
  */
 
 #include "i18n.h"
+#include "i18n_textdomain.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <sys/stat.h>
