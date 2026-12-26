@@ -95,6 +95,23 @@ extern "C" {
 float ui_scale_compute(float monitor_scale, int user_percent);
 
 /**
+ * @brief Měřítko monitoru pro UI z měřítka okna a hustoty pixelů.
+ *
+ * Okno s vysokou hustotou pixelů (macOS, displej Retina) má rozměry
+ * v bodech a měřítko okna v sobě hustotu už nese. Rozměry UI jsou také
+ * v bodech a hustotu při kreslení přidá ImGui, proto se jí měřítko dělí;
+ * jinak by bylo UI tolikrát větší. Bez vysoké hustoty je hustota 1,0
+ * a výsledek je měřítko okna.
+ *
+ * @param display_scale Měřítko okna (SDL_GetWindowDisplayScale()); 0 = nezjištěno.
+ * @param pixel_density Hustota pixelů okna (SDL_GetWindowPixelDensity());
+ *                      hodnota, která není konečné kladné číslo, se bere jako 1,0.
+ * @return display_scale / pixel_density; neplatné display_scale vrací beze
+ *         změny (nahradí ho ui_scale_set_monitor()).
+ */
+float ui_scale_monitor_from_window(float display_scale, float pixel_density);
+
+/**
  * @brief Nastaví měřítko monitoru.
  *
  * Neplatná hodnota (viz ui_scale_compute()) se uloží jako 1,0. Styl ImGui

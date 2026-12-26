@@ -1523,8 +1523,8 @@ bool audio_capture_resolve_output_dir(char *out, size_t size)
         (void) g_mkdir_with_parents(out, 0755);
         return g_file_test(out, G_FILE_TEST_IS_DIR);
     }
-    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->home_dir) {
-        char *dir = g_build_filename(g_sdlapp->paths->home_dir, "audio_captures", NULL);
+    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->data_dir) {
+        char *dir = g_build_filename(g_sdlapp->paths->data_dir, "audio_captures", NULL);
         bool ok = (g_mkdir_with_parents(dir, 0755) == 0) && g_file_test(dir, G_FILE_TEST_IS_DIR);
         if (ok) g_strlcpy(out, dir, size);
         g_free(dir);

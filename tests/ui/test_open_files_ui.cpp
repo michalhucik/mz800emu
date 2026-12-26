@@ -34,6 +34,7 @@ extern "C" {
 /* ---- náhrady ---- */
 
 static std::vector<std::string> s_dropped;     /**< puštěné soubory, které okno kazety nevyužilo */
+static std::vector<std::string> s_system;      /**< soubory od systému bez okna (ikona programu, dvojklik) */
 static std::vector<std::string> s_tape;        /**< soubory předané pásce */
 static int s_tape_calls = 0;                   /**< počet předání pásce */
 static bool s_tape_busy = false;               /**< automat pásky akci nepřijme */
@@ -47,6 +48,12 @@ bool imgui_cmt_window_os_drop_take_unclaimed(std::vector<std::string> *files)
 {
     files->clear();
     files->swap(s_dropped);
+    return !files->empty();
+}
+bool imgui_cmt_window_os_drop_take_system(std::vector<std::string> *files)
+{
+    files->clear();
+    files->swap(s_system);
     return !files->empty();
 }
 bool imgui_cmt_tape_open_paths(const char *const *paths, int count)
@@ -131,6 +138,7 @@ void setUp(void)
     device_request_clear();
     open_files_exit();
     s_dropped.clear();
+    s_system.clear();
     s_tape.clear();
     s_tape_calls = 0;
     s_tape_busy = s_flow = s_unsaved = s_quitting = false;
@@ -257,6 +265,24 @@ static void test_programs_and_tapes(void)
     TEST_ASSERT_EQUAL_INT(2, s_tape_calls);
     TEST_ASSERT_EQUAL_size_t(1, s_tape.size());
     TEST_ASSERT_FALSE(open_files_pending());
+
+    /* soubor od systému bez okna (macOS: ikona programu, dvojklik) se chová jako z příkazové řádky */
+    s_tape.clear();
+    s_system = {m};
+    frame();
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(m.c_str(), take("run_mzf").str, "a program opened from the system runs");
+    TEST_ASSERT_TRUE(s_tape.empty());
+    s_system = {t, m};
+    frame();
+    TEST_ASSERT_TRUE(nothing());
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(2, s_tape.size(), "a program with a tape file makes a tape");
+    s_system = {file("a.dsk")};
+    s_dropped = {t};
+    s_tape.clear();
+    frame();
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(1, s_tape.size(), "a dropped file and a file from the system in one frame");
+    frame();
+    TEST_ASSERT_FALSE_MESSAGE(nothing(), "the disk from the system is inserted too");
 
     s_tape.clear();
     push({t, m}, true);

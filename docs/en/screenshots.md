@@ -34,7 +34,7 @@ Menu **Tools -> Screenshot -> Settings...**, saved in the configuration
 |---------|--------|---------|
 | Area | Whole frame with border / Picture without border | `area` = `full` / `canvas` |
 | Scale | Native / 1x / 2x / 3x / 4x | `scale` = `native` / `1` .. `4` (default `2`) |
-| Output folder | empty = the `screenshots` folder next to the emulator | `output_dir` |
+| Output folder | empty = the `screenshots` folder next to the emulator (in a macOS application: in `~/Library/Application Support/<application name>/`) | `output_dir` |
 
 - **Native** - one image pixel per dot of the computer: the MZ-800 picture
   is 320x200 (640x200 in the 640-dot modes), the whole frame with the

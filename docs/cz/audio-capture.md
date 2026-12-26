@@ -40,7 +40,7 @@ Příkazová řádka používá stejný výběr souborů.
 
 | Nastavení | Klíč INI | Výchozí |
 |-----------|----------|---------|
-| Výstupní složka | `output_dir` | prázdný = `audio_captures` vedle emulátoru |
+| Výstupní složka | `output_dir` | prázdný = `audio_captures` vedle emulátoru (v aplikaci pro macOS: v `~/Library/Application Support/<jméno aplikace>/`) |
 
 | Soubor | Klíč INI | Obsah (výchozí vše zapnuto) |
 |--------|----------|-------|

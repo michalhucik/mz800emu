@@ -117,6 +117,16 @@ static void test_scale_compute(void)
     TEST_ASSERT_EQUAL_FLOAT(4.0f, ui_scale_compute(UI_SCALE_MONITOR_MAX, 100));
     /* obě složky zároveň */
     TEST_ASSERT_EQUAL_FLOAT(1.75f * 1.25f, ui_scale_compute(1.75f, 125));
+
+    /* měřítko okna a hustota pixelů: Retina (2,0 / 2,0), Windows 150 % (1,5 / 1,0), Retina se zvětšeným textem */
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, ui_scale_monitor_from_window(2.0f, 2.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.5f, ui_scale_monitor_from_window(1.5f, 1.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.25f, ui_scale_monitor_from_window(2.5f, 2.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.5f, ui_scale_monitor_from_window(1.5f, 0.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.5f, ui_scale_monitor_from_window(1.5f, -1.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.5f, ui_scale_monitor_from_window(1.5f, NAN));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, ui_scale_monitor_from_window(0.0f, 2.0f));
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, ui_scale_compute(ui_scale_monitor_from_window(0.0f, 2.0f), 100));
 }
 
 /**

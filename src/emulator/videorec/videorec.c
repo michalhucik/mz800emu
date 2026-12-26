@@ -41,11 +41,11 @@
 
 #include "libs/sdlapp/sdlapp.h"
 
-/** Aplikační kontext (main.c); z něj se bere home_dir pro výchozí adresář nahrávek. */
+/** Aplikační kontext (main.c); z něj se bere data_dir pro výchozí adresář nahrávek. */
 extern SdlApp *g_sdlapp;
 
 /**
- * Výchozí nastavení. `output_dir` prázdné = `<home_dir>/videos`
+ * Výchozí nastavení. `output_dir` prázdné = `<data_dir>/videos`
  * (viz videorec_resolve_output_dir()).
  */
 st_VIDEOREC_SETTINGS g_videorec_settings = {
@@ -258,12 +258,12 @@ bool videorec_get_event(uint32_t seq, st_VIDEOREC_EVENT *out)
  * @brief Výchozí adresář nahrávek, když output_dir není nastaven.
  * @param out  Výstupní buffer.
  * @param size Velikost bufferu.
- * @post `out` obsahuje existující adresář (`<home_dir>/videos`, Videa uživatele, nebo ".").
+ * @post `out` obsahuje existující adresář (`<data_dir>/videos`, Videa uživatele, nebo ".").
  */
 static void vr_default_output_dir(char *out, size_t size)
 {
-    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->home_dir) {
-        char *dir = g_build_filename(g_sdlapp->paths->home_dir, "videos", NULL);
+    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->data_dir) {
+        char *dir = g_build_filename(g_sdlapp->paths->data_dir, "videos", NULL);
         bool ok = (g_mkdir_with_parents(dir, 0755) == 0) && g_file_test(dir, G_FILE_TEST_IS_DIR);
         if (ok) g_strlcpy(out, dir, size);
         g_free(dir);

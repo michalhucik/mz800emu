@@ -21,7 +21,7 @@
 #include "libs/cfgfile/cfgelement.h"
 #include "libs/sdlapp/sdlapp.h"
 
-/** Aplikační kontext (main.c); z něj se bere home_dir pro výchozí adresář. */
+/** Aplikační kontext (main.c); z něj se bere data_dir pro výchozí adresář. */
 extern SdlApp *g_sdlapp;
 
 /** @brief Výchozí měřítko z GUI: okno na 100 %. */
@@ -154,8 +154,8 @@ bool screenshot_resolve_output_dir(char *out, size_t size)
         (void)g_mkdir_with_parents(out, 0755);
         return g_file_test(out, G_FILE_TEST_IS_DIR);
     }
-    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->home_dir) {
-        char *dir = g_build_filename(g_sdlapp->paths->home_dir, "screenshots", NULL);
+    if (g_sdlapp && g_sdlapp->paths && g_sdlapp->paths->data_dir) {
+        char *dir = g_build_filename(g_sdlapp->paths->data_dir, "screenshots", NULL);
         bool ok = (g_mkdir_with_parents(dir, 0755) == 0) && g_file_test(dir, G_FILE_TEST_IS_DIR);
         if (ok) g_strlcpy(out, dir, size);
         g_free(dir);

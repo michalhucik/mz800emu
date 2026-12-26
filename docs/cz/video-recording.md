@@ -267,7 +267,7 @@ záložky Time base mají zkrácené popisky, plné znění ukáže tooltip.
 
 | Nastavení | INI klíč | Význam |
 |-----------|----------|--------|
-| Output folder | `output_dir` | Adresář nahrávek. Prázdné = podadresář `videos` v domovském adresáři emulátoru. |
+| Output folder | `output_dir` | Adresář nahrávek. Prázdné = podadresář `videos` v domovském adresáři emulátoru (v aplikaci pro macOS: v `~/Library/Application Support/<jméno aplikace>/`). |
 | Audio sample rate | `audio_rate` | 48 000 Hz (výchozí, v INI `0xbb80`) nebo 44 100 Hz (`0xac44`). |
 | Retake mode | `retake_mode` | `0x00` = Off, `0x01` = Discard frames (výchozí), `0x02` = Keep as cut. |
 | Default transition | `default_transition` | Výchozí přechod na hranicích segmentů: `cut`, `fade` (výchozí), `crossfade`, `card`. |

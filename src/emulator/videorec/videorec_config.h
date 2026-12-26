@@ -18,7 +18,7 @@ extern "C" {
  * Klíče (propagace do g_videorec_settings, uložení z něj):
  * | Klíč                 | Typ      | Default  | Rozsah / poznámka                              |
  * |----------------------|----------|----------|------------------------------------------------|
- * | `output_dir`         | TEXT     | ""       | "" = `<home_dir>/videos`                       |
+ * | `output_dir`         | TEXT     | ""       | "" = `<data_dir>/videos`                       |
  * | `audio_rate`         | UNSIGNED | 48000    | 44100 nebo 48000 (jiná hodnota -> 48000)       |
  * | `retake_mode`        | UNSIGNED | 1        | 0-2 (en_VIDEOREC_RETAKE)                       |
  * | `default_transition` | TEXT     | "fade"   | jméno z videorec_transition_name(); "none" a neznámé -> "fade" |

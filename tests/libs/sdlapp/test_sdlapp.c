@@ -525,6 +525,96 @@ void test_quit_on_last_set(void)
 }
 
 /* ========================================================================
+ * APLIKAČNÍ ADRESÁŘE: aplikace .app na macOS (čisté funkce, běží všude)
+ * ======================================================================== */
+
+/** @brief Program uvnitř aplikace .app: složka Resources a jméno programu. */
+void test_paths_macos_bundle_inside(void)
+{
+    char *res = NULL;
+    char *name = NULL;
+    TEST_ASSERT_TRUE(sdlapp_paths_macos_bundle("/Applications/mz800emu.app/Contents/MacOS/mz800emu", &res, &name));
+    TEST_ASSERT_EQUAL_STRING("/Applications/mz800emu.app/Contents/Resources", res);
+    TEST_ASSERT_EQUAL_STRING("mz800emu", name);
+    g_free(res);
+    g_free(name);
+
+    /* mezery a diakritika v cestě, jméno aplikace jiné než jméno programu */
+    TEST_ASSERT_TRUE(sdlapp_paths_macos_bundle("/Users/a b/Stažené soubory/MZ 700.app/Contents/MacOS/mz700emu-pal", &res, &name));
+    TEST_ASSERT_EQUAL_STRING("/Users/a b/Stažené soubory/MZ 700.app/Contents/Resources", res);
+    TEST_ASSERT_EQUAL_STRING("mz700emu-pal", name);
+    g_free(res);
+    g_free(name);
+
+    /* výstupy jsou nepovinné */
+    TEST_ASSERT_TRUE(sdlapp_paths_macos_bundle("/x.app/Contents/MacOS/x", NULL, NULL));
+}
+
+/** @brief Program mimo aplikaci .app: false a výstupy NULL. */
+void test_paths_macos_bundle_outside(void)
+{
+    static const char *const outside[] = {
+        "/Users/me/mz800new/mz800emu",                    /* přeložený z Terminálu */
+        "/Users/me/mz800new/build/build-mz800emu/mz800emu",
+        "/Applications/mz800emu.app/Contents/MacOS/",      /* bez jména programu */
+        "/Applications/mz800emu.app/Contents/Resources/mz800emu",
+        "/Applications/mz800emu.app/Contents/MacOS/sub/mz800emu",
+        "/Applications/mz800emu.app/contents/macos/mz800emu",
+        "/.app/Contents/MacOS/mz800emu",                   /* aplikace bez jména */
+        ".app/Contents/MacOS/mz800emu",
+        "/Applications/mz800emu.application/Contents/MacOS/mz800emu",
+        "mz800emu",
+        "",
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(outside); i++)
+    {
+        char *res = (char *)outside;
+        char *name = (char *)outside;
+        TEST_ASSERT_FALSE_MESSAGE(sdlapp_paths_macos_bundle(outside[i], &res, &name), outside[i]);
+        TEST_ASSERT_NULL(res);
+        TEST_ASSERT_NULL(name);
+    }
+    TEST_ASSERT_FALSE(sdlapp_paths_macos_bundle(NULL, NULL, NULL));
+}
+
+/** @brief Složka nastavení aplikace na macOS. */
+void test_paths_macos_support_dir(void)
+{
+    char *dir = sdlapp_paths_macos_support_dir("/Users/me", "mz800emu");
+    TEST_ASSERT_EQUAL_STRING("/Users/me/Library/Application Support/mz800emu", dir);
+    g_free(dir);
+    dir = sdlapp_paths_macos_support_dir("/Users/me/", "mz1500emu");
+    TEST_ASSERT_EQUAL_STRING("/Users/me/Library/Application Support/mz1500emu", dir);
+    g_free(dir);
+    TEST_ASSERT_NULL(sdlapp_paths_macos_support_dir(NULL, "mz800emu"));
+    TEST_ASSERT_NULL(sdlapp_paths_macos_support_dir("", "mz800emu"));
+    TEST_ASSERT_NULL(sdlapp_paths_macos_support_dir("/Users/me", NULL));
+    TEST_ASSERT_NULL(sdlapp_paths_macos_support_dir("/Users/me", ""));
+}
+
+/** @brief Mimo aplikaci .app: všechny adresáře platné, nastavení a výstupy ve složce programu. */
+void test_paths_new_defaults(void)
+{
+    SdlAppPaths *paths = sdlapp_paths_new();
+    TEST_ASSERT_NOT_NULL(paths);
+    TEST_ASSERT_NOT_NULL(paths->home_dir);
+    TEST_ASSERT_NOT_NULL(paths->work_dir);
+    TEST_ASSERT_TRUE(g_path_is_absolute(paths->home_dir));
+    TEST_ASSERT_EQUAL_STRING(paths->home_dir, paths->cfg_dir);
+    TEST_ASSERT_EQUAL_STRING(paths->home_dir, paths->data_dir);
+
+    char *data = sdlapp_paths_resolve_data(paths, "screenshots");
+    char *want = g_build_filename(paths->home_dir, "screenshots", NULL);
+    TEST_ASSERT_EQUAL_STRING(want, data);
+    g_free(want);
+    g_free(data);
+    data = sdlapp_paths_resolve_data(paths, NULL);
+    TEST_ASSERT_EQUAL_STRING(paths->data_dir, data);
+    g_free(data);
+    sdlapp_paths_destroy(paths);
+}
+
+/* ========================================================================
  * DRAG & DROP CALLBACK
  * ======================================================================== */
 
@@ -865,6 +955,12 @@ int main(void)
     /* quit on last window close */
     RUN_TEST(test_quit_on_last_default);
     RUN_TEST(test_quit_on_last_set);
+
+    /* aplikační adresáře */
+    RUN_TEST(test_paths_macos_bundle_inside);
+    RUN_TEST(test_paths_macos_bundle_outside);
+    RUN_TEST(test_paths_macos_support_dir);
+    RUN_TEST(test_paths_new_defaults);
 
     /* drag & drop */
     RUN_TEST(test_drop_file_callback_set);

@@ -10,7 +10,7 @@
  * - `area`       - "full" (výchozí) nebo "canvas",
  * - `scale`      - "native" nebo "1".."4" (výchozí "2" = okno na 100 %);
  *                  "framebuffer" se z INI nepřijímá (nahradí se výchozím),
- * - `output_dir` - adresář; prázdný = `<home_dir>/screenshots`.
+ * - `output_dir` - adresář; prázdný = `<data_dir>/screenshots`.
  * - `series_only_changed` - série snímků z GUI ukládá jen změněné snímky
  *                  (výchozí 1).
  *
@@ -62,7 +62,7 @@ void screenshot_settings_to_opts(const st_SCREENSHOT_SETTINGS *s, st_SCREENSHOT_
 /**
  * @brief Výstupní adresář podle nastavení; vytvoří ho, pokud neexistuje.
  *
- * Prázdný output_dir = `<home_dir>/screenshots`, nejde-li vytvořit, adresář
+ * Prázdný output_dir = `<data_dir>/screenshots`, nejde-li vytvořit, adresář
  * Obrázky uživatele, jinak ".".
  *
  * @param out  Výstupní buffer.

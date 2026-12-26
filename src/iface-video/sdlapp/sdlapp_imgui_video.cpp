@@ -364,6 +364,11 @@ static gboolean sdlapp_myimgui_video_init(void)
     sdl3_backend_video_opengl_init();
 
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+#ifdef __APPLE__
+    /* Bez příznaku systém okno na displeji Retina zvětší a obraz je rozmazaný. Okna viewportů ImGui si ho berou
+     * z hlavního okna. Jinde se nenastavuje: ve Windows nemá účinek a pod Waylandem by změnil jednotky okna. */
+    flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
     // SdlAppRendererType renderer = SDLAPP_RENDERER_SDL;
     SdlAppRendererType renderer = SDLAPP_RENDERER_OPENGL;
 

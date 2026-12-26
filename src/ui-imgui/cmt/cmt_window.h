@@ -348,7 +348,11 @@ union SDL_Event;
  * viewport ImGui; s ViewportsEnable + poloha okna SDL) a předá ji ImGui
  * jako polohu myši (io.AddMousePosEvent(), io.AddMouseViewportEvent()),
  * aby o oknu pod kurzorem rozhodlo ImGui. Událost okna SDL, které není
- * viewportem ImGui, se ignoruje. Soubory sebrané do SDL_EVENT_DROP_COMPLETE
+ * viewportem ImGui, se ignoruje. Výjimka je událost bez okna (windowID 0):
+ * tak na macOS přijde soubor puštěný na ikonu programu, otevřený dvojklikem
+ * i soubor, se kterým se aplikace spouští, každý s vlastním BEGIN a COMPLETE.
+ * Takový soubor jde hned do imgui_cmt_window_os_drop_take_system() a stav
+ * přetažení nad oknem nemění. Soubory sebrané do SDL_EVENT_DROP_COMPLETE
  * vyhodnotí nejbližší imgui_cmt_window_draw(): nad tabulkou bloků import
  * na místo pod kurzorem, nad jinou částí okna otevření prvního souboru
  * obvyklým postupem, jinde je předá
@@ -373,6 +377,20 @@ void imgui_cmt_window_os_drop_event(const union SDL_Event *event);
  * @pre UI vlákno.
  */
 bool imgui_cmt_window_os_drop_take_unclaimed(std::vector<std::string> *files);
+
+/**
+ * @brief Vyzvedne soubory, které systém předal programu bez okna.
+ *
+ * Na macOS tak přijde soubor puštěný na ikonu programu, otevřený dvojklikem
+ * nebo přes Otevřít v aplikaci, při startu i za běhu. Odpovídají souborům
+ * z příkazové řádky (jediný MZF se spouští), ne souborům puštěným na okno.
+ * Na okně kazety nezávisí, volat v každém snímku.
+ *
+ * @param[out] files Soubory v pořadí od systému (UTF-8); předchozí obsah se zahodí.
+ * @return true = nějaké soubory čekaly.
+ * @pre UI vlákno.
+ */
+bool imgui_cmt_window_os_drop_take_system(std::vector<std::string> *files);
 
 #ifdef MZTEST_HEADLESS
 #include "libs/mztape/mztape.h"

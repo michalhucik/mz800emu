@@ -24,6 +24,11 @@
 #   stromy a seznamy I18N_DOMAINS / I18N_LANGS v Makefile proti katalogům
 #   v src/locale. Bez bash (bash z System32 se nepoužije) vrací 77 (SKIP).
 
+# macos_app_py - čisté funkce stavby aplikací pro macOS (tools/macos_app.py):
+#   verze z cfgmain.h, obrázek PNG z ikony ICO, obsah Info.plist a shoda typů
+#   souborů s open_files_kind() v src/app/open_files.c. Nástroje macOS
+#   nevolá, běží na všech systémech.
+
 # Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
 # add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
 mz_tests_unicard_net_offline()
@@ -65,8 +70,19 @@ if(Python3_FOUND)
         TIMEOUT          120
         SKIP_RETURN_CODE 77
     )
+    add_test(
+        NAME    macos_app_py
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_macos_app.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(macos_app_py PROPERTIES
+        LABELS      "tools;dist;python"
+        TIMEOUT     120
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+    )
 else()
-    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py and check_dist_py "
+    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py, check_dist_py and macos_app_py "
                    "SKIPPED (Python3 interpreter not found)")
 endif()
 

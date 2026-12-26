@@ -153,6 +153,12 @@ void imgui_open_files(void)
         for (const std::string &f : dropped) paths.push_back(f.c_str());
         open_files_push(paths.data(), (int)paths.size(), false);
     }
+    /* soubory od systému bez okna (macOS: ikona programu, dvojklik) = jako z příkazové řádky */
+    if (imgui_cmt_window_os_drop_take_system(&dropped)) {
+        std::vector<const char *> paths;
+        for (const std::string &f : dropped) paths.push_back(f.c_str());
+        open_files_push(paths.data(), (int)paths.size(), true);
+    }
 
     const bool quitting = imgui_media_exit_active();
     open_files_set_accept(!quitting);

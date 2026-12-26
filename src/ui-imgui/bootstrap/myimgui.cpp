@@ -79,7 +79,9 @@ static float myimgui_forced_monitor_scale(void)
  * @brief Zjistí měřítko monitoru hlavního okna a přenese měřítko UI do ImGui.
  *
  * Měřítko je vnucená hodnota (--ui-dpi-scale), jinak
- * SDL_GetWindowDisplayScale() daného okna; selže-li dotaz nebo okno chybí,
+ * SDL_GetWindowDisplayScale() daného okna dělené hustotou pixelů okna
+ * (ui_scale_monitor_from_window(); liší se jen u okna s vysokou hustotou
+ * pixelů na macOS); selže-li dotaz nebo okno chybí,
  * vyjde 1,0 (neplatnou hodnotu nahrazuje ui_scale_set_monitor()).
  *
  * @param sdl_window Hlavní okno; NULL = bez okna.
@@ -89,7 +91,8 @@ static float myimgui_forced_monitor_scale(void)
 static void myimgui_update_ui_scale(SDL_Window *sdl_window)
 {
     float scale = myimgui_forced_monitor_scale();
-    if (scale <= 0.0f && sdl_window) scale = SDL_GetWindowDisplayScale(sdl_window);
+    if (scale <= 0.0f && sdl_window)
+        scale = ui_scale_monitor_from_window(SDL_GetWindowDisplayScale(sdl_window), SDL_GetWindowPixelDensity(sdl_window));
     ui_scale_set_monitor(scale);
     ui_scale_apply_to_imgui();
 }
@@ -562,7 +565,8 @@ static void myimgui_rendering_sdl3_opengl(SdlAppWindow *win, gpointer user_data)
 
     SDL_GL_MakeCurrent(win->sdl_window, win->gl_context);
     ImGuiIO &io = ImGui::GetIO();
-    glViewport(0, 0, (int)io.DisplaySize.x, (int)io.DisplaySize.y);
+    /* DisplaySize je v bodech, framebuffer v pixelech: u okna s vysokou hustotou pixelů (macOS) se liší */
+    glViewport(0, 0, (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y));
 
     if (gui->use_bg_color)
     {

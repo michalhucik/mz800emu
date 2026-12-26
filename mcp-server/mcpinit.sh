@@ -195,6 +195,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 VENV_PYTHON_ABS="$(cd ".venv/$VENV_BIN" && pwd)/python${EXE_SUFFIX}"
 MCP_SERVER_PY_ABS="$SCRIPT_DIR/mcp_server.py"
 MZ800EMU_EXE_ABS="$REPO_ROOT/mz800emu${EMU_EXE_SUFFIX}"
+# Balík pro macOS: program je uvnitř aplikace mz800emu.app vedle mcp-server/.
+MZ800EMU_APP_EXE="$REPO_ROOT/mz800emu.app/Contents/MacOS/mz800emu"
+if [[ ! -f "$MZ800EMU_EXE_ABS" && -f "$MZ800EMU_APP_EXE" ]]; then
+    MZ800EMU_EXE_ABS="$MZ800EMU_APP_EXE"
+fi
 
 # Convert na Windows-friendly (= forward-slash) paths pro JSON na MSYS2.
 # Claude Code na Windows preferuje 'C:/msys64/...' před '/c/msys64/...'.

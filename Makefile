@@ -754,6 +754,19 @@ endif
 	@echo ""
 	@echo "Distribution created in $(DIST_DIR)/"
 
+# Aplikace pro macOS: čtyři <program>.app s přibalenými knihovnami, dokumentace
+# a obal MCP ve složce portable/mz800emu-X.Y.Z-macos-<arch>/ a tatáž složka jako
+# ZIP. Na rozdíl od dist jdou aplikace otevřít z Finderu, pustit na ně soubor
+# a nepotřebují Homebrew. Stavbu popisuje tools/macos_app.py. Jen na macOS.
+PORTABLE_DIR := portable
+
+.PHONY: portable-mac portable-mac-clean
+portable-mac: dist
+	$(QUIET)python3 tools/macos_app.py $(DIST_DIR) $(PORTABLE_DIR)
+
+portable-mac-clean:
+	$(QUIET)rm -rf $(PORTABLE_DIR)/mz800emu-*-macos-*
+
 # ----------------------------------------------------------------------------
 # Clean
 # ----------------------------------------------------------------------------
@@ -766,6 +779,7 @@ clean:
 .PHONY: mrproper
 mrproper: clean
 	$(QUIET)rm -rf $(DIST_DIR)
+	$(QUIET)rm -rf $(PORTABLE_DIR)/mz800emu-*-macos-*
 	$(QUIET)rm -f src/build_revision/build_revision.c
 
 .PHONY: rmruntime
@@ -853,7 +867,9 @@ help:
 	@echo ""
 	@echo "CLEANING"
 	@echo "  make clean                   Remove build/ and binaries"
-	@echo "  make mrproper                clean + dist/ + build_revision.c"
+	@echo "  make portable-mac            macOS only: dist + four .app with bundled libraries -> portable/mz800emu-X.Y.Z-macos-<arch>.zip"
+	@echo "  make portable-mac-clean      Remove the macOS packages in portable/"
+	@echo "  make mrproper                clean + dist/ + macOS packages + build_revision.c"
 	@echo "  make rmruntime               Remove emulator runtime files (.ini, .bpt, .vars, ...)"
 	@echo ""
 	@echo "CURRENT SETTINGS"

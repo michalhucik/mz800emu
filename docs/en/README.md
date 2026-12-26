@@ -44,6 +44,28 @@ a 200 % scale in 2 px steps) and the window manager does not let them go
 under the top bar or partly past the bottom edge of the monitor.
 
 
+## macOS: applications (.app)
+
+On macOS the emulators can be built as real applications (`make
+portable-mac`, see [build_osx.md](../build_osx.md)): `mz800emu.app`,
+`mz1500emu.app`, `mz700emu-pal.app` and `mz700emu-ntsc.app`. An emulator
+started from an application differs from one started as a plain program in
+two things:
+
+- Settings, breakpoints, labels, RAM disk backups and the default folders
+  for screenshots and recordings are in
+  `~/Library/Application Support/<application name>/` (for example
+  `~/Library/Application Support/mz800emu/`), not next to the program.
+  Nothing is written into the application. `--home-dir`, `--cfg-dir` and
+  `--config` override this.
+- A file can be opened with a double click, by dropping it onto the icon in
+  Finder or in the Dock and with Open With, also when the emulator is
+  already running. It is handled the same way as a file on the command line
+  (see [Opening files](#opening-files)): a single `.mzf` file is run. A file
+  dropped onto the window behaves as on the other systems (an `.mzf` file is
+  opened as a tape).
+
+
 ## Keyboard mapping
 
 Most keys are located in the same positions as the MZ-800 — like in the emulator from Zdenek Adler.
@@ -669,7 +691,9 @@ only a damaged file:
 2. When the copy cannot be created or written next to the original (a
    read-only directory, a full disk), it is written with the same name to
    the subdirectory `rescue` of the configuration directory (the program
-   directory by default, otherwise `--home-dir` or `--cfg-dir`); the
+   directory by default, in a macOS application
+   `~/Library/Application Support/<application name>/`, otherwise
+   `--home-dir` or `--cfg-dir`); the
    subdirectory is created when it is needed. When that fails too, the
    save ends with an error and the original stays as it was.
 3. Only then it overwrites the original: without truncating it first and

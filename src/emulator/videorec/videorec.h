@@ -328,7 +328,7 @@ bool videorec_state_marks_from_name(const char *name, en_VIDEOREC_STATE_MARKS *o
  * VIDEOREC_RT_PAUSE_CAP_MAX_S (jiná hodnota se při startu omezí).
  */
 typedef struct st_VIDEOREC_SETTINGS {
-    char output_dir[1024];                     /**< Adresář výstupu; prázdné = `<home_dir emulátoru>/videos` (viz videorec_resolve_output_dir()). */
+    char output_dir[1024];                     /**< Adresář výstupu; prázdné = `<data_dir emulátoru>/videos` (viz videorec_resolve_output_dir()). */
     unsigned audio_rate;                       /**< Vzorkovací frekvence zvuku [Hz]: 44100 nebo 48000. */
     en_VIDEOREC_RETAKE retake_mode;            /**< Chování při nahrání snapshotu během nahrávání. */
     en_VIDEOREC_TRANSITION default_transition; /**< Výchozí přechod na hranici segmentu (pro sidecar). */
@@ -678,7 +678,7 @@ bool videorec_get_event(uint32_t seq, st_VIDEOREC_EVENT *out);
  *
  * - `g_videorec_settings.output_dir` neprázdný: použije se; chybí-li, pokusí
  *   se ho vytvořit (g_mkdir_with_parents);
- * - prázdný: `<home_dir emulátoru>/videos` (`g_sdlapp->paths->home_dir`),
+ * - prázdný: `<data_dir emulátoru>/videos` (`g_sdlapp->paths->data_dir`),
  *   vytvoří se; když vytvoření selže, adresář Videa uživatele
  *   (g_get_user_special_dir), a když ani ten neexistuje, aktuální adresář ".".
  *

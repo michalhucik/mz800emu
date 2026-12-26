@@ -115,6 +115,42 @@ jobs:
       - name: Build without debugger
         run: make check-nodebugger
 
+      # Aplikace .app s přibalenými knihovnami (tools/macos_app.py). Log je jen
+      # pro přihlášené, proto konec výpisu při chybě a souhrn jako anotace.
+      - name: Build the applications
+        run: |
+          set -o pipefail
+          make portable-mac 2>&1 | tee mac.log || {
+            tail -n 9 mac.log | while IFS= read -r line; do echo "::error::${line}"; done; exit 1; }
+          grep -E 'Bundled libraries of mz800emu|Requires' mac.log | while IFS= read -r line; do echo "::notice::${line}"; done
+          echo "::notice::$(du -h portable/mz800emu-*-macos-*.zip | tr '\t' ' ')"
+
+      # Rozbalený ZIP ve složce s diakritikou a mezerou. Každá aplikace se
+      # spustí z kořene disku jako z Finderu, nesmí načíst nic z Homebrew ani
+      # zapsat do sebe; mz800emu navíc dostane soubory přes `open -a`
+      # (dvojklik, puštění na ikonu) při startu i za běhu.
+      - name: Start the applications
+        run: |
+          work="$PWD"
+          dir="$RUNNER_TEMP/Stažené soubory"
+          mkdir -p "$dir"
+          ditto -x -k portable/mz800emu-*-macos-*.zip "$dir"
+          folder="$(echo "$dir"/mz800emu-*-macos-*)"
+          sed -n 1,3p "$folder/README-macOS.txt"
+          python3 tools/macos_app_smoke.py "$folder" "$work/smoke" \
+            "$work/tests/data/cmt/prog1.mzf" "$work/tests/data/cmt/prog2.mzf"
+
+      - name: Keep the applications and the screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: macos-app
+          path: |
+            smoke/*.png
+            smoke/*.log
+            portable/mz800emu-*-macos-*.zip
+          if-no-files-found: ignore
+
   windows:
     name: Windows (MSYS2 UCRT64)
     runs-on: windows-latest

@@ -73,6 +73,13 @@ float ui_scale_compute(float monitor_scale, int user_percent)
     return ui_scale_sanitize_monitor(monitor_scale) * ((float)ui_scale_clamp_user(user_percent) / 100.0f);
 }
 
+float ui_scale_monitor_from_window(float display_scale, float pixel_density)
+{
+    if (!isfinite(display_scale) || display_scale <= 0.0f) return display_scale;
+    if (!isfinite(pixel_density) || pixel_density <= 0.0f) return display_scale;
+    return display_scale / pixel_density;
+}
+
 void ui_scale_set_monitor(float monitor_scale)
 {
     s_monitor_scale = ui_scale_sanitize_monitor(monitor_scale);

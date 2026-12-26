@@ -33,7 +33,7 @@ Menu **Tools -> Screenshot -> Settings...**, ukládá se do konfigurace
 |-----------|---------|------------|
 | Oblast | Celý obraz s borderem / Obraz bez borderu | `area` = `full` / `canvas` |
 | Měřítko | Nativní / 1x / 2x / 3x / 4x | `scale` = `native` / `1` .. `4` (výchozí `2`) |
-| Výstupní složka | prázdná = složka `screenshots` vedle emulátoru | `output_dir` |
+| Výstupní složka | prázdná = složka `screenshots` vedle emulátoru (v aplikaci pro macOS: v `~/Library/Application Support/<jméno aplikace>/`) | `output_dir` |
 
 - **Nativní** - jeden pixel obrázku na bod počítače: obraz MZ-800 má
   320x200 (v režimech 640 bodů 640x200), celý obraz s borderem 464x288

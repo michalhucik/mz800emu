@@ -123,3 +123,68 @@ make dist
 ```
 
 All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.
+
+## 6) Building the applications (.app)
+
+```sh
+make portable-mac
+```
+
+This runs `make dist` and then builds four real macOS applications from it:
+
+```
+portable/mz800emu-<version>-macos-<arch>/
+    mz800emu.app  mz1500emu.app  mz700emu-pal.app  mz700emu-ntsc.app
+    docs/  mcp-server/  LICENSE  README-macOS.txt
+portable/mz800emu-<version>-macos-<arch>.zip
+```
+
+Each application carries the libraries it needs from Homebrew (SDL3, GLib,
+curl, ...) together with their licenses, so it runs on a Mac without Homebrew.
+The lowest supported macOS version is the one the bundled libraries were built
+for; the script prints it at the end and writes it into `README-macOS.txt`.
+The package is built for the processor of the Mac it is built on
+(`arm64` or `x86_64`).
+
+Only tools of the system and of the Xcode Command Line Tools are used. Python 3
+is required (it is part of the Command Line Tools).
+
+### What is different inside an application
+
+- Settings, breakpoints, labels, RAM disk backups and the default folders for
+  screenshots, video and audio recordings are in
+  `~/Library/Application Support/<application name>/`, for example
+  `~/Library/Application Support/mz800emu/`. Nothing is written into the
+  application, so its signature stays valid. The two MZ-700 applications have
+  separate folders.
+- A file is opened by a double click (after you choose the application with
+  Open With), by dropping it onto the icon in Finder or in the Dock, or by
+  dropping it onto the window. It works when the emulator is already running
+  too. The file types are the same as on the command line: DSK, MZQ, QDF, MZF,
+  TMZ, TZX, MZT, M12, TAP, WAV, MZS and MZR. A file opened by a double click or
+  dropped onto the icon is handled like a file on the command line (a single
+  MZF file is run); an MZF file dropped onto the window is opened as a tape.
+- The picture uses the full resolution of Retina displays.
+- `--home-dir`, `--cfg-dir` and `--config` still work and override these
+  folders.
+
+An emulator started as a plain binary (`./mz800emu`, `dist/mz800emu`) behaves
+as before: it reads and writes next to itself.
+
+### First start of a downloaded package
+
+The applications are signed only locally (ad hoc), without an Apple developer
+account, and they are not notarized. macOS therefore blocks a downloaded
+application on the first start. Open System Settings > Privacy & Security and
+click "Open Anyway", or remove the download mark in the terminal:
+
+```sh
+xattr -dr com.apple.quarantine <folder with the applications>
+```
+
+Applications you built yourself on the same Mac are not blocked.
+
+### MCP server
+
+`mcp-server/` lies next to the applications; `mcpinit.sh` finds the emulator
+inside `mz800emu.app` by itself.

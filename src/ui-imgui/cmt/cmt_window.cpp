@@ -379,6 +379,7 @@ typedef struct st_CW_EDIT {
     ImVec2 os_file_pos;             /**< poloha puštění (poslední soubor přetažení) */
     bool os_ready;                  /**< přetažení skončilo (SDL_EVENT_DROP_COMPLETE): soubory vyhodnotí kreslení okna */
     std::vector<std::string> os_unclaimed; /**< soubory puštěné na hlavní okno mimo okno kazety (imgui_cmt_window_os_drop_take_unclaimed()) */
+    std::vector<std::string> os_system; /**< soubory od systému bez okna: ikona programu, dvojklik (imgui_cmt_window_os_drop_take_system()) */
     bool os_file_main;              /**< puštění proběhlo v hlavním okně emulátoru (ne v samostatném okně nástroje) */
     int os_ready_frame;             /**< ImGui::GetFrameCount() při os_ready (starší než 2 snímky se zahodí) */
 } st_CW_EDIT;
@@ -5648,6 +5649,26 @@ void imgui_cmt_window_os_drop_event ( const union SDL_Event *event )
     const SDL_DropEvent *e = &event->drop;
     ImVec2 pos;
     ImGuiViewport *vp = NULL;
+    if ( e->windowID == 0 ) {
+        /* Soubor bez okna: na macOS puštěný na ikonu programu (Dock, Finder, Otevřít v aplikaci), otevřený dvojklikem
+         * nebo ten, se kterým se aplikace spouští. Nemá polohu a každý soubor má vlastní BEGIN a COMPLETE, proto jde
+         * rovnou do vlastní fronty a probíhající přetažení nad oknem nechává být. Odpovídá souboru z příkazové
+         * řádky, ne souboru puštěnému na okno. */
+        if ( event->type == SDL_EVENT_DROP_FILE ) {
+            if ( e->data && e->data[0] ) {
+                printf ( "File from the system: %s\n", e->data );
+                s_cw4.os_system.push_back ( e->data );
+            }
+        } else if ( event->type == SDL_EVENT_DROP_TEXT ) {
+            char **lines = g_strsplit_set ( e->data ? e->data : "", "\r\n", -1 );
+            for ( char **l = lines; *l; l++ ) {
+                const std::string path = cw_os_drop_text_path ( *l );
+                if ( !path.empty ( ) ) s_cw4.os_system.push_back ( path );
+            }
+            g_strfreev ( lines );
+        }
+        return;
+    }
     switch ( event->type ) {
         case SDL_EVENT_DROP_BEGIN:
             s_cw4.os_active = true;
@@ -5705,6 +5726,14 @@ bool imgui_cmt_window_os_drop_take_unclaimed ( std::vector<std::string> *files )
     }
     files->clear ( );
     files->swap ( s_cw4.os_unclaimed );
+    return !files->empty ( );
+}
+
+
+bool imgui_cmt_window_os_drop_take_system ( std::vector<std::string> *files )
+{
+    files->clear ( );
+    files->swap ( s_cw4.os_system );
     return !files->empty ( );
 }
 
@@ -5837,6 +5866,7 @@ void imgui_cmt_window_test_reset ( void )
     s_cw4.move_idle_frame = -1;
     s_cw4.os_active = s_cw4.os_pos_valid = s_cw4.os_ready = false;
     s_cw4.os_unclaimed.clear ( );
+    s_cw4.os_system.clear ( );
     s_cw4.os_files.clear ( );
     {
         int dummy;

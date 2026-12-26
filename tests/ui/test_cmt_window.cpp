@@ -8375,6 +8375,49 @@ void test_h4_os_drop(void)
     TEST_ASSERT_FALSE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed));
     TEST_ASSERT_TRUE(unclaimed.empty());
 
+    /* soubory bez okna (macOS: puštěné na ikonu programu, každý s vlastním BEGIN a COMPLETE) jdou do fronty souborů od systému, ne mezi soubory puštěné na okno */
+    {
+        const char *const icon_files[] = { "C:/disks/icon1.dsk", "C:/disks/icon2.dsk" };
+        for (const char *f : icon_files) {
+            for (Uint32 type : { (Uint32)SDL_EVENT_DROP_BEGIN, (Uint32)SDL_EVENT_DROP_FILE, (Uint32)SDL_EVENT_DROP_COMPLETE }) {
+                SDL_Event e;
+                SDL_zero(e);
+                e.type = type;
+                e.drop.windowID = 0;
+                e.drop.data = (type == SDL_EVENT_DROP_FILE) ? f : NULL;
+                imgui_cmt_window_os_drop_event(&e);
+            }
+        }
+        TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed), "files from the system are not window drops");
+        TEST_ASSERT_TRUE_MESSAGE(imgui_cmt_window_os_drop_take_system(&unclaimed), "files dropped on the icon reach the main window");
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(2, unclaimed.size(), "a later file must not discard an earlier one");
+        TEST_ASSERT_EQUAL_STRING("C:/disks/icon1.dsk", unclaimed[0].c_str());
+        TEST_ASSERT_EQUAL_STRING("C:/disks/icon2.dsk", unclaimed[1].c_str());
+        TEST_ASSERT_FALSE(imgui_cmt_window_os_drop_take_system(&unclaimed));
+
+        /* soubor bez okna uprostřed přetažení nad oknem: přetažení pokračuje a oba soubory dojdou */
+        h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+        h4_drop(SDL_EVENT_DROP_FILE, out.x, out.y, "C:/tapes/window.tmz");
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = SDL_EVENT_DROP_BEGIN;
+        imgui_cmt_window_os_drop_event(&e);
+        e.type = SDL_EVENT_DROP_FILE;
+        e.drop.data = "C:/disks/icon3.dsk";
+        imgui_cmt_window_os_drop_event(&e);
+        e.type = SDL_EVENT_DROP_COMPLETE;
+        e.drop.data = NULL;
+        imgui_cmt_window_os_drop_event(&e);
+        TEST_ASSERT_TRUE(imgui_cmt_window_os_drop_take_system(&unclaimed));
+        TEST_ASSERT_EQUAL_size_t(1, unclaimed.size());
+        TEST_ASSERT_EQUAL_STRING("C:/disks/icon3.dsk", unclaimed[0].c_str());
+        h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        TEST_ASSERT_TRUE_MESSAGE(imgui_cmt_window_os_drop_take_unclaimed(&unclaimed), "the drop over the window was not cancelled");
+        TEST_ASSERT_EQUAL_size_t(1, unclaimed.size());
+        TEST_ASSERT_EQUAL_STRING("C:/tapes/window.tmz", unclaimed[0].c_str());
+    }
+
     /* zavřené okno Virtual CMT aplikace nekreslí vůbec */
     h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
     h4_drop(SDL_EVENT_DROP_FILE, p.x, p.y, "C:/disks/a.dsk");

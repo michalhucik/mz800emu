@@ -285,7 +285,7 @@ tooltip.
 
 | Setting | INI key | Meaning |
 |---------|---------|---------|
-| Output folder | `output_dir` | Recordings folder. Empty = the `videos` subfolder in the emulator home directory. |
+| Output folder | `output_dir` | Recordings folder. Empty = the `videos` subfolder in the emulator home directory (in a macOS application: in `~/Library/Application Support/<application name>/`). |
 | Audio sample rate | `audio_rate` | 48,000 Hz (default, in INI `0xbb80`) or 44,100 Hz (`0xac44`). |
 | Retake mode | `retake_mode` | `0x00` = Off, `0x01` = Discard frames (default), `0x02` = Keep as cut. |
 | Default transition | `default_transition` | Default transition at segment boundaries: `cut`, `fade` (default), `crossfade`, `card`. |

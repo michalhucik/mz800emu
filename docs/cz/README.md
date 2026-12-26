@@ -43,6 +43,25 @@ Pod XWaylandem (GNOME) se okna X11 umisťují po celých logických bodech
 zčásti mimo spodní okraj monitoru.
 
 
+## macOS: aplikace (.app)
+
+V macOS jde emulátory sestavit jako skutečné aplikace (`make portable-mac`,
+viz [build_osx.md](../build_osx.md)): `mz800emu.app`, `mz1500emu.app`,
+`mz700emu-pal.app` a `mz700emu-ntsc.app`. Emulátor spuštěný z aplikace se
+od emulátoru spuštěného jako obyčejný program liší ve dvou věcech:
+
+- Nastavení, body přerušení, návěští, zálohy RAM disku a výchozí složky
+  snímků a nahrávek jsou v `~/Library/Application Support/<jméno aplikace>/`
+  (například `~/Library/Application Support/mz800emu/`), ne vedle programu.
+  Do aplikace se nic nezapisuje. Volby `--home-dir`, `--cfg-dir` a `--config`
+  tohle přebijí.
+- Soubor jde otevřít dvojklikem, puštěním na ikonu ve Finderu nebo v Docku
+  a přes Otevřít v aplikaci, i když emulátor už běží. Zachází se s ním stejně
+  jako se souborem na příkazové řádce (viz [Otevření souborů](#otevření-souborů)):
+  jediný soubor `.mzf` se tedy spustí. Soubor puštěný na okno se chová jako
+  v ostatních systémech (`.mzf` se otevře jako páska).
+
+
 ## Mapování klávesnice
 
 Většina kláves je na stejných pozicích jako na MZ-800 - podobně jako v emulátoru od Zdeňka Adlera.
@@ -652,7 +671,8 @@ jen poškozený soubor:
    Kopie se počítá, jen když se celá zapsala na disk a bez chyby zavřela.
 2. Když kopii vedle originálu vytvořit ani zapsat nejde (adresář jen pro
    čtení, plný disk), zapíše ji stejným jménem do podadresáře `rescue`
-   konfiguračního adresáře (výchozí je adresář programu, jinak
+   konfiguračního adresáře (výchozí je adresář programu, v aplikaci pro
+   macOS `~/Library/Application Support/<jméno aplikace>/`, jinak
    `--home-dir` nebo `--cfg-dir`); podadresář se založí, až je potřeba.
    Když nejde ani to, uložení skončí chybou a originál zůstane, jak byl.
 3. Teprve pak přepíše originál: bez předchozího zkrácení a na místě

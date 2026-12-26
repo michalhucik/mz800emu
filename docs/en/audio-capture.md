@@ -41,7 +41,7 @@ The command line uses the same file selection.
 
 | Setting | INI key | Default |
 |---------|---------|---------|
-| Output folder | `output_dir` | empty = `audio_captures` next to the emulator |
+| Output folder | `output_dir` | empty = `audio_captures` next to the emulator (in a macOS application: in `~/Library/Application Support/<application name>/`) |
 
 | File | INI key | Content (all on by default) |
 |------|---------|---------|
