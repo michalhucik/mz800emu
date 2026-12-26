@@ -39,6 +39,7 @@ import base64
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -81,6 +82,21 @@ class Card:
 
     def frames(self, n):
         self.emu.call("run", {"frames": n}, timeout=120)
+
+    def settle(self, seconds=0.1):
+        """Nechá emulaci běžet aspoň `seconds` skutečného času (po snímcích).
+
+        Pro čekání na zprávu, která ke kartě jde po skutečném TCP z jiného vlákna:
+        pevný počet snímků je v MAX SPEED jen pár milisekund skutečného času
+        (5 snímků asi 2 ms) a zpráva ho pod zátěží nestihne. Počet uběhlých snímků
+        není daný; nepoužívat tam, kde test měří čas emulace.
+        """
+        end = time.monotonic() + seconds
+        while True:
+            self.frames(5)
+            if time.monotonic() >= end:
+                return
+            time.sleep(0.005)
 
     def net(self, c, params=b"", nout=0):
         """Příkaz NET s okamžitým výsledkem: (stav, výstup); pak 2 snímky (odeslání jde ven v B_f)."""
@@ -211,7 +227,7 @@ def test_tcp(exe, tmp, relay):
         check(out == bytes((4, 0, 0, 0, 0, 0)),
               f"1 NETPOLL before the other input: last complete frame 4 (start - 1), no data ({out.hex()})")
         peer.send({"op": "input", "frame": 5, "data": "aabb"})
-        card.frames(5)
+        card.settle()
         st, out = card.net(0xA6, bytes((5, 0)), nout=6)
         check(out == bytes((5, 0, 0x11, 0x22, 0xAA, 0xBB)), f"1 NETPOLL frame 5: both inputs ({out.hex()})")
         s = card.netstatus()
@@ -222,7 +238,7 @@ def test_tcp(exe, tmp, relay):
         check(m is not None and m.get("data") == "686921" and m.get("from") == 0,
               f"1 NETMSG to slot 1 reached the second player ({m})")
         peer.send({"op": "msg", "to": 0, "data": "4142"})
-        card.frames(5)
+        card.settle()
         s = card.netstatus()
         check(s[6] == 1, f"1 NETSTATUS byte 6: one message waiting ({s.hex()})")
         st, out = card.net(0xA9, nout=34)
@@ -234,7 +250,7 @@ def test_tcp(exe, tmp, relay):
         card.net(0xA7, bytes((5, 0, 0x34, 0x12)))
         check(relay.wait(lambda: {"op": "hash", "frame": 5, "hash": 0x1234} in c.lines), "1 hash line reached the relay")
         c.send({"op": "desync"})
-        card.frames(5)
+        card.settle()
         check(card.netstatus()[0] == 4, "1 desync from the relay: state 4")
 
         st, _ = card.net(0xA3)
@@ -275,10 +291,15 @@ def test_timeout_and_drop(exe, tmp, relay):
         s = card.netstatus()
         st = card.status()
         check(not st[0] & 0x40 and s[0] == 1, f"2 a new command cancels the wait (state {s[0]})")
+        # Druhé create musí k relay dojít, dokud mlčí: jinak by na něj relay po
+        # zrušení mute odpověděla sama (místnost se slotem 0) a spojení [-1] by
+        # ještě bylo to staré.
+        check(relay.wait(lambda: len(card_clients(relay)) > before + 1 and card_clients(relay)[-1].lines),
+              "2 the second create reached the muted relay")
         c = card_clients(relay)[-1]
         relay.mute = False
         c.send({"op": "room", "code": "LATE", "slot": 1, "slots": 2, "bytes": 1, "settings": ""})
-        card.frames(5)
+        card.settle()
         s = card.netstatus()
         check(s[0] == 2 and s[1] == 1, f"2 a late room reply still sets the room (state {s[0]}, slot {s[1]})")
 
@@ -316,7 +337,7 @@ def test_ws(exe, tmp, relay):
                                          "settings": ""}, f"4 create in the first text frame ({c.lines[:1]})")
 
         c.send_frame(9, b"pq")
-        card.frames(5)
+        card.settle()
         check(relay.wait(lambda: c.pongs == [b"pq"]), f"4 ping -> pong with the same data ({c.pongs})")
 
         code = out[:4].decode()
@@ -330,7 +351,7 @@ def test_ws(exe, tmp, relay):
         check(c.masked and all(c.masked), f"4 all frames from the card are masked ({len(c.masked)} frames)")
 
         relay.ws_close(c, 1001)
-        card.frames(10)
+        card.settle()
         check(relay.wait(lambda: c.closes == [b"\x03\xe9"]), f"4 the card answered close with code 1001 ({c.closes})")
         s = card.netstatus()
         check(s[0] == 5, f"4 state 5 after close from the relay ({s.hex()})")

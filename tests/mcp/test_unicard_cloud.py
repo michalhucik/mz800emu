@@ -38,6 +38,7 @@ PID. Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL.
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -167,12 +168,22 @@ def sd_tree(sd):
     return {str(p.relative_to(sd)): (None if p.is_dir() else p.read_bytes()) for p in sorted(sd.rglob("*"))}
 
 
-def wait_cloud(card, value, what, max_frames=300):
-    for _ in range(max_frames // 10):
-        if card.config("STATUS").get("CLOUD") == value:
+def wait_cloud(card, value, what, seconds=5.0):
+    """Čeká nejdéle `seconds` skutečného času, až STATUS ukáže CLOUD=value.
+
+    Odpověď serveru jde po skutečném TCP z jiného vlákna; počet snímků emulace
+    k ní v MAX SPEED nic neříká (300 snímků je asi 0,1 s skutečného času).
+    """
+    end = time.monotonic() + seconds
+    while True:
+        got = card.config("STATUS").get("CLOUD")
+        if got == value:
             return
+        if time.monotonic() >= end:
+            break
         card.frames(10)
-    check(False, f"{what}: STATUS CLOUD={value} ({card.config('STATUS').get('CLOUD')})")
+        time.sleep(0.005)
+    check(False, f"{what}: STATUS CLOUD={value} ({got})")
 
 
 def server(srv_port_note=None):
