@@ -12,7 +12,8 @@ Každou ze čtyř aplikací spustí z kořene disku (tak ji spouští Finder) a 
   4. po ukončení leží nastavení v ~/Library/Application Support/<program>/,
   5. do aplikace se nic nezapsalo: její podpis dál platí,
   6. každá přibalená knihovna má ve složce Resources/licenses soubor licence a knihovna libintl (balík gettext)
-     text LGPL, který v balíku Homebrew není.
+     text LGPL, který v balíku Homebrew není; ve složce je i soupis README.txt a licence vloženého kódu
+     (Dear ImGui) a soupis odkazuje jen na soubory, které v aplikaci jsou.
 
 U mz800emu navíc předá soubor MZF přes `open -a`, tedy stejnou cestou jako dvojklik a puštění na ikonu: poprvé
 aplikaci s ním spustí, podruhé ho dostane běžící aplikace. Že emulátor program zavedl, pozná podle jeho těla
@@ -211,6 +212,13 @@ def check_licenses(program, app):
     lgpl = licenses / "gettext" / "gettext-runtime" / "intl" / "COPYING.LIB"
     if (licenses / "gettext").is_dir() and "LESSER GENERAL PUBLIC LICENSE" not in lgpl.read_text(errors="replace")[:200]:
         raise Failure(f"{program}: the LGPL text of libintl is missing ({lgpl})")
+    readme = licenses / "README.txt"
+    if not readme.is_file() or not (licenses / "imgui" / "LICENSE.txt").is_file():
+        raise Failure(f"{program}: the list of licenses or the license of the built-in code is missing in {licenses}")
+    # řádky odsazené o šest mezer jsou cesty od složky Resources
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        if line.startswith("      ") and not (licenses.parent / line.strip()).exists():
+            raise Failure(f"{program}: {readme} refers to {line.strip()}, which is not in the application")
     return "; ".join(listing)
 
 

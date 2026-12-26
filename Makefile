@@ -750,6 +750,10 @@ ifeq ($(MZ_PLATFORM),Windows)
 	@echo "Collecting licenses of the bundled DLLs (tools/collect-licenses.sh)"
 	$(QUIET)bash tools/collect-licenses.sh "$(DIST_DIR)" "$(MZ_TOOLCHAIN_DIR)"
 endif
+	@# Až po sběru licencí knihoven: ten složku licenses/ nejdřív smaže
+	@# a soupis vypisuje složky, které v ní najde.
+	@echo "Adding licenses of the built-in code and the list of licenses (tools/package_licenses.py)"
+	$(QUIET)python3 tools/package_licenses.py "$(DIST_DIR)"
 	@echo "Checking distribution contents (tools/check_dist.sh)"
 	$(QUIET)bash tools/check_dist.sh package $(DIST_DIR) $(I18N_LOCALE_DIR) \
 	    "$(I18N_DOMAINS)" "$(I18N_LANGS)" "$(MZ_EMU_TARGETS)" LICENSE

@@ -1,0 +1,7 @@
+Language flag images (cz, de, es, fr, gb, it, jp, nl, pl, sk, ua; globe.png is
+the flag of the United Nations, code "un") were downloaded from flagcdn.com, a
+service of Flagpedia.net, on 2026-03-12 for the Sharp MZ emulator mz800new.
+
+Flagpedia.net states on https://flagpedia.net/about that the flag images are in
+the public domain and free for commercial use, and asks for a link back to
+https://flagpedia.net.

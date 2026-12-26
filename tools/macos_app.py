@@ -11,7 +11,7 @@ Docku. Výsledná složka má tuto stavbu, každý ze čtyř emulátorů je samo
     <program>.app/Contents/Info.plist       jméno, verze, typy souborů
     <program>.app/Contents/MacOS/<program>  program
     <program>.app/Contents/Frameworks/      přibalené knihovny
-    <program>.app/Contents/Resources/       ui_resources, locale, certs, licenses, LICENSE, ikona
+    <program>.app/Contents/Resources/       ui_resources, locale, certs, licenses (se soupisem README.txt), LICENSE, ikona
 
 Program v aplikaci hledá zdroje ve složce Resources a nastavení ukládá do
 ~/Library/Application Support/<program> (src/libs/sdlapp/sdlapp_paths.c). Dokumentace a obal MCP leží vedle aplikací:
@@ -35,6 +35,8 @@ import subprocess
 import sys
 import tempfile
 import zlib
+
+import package_licenses
 
 ROOT = Path(__file__).resolve().parent.parent
 #: Společný začátek identifikátorů aplikací a typů souborů.
@@ -441,6 +443,11 @@ def build_app(dist, folder, program, title, icon, domain, version):
         path = resources / target
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(notice, path)
+    # až po licencích knihoven: soupis vypisuje složky, které v licenses/ najde
+    try:
+        package_licenses.package(resources)
+    except package_licenses.Missing as error:
+        raise ValueError(f"Missing licenses: {error}") from error
     make_icon(ROOT / "src" / "windows_rc" / icon, resources / f"{program}.icns")
 
     code = [binary, *sorted(bundled)]

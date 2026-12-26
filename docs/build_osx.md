@@ -122,7 +122,7 @@ If you want to prepare a directory with all necessary files for distribution:
 make dist
 ```
 
-All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.
+All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. The licenses of the code built into the programs and the list `dist/licenses/README.txt` are added by `tools/package_licenses.py`; a font in `ui_resources` without a recorded license stops `make dist`. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.
 
 ## 6) Building the applications (.app)
 
@@ -140,7 +140,8 @@ portable/mz800emu-<version>-macos-<arch>.zip
 ```
 
 Each application carries the libraries it needs from Homebrew (SDL3, GLib,
-curl, ...) together with their licenses, so it runs on a Mac without Homebrew.
+curl, ...) together with their licenses and the list `licenses/README.txt`, so it
+runs on a Mac without Homebrew.
 The lowest supported macOS version is the one the bundled libraries were built
 for; the script prints it at the end and writes it into `README-macOS.txt`.
 The package is built for the processor of the Mac it is built on

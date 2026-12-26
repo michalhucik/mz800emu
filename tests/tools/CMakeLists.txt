@@ -34,6 +34,11 @@
 #   podsložky licencí, knihovna bez balíku, balík bez licencí, úklid starých
 #   licencí. Bez bash vrací 77 (SKIP).
 
+# package_licenses_py - licence vloženého kódu a soupis licenses/README.txt
+#   (tools/package_licenses.py) nad dočasnou kopií ui_resources: licence
+#   částí, text MPL jen s certifikáty, písmo bez zapsané licence je chyba,
+#   cesty v soupisu existují.
+
 # Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
 # add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
 mz_tests_unicard_net_offline()
@@ -88,6 +93,17 @@ if(Python3_FOUND)
         ENVIRONMENT      "PYTHONDONTWRITEBYTECODE=1"
     )
     add_test(
+        NAME    package_licenses_py
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_package_licenses.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(package_licenses_py PROPERTIES
+        LABELS      "tools;dist;python"
+        TIMEOUT     120
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+    )
+    add_test(
         NAME    macos_app_py
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test_macos_app.py
@@ -99,7 +115,7 @@ if(Python3_FOUND)
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     )
 else()
-    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py, check_dist_py, collect_licenses_py and macos_app_py "
+    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py, check_dist_py, collect_licenses_py, package_licenses_py and macos_app_py "
                    "SKIPPED (Python3 interpreter not found)")
 endif()
 

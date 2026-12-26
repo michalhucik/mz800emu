@@ -41,8 +41,18 @@ Staženo 2026-11-18.
   základního písma slučují znaky Sharp z mzglyphs a ikony výběru souborů; při
   načítání se z něj soukromá oblast vylučuje (`GlyphExcludeRanges`), jinak by
   je zakryl.
-- Ostatní písma v tomto adresáři (DroidSans, Cousine, Karla, NotoSansJP,
-  Proggy, Roboto) tato evidence nepokrývá; z nich má vlastní text licence jen
-  Cousine (`Cousine-OFL.txt`). Z nich aplikace načítá NotoSansJP (japonské
-  znaky) a DroidSans (záloha za znaky, které Inter nemá); Cousine, Karla,
-  Proggy a Roboto aplikace nenačítá.
+
+Ostatní načítané soubory (licence z tabulky `name` písma, SHA-256 spočteno `sha256sum` 2026-12-26; soubory jsou
+bajtově shodné s kopiemi v mzdisku, odkud jsou texty licencí převzaté):
+
+| Soubor | Co to je | Licence | Text licence | Zdroj | SHA-256 |
+|---|---|---|---|---|---|
+| `NotoSansJP-Regular.ttf` | japonské znaky slučované do písem UI; Noto Sans CJK JP 2.004 (© 2014-2021 Adobe) | SIL OFL 1.1 (tabulka `name`, záznam 13) | `NotoSansJP-OFL.txt` | Noto CJK, přesný zdroj souboru [neověřeno] | `68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5` |
+| `DroidSans.ttf` | záloha za znaky, které Inter nemá; Droid Sans 1.00 (© 2007 Google) | Apache License 2.0 (tabulka `name`, záznam 13) | `DroidSans-LICENSE.txt` | Droid Sans, přesný zdroj souboru [neověřeno] | `4e2371bc0e4cf6983342e150412f140da79d674c9be0b56458401f581072ecd3` |
+| `../symbols/mzglyphs.ttf` | znaky Sharp MZ v soukromé oblasti Unicode a ikona kazety | dílo autora projektu, GNU GPL v3 (rozhodnutí autora 2026-12-26) | `LICENSE` v kořeni repozitáře | repozitář sharpmz-symbols (podle evidence mzdisku) | `1a832748118075158b46eb23a90f04f21ad60df0163c5d87e2b988debf77a08c` |
+
+Vlajky jazyků v `../images/flags/` jsou z flagcdn.com (commit `ddaf532b2`), viz `../images/flags/LICENSE.txt`.
+
+Dřívější nenačítaná písma (Cousine, Karla, Roboto-Medium, ProggyClean, ProggyTiny) byla 2026-12-26 odstraněna.
+Každé písmo v tomto adresáři a v `../symbols/` musí mít řádek v seznamu `RESOURCES` skriptu
+`tools/package_licenses.py`, jinak `make dist` skončí chybou; soupis licencí v balíku je `licenses/README.txt`.

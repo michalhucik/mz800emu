@@ -44,6 +44,7 @@ set(MZ_FULL_TESTS
     build_revision_gen_misc
     check_dist_py
     collect_licenses_py
+    package_licenses_py
     macos_app_py
     videorec_export_py
     mcp_videorec_export_crystal
