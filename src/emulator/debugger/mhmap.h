@@ -620,6 +620,18 @@ extern "C"
 
 
     /**
+     * @brief Totéž co mhmap_export(), navíc vrátí důvod chyby.
+     *
+     * @param[in]  meta_path Viz mhmap_export().
+     * @param[out] out_error Text první chyby (anglicky, se jménem souboru nebo
+     *             adresáře), při úspěchu NULL. Text vlastní volající
+     *             (g_free()). NULL = důvod jen na stderr.
+     * @return 0 při úspěchu, -1 při chybě; soubory zapsané před chybou zůstanou.
+     */
+    extern int mhmap_export_with_error ( const char *meta_path, char **out_error );
+
+
+    /**
      * @brief Popis jednoho regionu pro účely exportu / vizualizace.
      *
      * Veřejné API pro UI - umožňuje enumeraci dostupných regionů, jejich

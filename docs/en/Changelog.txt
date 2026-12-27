@@ -1,3 +1,5 @@
+	- MCP - when emu_cdl_export fails, it says which file or folder could not be written and why; before, it only reported cdl_export failed. emu_history_get returns recording (the instruction history is being recorded now) and valid for every row; before, without recording it returned 32 rows of zeros and no notice.
+	
 	- BUGFIX: GDG - two picture fixes for writes to the GDG registers in the middle of a line, according to a measurement on an MZ-800 (the defects are in version 2.0.8 too). A write to a scroll register that catches the GDG chip just reading a byte gives a byte from a composed address there (one part from the old and one from the new offset). A switch between the 320x200 or 640x200 modes and the undocumented variant of MZ-700 mode (DMD 0Ch) has the same pixels and colours at the boundary as the machine.
 	
 	- BUGFIX: MCP - when the emulator could not create or write a temporary file (for example on a full disk), inserting an image or a program with bytes_b64 reported Invalid base64 payload, as if the data were damaged (in version 2.0.8 too). The error now names the temporary file and the folder where it should have been created.

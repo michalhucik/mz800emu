@@ -322,6 +322,21 @@ extern int g_coverage_need_fetch; /* fwd decl pro TEST_DEBUGGER_NEED_DEBUG_CALLB
         uint64_t ticks;                          /**< Čas GDG začátku instrukce (gdg_get_total_ticks() při M1). */
     } st_DEBUGGER_HISTORY_ROW;
 
+    /**
+     * @brief Byl řádek historie zapsaný (od startu nebo debugger_reset_history())?
+     *
+     * Nezapsaný řádek je celý nulový. Zapsaný se pozná i při instrukci NOP
+     * na adrese 0: nese čas GDG a číslo kroku.
+     *
+     * @param row Řádek historie (ne NULL).
+     * @return true = řádek nese instrukci.
+     */
+    static inline bool debugger_history_row_valid ( const st_DEBUGGER_HISTORY_ROW *row )
+    {
+        return row->ticks || row->step || row->addr
+               || row->byte[0] || row->byte[1] || row->byte[2] || row->byte[3];
+    }
+
     typedef struct st_DEBUGGER_HISTORY
     {
         unsigned position;

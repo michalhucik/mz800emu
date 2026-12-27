@@ -171,7 +171,9 @@ state at the start of the last recording.
 Without a trace, `emu_history_get` returns the registers before each of
 the last 32 executed instructions (`regs` in every entry) whenever the
 instruction history runs (debug window open, an enabled breakpoint, or
-`[DEBUGGER] cpuhist_mode = ALWAYS`).
+`[DEBUGGER] cpuhist_mode = ALWAYS`). `recording: false` in the answer
+means it does not run now and the entries are old; skip entries with
+`valid: false`, they were never written.
 
 ## Errors and gaps
 

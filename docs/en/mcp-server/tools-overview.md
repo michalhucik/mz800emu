@@ -21,7 +21,7 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_get_registers` | no | 14 Z80 registers (AF..IR) |
 | `emu_set_register` | **YES** | Write 16-bit value to register (optionally only if it still holds `expected`) - **destructive** |
 | `emu_dasm` | no | Disassemble N instructions from an address (banking-aware) |
-| `emu_history_get` | no | 32 most recently executed instructions (ring buffer) with registers before each |
+| `emu_history_get` | no | 32 most recently executed instructions (ring buffer) with registers before each; `recording` = the history is being recorded now, `valid` = the entry has been written |
 | `emu_mem_read` | no | Reads bytes from Z80 memory (base64 + SHA-256, or the hash only) |
 | `emu_mem_write` | **YES** | Writes bytes into RAM - region checked, optionally only if the bytes still have `expected_sha256`, **destructive** |
 | `emu_bp_add` | no | Adds a breakpoint (exec, or typed memw/memr/ior/iow + condition) |
@@ -1272,6 +1272,8 @@ Cell layout = 16 B (`r`, `w`, `x`, `s` as uint32 LE counters).
 
 Returns `{"path": "...", "region_count": <int>}`. `region_count` is
 the number of region files emitted (platform-dependent).
+When a write fails, the error `cdl_export failed: ...` names the first
+file or folder that could not be written; files written before it stay.
 
 ## Trace tools
 

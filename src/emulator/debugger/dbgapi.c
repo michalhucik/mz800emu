@@ -4517,9 +4517,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * dokončených instrukcí, pole g_debugger_history.row[]).
              * result_ptr je buffer pro st_DEBUGGER_HISTORY_ROW pole
              * o velikosti DEBUGGER_HISTORY_LENGTH (= 32 položek). Caller
-             * si pole alokuje sám. Volitelný data_ptr (unsigned *) dostane
-             * g_debugger_history.position ze stejného okamžiku jako řádky
-             * (za běhu se ring mezi dvěma příkazy posune).
+             * si pole alokuje sám. Volitelný data_ptr
+             * (st_DBGAPI_HISTORY_INFO *) dostane pozici ringu a stav
+             * nahrávání ze stejného okamžiku jako řádky (za běhu se ring
+             * mezi dvěma příkazy posune).
              *
              * (hypotéza) Pro V1 vystačíme s g_debugger_history rámcem;
              * pokud bude třeba bohatší metadata (T-states, registry
@@ -4532,7 +4533,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                          sizeof(g_debugger_history.row) );
                 if ( rq->data_ptr )
                 {
-                    *(unsigned *) rq->data_ptr = g_debugger_history.position;
+                    st_DBGAPI_HISTORY_INFO *info = (st_DBGAPI_HISTORY_INFO *) rq->data_ptr;
+                    info->position = g_debugger_history.position;
+                    info->recording = TEST_DEBUGGER_CPUHIST_ACTIVE ? true : false;
                 };
                 rq->success = true;
             }
@@ -6380,7 +6383,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
-            int rc = mhmap_export ( p->meta_path );
+            int rc = mhmap_export_with_error ( p->meta_path, &p->out_error );
             p->out_result = rc;
             size_t reg_count = 0;
             mhmap_get_export_regions ( &reg_count );

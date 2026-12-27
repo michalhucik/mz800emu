@@ -106,7 +106,7 @@ typedef enum en_DBGAPI_CMD
 
     /* --- Disassembly --- */
     DBGAPI_CMD_DASM,        /* Disassembly na adrese — data_ptr: st_DBGAPI_DASM_PARAM*, result_ptr: st_DBGAPI_DASM_RESULT* */
-    DBGAPI_CMD_HISTORY_GET, /* Čtení historie instrukcí — result_ptr: buffer pro historii, data_ptr (volitelný): unsigned* pro pozici ringu ze stejného okamžiku */
+    DBGAPI_CMD_HISTORY_GET, /* Čtení historie instrukcí - result_ptr: buffer pro historii, data_ptr (volitelný): st_DBGAPI_HISTORY_INFO* ze stejného okamžiku */
 
     /* --- CPU rozšířený stav (CPU window) --- */
     DBGAPI_CMD_GET_CPU_FLAGS,   /* Čtení doplňkového CPU stavu — result_ptr: st_DBGAPI_CPU_FLAGS* */
@@ -3165,6 +3165,16 @@ typedef struct st_DBGAPI_BP_TEST_EVAL_PARAM
 
 
 /**
+ * @brief Stav historie instrukcí k řádkům z DBGAPI_CMD_HISTORY_GET.
+ */
+typedef struct st_DBGAPI_HISTORY_INFO
+{
+    unsigned position;  /**< Výstup: g_debugger_history.position (nejnovější řádek po maskování). */
+    bool     recording; /**< Výstup: historie se právě nahrává (TEST_DEBUGGER_CPUHIST_ACTIVE). */
+} st_DBGAPI_HISTORY_INFO;
+
+
+/**
  * @brief Parametr pro DBGAPI_CMD_CDL_EXPORT.
  *
  * @field meta_path  Cílová cesta k meta JSON souboru. Region soubory
@@ -3174,12 +3184,16 @@ typedef struct st_DBGAPI_BP_TEST_EVAL_PARAM
  *                   g_mkdir_with_parents.
  * @field out_result 0 = OK, -1 = I/O chyba.
  * @field out_region_count Počet exportovaných region souborů (informativní).
+ * @field out_error  Důvod chyby (anglicky) nebo NULL; vlastní volající
+ *                   (g_free()). Volající ho před odesláním nastaví na NULL,
+ *                   neprovedený příkaz ho nemění.
  */
 typedef struct st_DBGAPI_CDL_EXPORT_PARAM
 {
     const char *meta_path;
     int         out_result;
     int         out_region_count;
+    char       *out_error;
 } st_DBGAPI_CDL_EXPORT_PARAM;
 
 

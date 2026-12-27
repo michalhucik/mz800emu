@@ -1,3 +1,5 @@
+	- MCP - emu_cdl_export při chybě řekne, který soubor nebo složku nešlo zapsat a proč; dřív hlásil jen cdl_export failed. emu_history_get vrací recording (historie instrukcí se právě nahrává) a u každého řádku valid; dřív bez nahrávání vrátil 32 řádků ze samých nul bez upozornění.
+	
 	- BUGFIX: GDG - dvě opravy obrazu při zápisech do registrů GDG uprostřed řádku podle měření na MZ-800 (vady jsou i ve verzi 2.0.8). Zápis registru scrollu, který zastihne obvod GDG právě při čtení bajtu, dá na tom místě bajt ze složené adresy (část ze starého a část z nového posunu). Přepnutí mezi režimy 320x200 nebo 640x200 a nedokumentovanou podobou režimu MZ-700 (DMD 0Ch) má na rozhraní stejné body i barvy jako stroj.
 	
 	- BUGFIX: MCP - když emulátor nemohl založit nebo zapsat dočasný soubor (například plný disk), vložení obrazu nebo programu přes bytes_b64 hlásilo Invalid base64 payload, jako by byla vadná data (i ve verzi 2.0.8). Nově chyba jmenuje dočasný soubor a složku, ve které měl vzniknout.

@@ -2717,7 +2717,10 @@ static en_MCP_DISPATCH_RESULT _handle_dasm(const st_JSONL_MESSAGE *req,
  *    `g_debugger_history.position` mod 32, klient si může spočítat
  *    chronologické pořadí od nejstaršího po nejnovější)
  *  - `length` (int) - počet entries (vždy 32)
+ *  - `recording` (bool) - historie se právě nahrává; false = řádky jsou
+ *    z dřívějška nebo prázdné
  *  - `entries` (array) - per entry:
+ *    - `valid` (bool) - řádek nese instrukci; false = ještě nezapsaný (samé nuly)
  *    - `addr` (int) - adresa instrukce
  *    - `bytes_hex` (string) - max 4 bajty jako hex
  *    - `regs` (object) - registry před instrukcí (st_DEBUGGER_HISTORY_REGS):
@@ -2735,21 +2738,23 @@ static en_MCP_DISPATCH_RESULT _handle_history_get(const st_JSONL_MESSAGE *req,
     int64_t req_id = jsonl_msg_get_req_id(req);
     st_DEBUGGER_HISTORY_ROW rows[DEBUGGER_HISTORY_LENGTH];
     memset(rows, 0, sizeof(rows));
-    /* Pozice ringu ze stejného okamžiku jako řádky (čte ji emu vlákno
-     * v témže příkazu); dřív se četla až tady, mimo emu vlákno. */
-    unsigned position = 0;
-    if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_GET, &position, rows)) {
+    /* Pozice ringu a stav nahrávání ze stejného okamžiku jako řádky (čte je
+     * emu vlákno v témže příkazu). */
+    st_DBGAPI_HISTORY_INFO info = { 0 };
+    if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_GET, &info, rows)) {
         return _err_response(req_id, "HISTORY_GET failed",
                              MCP_DISPATCH_EMU_ERROR, out_response);
     }
     JsonObject *data = json_object_new();
     json_object_set_int_member(data, "current_position",
-                               (gint64)(position & DEBUGGER_HISTORY_POSMASK));
+                               (gint64)(info.position & DEBUGGER_HISTORY_POSMASK));
     json_object_set_int_member(data, "length",
                                (gint64)DEBUGGER_HISTORY_LENGTH);
+    json_object_set_boolean_member(data, "recording", info.recording);
     JsonArray *entries = json_array_new();
     for (int i = 0; i < DEBUGGER_HISTORY_LENGTH; i++) {
         JsonObject *e = json_object_new();
+        json_object_set_boolean_member(e, "valid", debugger_history_row_valid(&rows[i]));
         json_object_set_int_member(e, "addr", rows[i].addr);
         char hex_buf[16] = {0};
         int hex_pos = 0;
@@ -8521,10 +8526,16 @@ static en_MCP_DISPATCH_RESULT _handle_cdl_export(const st_JSONL_MESSAGE *req,
         .meta_path = path,
         .out_result = -1,
         .out_region_count = 0,
+        .out_error = NULL,
     };
     if (!_submit_dbgapi(DBGAPI_CMD_CDL_EXPORT, &param, NULL)) {
-        return _err_response(req_id, "cdl_export failed",
-                             MCP_DISPATCH_EMU_ERROR, out_response);
+        /* Důvod zná jen provedený export; čas ve frontě a zaseknutí popíše _err_response(). */
+        char *msg = param.out_error ? g_strdup_printf("cdl_export failed: %s", param.out_error) : NULL;
+        en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg ? msg : "cdl_export failed",
+                                                  MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(msg);
+        g_free(param.out_error);
+        return rc;
     }
     JsonObject *resp = json_object_new();
     json_object_set_string_member(resp, "path", path);

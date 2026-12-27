@@ -836,6 +836,20 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # cdl_export jmenuje soubor, na kterém selhal; history_get hlásí, jestli
+    # se nahrává a které řádky platí. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_cdl_history_report
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cdl_history_report.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cdl_history_report PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
     # media_insert s `ro` u diskety (podnět mz800new-cc 2026-12-11): s `path`
     # ochrana jako přepínač v menu i v INI, bez `ro` podle INI, s `bytes_b64`
     # jen pro vložený obraz; chráněná disketa se při vysunutí neuloží.

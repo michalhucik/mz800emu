@@ -33,6 +33,8 @@
 #if defined(MZ800EMU_CFG_DEBUGGER_ENABLED) && ( ( MZARCH == 800 ) || ( MZARCH == 1500 ) || ( MZARCH == 700 ) )
 
 #include <stdio.h>
+#include <stdarg.h>
+#include <errno.h>
 #include <string.h>
 #include <time.h>
 
@@ -724,10 +726,37 @@ const st_MHMAP_EXPORT_REGION *mhmap_get_export_regions ( size_t *out_count )
 
 
 /**
+ * @brief Ohlásit chybu exportu na stderr a první z nich předat volajícímu.
+ *
+ * @param[in,out] out_error Kam uložit text (NULL = nikam). Když už tam text
+ *                je, zůstane: první chyba bývá příčina dalších. Nový text
+ *                vlastní volající (g_free()).
+ * @param[in] fmt Formát hlášky jako u printf (anglicky, bez konce řádku).
+ */
+static void mhmap_export_error ( char **out_error, const char *fmt, ... ) G_GNUC_PRINTF ( 2, 3 );
+static void mhmap_export_error ( char **out_error, const char *fmt, ... )
+{
+    va_list ap;
+    va_start ( ap, fmt );
+    char *msg = g_strdup_vprintf ( fmt, ap );
+    va_end ( ap );
+    fprintf ( stderr, "mhmap_export: %s\n", msg );
+    if ( out_error && !*out_error ) *out_error = msg;
+    else g_free ( msg );
+}
+
+
+/**
  * @brief Zapsat jeden region do souboru.
+ *
+ * @param dir       Cílový adresář (existuje).
+ * @param prefix    Předpona jména souboru, NULL nebo "" = bez předpony.
+ * @param r         Region k zápisu.
+ * @param out_error Viz mhmap_export_error().
+ * @return 0 při úspěchu, 1 při chybě otevření nebo zápisu.
  */
 static int mhmap_write_region_file ( const char *dir, const char *prefix,
-                                     const st_MHMAP_EXPORT_REGION *r )
+                                     const st_MHMAP_EXPORT_REGION *r, char **out_error )
 {
     /* Pokud prefix neprázdný, jméno = "<prefix>_<filename>", jinak jen filename. */
     char *file_with_prefix = NULL;
@@ -740,7 +769,7 @@ static int mhmap_write_region_file ( const char *dir, const char *prefix,
     FILE *f = g_fopen ( path, "wb" );
     if ( !f )
     {
-        fprintf ( stderr, "mhmap_export: cannot open '%s' for writing\n", path );
+        mhmap_export_error ( out_error, "cannot open '%s' for writing: %s", path, g_strerror ( errno ) );
         g_free ( path );
         g_free ( file_with_prefix );
         return 1;
@@ -750,8 +779,7 @@ static int mhmap_write_region_file ( const char *dir, const char *prefix,
     if ( fclose ( f ) != 0 ) err = 1; /* data z vyrovnávací paměti CRT jdou na disk až tady */
     if ( n != r->size_bytes || err )
     {
-        fprintf ( stderr, "mhmap_export: short write to '%s' (%zu/%zu bytes)\n",
-                  path, n, r->size_bytes );
+        mhmap_export_error ( out_error, "cannot write '%s' (%u of %u bytes)", path, (unsigned) n, (unsigned) r->size_bytes );
         g_free ( path );
         g_free ( file_with_prefix );
         return 1;
@@ -791,12 +819,13 @@ static int mhmap_write_region_file ( const char *dir, const char *prefix,
  *                   může být NULL = bez prefixu.
  * @param regions    Pole exportovaných regionů (vlastník: caller).
  * @param count      Počet prvků v poli regions.
+ * @param out_error  Viz mhmap_export_error().
  * @return 0 při úspěchu, jinak nenulová hodnota (chyba I/O nebo serializace).
  */
 static int mhmap_write_meta_json ( const char *meta_path,
                                 const char *prefix,
                                 const st_MHMAP_EXPORT_REGION *regions,
-                                size_t count )
+                                size_t count, char **out_error )
 {
     /* Časová značka exportu - ISO 8601 lokální čas. */
     char ts_buf[ 32 ] = { 0 };
@@ -888,7 +917,7 @@ static int mhmap_write_meta_json ( const char *meta_path,
     FILE *fp = g_fopen ( meta_path, "wb" );
     if ( !fp )
     {
-        fprintf ( stderr, "mhmap_export: cannot open '%s' for writing\n", meta_path );
+        mhmap_export_error ( out_error, "cannot open '%s' for writing: %s", meta_path, g_strerror ( errno ) );
         rc = 1;
     }
     else
@@ -897,6 +926,7 @@ static int mhmap_write_meta_json ( const char *meta_path,
         if ( wrote != len ) rc = 1;
         if ( ferror ( fp ) ) rc = 1;
         if ( fclose ( fp ) != 0 ) rc = 1;
+        if ( rc ) mhmap_export_error ( out_error, "cannot write '%s'", meta_path );
     }
     g_free ( out );
     g_object_unref ( gen );
@@ -924,9 +954,16 @@ bool mhmap_has_data ( void )
 
 int mhmap_export ( const char *meta_path )
 {
+    return mhmap_export_with_error ( meta_path, NULL );
+}
+
+
+int mhmap_export_with_error ( const char *meta_path, char **out_error )
+{
+    if ( out_error ) *out_error = NULL;
     if ( !meta_path || !*meta_path )
     {
-        fprintf ( stderr, "mhmap_export: empty meta_path\n" );
+        mhmap_export_error ( out_error, "empty path" );
         return -1;
     }
 
@@ -943,7 +980,7 @@ int mhmap_export ( const char *meta_path )
 
     if ( g_mkdir_with_parents ( dir, 0755 ) != 0 )
     {
-        fprintf ( stderr, "mhmap_export: cannot create directory '%s'\n", dir );
+        mhmap_export_error ( out_error, "cannot create directory '%s': %s", dir, g_strerror ( errno ) );
         g_free ( dir );
         g_free ( base );
         return -1;
@@ -955,10 +992,10 @@ int mhmap_export ( const char *meta_path )
     int errors = 0;
     for ( size_t i = 0; i < count; i++ )
     {
-        errors += mhmap_write_region_file ( dir, base, &regions[ i ] );
+        errors += mhmap_write_region_file ( dir, base, &regions[ i ], out_error );
     }
 
-    errors += mhmap_write_meta_json ( meta_path, base, regions, count );
+    errors += mhmap_write_meta_json ( meta_path, base, regions, count, out_error );
 
     g_free ( dir );
     g_free ( base );

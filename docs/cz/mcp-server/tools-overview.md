@@ -21,7 +21,7 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_get_registers` | ne | 14 Z80 registrů (AF..IR) |
 | `emu_set_register` | **ANO** | Zápis 16-bit hodnoty do registru (volitelně jen při staré hodnotě `expected`) - **destruktivní** |
 | `emu_dasm` | ne | Disassembluje N instrukcí od adresy (banking-aware) |
-| `emu_history_get` | ne | 32 posledních provedených instrukcí (ring buffer) s registry před každou z nich |
+| `emu_history_get` | ne | 32 posledních provedených instrukcí (ring buffer) s registry před každou z nich; `recording` = historie se právě nahrává, `valid` = řádek už byl zapsaný |
 | `emu_mem_read` | ne | Čte bajty z Z80 paměti (base64 + SHA-256, nebo jen hash) |
 | `emu_mem_write` | **ANO** | Zápis bajtů do RAM - region check, volitelně jen při hashi `expected_sha256`, **destruktivní** |
 | `emu_bp_add` | ne | Přidá breakpoint (exec, nebo typed memw/memr/ior/iow + condition) |
@@ -1233,6 +1233,8 @@ Layout cell = 16 B (`r`, `w`, `x`, `s` jako uint32 LE counter).
 
 Vrací `{"path": "...", "region_count": <int>}`. `region_count` je
 počet exportovaných region souborů (= dependent na platformě).
+Když zápis selže, chyba `cdl_export failed: ...` jmenuje první soubor
+nebo složku, kterou nešlo zapsat; soubory zapsané předtím zůstanou.
 
 ## Trace tools
 

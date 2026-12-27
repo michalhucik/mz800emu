@@ -1130,15 +1130,24 @@ void test_cmd_history_get_null_result_fails ( void ) {
 }
 
 
-/* Pozice ringu se čte ve stejném příkazu jako řádky (data_ptr = unsigned*),
- * ne až po návratu mimo emu vlákno (MCP history_get). */
+/* Pozice ringu a stav nahrávání se čtou ve stejném příkazu jako řádky
+ * (data_ptr = st_DBGAPI_HISTORY_INFO*), ne až po návratu mimo emu vlákno
+ * (MCP history_get). */
 void test_cmd_history_get_returns_position ( void ) {
     g_debugger_history.position = 7;
     st_DEBUGGER_HISTORY_ROW out[ DEBUGGER_HISTORY_LENGTH ];
-    unsigned position = 0xFFFFFFFFu;
-    bool ok = call_dispatch ( DBGAPI_CMD_HISTORY_GET, &position, out );
+    st_DBGAPI_HISTORY_INFO info = { .position = 0xFFFFFFFFu, .recording = false };
+    const en_DEBUGGER_CPUHIST_MODE mode = g_debugger.cpuhist_mode;
+    g_debugger.cpuhist_mode = DEBUGGER_CPUHIST_MODE_ALWAYS;
+    bool ok = call_dispatch ( DBGAPI_CMD_HISTORY_GET, &info, out );
     TEST_ASSERT_TRUE ( ok );
-    TEST_ASSERT_EQUAL_UINT ( 7, position );
+    TEST_ASSERT_EQUAL_UINT ( 7, info.position );
+    TEST_ASSERT_TRUE ( info.recording );
+    g_debugger.cpuhist_mode = DEBUGGER_CPUHIST_MODE_OFF;
+    ok = call_dispatch ( DBGAPI_CMD_HISTORY_GET, &info, out );
+    g_debugger.cpuhist_mode = mode;
+    TEST_ASSERT_TRUE ( ok );
+    TEST_ASSERT_FALSE ( info.recording );
 }
 
 

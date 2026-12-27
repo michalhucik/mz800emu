@@ -1776,9 +1776,12 @@ async def emu_history_get() -> str:
     """Return the debugger history ring buffer (= 32 most recently
     executed instructions).
 
-    No arguments. Returns ``{current_position, length, entries}`` where
-    ``entries[i]`` is ``{addr, bytes_hex, regs, step, t}`` in raw ring order (not
-    chronologically sorted). Use ``current_position`` to compute the
+    No arguments. Returns ``{current_position, length, recording, entries}``
+    where ``entries[i]`` is ``{valid, addr, bytes_hex, regs, step, t}`` in raw
+    ring order (not chronologically sorted). ``recording`` false = the history
+    does not run now (it runs with the debugger window open or an enabled
+    breakpoint, INI ``[DEBUGGER] cpuhist_mode``), so the entries are old;
+    ``valid`` false = the entry was never written (all zeros), ignore it. Use ``current_position`` to compute the
     chronological order: oldest entry is at ``(current_position + 1) %
     length``, newest at ``current_position``. ``regs`` is the CPU state
     just before that instruction (``af``, ``bc``, ``de``, ``hl``, ``ix``,
@@ -4754,7 +4757,9 @@ async def emu_cdl_export(path: str) -> str:
 
     Returns:
         JSON ``{"path": "...", "region_count": <int>}`` on success or
-        ``{"error": "..."}`` on failure.
+        ``{"error": "cdl_export failed: ..."}`` on failure; the error names
+        the first file or folder that could not be written. Files written
+        before it stay on disk.
     """
     if not isinstance(path, str) or not path:
         return json.dumps({"error": "path must be a non-empty string"})
