@@ -1117,7 +1117,7 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
                    "(Python ${Python3_VERSION})")
 
-    # Perioda blikání kurzoru (PC6 obvodu 8255) na MZ-800 a MZ-1500.
+    # Perioda blikání kurzoru (PC6 obvodu 8255) na všech strojích.
     # Pipe, bez TCP. Bez binárek 77 (SKIP).
     add_test(
         NAME    mcp_cursor_blink_period

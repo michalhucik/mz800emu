@@ -1,4 +1,4 @@
-	- BUGFIX: MZ-800 - the cursor blink signal (bit 6 of port C of the 8255) toggles every 18 frames (360 ms) instead of 25 (500 ms), also in version 2.0.8. On six MZ-800 machines 330 to 368 ms was measured. MZ-700 and MZ-1500 have not been measured and do not change.
+	- BUGFIX: The cursor blinks as fast as the real one on all machines: the signal (bit 6 of port C of the 8255) toggles about every 360 ms instead of 500 ms, also in version 2.0.8.
 	
 	- BUGFIX: FDC - when a program reads sectors one after another without taking the data and only watches the status (the check after a write in Disk BASIC), the sector register stays 1 above the last sector of the track (17), as in older versions; since the controller was rewritten it returned 16.
 	

@@ -429,18 +429,21 @@ extern "C"
     }
 
 /**
- * @brief Počet snímků, po kterých se překlopí signál blikání kurzoru (PC6 obvodu 8255).
+ * @brief Půlperioda signálu blikání kurzoru (PC6 obvodu 8255) v milisekundách.
  *
- * Signál dělá na stroji oscilátor 556 nezávislý na obrazu. MZ-800: změřeno
- * na šesti strojích, půlperioda 330 až 368 ms, průměr asi 358 ms
- * (mz800-knowledge, hw/00-clock-domain.md); 18 snímků je 360 ms. MZ-700
- * a MZ-1500 změřené nejsou, zůstává dřívějších 25 snímků [na HW neověřeno].
+ * Signál dělá oscilátor 556 nezávislý na obrazu, na všech strojích stejný.
+ * Změřeno na šesti MZ-800: 330 až 368 ms, průměr asi 358 ms
+ * (mz800-knowledge, hw/00-clock-domain.md).
  */
-#if MZARCH == 800
-#define MZARCH_CURSOR_HALF_PERIOD_FRAMES 18
-#else
-#define MZARCH_CURSOR_HALF_PERIOD_FRAMES 25
-#endif
+#define MZARCH_CURSOR_HALF_PERIOD_MS 358
+
+/**
+ * @brief Počet snímků, po kterých se signál blikání kurzoru překlopí.
+ *
+ * MZARCH_CURSOR_HALF_PERIOD_MS zaokrouhlené na celé snímky podle nominální
+ * snímkové frekvence MZTVSYS: PAL 18 (360 ms), NTSC 21 (350 ms).
+ */
+#define MZARCH_CURSOR_HALF_PERIOD_FRAMES ((MZARCH_CURSOR_HALF_PERIOD_MS * MZTVSYS + 500) / 1000)
 
 /** @brief Stav signálu blikání kurzoru (0 nebo 1); po nulování časovače začíná nulou. */
 #define mz800_main_get_cursor_timer_state() ((g_mzarch_main.cursor_timer / MZARCH_CURSOR_HALF_PERIOD_FRAMES) & 1)

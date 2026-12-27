@@ -4,9 +4,11 @@
 Program v emulovaném stroji čte v krátké smyčce port C (0E002h) a ukládá ho
 do RAM; test po každém snímku přečte bit 6 a změří délku půlperiod.
 
-  mz800emu   18 snímků (360 ms); na šesti MZ-800 změřeno 330 až 368 ms
-             (mz800-knowledge hw/00-clock-domain.md)
-  mz1500emu  25 snímků (stroj změřený není, hodnota se nemá měnit omylem)
+  PAL  (mz800emu, mz700emu-pal)     18 snímků (360 ms)
+  NTSC (mz700emu-ntsc, mz1500emu)   21 snímků (350 ms)
+
+Oscilátor 556 je na všech strojích stejný; na šesti MZ-800 změřeno 330 až
+368 ms (mz800-knowledge hw/00-clock-domain.md).
 
 Proces izolovaný (dočasný --cfg-dir a --work-dir); zabíjí se jen vlastní PID.
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (chybí binárky).
@@ -23,7 +25,7 @@ from test_gdg_cksw import TestFailure, check, _find_exe  # noqa: E402
 from test_qd_virtual_rom import Pipe  # noqa: E402
 
 #: Binárka a očekávaná půlperioda ve snímcích.
-_CASES = (("mz800emu", 18), ("mz1500emu", 25))
+_CASES = (("mz800emu", 18), ("mz700emu-pal", 18), ("mz700emu-ntsc", 21), ("mz1500emu", 21))
 _CODE, _OUT = 0x3000, 0x3100
 #: DI; LD A,8Fh; LD (0E000h),A (PA7 = 1, časovač běží); smyčka: LD A,(0E002h); LD (3100h),A; JR smyčka
 _PROG = bytes.fromhex("F3" "3E8F" "3200E0" "3A02E0" "320031" "18F8")
@@ -44,7 +46,7 @@ def half_periods(emu, frames):
 
 
 def main():
-    """Změří půlperiodu na obou strojích. Vrací exit code."""
+    """Změří půlperiodu na všech strojích. Vrací exit code."""
     emu_test_proc.install(deadline_s=100)
     found = [(name, _find_exe(name), want) for name, want in _CASES]
     if not any(exe for _, exe, _ in found):
