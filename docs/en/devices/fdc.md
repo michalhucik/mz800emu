@@ -178,7 +178,8 @@ with another drive (see "The same image in more than one drive").
 |               | TRACK with the status WRITE PROTECT (bit 6). The status after type I   |
 |               | commands and after Force Interrupt with no command running has the     |
 |               | same bit, so a program can detect the protection without writing.      |
-|               | Force Interrupt in the middle of a read does not set it.               |
+|               | Force Interrupt in the middle of a read does not set it, not even when |
+|               | a multi-sector read has just reached the end of the track.             |
 
 `fs_readonly` is recomputed on every mount / remount. `user_readonly`
 is changed only by user action via the UI checkbox or by INI on

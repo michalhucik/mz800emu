@@ -566,6 +566,78 @@ void test_wd279x_type1_write_protect ( void ) {
 }
 
 
+/**
+ * @brief Přečte multi-blokem (90h) sektory first až 16 a vrátí status po každém z nich.
+ *
+ * Po posledním sektoru stopy zůstane čip za přechodným koncem stopy: první
+ * čtení statusu dá BUSY + RNF, BUSY pak spadne.
+ *
+ * @param first První čtený sektor (1 až 16).
+ */
+static void eot_read_to_track_end ( uint8_t first ) {
+    s_chip.regSECTOR = first;
+    wm_command ( 0x90 );
+    int sec;
+    for ( sec = first; sec <= 16; sec++ ) {
+        uint8_t v;
+        int i;
+        for ( i = 0; i < 256; i++ ) wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+        TEST_ASSERT_EQUAL_HEX8 ( ( sec == 16 ) ? ( WDST_BUSY | WDST_T2_RNF ) : WDST_BUSY, wm_status ( ) );
+    }
+}
+
+/**
+ * @brief Disketa jen pro čtení: Force Interrupt po multi-blokovém čtení až za
+ *        poslední sektor stopy vrátí status 00h, i když program status mezitím
+ *        přečetl (Disk BASIC MZ-2Z046 chce přesně 00h). Ochranu ukáže až
+ *        další Force Interrupt nebo příkaz typu I.
+ */
+void test_wd279x_force_int_after_track_end_readonly ( void ) {
+    static const uint8_t force[2] = { 0xD0, 0xD8 };
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    int ro, f, reads, i;
+    for ( ro = 0; ro < 2; ro++ ) {
+        for ( f = 0; f < 2; f++ ) {
+            /* Počet dalších čtení statusu mezi koncem stopy a přerušením. */
+            for ( reads = 0; reads < 3; reads++ ) {
+                s_drives[0].readonly = (uint8_t) ro;
+                eot_read_to_track_end ( ( reads == 2 ) ? 15 : 16 );
+                for ( i = 0; i < reads; i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+                wm_command ( force[f] );
+                TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+                TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+                wm_command ( 0xD0 );
+                TEST_ASSERT_EQUAL_HEX8 ( ro ? WDST_T1_WP : 0x00, wm_status ( ) );
+            }
+        }
+    }
+
+    /* Konec stopy bez odebírání dat (kontrola po zápisu v Disk BASICu). */
+    s_chip.regSECTOR = 16;
+    wm_command ( 0x90 );
+    for ( i = 0; i < 100 && wm_status ( ) != ( WDST_BUSY | WDST_T2_RNF ); i++ ) { }
+    TEST_ASSERT_TRUE ( i < 100 );
+    wm_command ( 0xD0 );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+
+    /* Jiný příkaz po konci stopy potlačení ruší. */
+    eot_read_to_track_end ( 16 );
+    wm_command ( 0x00 );
+    (void) wm_status ( );       /* první čtení po příkazu typu I: BUSY */
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T1_WP, wm_status ( ) & ( WDST_T1_WP | WDST_NOT_READY | WDST_BUSY ) );
+
+    /* Dokončené čtení jednoho sektoru: příkaz už neběží, ochrana je vidět. */
+    s_chip.regSECTOR = 16;
+    wm_command ( 0x80 );
+    uint8_t v;
+    for ( i = 0; i < 256; i++ ) wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+    wm_command ( 0xD0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T1_WP, wm_status ( ) );
+    s_drives[0].readonly = 0;
+}
+
+
 /* ================================================================
  * READ ADDRESS
  * ================================================================ */
@@ -909,6 +981,7 @@ int main ( int argc, char *argv[] )
     RUN_TEST ( test_wd279x_write_track_keeps_sides );
     RUN_TEST ( test_wd279x_write_protect_status );
     RUN_TEST ( test_wd279x_type1_write_protect );
+    RUN_TEST ( test_wd279x_force_int_after_track_end_readonly );
     RUN_TEST ( test_wd279x_read_address_sequence );
     RUN_TEST ( test_wd279x_read_address_id_field );
     RUN_TEST ( test_wd279x_read_address_errors );

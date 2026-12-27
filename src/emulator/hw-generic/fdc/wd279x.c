@@ -649,7 +649,13 @@ static void do_read_address(st_WD279X *chip)
  *
  * Přerušený běžící příkaz typu II/III: podle datasheetu čip jen shodí BUSY
  * a ostatní bity nechá, takže S6 ochranu proti zápisu neukazuje (po čtení je
- * 0). Drží to pole wp_masked. Teprve Force Interrupt bez běžícího příkazu
+ * 0). Drží to pole wp_masked. Za běžící se počítá i multi-blok, který narazil
+ * na konec stopy a jehož přechodný RNF program už přečetl: BUSY je v emulaci
+ * shozené (pending_rnf_end), ale skutečný čip v té chvíli ještě hledá další
+ * sektor (podle datasheetu, na stroji neměřeno). Čtení statusu proto wp_masked
+ * nastaví předem. Disk BASIC MZ-2Z046 po posledním sektoru stopy čte status,
+ * pošle 0xD0 a chce 0x00, jinak skončí chybou "FD1:Hardware error". Teprve
+ * Force Interrupt bez běžícího příkazu
  * přepne status na typ I včetně S6. Spoléhá na to IPL ROM MZ-800: po přečtení
  * posledního sektoru přeruší multi-blokové čtení příkazem 0xD8 a chce status
  * 0x00, jinak hlásí "FD:Loading error" (0E5DDh až 0E5E9h).
@@ -660,8 +666,11 @@ static void do_read_address(st_WD279X *chip)
 static void do_force_interrupt(st_WD279X *chip, uint8_t command)
 {
     const struct st_FDDrive *drv = current_drive(chip);
+    /* Ve status módu typu II/III je wp_masked nenulové jen po přečteném
+     * přechodném konci stopy (viz wd279x_read_byte()). */
     chip->wp_masked = (chip->status_mode == WD279X_STATUS_MODE_TYPE_II_III
-                       && (chip->regSTATUS & WDST_BUSY) && drv && drv->readonly) ? 1 : 0;
+                       && ((chip->regSTATUS & WDST_BUSY) || chip->wp_masked)
+                       && drv && drv->readonly) ? 1 : 0;
     chip->status_mode = WD279X_STATUS_MODE_TYPE_I;
     chip->data_counter = 0;
     chip->buffer_pos = 0;
@@ -900,6 +909,11 @@ int wd279x_read_byte(st_WD279X *chip, int i_addroffset, uint8_t *io_data)
         {
             chip->pending_rnf_end = 0;
             chip->regSTATUS = 0x00;
+            /* Skutečný čip tu ještě hledá další sektor (BUSY): následující
+             * Force Interrupt nesmí ukázat ochranu proti zápisu, viz
+             * do_force_interrupt(). */
+            const struct st_FDDrive *eot_drv = current_drive(chip);
+            chip->wp_masked = (eot_drv && eot_drv->readonly) ? 1 : 0;
         }
 
         *io_data = status;

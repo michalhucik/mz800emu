@@ -1,3 +1,5 @@
+	- BUGFIX: FDC - disketa chráněná proti zápisu: když program přečetl poslední sektor stopy, zjistil si stav řadiče a čtení ukončil příkazem Force Interrupt, dostal ve stavu navíc bit ochrany proti zápisu. Disk BASIC MZ-2Z046 proto při RUN i DIR skončil hlášením FD1:Hardware error. Verze 2.0.8 tuto vadu nemá. Viz devices/fdc.md.
+	
 	- BUGFIX: GDG - přepnutí mezi režimy DMD 08h a 0Ch (režim MZ-700 a jeho nedokumentovaná podoba) uprostřed řádku se ukáže hned od místa přepnutí, jako na MZ-800; dřív až od dalšího řádku (i ve verzi 2.0.8).
 	
 	- BUGFIX: GDG - dvě další opravy podle měření na MZ-800 (vady jsou i ve verzi 2.0.8): znak zapsaný v režimu MZ-700 těsně před začátkem obrazu se na tom řádku neukáže ani v druhé buňce řádku a barvy, které zůstanou v paletě po krátkém přepnutí do režimu MZ-700 za pravým okrajem obrazu, odpovídají stroji i těsně za okrajem.

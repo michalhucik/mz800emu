@@ -163,7 +163,8 @@ s jinou mechanikou (viz "Stejný obraz ve více mechanikách").
 | readonly      | Effective hodnota. Když je 1, chip odmítá WRITE SECTOR / WRITE TRACK   |
 |               | stavem WRITE PROTECT (bit 6). Stejný bit má i stav po příkazech typu I |
 |               | a po Force Interrupt mimo běžící příkaz, takže program pozná ochranu   |
-|               | i bez zápisu. Force Interrupt uprostřed čtení bit nenastaví.           |
+|               | i bez zápisu. Force Interrupt uprostřed čtení bit nenastaví, ani když  |
+|               | vícesektorové čtení právě došlo na konec stopy.                        |
 
 `fs_readonly` se přepočte při každém mount / remount. `user_readonly`
 se mění výhradně user akcí přes UI checkbox nebo INI při startu. Pokud

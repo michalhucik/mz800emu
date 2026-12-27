@@ -1,3 +1,5 @@
+	- BUGFIX: FDC - write-protected disk: when a program read the last sector of a track, checked the controller status and ended the read with Force Interrupt, the status had the write protect bit set as well. Disk BASIC MZ-2Z046 therefore ended RUN and DIR with FD1:Hardware error. Version 2.0.8 does not have this defect. See devices/fdc.md.
+	
 	- BUGFIX: GDG - a switch between the DMD modes 08h and 0Ch (MZ-700 mode and its undocumented variant) inside a line shows from the place of the switch, as on the MZ-800; it used to show only from the next line (in version 2.0.8 too).
 	
 	- BUGFIX: GDG - two more fixes according to a measurement on an MZ-800 (the defects are in version 2.0.8 too): a character written in MZ-700 mode just before the picture starts no longer shows on that line in the second cell either, and the colours left in the palette by a short switch to MZ-700 mode past the right edge of the picture match the machine right behind the edge as well.
