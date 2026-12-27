@@ -38,6 +38,10 @@ recovery copy); nothing is converted on insert. What follows for a client:
   formatted (QF) and written in the emulator has the gaps the ROM makes
   (about 4 807 bytes before the first block, 2 779 before the second,
   252-253 later), not the gaps of a disk read from a real drive.
+- **Writing needs RTS** of SIO channel A (WR5 bit 1 = Write Gate of the
+  drive), for MZQ, QDF and the directory Quick Disk. Tx Enable alone (WR5 =
+  08h, 18h) writes nothing; the ROM uses 0FFh (BREAK) and 0EFh (data). The
+  Quick Disk of the Unicard does not check RTS, like its firmware.
 - **End of the track** = end of the file: reads return 0FFh with a CRC
   error, writes are dropped.
 - **Time matters.** The head keeps moving in emulated time while the

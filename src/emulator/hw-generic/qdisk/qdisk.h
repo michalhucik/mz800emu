@@ -211,8 +211,8 @@ typedef enum st_QDISK_VRTSTS
  */
 typedef enum en_QDISK_TX_MODE {
     QDISK_TX_OFF = 0,   /**< vysílač vypnutý (WR5 bit 3 = 0), motor stojí nebo bez obrazu: čas se nesleduje */
-    QDISK_TX_MOVE,      /**< vysílač zapnutý bez RTS a bez BREAK: hlava jede s časem, nic se nepíše */
-    QDISK_TX_BREAK,     /**< BREAK (WR5 bit 4 a bit 3): píšou se nuly podle času */
+    QDISK_TX_MOVE,      /**< vysílač zapnutý bez RTS (i s BREAK): hlava jede s časem, nic se nepíše; výjimka karta Unicard, viz qd_write_gate() */
+    QDISK_TX_BREAK,     /**< BREAK s RTS (WR5 bity 4, 3 a 1): píšou se nuly podle času */
     QDISK_TX_SYNC,      /**< vysílač s RTS bez BREAK: data, CRC a v nečinnosti znaky WR6 / WR7 */
 } en_QDISK_TX_MODE;
 

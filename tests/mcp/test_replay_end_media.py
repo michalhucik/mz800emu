@@ -73,9 +73,9 @@ def fdd_write():
 
 
 def qd_write():
-    """Motor, vysílač kanálu A, 16 bajtů čítače na začátek disku, vysílač a motor vypnout."""
+    """Motor, vysílač kanálu A s RTS (zapíše dva znaky synchronizace), 16 bajtů čítače za ně, vysílač a motor vypnout."""
     loop = bytes([0x06, 16, 0x3A, COUNTER & 0xFF, COUNTER >> 8, 0xD3, 0xF4, 0x10, 0xFC])
-    return (out((0xF7, 5), (0xF7, 0x80), (0xF6, 5), (0xF6, 8)) + loop
+    return (out((0xF7, 5), (0xF7, 0x80), (0xF6, 5), (0xF6, 0x0A)) + loop
             + out((0xF6, 5), (0xF6, 0), (0xF7, 5), (0xF7, 0)))
 
 

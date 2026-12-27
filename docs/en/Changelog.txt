@@ -1,3 +1,7 @@
+	- BUGFIX: Quick Disk - a program writes to the disk only with the RTS signal of channel A on (WR5 bit 1), like the real drive; before, the emulator was satisfied with the transmitter turned on (values 08h and 18h), also in version 2.0.8. Saving from the ROM monitor does not change. The Quick Disk of the Unicard still does not check RTS, like the firmware of the card.
+	
+	- BUGFIX: Debugger - the description of port 0DEh (density) of the floppy controller in the I/O ports window: 0 = DD (250 kbit/s), 1 = HD (500 kbit/s); before, it said single and double density, also in version 2.0.8.
+	
 	- BUGFIX: GDG - the pixels at the edge of a switch to MZ-700 mode in the middle of a line, according to another measurement on an MZ-800 (the defects are in version 2.0.8 too): the last 6 pixels of a switch from the 640x200 modes (DMD 04h to 07h to 08h) and 3 pixels of a switch to the undocumented DMD modes 0Eh and 0Fh have the same colours as the machine.
 	
 	- MCP - when emu_cdl_export fails, it says which file or folder could not be written and why; before, it only reported cdl_export failed. emu_history_get returns recording (the instruction history is being recorded now) and valid for every row; before, without recording it returned 32 rows of zeros and no notice.

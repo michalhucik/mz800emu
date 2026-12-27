@@ -1,3 +1,7 @@
+	- BUGFIX: Quick Disk - program zapíše na disk jen se zapnutým signálem RTS kanálu A (WR5 bit 1), jako skutečná mechanika; dřív emulátoru stačil zapnutý vysílač (hodnoty 08h a 18h), i ve verzi 2.0.8. Ukládání z monitoru ROM se nemění. Quick Disk karty Unicard RTS dál nekontroluje, stejně jako firmware karty.
+	
+	- BUGFIX: Debugger - popis portu 0DEh (hustota) řadiče disket v okně I/O portů: 0 = DD (250 kbit/s), 1 = HD (500 kbit/s); dřív uváděl jednoduchou a dvojitou hustotu, i ve verzi 2.0.8.
+	
 	- BUGFIX: GDG - body na hraně přepnutí do režimu MZ-700 uprostřed řádku podle dalšího měření na MZ-800 (vady jsou i ve verzi 2.0.8): posledních 6 bodů při přepnutí z režimů 640x200 (DMD 04h až 07h na 08h) a 3 body při přepnutí na nedokumentované režimy DMD 0Eh a 0Fh mají stejné barvy jako stroj.
 	
 	- MCP - emu_cdl_export při chybě řekne, který soubor nebo složku nešlo zapsat a proč; dřív hlásil jen cdl_export failed. emu_history_get vrací recording (historie instrukcí se právě nahrává) a u každého řádku valid; dřív bez nahrávání vrátil 32 řádků ze samých nul bez upozornění.

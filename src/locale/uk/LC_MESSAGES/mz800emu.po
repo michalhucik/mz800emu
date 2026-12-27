@@ -11246,8 +11246,8 @@ msgid "Side select (0 = side A, 1 = side B)"
 msgstr "Вибір сторони (0 = сторона A, 1 = сторона B)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:133
-msgid "Density (0 = single, 1 = double)"
-msgstr "Щільність (0 = одинарна, 1 = подвійна)"
+msgid "Density (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
+msgstr "Щільність (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:134
 msgid "Interrupt enable (only when g_fdc[FDC0].hd_patch == 1)"
@@ -11503,9 +11503,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:188
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
 msgstr ""
-"Вибір щільності (одинарна/подвійна); дзеркало засувки "
+"Вибір щільності (0 = DD, 1 = HD); дзеркало засувки "
 "g_fdc[FDC0].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:189
@@ -11550,9 +11550,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:196
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
 msgstr ""
-"Вибір щільності (одинарна/подвійна); дзеркало засувки "
+"Вибір щільності (0 = DD, 1 = HD); дзеркало засувки "
 "g_fdc[FDC1].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:197

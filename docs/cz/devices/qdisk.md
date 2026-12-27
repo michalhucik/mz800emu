@@ -66,6 +66,12 @@ nepřevádí a nic nedoplňuje:
 - **Konec stopy** je konec souboru: za ním čte program 0FFh a chybu
   kontrolního součtu, zápis za konec se zahodí.
 
+Program zapíše na disk jen se zapnutým signálem RTS kanálu A (registr WR5
+obvodu SIO, bit 1), který v mechanice povoluje zápis. Samotné zapnutí
+vysílače (bit 3), například hodnotou 08h nebo 18h, nezapíše nic. Platí to
+pro obrazy MZQ i QDF a pro Quick Disk z adresáře. Quick Disk karty Unicard
+RTS nekontroluje, stejně jako firmware karty.
+
 Rychlost stopy je 6,5 MHz / 512 (asi 12 695 bajtů za sekundu), na všech
 emulovaných strojích stejná. Na skutečné mechanice změřená není; sedí
 s délkou mezer, které zapisuje ROM, a s obrazy QDF skutečných disků.

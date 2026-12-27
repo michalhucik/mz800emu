@@ -11363,8 +11363,8 @@ msgid "Side select (0 = side A, 1 = side B)"
 msgstr "Seitenwahl (0 = Seite A, 1 = Seite B)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:133
-msgid "Density (0 = single, 1 = double)"
-msgstr "Dichte (0 = einfach, 1 = doppelt)"
+msgid "Density (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
+msgstr "Dichte (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:134
 msgid "Interrupt enable (only when g_fdc[FDC0].hd_patch == 1)"
@@ -11619,9 +11619,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:188
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
 msgstr ""
-"Dichteauswahl (einfach/doppelt); Spiegel aus Latch g_fdc[FDC0].wd279x.DENSITY"
+"Dichteauswahl (0 = DD, 1 = HD); Spiegel aus Latch g_fdc[FDC0].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:189
 msgid ""
@@ -11665,9 +11665,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:196
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
 msgstr ""
-"Dichteauswahl (einfach/doppelt); Spiegel aus Latch g_fdc[FDC1].wd279x.DENSITY"
+"Dichteauswahl (0 = DD, 1 = HD); Spiegel aus Latch g_fdc[FDC1].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:197
 msgid ""

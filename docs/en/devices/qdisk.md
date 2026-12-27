@@ -71,6 +71,13 @@ adds nothing:
 - **The end of the track** is the end of the file: past it a program
   reads 0FFh and a checksum error, a write past the end is dropped.
 
+A program writes to the disk only with the RTS signal of channel A on
+(register WR5 of the SIO, bit 1), which enables writing in the drive.
+Turning on the transmitter alone (bit 3), for example with the value 08h
+or 18h, writes nothing. This holds for MZQ and QDF images and for a Quick
+Disk made from a directory. The Quick Disk of the Unicard does not check
+RTS, like the firmware of the card.
+
 The track rate is 6.5 MHz / 512 (about 12 695 bytes per second), the same
 on all emulated machines. It has not been measured on a real drive; it
 agrees with the length of the gaps the ROM writes and with QDF images of

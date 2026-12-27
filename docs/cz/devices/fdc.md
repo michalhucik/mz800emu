@@ -244,7 +244,8 @@ invertorem):
 | 0xDC | MOTOR / drive select - dolní 2 bity = ID aktivní mechaniky (0..3),    |
 |      | bit 2 = EDR, bit 7 = motor on/off                                     |
 | 0xDD | SIDE - výběr strany hlavičky (0 / 1)                                  |
-| 0xDE | DENSITY - výběr hustoty záznamu (single / double)                     |
+| 0xDE | DENSITY - hustota záznamu: 0 = DD (250 kbit/s), 1 = HD (500 kbit/s),  |
+|      | jen upravené řadiče                                                   |
 | 0xDF | EINT - HD Patch interrupt enable                                      |
 
 Side a density jsou ovládané přímo emulovaným SW (Sharp DOS / CP/M
@@ -412,7 +413,7 @@ obrazy by měly mít korektní hlavičku.
   v jakém jsou na stopě (stopa, strana, sektor, kód délky N, CRC), každý
   další příkaz vrátí následující. Kolik sektorů mezi dvěma příkazy
   skutečně projede pod hlavou, se nemodeluje a bajty CRC jsou 0.
-- **Hustota záznamu se nekontroluje** - port 0DEh (SD/DD) nemá na čtení
+- **Hustota záznamu se nekontroluje** - port 0DEh (DD/HD) nemá na čtení
   a zápis vliv; stopu přečte řadič v obou nastaveních.
 - **Mount filename max 1023 znaků** - delší cesta není povolena
   (UI zobrazí "Sorry, filepath is too big").

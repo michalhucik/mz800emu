@@ -755,7 +755,8 @@ static uint8_t read_fdc_side(void)
 /**
  * Read FDC Density latch (0xDE W-only).
  *
- * Bit 0 = density (0 = single, 1 = double). Side-effect free.
+ * Bit 0 = density (0 = DD 250 kbit/s, 1 = HD 500 kbit/s, obojí MFM; jen
+ * upravené řadiče). Side-effect free.
  *
  * @return DENSITY latch byte (typicky 0 nebo 1), 0xFF pokud FDC odpojen
  */
@@ -1421,10 +1422,10 @@ static const st_IO_BIT_DESC bits_fdc_side[] = {
 /**
  * FDC Density latch (port 0xDE) - bit popisky.
  *
- * Bit 0 = density. Bity 1-7 = unused.
+ * Bit 0 = density (0 = DD, 1 = HD). Bity 1-7 = unused.
  */
 static const st_IO_BIT_DESC bits_fdc_density[] = {
-    { 0, 1, "DEN", "Density (0 = single, 1 = double)" }
+    { 0, 1, "DEN", "Density (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)" }
 };
 
 /**
@@ -2002,7 +2003,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
     },
     {
         0x00DE, "FDC - Density (W)",
-        "Density select (single/double); mirror from g_fdc[FDC0].wd279x.DENSITY latch",
+        "Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC0].wd279x.DENSITY latch",
         IO_PORT_DIR_W,
 #if CFG_HWEXT_HAVE_FDC
         bits_fdc_density, sizeof(bits_fdc_density) / sizeof(bits_fdc_density[0]),
@@ -2098,7 +2099,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
     },
     {
         0x005E, "FDC1 - Density (W)",
-        "Density select (single/double); mirror from g_fdc[FDC1].wd279x.DENSITY latch",
+        "Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC1].wd279x.DENSITY latch",
         IO_PORT_DIR_W,
 #if CFG_HWEXT_HAVE_FDC
         bits_fdc_density, sizeof(bits_fdc_density) / sizeof(bits_fdc_density[0]),

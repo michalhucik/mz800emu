@@ -94,10 +94,10 @@ def make_qdf():
 
 
 def _write_attempt_code():
-    """Strojový kód: motor, vysílač kanálu A, 16 bajtů na disk, RR0 kanálu A do _WR_RES."""
+    """Strojový kód: motor, vysílač kanálu A s RTS (Write Gate), 16 bajtů na disk, RR0 kanálu A do _WR_RES."""
     c = bytearray([0xF3])                           # DI
     for port, vals in ((0xF7, (0x05, 0x80)),        # kanál B WR5: motor
-                       (0xF6, (0x05, 0x08))):       # kanál A WR5: vysílač
+                       (0xF6, (0x05, 0x0A))):       # kanál A WR5: vysílač a RTS
         for v in vals:
             c += bytes([0x3E, v, 0xD3, port])
     c += bytes([0x06, 16, 0x3E, 0xEE, 0xD3, 0xF4, 0x10, 0xFA])  # LD B,16; LD A,0EEh; OUT (0F4h),A; DJNZ

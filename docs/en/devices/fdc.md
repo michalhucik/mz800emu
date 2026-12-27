@@ -264,7 +264,8 @@ logic ports 0xDC-0xDF (in front of the inverter):
 | 0xDC | MOTOR / drive select - lower 2 bits = ID of the active drive (0..3),  |
 |      | bit 2 = EDR, bit 7 = motor on/off                                     |
 | 0xDD | SIDE - head side selection (0 / 1)                                    |
-| 0xDE | DENSITY - recording density selection (single / double)               |
+| 0xDE | DENSITY - recording density: 0 = DD (250 kbit/s), 1 = HD (500         |
+|      | kbit/s), modified controllers only                                    |
 | 0xDF | EINT - HD Patch interrupt enable                                      |
 
 Side and density are controlled directly by the emulated SW (Sharp DOS
@@ -444,7 +445,7 @@ DIRECT mode, DSK images should have a correct header.
   code N, CRC), each further command returns the next one. How many sectors
   really pass under the head between two commands is not modeled and the
   CRC bytes are 0.
-- **The recording density is not checked** - port 0DEh (SD/DD) has no
+- **The recording density is not checked** - port 0DEh (DD/HD) has no
   effect on reading and writing; the controller reads a track in both
   settings.
 - **Maximum mount filename 1023 chars** - longer paths are not allowed

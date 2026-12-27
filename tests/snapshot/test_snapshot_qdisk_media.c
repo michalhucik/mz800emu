@@ -92,14 +92,17 @@ static void sio_wreg(en_QDSIO_ADDR ctrl, uint8_t reg, uint8_t value)
 /**
  * @brief Zapíše WRITE_BYTES bajtů FILL na Quick Disk přes porty SIO.
  *
- * Zapne motor (kanál B, WR5 bit 7; vypnutý motor předtím vrátí hlavu na
- * začátek) a vysílání (kanál A, WR5 bit 3) a pošle data na datový port
- * kanálu A. Na chráněné nebo prázdné mechanice se nezapíše nic.
+ * Zapne vysílání s RTS (kanál A, WR5 bity 3 a 1; bez RTS mechanika
+ * nezapisuje), pak motor (kanál B, WR5 bit 7; vypnutý motor předtím vrátí
+ * hlavu na začátek) a pošle data na datový port kanálu A. Vysílání se
+ * zapíná při stojícím motoru: jinak by před daty šly na médium znaky
+ * synchronizace WR6 a WR7. Na chráněné nebo prázdné mechanice se nezapíše nic.
+ * @pre Motor stojí.
  */
 static void emu_write_bytes(void)
 {
+    sio_wreg(QDSIO_ADDR_CTRL_A, QDSIO_REGADDR_5, 0x0A);
     sio_wreg(QDSIO_ADDR_CTRL_B, QDSIO_REGADDR_5, 0x80);
-    sio_wreg(QDSIO_ADDR_CTRL_A, QDSIO_REGADDR_5, 0x08);
     for (int i = 0; i < WRITE_BYTES; i++) qdisk_write_byte(QDSIO_ADDR_DATA_A, FILL);
 }
 

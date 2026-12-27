@@ -11320,8 +11320,8 @@ msgid "Side select (0 = side A, 1 = side B)"
 msgstr "Selección de cara (0 = cara A, 1 = cara B)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:133
-msgid "Density (0 = single, 1 = double)"
-msgstr "Densidad (0 = simple, 1 = doble)"
+msgid "Density (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
+msgstr "Densidad (0 = DD 250 kbit/s, 1 = HD 500 kbit/s)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:134
 msgid "Interrupt enable (only when g_fdc[FDC0].hd_patch == 1)"
@@ -11588,9 +11588,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:188
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
 msgstr ""
-"Selección de densidad (simple/doble); espejo del latch "
+"Selección de densidad (0 = DD, 1 = HD); espejo del latch "
 "g_fdc[FDC0].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:189
@@ -11636,9 +11636,9 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:196
 msgid ""
-"Density select (single/double); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
+"Density select (0 = DD, 1 = HD); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
 msgstr ""
-"Selección de densidad (simple/doble); espejo del latch "
+"Selección de densidad (0 = DD, 1 = HD); espejo del latch "
 "g_fdc[FDC1].wd279x.DENSITY"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:197

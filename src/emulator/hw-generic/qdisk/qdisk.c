@@ -2105,6 +2105,24 @@ void qdisk_init ( void ) {
 #endif
 
 
+/**
+ * @brief Je Write Gate mechaniky otevřený (RTS kanálu A, WR5 bit 1)?
+ *
+ * Vývod /RTSA obvodu SIO vede přes invertor na signál WRGA mechaniky a bez
+ * něj stojí i takt vysílače (schéma MZ-1F11, manuál s. 10): se samotným
+ * Tx Enable (WR5 bit 3) se na disk nic nezapíše. Platí i pro Quick Disk
+ * z adresáře. Quick Disk karty Unicard RTS nemá: její firmware (emu_QD.c,
+ * emu_QD_write()) datový bajt zapíše bez ohledu na WR5, proto je tam vždy
+ * otevřený.
+ * @param q Mechanika.
+ * @return 1 = otevřený, 0 = zavřený.
+ */
+static int qd_write_gate ( const st_QDISK *q ) {
+    if ( q->type == QDISK_TYPE_UNICARD ) return 1;
+    return ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ] & 0x02 ) ? 1 : 0;
+}
+
+
 #ifdef COMPILE_FOR_EMULATOR
 /**
  * @brief Hodiny mechaniky Quick Disk, ze kterých plyne bitová rychlost stopy (Hz).
@@ -2178,8 +2196,9 @@ static uint64_t qd_track_now ( void ) {
  *
  * Jako zápis obrazu MZQ (qd_disk_writeable(), qd_sio_write()): bez obrazu,
  * bez motoru (WR5 B bit 7) nebo s vypnutým vysílačem (WR5 A bit 3) se
- * nevysílá; WR5 A bit 4 je BREAK; bit 1 (RTS) bez BREAK je vysílání
- * s daty a znaky synchronizace; vysílač bez RTS jen nechá hlavu jet
+ * nevysílá; WR5 A bit 4 s otevřeným Write Gate (qd_write_gate()) je BREAK;
+ * bit 1 (RTS) bez BREAK je vysílání s daty a znaky synchronizace; vysílač
+ * bez RTS (i s BREAK, hodnota 18h) jen nechá hlavu jet
  * (hlava se po stopě pohybuje, i když nic nepíše: tak ROM po rozběhu
  * motoru čeká 160 ms před BREAK a blok s počtem souborů leží za 4 824 B).
  * Ochrana proti zápisu režim nemění (hlava jede, qd_track_put() nepíše).
@@ -2191,7 +2210,7 @@ static en_QDISK_TX_MODE qd_track_tx_mode ( const st_QDISK *q ) {
     if ( ( q->channel[ QDSIO_CHANNEL_B ].Wreg[ QDSIO_REGADDR_5 ] & 0x80 ) == 0x00 ) return QDISK_TX_OFF;
     uint8_t wr5 = q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ];
     if ( ( wr5 & 0x08 ) == 0x00 ) return QDISK_TX_OFF;
-    if ( wr5 & 0x10 ) return QDISK_TX_BREAK;
+    if ( ( wr5 & 0x10 ) && qd_write_gate ( q ) ) return QDISK_TX_BREAK;
     if ( wr5 & 0x02 ) return QDISK_TX_SYNC;
     return QDISK_TX_MOVE;
 }
@@ -2229,7 +2248,8 @@ static void qd_track_put ( st_QDISK *q, uint8_t value, int write ) {
  * Ostatní režimy: každý znak, který začal před `now` (i rozpracovaný):
  * nejdřív čekající CRC vysílače (nižší bajt, vyšší bajt; vyšle ho SIO samo,
  * když po datech nepřijde další bajt), pak znaky nečinnosti WR6 / WR7.
- * QDISK_TX_MOVE nečinnost nepíše (hlava jen jede), CRC ano. Za koncem stopy
+ * QDISK_TX_MOVE nečinnost nepíše (hlava jen jede), CRC jen s otevřeným
+ * Write Gate (qd_write_gate(), tedy jen na kartě Unicard). Za koncem stopy
  * čas běží dál a nic se nepíše; čekající CRC se zahodí.
  * @param q Mechanika v režimu stopy.
  * @param now Čas na ose qd_track_now().
@@ -2251,7 +2271,7 @@ static void qd_track_tx_catchup ( st_QDISK *q, uint64_t now ) {
         } else if ( t->tx_crc_pending ) {
             uint8_t v = ( t->tx_crc_pending == 2 ) ? ( uint8_t ) ( t->tx_crc & 0xff ) : ( uint8_t ) ( t->tx_crc >> 8 );
             t->tx_crc_pending--;
-            qd_track_put ( q, v, 1 );
+            qd_track_put ( q, v, qd_write_gate ( q ) );
         } else {
             uint8_t v = q->channel[ QDSIO_CHANNEL_A ].Wreg[ t->tx_sync_next ? QDSIO_REGADDR_7 : QDSIO_REGADDR_6 ];
             t->tx_sync_next ^= 1;
@@ -2340,7 +2360,8 @@ static void qd_track_tx_update ( st_QDISK *q ) {
 /**
  * @brief Datový bajt vysílače do stopy (zápis do datového registru kanálu A).
  *
- * Bez vysílače nic (jako qd_disk_writeable() u MZQ). Bajt jde za poslední
+ * Bez vysílače nic (jako qd_disk_writeable() u MZQ); se zavřeným Write Gate
+ * (qd_write_gate()) hlava znak jen mine. Bajt jde za poslední
  * vyslaný znak, nejdřív teď; počítá se do CRC vysílače a po něm čeká CRC
  * (vyšle ho doběh, když další bajt nepřijde včas).
  * @param q Mechanika v režimu stopy (doběh do teď proběhl).
@@ -2351,7 +2372,7 @@ static void qd_track_tx_data ( st_QDISK *q, uint8_t value ) {
     if ( t->tx_mode == QDISK_TX_OFF ) return;
     uint64_t now = qd_track_now ( );
     if ( t->tx_time < now ) t->tx_time = now;
-    qd_track_put ( q, value, 1 );
+    qd_track_put ( q, value, qd_write_gate ( q ) );
     t->tx_time += s_qd_byte_u;
     t->tx_crc = qd_crc16_update ( t->tx_crc, value );
     t->tx_crc_pending = 2;
@@ -2607,7 +2628,7 @@ static uint8_t qd_read_from_drive ( st_QDISK *q ) {
 
 
 /**
- * @brief Smí se teď na médium mechaniky zapisovat (obraz, bez ochrany, motor, výstup kanálu A)?
+ * @brief Smí se teď na médium mechaniky zapisovat (obraz, bez ochrany, motor, vysílač kanálu A, Write Gate)?
  * @param q Mechanika.
  * @return 1 = ano, 0 = ne.
  */
@@ -2633,7 +2654,8 @@ static int qd_disk_writeable ( st_QDISK *q ) {
         return 0;
     };
 
-    return 1;
+    /* zavřený Write Gate mechaniky (RTS kanálu A) */
+    return qd_write_gate ( q );
 }
 
 
