@@ -41,6 +41,12 @@ Kroky:
      mimo canvas. Mimo ni barvy čtvrtého čtení buňky 39 posledního řádku
      rastru: bajt CG-RAM na (vzor >> 5) * 100h + dolní bajt adresy vzoru
      (na stroji výplň CG-RAM 0Fh -> 0, 0, F, F; jiné vzory podle C modelu).
+     Když se režim MZ-700 zapnul až za oknem, je zdrojem bajt roviny II:
+     zápis s koncem M-cyklu 771 až 786 buňka 39 řádku, od 787 offset 1000h
+     (měření 19 až 21);
+ 12  režim MZ-700: znak zapsaný do buňky 0 nebo 1 řádku s koncem M-cyklu
+     ve sloupcích 129 až 153 se na tom řádku neukáže, na dalším ano (měření
+     19 a 21); oba bajty jedné instrukce PUSH jsou odvozené, ne měřené.
 
 Jen MZ-800. Binárka se hledá v kořeni repa nebo v adresáři z proměnné
 ``MZ_EMU_DIR``. Proces běží izolovaně (dočasný profil); zabíjí se jen vlastní
@@ -59,6 +65,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
 import test_gdg_cksw as h  # noqa: E402 - PipeEmu a příprava stroje
+import test_gdg_hw_fixes as fx  # noqa: E402 - instrukce v přesném sloupci (_out_at, _pad_hex)
 
 _ = gettext.gettext
 
@@ -117,6 +124,48 @@ def _write_change_col(emu, port, before, after, line, col, pad_hex, pad_ticks, f
     end = pos["col"] + pad_ticks + 60
     change = next((x for x in range(first, len(px)) if px[x] != ref[x]), None)
     return end, change
+
+
+def _mode700_variant_switch(emu, before, after, line, col):
+    """Přepnutí mezi DMD 08h a 0Ch uvnitř řádku: (konec M-cyklu, řádek, řádek celý starý, řádek celý nový).
+
+    Řádky jsou seznamy bodů RGB řádku ``line``; index = sloupec rastru.
+    """
+    emu.call("io_write", {"port": 0x00CE, "value": after})
+    emu.call("run", {"frames": 2})
+    new = _frame_row(emu, line)
+    emu.call("io_write", {"port": 0x00CE, "value": before})
+    emu.call("run", {"frames": 2})
+    old = _frame_row(emu, line)
+    pos = h._goto(emu, line, col)
+    code = 0x3100
+    jp = "c3%02x%02x" % (h._LOOP & 0xFF, h._LOOP >> 8)
+    emu.call("mem_write", {"addr": code, "data_hex": "ed79" + jp})
+    emu.call("set_register", {"reg": "BC", "value": 0x00CE})
+    emu.call("set_register", {"reg": "AF", "value": after << 8})
+    emu.call("set_register", {"reg": "PC", "value": code})
+    emu.call("run", {"frames": 1})
+    return pos["col"] + 60, _frame_row(emu, line), old, new
+
+
+def _text_write(emu, line, e_min, e_max, code_hex, ticks, regs):
+    """Režim MZ-700: instrukce ``code_hex`` na řádku ``line`` se zápisem do textu končícím v e_min až e_max.
+
+    ``ticks`` je vzdálenost konce (prvního) zápisového M-cyklu od začátku instrukce v pxCLK bez čekání.
+    Text je předem vyplněný znakem 0. Vrací (sloupec konce M-cyklu, řádek ``line``, řádek ``line`` + 1) snímku.
+    """
+    emu.call("mem_write", {"addr": 0xD000, "data_hex": "00" * 1000})
+    emu.call("run", {"frames": 2})
+    e0 = h._goto(emu, line, 0)["col"] + ticks
+    delta = next(d for d in range(0, 200, 5) if e_min <= e0 + d <= e_max and d not in (5, 10, 15, 25, 45))
+    code = 0x3100
+    jp = "c3%02x%02x" % (h._LOOP & 0xFF, h._LOOP >> 8)
+    emu.call("mem_write", {"addr": code, "data_hex": fx._pad_hex(delta)[0] + code_hex + jp})
+    for reg, value in regs.items():
+        emu.call("set_register", {"reg": reg, "value": value})
+    emu.call("set_register", {"reg": "PC", "value": code})
+    emu.call("run", {"frames": 1})
+    return e0 + delta, _frame_row(emu, line), _frame_row(emu, line + 1)
 
 
 def _border_change_col(emu, line, col, pad_hex, pad_ticks):
@@ -223,7 +272,8 @@ def _palette_after_mode700(emu, attr, line, col, cg0=None, enter=None):
     """Paleta 0, 1, 2, 4, režim MZ-700 s atributem ``attr`` všude, návrat OUT (C),A na DMD 00h.
 
     Bez ``enter`` trvá režim MZ-700 před návratem aspoň celý snímek. S ``enter`` = (řádek, sloupec) se
-    režim MZ-700 zapne až v tomto místě rastru (krátký pobyt; text a CG-RAM se plní předem).
+    režim MZ-700 zapne až v tomto místě rastru nebo do 60 sloupců za ním (krátký pobyt; text a CG-RAM
+    se plní předem); s ``enter`` = (řádek, od, do) instrukcí OUT, jejíž M-cyklus skončí v těch sloupcích.
 
     ``cg0`` (8 bajtů hex) je vzor znaku 0 v CG-RAM (0C000h až 0C007h); s ním se celý text vyplní znakem 0
     a stránky CG-RAM p = 1 až 7 (0Cp00h až 0CpFFh, odtud jde čtvrté čtení) bajtem p * 11h. Bez něj obojí zůstane.
@@ -246,8 +296,11 @@ def _palette_after_mode700(emu, attr, line, col, cg0=None, enter=None):
         emu.call("io_write", {"port": 0x00CE, "value": 0x00})
         for value in (0x00, 0x11, 0x22, 0x34):
             emu.call("io_write", {"port": 0x00F0, "value": value})
-        h._goto(emu, enter[0], enter[1])
-        emu.call("io_write", {"port": 0x00CE, "value": 0x08})
+        if len(enter) == 3:
+            fx._out_at(emu, 0x00CE, 0x08, *enter)
+        else:
+            h._goto(emu, enter[0], enter[1])
+            emu.call("io_write", {"port": 0x00CE, "value": 0x08})
     pos = h._goto(emu, line, col)
     code = 0x3100
     jp = "c3%02x%02x" % (h._LOOP & 0xFF, h._LOOP >> 8)
@@ -502,6 +555,57 @@ def run(exe):
         end, pal = _palette_after_mode700(emu, 0x25, 100, 880, "0f" * 8, enter=(100, 400))
         h.check(pal != [0x9, 0x9, 0xB, 0xB], f"palette after mode 700 entered inside the window, return in the line blanking "
                                             f"(M-cycle end {end}): entries 3, 1, 2, 0 = {pal}, not the plane II byte (9, 9, B, B)")
+        # meze zapnutí za oknem (měření 21): rovina II celá A5h & 77h = 25h, jen offset 1000h = 61h;
+        # buňka 39 (25h) od E 771, klidové čtení (61h) od E 787, předtím čtvrté čtení režimu MZ-700
+        # (CG-RAM na 0C000h zůstane namapovaná, vzory znaků se do ní pak píšou z MCP)
+        emu.call("io_write", {"port": 0x00CE, "value": 0x00})
+        emu.call("mem_write", {"addr": 0x3100, "data_hex": "dbe0" "3e02d3cc" "3e02d3cd" "210080" "3625" "110180" "013f1f" "edb0"
+                                                           "3e61" "320090" "3e01d3cc" "3e01d3cd" "18fe"})
+        emu.call("set_register", {"reg": "PC", "value": 0x3100})
+        emu.call("run", {"frames": 8})
+        for enter, want, what in (((755, 770), [0x0, 0x0, 0xF, 0xF], "the fourth read of mode 700"),
+                                  ((771, 786), [0xA, 0xA, 0xD, 0xD], "the plane II byte of cell 39"),
+                                  ((787, 802), [0xE, 0xE, 0x9, 0x9], "the plane II byte at 1000h")):
+            for line, col in ((100, 880), (101, 40)):
+                end, pal = _palette_after_mode700(emu, 0x25, line, col, "0f" * 8, enter=(100, *enter))
+                h.check(pal == want, f"palette after mode 700 entered at 100/{enter[0]}-{enter[1]}, return at {line}/{end}: "
+                                     f"entries 3, 1, 2, 0 = {pal}, expected {want} ({what})")
+        # 12 - zápis znaku těsně před canvasem (řádek 100 = řádek textu 6, řádek vzoru 6)
+        emu.call("io_write", {"port": 0x00CE, "value": 0x08})
+        emu.call("mem_write", {"addr": 0xD800, "data_hex": "70" * 1000})
+        emu.call("mem_write", {"addr": 0xC000, "data_hex": "00" * 8 + "ff" * 8})
+        for cell in (0, 1):
+            x = 154 + 16 * cell
+            for e_min, e_max, shown in ((119, 128, True), (129, 138, False), (144, 153, False)):
+                end, row, after = _text_write(emu, 100, e_min, e_max, "77", 35, {"HL": 0xD0F0 + cell, "AF": 0x0100})
+                h.check((row[x:x + 16] == after[x:x + 16]) == shown and after[x] != after[x + 40],
+                        f"character written to cell {cell} with M-cycle end {end} shows "
+                        f"{'on the same line' if shown else 'only from the next line'}")
+                h.check(row[x + 40:792] == after[x + 40:792], f"the rest of the line is not affected (M-cycle end {end})")
+        end, row, after = _text_write(emu, 100, 129, 138, "e5", 40, {"HL": 0x0101, "SP": 0xD0F2})
+        h.check(row[154:186] == [row[200]] * 32 and after[154:186] == [after[154]] * 32 and after[154] != after[200],
+                f"PUSH to cells 0 and 1 (M-cycle ends {end} and {end + 15}) shows only from the next line in both cells")
+        emu.call("set_register", {"reg": "SP", "value": 0x10F0})
+        # přepnutí mezi DMD 08h a 0Ch uvnitř řádku (měření 19, test 2): nový režim od hrany registru,
+        # mezi hranou a novým režimem přechodové body ze staré buňky
+        emu.call("io_write", {"port": 0x00CE, "value": 0x08})
+        emu.call("mem_write", {"addr": 0xD000, "data_hex": "".join("%02x" % ((i * 7 + 3) & 0xFF) for i in range(1000))})
+        emu.call("mem_write", {"addr": 0xD800, "data_hex": "".join("%02x" % ((i * 37 + 0x15) & 0x77) for i in range(1000))})
+        emu.call("mem_write", {"addr": 0xC000, "data_hex": "".join("%02x" % ((i * 73 + (i >> 3)) & 0xFF) for i in range(0x800))})
+        for col in (380, 389, 398, 407):
+            end, px, old, new = _mode700_variant_switch(emu, 0x08, 0x0C, 100, col)
+            edge = 148 + -(-(end - 14 - 148) // 16) * 16
+            h.check(px[154:edge] == old[154:edge] and px[edge + 4:792] == new[edge + 4:792],
+                    f"DMD 08h -> 0Ch inside a line (M-cycle end {end}): mode 08h up to column {edge - 1}, mode 0Ch from {edge + 4}")
+            h.check([px[edge], px[edge + 1], px[edge + 2]] == [old[edge], old[edge + 2], old[edge + 4]],
+                    f"DMD 08h -> 0Ch inside a line (M-cycle end {end}): columns {edge} to {edge + 2} carry the next three pattern bits")
+            end, px, old, new = _mode700_variant_switch(emu, 0x0C, 0x08, 100, col)
+            edge = 148 + -(-(end - 14 - 148) // 16) * 16
+            h.check(px[154:edge] == old[154:edge] and px[edge + 6:794] == new[edge + 6:794],
+                    f"DMD 0Ch -> 08h inside a line (M-cycle end {end}): mode 0Ch up to column {edge - 1}, mode 08h from {edge + 6}")
+            h.check(px[edge:edge + 6] == [old[edge], old[edge], old[edge + 1], old[edge + 1], old[edge + 2], old[edge + 2]],
+                    f"DMD 0Ch -> 08h inside a line (M-cycle end {end}): columns {edge} to {edge + 5} carry three bits of mode 0Ch, 2 px each")
+        emu.call("io_write", {"port": 0x00CE, "value": 0x08})
         end, pal = _palette_after_mode700(emu, 0x25, 270, 400)
         h.check(pal == [0xA, 0xA, 0xD, 0xD], f"palette after mode 700, return below the canvas in the visible "
                                             f"width (M-cycle end {end}): entries 3, 1, 2, 0 = {pal}")

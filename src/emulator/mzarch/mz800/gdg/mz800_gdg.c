@@ -416,17 +416,17 @@ static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
 #define GDG_PALRET_LEAD_TICKS 9u
 
 /**
- * @brief Nejmenší sloupec konce M-cyklu zápisu DMD s bitem 3, od kterého se
- *        v řádku z režimu MZ-700 neukáže už žádný bod okna canvasu.
+ * @brief Meze sloupce konce M-cyklu zápisu DMD, který zapnul režim MZ-700, pro pobyt mimo okno canvasu.
  *
- * Plyne z gdg_dmd700_switch_x(): zápis s koncem M-cyklu E >= 771 převezme
- * hrana registru 788 nebo pozdější a první bod režimu MZ-700 leží za buňkou
- * 39. Používá gdg_palette_after_mz700() k rozlišení, zda v režimu MZ-700
- * proběhlo okno aspoň jednoho řádku. Na stroji změřeno jen pro E 795 až 799
- * a 817 až 821 a pro zápis před oknem dalšího řádku (emu-experiments
- * gdg-meas, měření 19 test 3 a měření 20); sama mez 771 [neověřeno].
+ * Zápis od GDG_MZ700_ENTRY_LAST_CELL_COLUMN převezme až hrana registru DMD
+ * ve sloupci 772, kdy už buňku 39 načetla grafika; zápis od
+ * GDG_MZ700_ENTRY_IDLE_COLUMN až hrana 788 za poslední buňkou (hrana R
+ * převezme zápis pro E <= R + GDG_DMD_REG_WR_LEAD). Změřeno na MZ-800
+ * (emu-experiments gdg-meas, měření 21 testy 2 a 5, T1 zápisu 726 až 792
+ * po 1 až 5 px): hranice přesně mezi E 767 / 771 a 786 / 787.
  */
-#define GDG_MZ700_NO_WINDOW_COLUMN 771u
+#define GDG_MZ700_ENTRY_LAST_CELL_COLUMN 771u
+#define GDG_MZ700_ENTRY_IDLE_COLUMN 787u
 
 /**
  * @brief Čas (gdg_compute_total_ticks()) konce M-cyklu posledního zápisu DMD,
@@ -437,6 +437,39 @@ static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
  * podle pravidla pro režim, ve kterém okno proběhlo.
  */
 static uint64_t s_mz700_entry_total_ticks = 0;
+
+/**
+ * @brief Bajt roviny II buňky 39, který grafika načetla naposledy před zapnutím režimu MZ-700.
+ *
+ * Buňka 39 řádku zápisu DMD, před oknem canvasu předchozího řádku rastru.
+ * Platí spolu s s_mz700_entry_total_ticks; bere se v okamžiku zápisu DMD.
+ */
+static uint8_t s_mz700_entry_last_cell = 0;
+
+/** @brief Nenulové = režim MZ-700 byl naposledy zapnut z režimu 640x200 (DMD 04h až 07h). */
+static int s_mz700_entry_from640 = 0;
+
+/**
+ * @brief Zapamatuje okolnosti zapnutí režimu MZ-700 pro gdg_palette_after_mz700().
+ * @pre Emu vlákno; g_gdg.regDMD má ještě starou hodnotu (režim MZ-800); čas GDG
+ *      je konec M-cyklu zápisu DMD.
+ * @post Nastavené s_mz700_entry_total_ticks, s_mz700_entry_last_cell
+ *       a s_mz700_entry_from640.
+ */
+static void gdg_mz700_entry_store(void)
+{
+    unsigned row;
+    unsigned col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &row);
+    unsigned row_addr = g_gdg.row_addr;
+    if ((row == g_gdg.beam_row) && (col < GDG_PALRET_LEAD_TICKS + VIDEO_BEAM_CANVAS_FIRST_COLUMN))
+    {
+        /* před oknem: buňka 39 předchozího řádku rastru */
+        row_addr = g_gdg.row_addr_of_row[(g_gdg.beam_row + VIDEO_SCREEN_HEIGHT - 1) % VIDEO_SCREEN_HEIGHT];
+    };
+    s_mz700_entry_total_ticks = gdg_compute_total_ticks(g_gdg.total_elapsed.ticks);
+    s_mz700_entry_last_cell = g_memoryVRAM_II[hwscroll_shift_addr(row_addr * 40u + 39u)];
+    s_mz700_entry_from640 = (g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640) ? 1 : 0;
+}
 
 /**
  * @brief Nastaví paletové registry tak, jak je zanechá režim MZ-700 při návratu do režimu MZ-800.
@@ -480,16 +513,22 @@ static uint64_t s_mz700_entry_total_ticks = 0;
  * v sondě emu-experiments, v modelu dál nerozebráno [neověřeno].
  * [Celý přechod z 0Ch až 0Fh na stroji neměřen.]
  *
- * Krátký pobyt v režimu MZ-700 mimo okno: když režim MZ-700 (DMD 08h) začal
- * až za oknem řádku, jehož buňka 39 by jinak byla zdrojem (konec M-cyklu
- * zápisu DMD ve sloupci GDG_MZ700_NO_WINDOW_COLUMN nebo později), a skončil
- * před oknem dalšího řádku, je zdrojem bajt roviny II na offsetu 1000h,
- * dekódovaný jako atribut. Změřeno na MZ-800 (emu-experiments gdg-meas,
- * VYSLEDKY19.md a VYSLEDKY20.md: 120 průchodů, bajty 13h, 25h a 61h, řádky
- * rastru 110 až 192; roviny I, III a IV a zbytek roviny II výsledek nemění).
- * C model netlistu tu dává jinou paletu (F, C, F, C pro obsah měření 19).
- * Pro DMD 0Ch až 0Fh a pro pobyt, který začal ve svislém zatemnění,
- * [neměřeno]; DMD 0Ch až 0Fh zůstává u pravidla výše.
+ * Pobyt v režimu MZ-700 mimo okno: když režim MZ-700 (DMD 08h) začal tak
+ * pozdě, že buňku 39 řádku už načetla grafika, a skončil před oknem dalšího
+ * řádku, plní latche palety jiný bajt, dekódovaný jako atribut:
+ * - zapnutí ve sloupcích GDG_MZ700_ENTRY_LAST_CELL_COLUMN až
+ *   GDG_MZ700_ENTRY_IDLE_COLUMN - 1: bajt roviny II buňky 39 řádku zapnutí
+ *   (poslední grafické čtení),
+ * - zapnutí později: bajt roviny II z adresy klidového čtení
+ *   (vramctrl_mz800_idle_read_addr(), poslední adresa VRAM od CPU). Při
+ *   zapnutí z 640x200 i tady bajt buňky 39: z C modelu netlistu (úloha
+ *   c2-dmd-04-08-04-g0 mutantu gdg-fuzz2), na stroji [neměřeno].
+ * Změřeno na MZ-800 (emu-experiments gdg-meas, měření 19 až 21,
+ * VYSLEDKY21.md): 80 průchodů pro první případ, 270 pro druhý, i ve svislém
+ * zatemnění; programy měly poslední přístup CPU vždy na offsetu 1000h.
+ * Závislost na adrese posledního přístupu je z C modelu netlistu GDG, kde
+ * byla jiná než na stroji (offset 0). Pro DMD 0Ch až 0Fh [neměřeno], zůstává
+ * u pravidla výše.
  *
  * @pre Emu vlákno; g_gdg.regDMD má ještě bit MZ-700; čas GDG je konec
  *      M-cyklu zápisu DMD.
@@ -504,6 +543,15 @@ static void gdg_palette_after_mz700(void)
     int inside = (row == g_gdg.beam_row) && !before
                  && (col - GDG_PALRET_LEAD_TICKS <= VIDEO_BEAM_CANVAS_LAST_COLUMN);
 
+    /* Sloupec zapnutí režimu MZ-700 počítaný od začátku posledního řádku, jehož okno už
+     * proběhlo; záporný = začal dřív než ten řádek. Mimo DMD 08h až 0Bh a v okně se nepoužije. */
+    int64_t entry = -1;
+    if (!inside && ((g_gdg.regDMD & 0x0c) != 0x0c))
+    {
+        entry = (int64_t)col + ((before || (row != g_gdg.beam_row)) ? (int64_t)VIDEO_SCREEN_WIDTH : 0)
+                - (int64_t)(gdg_compute_total_ticks(g_gdg.total_elapsed.ticks) - s_mz700_entry_total_ticks);
+    };
+
     if (inside && ((g_gdg.regDMD & 0x0c) != 0x0c))
     {
         /* v okně: atribut právě zobrazované buňky */
@@ -511,13 +559,11 @@ static void gdg_palette_after_mz700(void)
         unsigned offset = (g_gdg.row_addr * 40u + x) & 0x03ff;
         src = g_memoryVRAM[0x1800 + offset];
     }
-    else if (!inside && ((g_gdg.regDMD & 0x0c) != 0x0c)
-             && (col + ((before || (row != g_gdg.beam_row)) ? VIDEO_SCREEN_WIDTH : 0u) >= GDG_MZ700_NO_WINDOW_COLUMN)
-             && (gdg_compute_total_ticks(g_gdg.total_elapsed.ticks) - s_mz700_entry_total_ticks
-                 <= (uint64_t)col + ((before || (row != g_gdg.beam_row)) ? VIDEO_SCREEN_WIDTH : 0u) - GDG_MZ700_NO_WINDOW_COLUMN))
+    else if (entry >= (int64_t)GDG_MZ700_ENTRY_LAST_CELL_COLUMN)
     {
-        /* režim MZ-700 začal až za oknem posledního řádku: bajt roviny II na offsetu 1000h */
-        src = g_memoryVRAM_II[0x1000];
+        /* režim MZ-700 začal, až když buňku 39 posledního řádku načetla grafika */
+        src = ((entry >= (int64_t)GDG_MZ700_ENTRY_IDLE_COLUMN) && !s_mz700_entry_from640) ? g_memoryVRAM_II[vramctrl_mz800_idle_read_addr()]
+                                                              : s_mz700_entry_last_cell;
     }
     else
     {
@@ -579,6 +625,20 @@ static void gdg_palette_after_mz700(void)
  */
 #define GDG_DMD700_SHOW_TICKS 22
 #define GDG_DMD700_TO640_SHOW_TICKS 20
+
+/**
+ * @brief Odstup prvního bodu nového režimu od hrany registru DMD při přepnutí
+ *        mezi DMD 08h až 0Bh a 0Ch až 0Fh (sloupce).
+ *
+ * Do 08h začíná nový režim 6 px po hraně (hranice buňky 154 + 16k), do 0Ch
+ * 4 px po hraně (hranice buňky 152 + 16k; framebuffer kreslí bod i režimu
+ * 0Ch do sloupce 152 + i, proto stejná hodnota). Mezi hranou a novým
+ * režimem jsou přechodové body, viz framebuffer_mode700_variant_switch().
+ * Změřeno na MZ-800 (emu-experiments gdg-meas, měření 19 test 2, skupiny
+ * "planes 08->0C" a "planes 0C->08", T1 zápisu 180 až 184); do 08h má stroj
+ * nový režim o 2 px později než C model netlistu.
+ */
+#define GDG_DMD0C_SHOW_TICKS 6
 
 /**
  * @brief Bod canvasu aktuálního řádku, od kterého se ukáže přepnutí z nebo do režimu MZ-700.
@@ -650,7 +710,7 @@ static void gdg_write_regDMD(uint8_t value)
         if (value & REGISTER_DMD_FLAG_MZ700)
         {
             int x = gdg_dmd700_switch_x(GDG_DMD700_SHOW_TICKS);
-            s_mz700_entry_total_ticks = gdg_compute_total_ticks(g_gdg.total_elapsed.ticks);
+            gdg_mz700_entry_store();
             framebuffer_mode700_switch(x, value, 0);
             gdg_set_regDMD(value, gdg_get_insigeop_ticks());
             framebuffer_mode700_switch(x, value, 1);
@@ -677,6 +737,18 @@ static void gdg_write_regDMD(uint8_t value)
                                                                ? GDG_DMD700_TO640_SHOW_TICKS
                                                                : GDG_DMD700_SHOW_TICKS),
                                        value, 0);
+        }
+        else if ((value ^ g_gdg.regDMD) & REGISTER_DMD_FLAG_SCRW640)
+        {
+            /* 08h až 0Bh <-> 0Ch až 0Fh: nový režim od hrany registru i uvnitř řádku */
+            unsigned row;
+            unsigned col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &row);
+            int x = gdg_dmd700_switch_x(GDG_DMD0C_SHOW_TICKS);
+            int rendered = (row == g_gdg.beam_row) && (col >= VIDEO_BEAM_CANVAS_FIRST_COLUMN);
+            framebuffer_mode700_variant_switch(x, rendered, 0);
+            gdg_set_regDMD(value, gdg_get_insigeop_ticks());
+            framebuffer_mode700_variant_switch(x, rendered, 1);
+            return;
         };
     };
     gdg_set_regDMD(value, gdg_get_insigeop_ticks());

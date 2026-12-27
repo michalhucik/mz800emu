@@ -256,13 +256,16 @@ static unsigned s_sw640_x;
 static unsigned s_to700_row = ~0u;
 static unsigned s_to700_x;
 
-/** Zápis do textové VRAM režimu MZ-700 těsně před canvasem (framebuffer_MZ700_text_write_before()):
- *  řádek rastru, offset ve VRAM a bajt, který tam byl před zápisem. Buňku 0 toho řádku stroj četl
- *  ještě se starým bajtem. ~0u = žádný; ruší framebuffer_update_MZ700_current_screen_row()
+/** Zápisy do textové VRAM režimu MZ-700 těsně před canvasem (framebuffer_MZ700_text_write_before()):
+ *  řádek rastru, snímek (st_GDG.total_elapsed.screens), počet zápisů, jejich offsety ve VRAM
+ *  a bajty, které tam byly před zápisem. Buňky 0 a 1 toho řádku stroj četl ještě se starými bajty. Dva zápisy stihne jedna instrukce (PUSH,
+ *  LD (nn),HL). Řádek ~0u = žádný; ruší framebuffer_update_MZ700_current_screen_row()
  *  a framebuffer_row_state_reset(). */
 static unsigned s_late700_row = ~0u;
-static uint16_t s_late700_addr;
-static uint8_t s_late700_old;
+static unsigned s_late700_screen;
+static unsigned s_late700_count;
+static uint16_t s_late700_addr [ 2 ];
+static uint8_t s_late700_old [ 2 ];
 
 /** Řádek, ve kterém jsou body 0 a 1 režimu 640 (sloupce 152 a 153) už nakreslené se starou hodnotou
  *  registru (framebuffer_MZ800_lead640_fill()); další kreslení řádku je nepřepíše. ~0u = žádný;
@@ -584,21 +587,36 @@ static void framebuffer_MZ700_last_cell ( int x, unsigned new_dmd ) {
 
 /* Řádek v režimu MZ-700 na konci HBLN, viz mz800_framebuffer.h. */
 void framebuffer_update_MZ700_current_screen_row ( void ) {
-    unsigned late = ( s_late700_row == g_gdg.beam_row );
+    unsigned late = ( s_late700_row == g_gdg.beam_row ) && ( s_late700_screen == g_gdg.total_elapsed.screens );
     s_late700_row = ~0u;
     /* Řádek už nakreslila změna režimu uprostřed řádku (framebuffer_mode700_switch()). */
     if ( g_gdg.mz700_skip_row == g_gdg.beam_row + 1 ) return;
     framebuffer_update_MZ700_screen_row ( g_gdg.beam_row );
     if ( late && !( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) ) {
-        /* Zápis těsně před canvasem do znaku nebo atributu buňky 0 tohoto řádku: stroj buňku 0
-         * přečetl dřív, kreslí ji se starým bajtem (viz framebuffer_MZ700_text_write_before()). */
-        unsigned ofs = ( g_gdg.row_addr_of_row [ g_gdg.beam_row ] * 40u ) & 0x03ff;
-        if ( ( s_late700_addr == 0x1000 + ofs ) || ( s_late700_addr == 0x1800 + ofs ) ) {
-            uint8_t cur = g_memoryVRAM [ s_late700_addr ];
-            g_memoryVRAM [ s_late700_addr ] = s_late700_old;
-            framebuffer_MZ700_row_render ( g_gdg.beam_row, s_row_tmp );
-            g_memoryVRAM [ s_late700_addr ] = cur;
-            memcpy ( framebuffer_canvas_row ( g_gdg.beam_row ), s_row_tmp, 16 );
+        /* Zápis těsně před canvasem do znaku nebo atributu buňky 0 nebo 1 tohoto řádku: stroj je
+         * přečetl dřív, kreslí je se starým bajtem (viz framebuffer_MZ700_text_write_before()). */
+        unsigned first = g_gdg.row_addr_of_row [ g_gdg.beam_row ] * 40u;
+        unsigned cells = 0;     /* bit c = zápis mířil do buňky c */
+        uint8_t cur [ 2 ];
+        unsigned i;
+        for ( i = 0; i < s_late700_count; i++ ) {
+            unsigned cell = ( ( s_late700_addr [ i ] & 0x07ff ) - first ) & 0x03ff;
+            if ( ( cell < 2 ) && !( s_late700_addr [ i ] & 0x0400 ) ) cells |= 1u << cell;
+        };
+        if ( !cells ) return;
+        for ( i = 0; i < s_late700_count; i++ ) {
+            cur [ i ] = g_memoryVRAM [ s_late700_addr [ i ] ];
+        };
+        /* od posledního zápisu, aby u dvou zápisů na stejný offset platil nejstarší bajt */
+        for ( i = s_late700_count; i-- > 0; ) {
+            g_memoryVRAM [ s_late700_addr [ i ] ] = s_late700_old [ i ];
+        };
+        framebuffer_MZ700_row_render ( g_gdg.beam_row, s_row_tmp );
+        for ( i = 0; i < s_late700_count; i++ ) {
+            g_memoryVRAM [ s_late700_addr [ i ] ] = cur [ i ];
+        };
+        for ( i = 0; i < 2; i++ ) {
+            if ( cells & ( 1u << i ) ) memcpy ( framebuffer_canvas_row ( g_gdg.beam_row ) + i * 16, s_row_tmp + i * 16, 16 );
         };
     };
 }
@@ -610,9 +628,15 @@ void framebuffer_MZ700_text_write_before ( uint16_t addr ) {
     if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
     unsigned col = gdg_get_beam_col ( );
     if ( ( col < FB_MZ700_CELL0_READ_E ) || ( col >= VIDEO_BEAM_CANVAS_FIRST_COLUMN ) ) return;
+    /* Snímek se porovnává kvůli zápisu, po kterém se ještě před canvasem přepnulo do režimu MZ-800:
+     * ten nikdo nezrušil a na stejném řádku dalšího snímku už neplatí. */
+    if ( ( s_late700_row != row ) || ( s_late700_screen != g_gdg.total_elapsed.screens ) ) s_late700_count = 0;
+    if ( s_late700_count >= 2 ) return;
     s_late700_row = row;
-    s_late700_addr = addr;
-    s_late700_old = g_memoryVRAM [ addr ];
+    s_late700_screen = g_gdg.total_elapsed.screens;
+    s_late700_addr [ s_late700_count ] = addr;
+    s_late700_old [ s_late700_count ] = g_memoryVRAM [ addr ];
+    s_late700_count++;
 }
 
 
@@ -1661,6 +1685,59 @@ static void framebuffer_MZ700_first_cell ( int x ) {
     unsigned i;
     for ( i = 0; i < 16; i++ ) {
         p[i] = ( ( pattern >> ( i / 2 ) ) & 1u ) ? fg : bg;
+    };
+}
+
+
+/* Přepnutí mezi DMD 08h a 0Ch uvnitř řádku, viz mz800_framebuffer.h. */
+void framebuffer_mode700_variant_switch ( int x, int rendered, int done ) {
+    g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED;
+    unsigned row = g_gdg.beam_row;
+    if ( ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
+    if ( x - 6 >= (int) VIDEO_CANVAS_WIDTH ) return;
+    unsigned ux = ( x <= 0 ) ? 0u : ( x >= (int) VIDEO_CANVAS_WIDTH ) ? VIDEO_CANVAS_WIDTH : (unsigned) x;
+    int drawn = rendered || ( g_gdg.mz700_skip_row == row + 1 );
+    if ( !done ) {
+        if ( !drawn && ( ux > 0 ) ) {
+            /* začátek řádku patří starému režimu: nakreslit ho teď */
+            framebuffer_update_MZ700_screen_row ( row );
+            g_gdg.mz700_skip_row = row + 1;
+        };
+        return;
+    };
+    if ( !drawn ) return;
+    /* Přechodové body mezi hranou registru (x - 6) a prvním bodem nového režimu: posuvný
+     * registr dál vysouvá bity staré buňky, ale už v taktu nového režimu. Berou se z toho,
+     * co je na řádku nakresleno ve starém režimu. */
+    uint8_t *p = framebuffer_canvas_row ( row );
+    int e = x - 6;
+    uint8_t t[6];
+    int n, j;
+    if ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) {
+        /* do 0Ch: bity 5, 6 a 7 vzoru po 1 px, čtvrtý bod v barvě popředí buňky */
+        n = 4;
+        if ( ( e >= 0 ) && ( e + 2 < (int) VIDEO_CANVAS_WIDTH ) ) {
+            unsigned cell = (unsigned) e / 16u;
+            unsigned offset = ( g_gdg.row_addr_of_row [ row ] * 40u + cell ) & 0x03ff;
+            t[0] = p [ e ];
+            t[1] = p [ e + 2 ];
+            t[2] = ( e + 4 < (int) VIDEO_CANVAS_WIDTH ) ? p [ e + 4 ] : p [ e + 3 ];
+            t[3] = framebuffer_mz700_igrb ( g_memoryVRAM [ 0x1800 + offset ] >> 4 );
+        } else {
+            n = 0;
+        };
+    } else {
+        /* do 08h: tři bity druhé poloviny buňky 0Ch, každý 2 px */
+        n = 6;
+        if ( ( e >= 0 ) && ( e + 2 < (int) VIDEO_CANVAS_WIDTH ) ) {
+            for ( j = 0; j < 6; j++ ) t[j] = p [ e + j / 2 ];
+        } else {
+            n = 0;
+        };
+    };
+    framebuffer_MZ700_current_row_range ( ux, VIDEO_CANVAS_WIDTH );
+    for ( j = 0; j < n; j++ ) {
+        if ( e + j < (int) VIDEO_CANVAS_WIDTH ) p [ e + j ] = t[j];
     };
 }
 

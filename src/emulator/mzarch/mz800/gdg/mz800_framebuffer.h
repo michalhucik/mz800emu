@@ -81,12 +81,13 @@ extern void framebuffer_MZ800_all_screen_rows_fill(void);
 extern void framebuffer_update_MZ700_current_screen_row(void);
 
 /**
- * @brief Nejmenší konec M-cyklu zápisu (sloupec), po kterém buňka 0 řádku režimu MZ-700 zápis už neukáže.
+ * @brief Nejmenší konec M-cyklu zápisu (sloupec), po kterém buňky 0 a 1 řádku režimu MZ-700 zápis už neukážou.
  *
  * Na MZ-800 se znak zapsaný do buňky 0 řádku ukáže ještě s T1 zápisu ve
  * sloupci 113, od 114 už ne (emu-experiments gdg-meas, měření 19, test 5:
- * 115 průchodů, shodně s C modelem netlistu). Konec M-cyklu zápisu bez
- * čekání je T1 + 15.
+ * 115 průchodů, shodně s C modelem netlistu). Buňka 1 má na stroji stejnou
+ * mez (měření 21, test 1: 96 průchodů; C model ji má až od T1 124). Konec
+ * M-cyklu zápisu bez čekání je T1 + 15.
  */
 #define FB_MZ700_CELL0_READ_E 129u
 
@@ -94,19 +95,20 @@ extern void framebuffer_update_MZ700_current_screen_row(void);
  * @brief Ohlásí zápis do textové VRAM režimu MZ-700 (znak nebo atribut) před jeho provedením.
  *
  * Řádek režimu MZ-700 se kreslí najednou na konci HBLN (sloupec 154)
- * s obsahem VRAM v tu chvíli. Stroj ale buňku 0 čte dřív: zápis, jehož
+ * s obsahem VRAM v tu chvíli. Stroj ale buňky 0 a 1 čte dřív: zápis, jehož
  * M-cyklus končí ve sloupcích FB_MZ700_CELL0_READ_E až 153 řádku canvasu, se
- * v buňce 0 toho řádku neukáže (ukáže se až na dalším řádku). Funkce si
- * takový zápis zapamatuje (řádek, offset, původní bajt) a
- * framebuffer_update_MZ700_current_screen_row() pak buňku 0 nakreslí
- * s původním bajtem, pokud zápis mířil na její znak nebo atribut.
- * Další buňky řádku se neupravují (buňka 1 pro T1 130 až 134 [neověřeno]).
+ * v nich na tom řádku neukáže (ukáže se až na dalším řádku). Funkce si
+ * takový zápis zapamatuje (řádek, offset, původní bajt; nejvýš dva na řádek,
+ * víc jich do 25 bodů nevejde) a
+ * framebuffer_update_MZ700_current_screen_row() pak buňku nakreslí
+ * s původním bajtem, pokud zápis mířil na její znak nebo atribut. Atribut
+ * buňky 1 a další buňky řádku nejsou měřené; další buňky se neupravují.
  * V DMD 0Ch až 0Fh se neuplatní (neměřeno).
  *
  * @param addr Offset ve VRAM (1000h až 1FFFh: znaky od 1000h, atributy od 1800h).
  * @pre Emu vlákno; čas GDG je synchronizovaný na konec M-cyklu zápisu;
  *      bajt na @p addr ještě není přepsaný.
- * @post Zapamatovaný zápis platí jen pro aktuální řádek.
+ * @post Zapamatované zápisy platí jen pro aktuální řádek.
  */
 extern void framebuffer_MZ700_text_write_before(uint16_t addr);
 
@@ -145,6 +147,38 @@ extern void framebuffer_MZ700_text_write_before(uint16_t addr);
  * prvního přepnutí si funkce pamatuje do konce řádku).
  */
 extern void framebuffer_mode700_switch(int x, unsigned new_dmd, int done);
+
+/**
+ * @brief Promítne do aktuálního řádku přepnutí mezi DMD 08h až 0Bh a 0Ch až 0Fh (oba s bitem MZ-700).
+ *
+ * Řádek v režimu MZ-700 se kreslí celý najednou na konci HBLN; změna bitu 2
+ * registru DMD uvnitř okna canvasu by se tak ukázala až od dalšího řádku.
+ * Na stroji platí nový režim od hrany registru DMD (emu-experiments
+ * gdg-meas, měření 19 test 2: 08h -> 0Ch 5 průchodů shodně s C modelem
+ * netlistu; 0Ch -> 08h o 2 px později než model). Volá se dvakrát: před
+ * změnou DMD (@p done = 0; když řádek ještě nakreslený není a přepnutí padne
+ * do okna, nakreslí ho ve starém režimu a zruší kreslení na konci HBLN)
+ * a po ní (@p done = 1; body od @p x překreslí v novém režimu).
+ *
+ * Mezi hranou registru (bod @p x - 6) a prvním bodem nového režimu leží
+ * přechodové body ze staré buňky: do 0Ch čtyři (bity 5, 6 a 7 vzoru po 1 px
+ * a jeden bod v barvě popředí buňky), do 08h šest (tři bity druhé poloviny
+ * buňky 0Ch, každý 2 px). Změřeno jen pro T1 zápisu 180 až 184 s obsahem
+ * měřicího programu; čtvrtý bod do 0Ch má C model netlistu u části obsahu
+ * jiný (hypotéza).
+ *
+ * @param x Bod canvasu, od kterého platí nový režim: sloupec hrany registru
+ *          + 6 (může být < 0 nebo >= VIDEO_CANVAS_WIDTH: celý řádek nový,
+ *          resp. starý režim). V 0Ch až 0Fh leží bod canvasu i ve sloupci
+ *          152 + i, hrana registru tedy v bodě @p x - 4.
+ * @param rendered Nenulové = řádek už je nakreslený (konec M-cyklu zápisu
+ *          leží v okně canvasu nebo za ním).
+ * @param done Nenulové = volání po změně registru DMD.
+ * @pre Emu vlákno; čas GDG je konec M-cyklu zápisu DMD; starý i nový DMD
+ *      mají bit MZ-700.
+ * @post g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED.
+ */
+extern void framebuffer_mode700_variant_switch(int x, int rendered, int done);
 
 /**
  * @brief Zapomene stav kreslení vázaný na jeden řádek rastru.
