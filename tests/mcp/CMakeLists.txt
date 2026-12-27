@@ -92,6 +92,12 @@ mz_add_test(mcp_dispatch
         ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_glyph.c
         # cg_chars_write: množina znaků a úseky dávky zápisu
         ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_edit.c
+        # vram_view_png: skládání obrazu VRAM MZ-800 (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_view.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_view_regs.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
     LABELS   "standalone;mcp"
 )
 
@@ -4019,6 +4025,19 @@ if(Python3_FOUND)
     set_tests_properties(mcp_cg_tools PROPERTIES
         LABELS  "e2e;mcp;pipe"
         TIMEOUT 240
+        SKIP_RETURN_CODE 77
+    )
+    # Obraz VRAM MZ-800 (vram_view_png) přes pipe bez okna emulátoru: každý režim proti
+    # snímku obrazovky, roviny a surové bajty proti regionům.
+    add_test(
+        NAME    mcp_vram_view
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_vram_view.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_vram_view PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
         SKIP_RETURN_CODE 77
     )
     # Ovládání okna Character Generator (cg_window_*): bez okna chyba, s testovací

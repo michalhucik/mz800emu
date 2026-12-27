@@ -66,14 +66,16 @@ int vram_sim_bits_per_pixel(en_VRAM_SIM_MODE mode)
         case VRAM_SIM_MODE_320_4_A:
         case VRAM_SIM_MODE_320_4_B:
         case VRAM_SIM_MODE_640_4:
+        case VRAM_SIM_MODE_640_UNDOC:
             return 2;
         case VRAM_SIM_MODE_320_16:
+        case VRAM_SIM_MODE_320_UNDOC:
             return 4;
         case VRAM_SIM_MODE_640_2_A:
         case VRAM_SIM_MODE_640_2_B:
             return 1;
         default:
-            /* undoc + MZ-700: neimplementováno v V-1d */
+            /* MZ-700: knihovna nekreslí */
             return 0;
     }
 }
@@ -108,10 +110,10 @@ uint8_t vram_sim_display_planes(const st_VRAM_SIM_STATE *state)
         case VRAM_SIM_MODE_320_4_B: return VS_PLANE3 | VS_PLANE4;
         case VRAM_SIM_MODE_320_16:
         case VRAM_SIM_MODE_320_UNDOC:
-        case VRAM_SIM_MODE_640_UNDOC:
         case VRAM_SIM_MODE_640_4:   return VS_PLANE_ALL;
         case VRAM_SIM_MODE_640_2_A: return VS_PLANE1 | VS_PLANE2;
-        case VRAM_SIM_MODE_640_2_B: return VS_PLANE3 | VS_PLANE4;
+        case VRAM_SIM_MODE_640_2_B:
+        case VRAM_SIM_MODE_640_UNDOC: return VS_PLANE3 | VS_PLANE4;
         default: return 0;
     }
 }

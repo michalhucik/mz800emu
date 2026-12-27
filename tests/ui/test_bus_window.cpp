@@ -142,6 +142,8 @@ ImFont *myimgui_get_monospace_font(void) { return s_mono; }
 extern "C" void mhmap_window_show_hide(void) { }
 /** @brief Přepnutí okna Character Generator, které test nelinkuje (jen příznak okna). */
 extern "C" void cg_window_toggle(void) { g_gui->showCgEditorWindow = !g_gui->showCgEditorWindow; }
+/** @brief Přepnutí okna VRAM Viewer, které test nelinkuje. */
+extern "C" void vram_viewer_window_toggle(void) { }
 
 /** Počet vykonání napodobené globální zkratky Alt+F8 (Quick Save). */
 static int s_quick_save_calls = 0;

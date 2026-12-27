@@ -522,15 +522,13 @@ static void gdg_mz700_entry_store(void)
  *   (poslední grafické čtení),
  * - zapnutí později: bajt roviny II z adresy klidového čtení
  *   (vramctrl_mz800_idle_read_addr(), poslední adresa VRAM od CPU). Při
- *   zapnutí z 640x200 i tady bajt buňky 39: z C modelu netlistu (úloha
- *   c2-dmd-04-08-04-g0 mutantu gdg-fuzz2), na stroji [neměřeno].
+ *   zapnutí z 640x200 i tady bajt buňky 39.
  * Změřeno na MZ-800 (emu-experiments gdg-meas, měření 19 až 21,
  * VYSLEDKY21.md): 80 průchodů pro první případ, 270 pro druhý, i ve svislém
- * zatemnění; programy měly poslední přístup CPU vždy na offsetu 1000h.
- * Závislost na adrese posledního přístupu je z C modelu netlistu GDG, kde
- * byla jiná než na stroji (offset 0). Pro pobyt v DMD 0Ch platí v C modelu
- * totéž (emu-experiments gdg-fuzz2, úlohy c1-dmd-0C-* a c2-dmd-*-0C-*), na
- * stroji [neměřeno]; 0Dh až 0Fh nezkoušeno ani v modelu.
+ * zatemnění. Měření 22 (VYSLEDKY22.md) potvrdilo závislost na adrese
+ * posledního přístupu CPU (84 průchodů z 84), stejné pravidlo pro pobyt
+ * v DMD 0Ch (30 z 30) a zapnutí z 640x200 (20 z 20). Pobyt v 0Dh až 0Fh
+ * nezkoušeno ani v C modelu [neověřeno].
  *
  * @pre Emu vlákno; g_gdg.regDMD má ještě bit MZ-700; čas GDG je konec
  *      M-cyklu zápisu DMD.

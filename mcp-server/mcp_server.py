@@ -8202,6 +8202,62 @@ async def emu_cg_window_action(action: str, select_set: NumInt | None = None, se
 
 
 @mcp.tool()
+async def emu_vram_view_png(view: str | None = None, mode: NumInt | None = None, scroll: str | None = None,
+                            plane_mask: NumInt | None = None, palette: str | None = None,
+                            plt: list[NumInt] | None = None, palgrp: NumInt | None = None,
+                            raw_plane: NumInt | None = None, raw_width: NumInt | None = None,
+                            scale: NumInt | None = None, path: str | None = None,
+                            want_data: bool | None = None) -> str:
+    """Picture (PNG) of the MZ-800 graphics memory, also in another display mode or palette than the machine uses.
+
+    Read-only, MZ-800 only. Works without the emulator window and does not
+    depend on the VRAM Viewer window. Planes and GDG registers are read in
+    one moment, also while the emulator runs. The picture is a steady
+    state: register changes in the middle of a frame do not show (for the
+    real screen use the screenshot tools). See ``emulator://docs/vram``.
+
+    Args:
+        view: ``screen`` (default; the 640 x 200 or 320 x 200 picture),
+            ``frames`` (frames A and B of the mode below each other),
+            ``planes`` (planes I to IV as 1-bit pictures 320 x 200 in a
+            2 x 2 table) or ``raw`` (all 8192 bytes of one plane).
+        mode: display mode register DMD 0 to 15 instead of the one of the
+            machine (screen and frames; 8 to 15 = MZ-700 text).
+        scroll: ``machine`` (default) or ``off`` = without the HW scroll.
+        plane_mask: drawn planes, bit 0 = I to bit 3 = IV (default 15;
+            screen and frames in modes 0 to 7; others count as 0 bits).
+        palette: ``machine`` (default), ``custom`` (``plt``, ``palgrp``),
+            ``identity`` (colour = pixel code), ``basic`` (BASIC 1Z-016
+            defaults) or ``gray``.
+        plt: custom palette, 4 colours 0 to 15 for PLT0 to PLT3 (default
+            the registers of the machine).
+        palgrp: custom palette group 0 to 3 (default as the machine).
+        raw_plane: plane of the raw view 0 to 3 (0 = I, default).
+        raw_width: bytes per row of the raw view 8 to 128 (default 40).
+        scale: zoom 1 to 4 (default 1; screen is then 640 x 400).
+        path: write the PNG to this file on the server host instead of
+            returning ``data_b64``.
+        want_data: false = no ``data_b64`` (size and hash only).
+
+    Returns:
+        JSON ``{"format": "png", "width", "height", "byte_size",
+        "image_sha256" (SHA-256 of the RGBA picture), "data_b64" | "path",
+        "view", "scale", "dmd"?, "mode_name"?, "mode_from_machine"?,
+        "scroll"?, "palette"? {"source", "plt", "palgrp"}, "raw_plane"?,
+        "raw_width"?, "planes_used" (mask), "tiles": [{"x", "y",
+        "dots_w", "dots_h", "dot_w", "dot_h", "dmd" + "mode_name" |
+        "plane" + "plane_name"}], "machine": {"dmd", "mode_name", "plt",
+        "palgrp", "border", "scroll_enabled", "vram_extension"},
+        "running", "frame", "warning"?}``. On error ``{"error": "..."}``.
+    """
+    data = _given(view=view, mode=mode, scroll=scroll, plane_mask=plane_mask, palette=palette, plt=plt,
+                  palgrp=palgrp, raw_plane=raw_plane, raw_width=raw_width, scale=scale, path=path,
+                  want_data=_opt_bool(want_data))
+    resp = await _send_request("vram_view_png", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
 async def emu_get_bus_map(include: list[str] | None = None,
                           only_mapped: bool = False) -> str:
     """Map of the Z80 bus: who owns each I/O port and MMIO address.

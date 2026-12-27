@@ -6583,6 +6583,9 @@ typedef struct st_DBGAPI_STATE_OBSERVE_PARAM
     char     hash_hex[DBGAPI_OBSERVE_HASH_PARTS][65];   /**< (OUT) SHA-256 části, 64 hex znaků a nula. */
     st_DBGAPI_MEMORY_MAP_PARAM memory_map;              /**< (OUT) Jako DBGAPI_CMD_GET_MEMORY_MAP (want_memory_map). */
     uint8_t  page_kind[16];               /**< (OUT) en_MEMMAP_REGION_KIND stránek 4 KiB (want_memory_map). */
+    void    *gdg_mirror;                  /**< (IN/OUT) Jen MZ-800: struktura st_GDG_MIRROR_MZ800 odesílatele, kterou emu vlákno
+                                           *   naplní registry GDG z téhož okamžiku (gdg_mirror_snapshot()); NULL = nechce.
+                                           *   Ostatní stroje ji nezmění. */
 } st_DBGAPI_STATE_OBSERVE_PARAM;
 
 

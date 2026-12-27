@@ -419,6 +419,10 @@ gboolean myimgui_init_cb(SdlAppWindow *win, gpointer user_data)
      * otevírá se z menu Debugger -> Chips -> Character Generator nebo zkratkou Alt+X. */
     gui->showCgEditorWindow = false;
 
+    /* VRAM Viewer (prohlížeč VRAM MZ-800): výchozí zavřené, otevírá se z menu
+     * Debugger -> Chips -> VRAM Viewer nebo zkratkou Alt+Shift+K. */
+    gui->showVramViewerWindow = false;
+
     /* memory-disk-state: storage state inspector okna. Memory Disk State
      * ukazuje stav vsech ramdisku (MZ-1R18 STD + Pezik E8/68), IDE8 State
      * stav IDE8 radice (Master + Slave). Side-effect free read, default

@@ -24,16 +24,13 @@ state.rf_plane = 0x0F;   /* all 4 planes */
 state.rf_search = 1;     /* SEARCH mode */
 uint8_t search_result = vram_sim_cpu_read(&state, 0x8100);
 
-/* Pixel render pro canvas. */
-en_VRAM_SIM_MODE mode = vram_sim_decode_mode(state.dmd);
-int w, h;
-vram_sim_canvas_dimensions(mode, &w, &h);
-for (int y = 0; y < h; y++) {
-    for (int x = 0; x < w; x++) {
-        int pal_idx = vram_sim_get_pixel_palette_index(&state, x, y);
-        /* ... resolve palette + render ... */
-    }
-}
+/* Celé plátno: kódy bodů a tabulka jejich barev. */
+static uint8_t codes[VRAM_SIM_CANVAS_H * VRAM_SIM_CANVAS_MAX_W];
+uint8_t igrb[VRAM_SIM_CODE_COUNT];
+st_VRAM_SIM_PALETTE pal = { { 0, 1, 2, 15 }, 0 };
+vram_sim_render_codes(&state, VRAM_SIM_PLANE_MASK_ALL, codes, VRAM_SIM_CANVAS_MAX_W);
+vram_sim_code_colors(state.dmd, &pal, igrb);
+/* barva bodu (x, y) = igrb[codes[y * VRAM_SIM_CANVAS_MAX_W + x]] */
 ```
 
 ## API přehled
@@ -45,8 +42,11 @@ for (int y = 0; y < h; y++) {
 | `vram_sim_recompute_hwscroll_enabled()` | Po manuální změně SOF/SW/SSA/SEA |
 | `vram_sim_cpu_read()` | Replika `vramctrl_mz800_memop_read_byte()` |
 | `vram_sim_cpu_write()` | Replika `vramctrl_mz800_memop_write_byte()` |
-| `vram_sim_get_pixel_palette_index()` | Pixel → palette idx (0..15) |
-| `vram_sim_locate_pixel()` | Pixel → seznam plane lokací |
+| `vram_sim_get_pixel_palette_index()` | Bod → kód (bity rovin, 0..15) |
+| `vram_sim_locate_pixel()` | Bod → seznam plane lokací |
+| `vram_sim_render_codes()` | Celé plátno jako kódy bodů, s maskou rovin |
+| `vram_sim_code_colors()` | Kód → barva IGRB podle režimu, palety a PALGRP |
+| `vram_sim_code_palette_entry()` | Kód → položka palety, nebo přímá barva |
 | `vram_sim_decode_mode()` | DMD bajt → `en_VRAM_SIM_MODE` |
 | `vram_sim_hwscroll_shift()` | Replika `hwscroll_shift_addr()` |
 

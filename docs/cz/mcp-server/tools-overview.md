@@ -243,6 +243,7 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_cg_window_get` | ne | Jen s oknem emulátoru: stav okna Character Generator (zdroj, pohled, výběr, volby, undo, dialog) |
 | `emu_cg_window_set` | ne | Jen s oknem emulátoru: otevře, zavře nebo nastaví okno Character Generator (všechno, nebo nic) |
 | `emu_cg_window_action` | **ANO** | Jen s oknem emulátoru: akce okna Character Generator (úpravy výběru, undo, Restore z CG-ROM, uložení a načtení znaků, export, akce CG-ROM) |
+| `emu_vram_view_png` | ne | MZ-800: obraz grafické paměti jako PNG, i v jiném režimu a s jinou paletou, než má stroj |
 
 ## Sensitive operace
 
@@ -4895,6 +4896,29 @@ Otevřený dialog okna blokuje akce i `set`; v minulosti historie kroku zpět se
 která zapisuje, odmítne. Každá odpověď akce má `action`, `opened`, výstup
 akce a `state`. Hodnoty voleb, texty chyb a recepty jsou
 v `emulator://docs/cg`.
+
+## Obraz VRAM MZ-800
+
+### `emu_vram_view_png`
+
+Obraz grafické paměti jako PNG se stejnými pohledy jako okno VRAM Viewer.
+Jen čte, okno emulátoru nepotřebuje a na nastavení okna nezávisí. Jen
+MZ-800; na ostatních strojích vrátí chybu `VRAM view tools are not
+available on this platform (MZ-800 only)`.
+
+Args: `view` (`screen` výchozí, `frames`, `planes`, `raw`), `mode` (DMD 0
+až 15 místo režimu stroje), `scroll` (`machine`, `off`), `plane_mask`
+(kreslené roviny, bit 0 = I), `palette` (`machine`, `custom`, `identity`,
+`basic`, `gray`), `plt` (4 barvy) a `palgrp` pro vlastní paletu,
+`raw_plane` (0 až 3) a `raw_width` (8 až 128 bajtů) pro pohled `raw`,
+`scale` (1 až 4), `path`, `want_data`. Výstup: obraz (`width`, `height`,
+`image_sha256`, `data_b64` nebo `path`), použitý režim a paleta, `tiles`
+(poloha částí obrazu), `machine` (registry stroje), `running`, `frame`
+a případně `warning`.
+
+Roviny i registry jsou z jednoho okamžiku. Obraz je ustálený stav: změny
+registrů uprostřed snímku a border ukáže jen snímek obrazovky. Podrobný
+popis pro klienta je v `emulator://docs/vram`.
 
 ## Související
 

@@ -1,3 +1,7 @@
+	- MCP - nový nástroj emu_vram_view_png vrátí grafickou paměť MZ-800 jako obraz PNG: jak ji ukazuje stroj, v jiném režimu zobrazení, bez HW scrollu, s vlastní paletou, oba rámce najednou, jednotlivé roviny nebo surové bajty roviny. Nic nemění a okno emulátoru nepotřebuje. Popis pro klienty je v emulator://docs/vram.
+	
+	- Debugger - nové okno VRAM Viewer (Debugger -> Chips -> VRAM Viewer, Alt+Shift+K, emulátor MZ-800) ukazuje grafickou paměť jako obraz: podle stroje, v jiném režimu zobrazení, bez HW scrollu, oba rámce najednou, jednotlivé roviny nebo surové bajty roviny. U každého bodu vypíše barvu a bajty, ze kterých vznikl, i s adresou pro CPU. Obraz jde kreslit paletou stroje, vlastní paletou, barvou podle kódu, výchozí paletou BASICu nebo v šedi a paletu i border jde tlačítkem zapsat do stroje. Bajt bodu jde otevřít v okně Memory Browser, obraz uložit do PNG a roviny uložit do souboru a načíst zpět do stroje. Pohled jde zmrazit, stroj se při prohlížení nemění. Viz debugger/vram-viewer.md.
+	
 	- BUGFIX: MZ-700 NTSC - při prvním spuštění bez uloženého nastavení startovala evropská ROM místo japonské. Uložené nastavení se nemění. Japonská monitorová ROM je 1Z-009A jako v japonském MZ-700; dřív to byla upravená 1Z-009B z MZ-1500, i ve verzi 2.0.8. Obraz je sestavený z 1Z-009B podle zveřejněného výčtu rozdílů, není to výpis ze skutečného počítače.
 	
 	- BUGFIX: MZ-800 - zápis na port 0F1h mění paletu stejně jako zápis na 0F0h (ověřeno na skutečném stroji), i ve verzi 2.0.8 se ignoroval.

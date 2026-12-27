@@ -95,6 +95,9 @@
 /* GDG header pro platform detection (= regDMD bit pro mode discriminator). */
 #if MZARCH == 800
 #include "../mzarch/mz800/gdg/mz800_gdg.h"
+/* obraz VRAM (vram_view_png): čisté moduly okna VRAM Viewer nad kopií stavu */
+#include "../debugger/vram_view/vram_view.h"
+#include "../debugger/vram_view/vram_view_regs.h"
 #elif MZARCH == 1500
 #include "../mzarch/mz1500/gdg/mz1500_gdg.h"
 /* nástroje PCG (pcg_*): čisté moduly okna PCG Editor nad kopií stavu */
@@ -548,6 +551,7 @@ static en_MCP_DISPATCH_RESULT _handle_unicard_rkey_status(const st_JSONL_MESSAGE
 static en_MCP_DISPATCH_RESULT _handle_qd_dir(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_qd_save_as(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_qd_new_image(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_vram_view_png(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _unicard_rkey_submit(int64_t req_id, en_DBGAPI_CMD cmd,
                                                    st_DBGAPI_UNICARD_RKEY_PARAM *p, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *req,
@@ -1525,6 +1529,8 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     { "qd_dir",                   DBGAPI_CMD_QD_DIR,                  _handle_qd_dir                   },
     { "qd_save_as",               DBGAPI_CMD_QD_SAVE_AS,              _handle_qd_save_as               },
     { "qd_new_image",             DBGAPI_CMD_QD_NEW_IMAGE,            _handle_qd_new_image             },
+    /* Obraz VRAM MZ-800 jako PNG (skládání jako okno VRAM Viewer, jen čtení). Na KONEC tabulky. */
+    { "vram_view_png",            DBGAPI_CMD_STATE_OBSERVE,           _handle_vram_view_png            },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -28016,6 +28022,276 @@ static en_MCP_DISPATCH_RESULT _handle_cg_screen_map(const st_JSONL_MESSAGE *req,
     }
     _cg_free(call);
     return _ok_response(req_id, resp, out_response);
+}
+
+/* ========================================================================== */
+/*  Obraz VRAM MZ-800 (vram_view_png)                                         */
+/* ========================================================================== */
+
+/** @brief Chyba nástroje obrazu VRAM mimo MZ-800 (MCP_DISPATCH_INVALID_PARAMS), před kontrolou parametrů. */
+#define MCP_VRAM_UNAVAILABLE_MSG "VRAM view tools are not available on this platform (MZ-800 only)"
+
+#if MZARCH == 800
+
+/** @brief Největší zvětšení obrazu; největší pohled (Frames, 640 x 808) pak má 2560 x 3232 bodů. */
+#define MCP_VRAM_SCALE_MAX 4
+/** @brief Velikost bufferu cesty souboru PNG. */
+#define MCP_VRAM_PATH_MAX 1024u
+
+/** @brief Jména pohledů v pořadí en_VRAM_VIEW_KIND. */
+static const char *const s_vram_views[] = {"screen", "frames", "planes", "raw", NULL};
+/** @brief Jména palet v pořadí en_VRAM_VIEW_PALETTE. */
+static const char *const s_vram_palettes[] = {"machine", "custom", "identity", "basic", "gray", NULL};
+/** @brief Jména voleb scrollu v pořadí en_VRAM_VIEW_SCROLL. */
+static const char *const s_vram_scrolls[] = {"machine", "off", NULL};
+/** @brief Popisy režimů DMD 00h až 07h; 08h až 0Fh je text režimu MZ-700. */
+static const char *const s_vram_modes[8] = {
+    "320x200 4-color VBANK A", "320x200 4-color VBANK B", "320x200 16-color", "320x200 16-color undoc",
+    "640x200 2-color VBANK A", "640x200 2-color VBANK B", "640x200 4-color", "640x200 4-color undoc",
+};
+/** @brief Čísla rovin podle dokumentace stroje. */
+static const char *const s_vram_plane_names[4] = {"I", "II", "III", "IV"};
+
+/** @brief Popis režimu @p dmd (0 až 15). */
+static const char *_vram_mode_name(int dmd) {
+    return (dmd & 0x08) ? "MZ-700 text" : s_vram_modes[dmd & 0x07];
+}
+
+/**
+ * @brief Přečte volitelnou vlastní paletu `plt` (přesně 4 celá čísla 0 až 15).
+ * @param obj Data požadavku (smí být NULL). @param[out] plt Hodnoty; bez členu beze změny.
+ * @param[out] err Text chyby. @param esize Velikost.
+ * @return en_PW_PARAM.
+ */
+static int _vram_plt(JsonObject *obj, int plt[4], char *err, size_t esize) {
+    if (!_pcg_has(obj, "plt")) return PW_ABSENT;
+    JsonNode *n = json_object_get_member(obj, "plt");
+    JsonArray *a = json_node_get_node_type(n) == JSON_NODE_ARRAY ? json_node_get_array(n) : NULL;
+    bool ok = a != NULL && json_array_get_length(a) == 4;
+    for (guint i = 0; ok && i < 4; i++) {
+        JsonNode *e = json_array_get_element(a, i);
+        ok = json_node_get_node_type(e) == JSON_NODE_VALUE && json_node_get_value_type(e) == G_TYPE_INT64
+             && json_node_get_int(e) >= 0 && json_node_get_int(e) <= 15;
+        if (ok) plt[i] = (int)json_node_get_int(e);
+    }
+    if (ok) return PW_OK;
+    g_strlcpy(err, "Invalid parameters: 'plt' must be an array of 4 integers 0 to 15", esize);
+    return PW_BAD;
+}
+
+/**
+ * @brief Načte snímek VRAM a registrů GDG z jednoho okamžiku emulace.
+ *
+ * Roviny (regiony `vram_phys_plane`) a registry čte jeden DBGAPI_CMD_STATE_OBSERVE: za běhu na hranici
+ * snímku, v pauze hned. Odpojená rovina III nebo IV znamená stroj bez rozšíření VRAM (`has_exvram` 0,
+ * samé 0FFh). Barvy displeje čte druhý příkaz; na stavu stroje nezávisí.
+ *
+ * @param[out] s       Snímek; nesmí být NULL (velký, volající ho drží na haldě). Při neúspěchu bez významu.
+ * @param[out] running Emulace běžela.
+ * @param[out] frame   Číslo snímku obrazu.
+ * @return false = příkaz neprošel, rovina I nebo II chybí, nebo tabulka barev je prázdná.
+ * @par Vlákna
+ * Pracovní vlákno MCP (synchronní submity).
+ */
+static bool _vram_fetch(st_VRAM_VIEW_SNAP *s, bool *running, uint64_t *frame) {
+    st_GDG_MIRROR_MZ800 regs;
+    memset(&regs, 0, sizeof(regs));
+    st_DBGAPI_OBSERVE_WINDOW w[4];
+    memset(w, 0, sizeof(w));
+    for (int i = 0; i < 4; i++) {
+        w[i].by_region = 1;
+        w[i].region_kind = REGION_KIND_VRAM_PHYS_PLANE;
+        w[i].sub_id = i;
+        w[i].len = VRAM_SIM_PLANE_SIZE;
+        w[i].buf = s->plane[i];
+    }
+    st_DBGAPI_STATE_OBSERVE_PARAM *op = g_new0(st_DBGAPI_STATE_OBSERVE_PARAM, 1);
+    op->windows = w;
+    op->window_count = 4;
+    op->gdg_mirror = &regs;
+    bool ok = _submit_dbgapi(DBGAPI_CMD_STATE_OBSERVE, op, NULL);
+    *running = op->running != 0;
+    *frame = op->frame;
+    g_free(op);
+    if (!ok || w[0].status != DBGAPI_OBSERVE_WINDOW_OK || w[1].status != DBGAPI_OBSERVE_WINDOW_OK) return false;
+    s->has_exvram = (w[2].status == DBGAPI_OBSERVE_WINDOW_OK && w[3].status == DBGAPI_OBSERVE_WINDOW_OK) ? 1 : 0;
+    if (!s->has_exvram) {
+        memset(s->plane[2], 0xFF, sizeof(s->plane[2]));
+        memset(s->plane[3], 0xFF, sizeof(s->plane[3]));
+    }
+    vram_view_snap_set_regs(s, &regs);
+
+    st_DBGAPI_FRAME_FB_INFO_PARAM fb;
+    memset(&fb, 0, sizeof(fb));
+    if (!_submit_dbgapi(DBGAPI_CMD_GET_FRAME_FRAMEBUFFER_INFO, &fb, NULL) || fb.palette_size == 0) return false;
+    for (int i = 0; i < 16; i++) s->color_rgb[i] = (i < (int)fb.palette_size) ? fb.palette[i] & 0xFFFFFFu : 0u;
+    s->valid = true;
+    return true;
+}
+
+/** @brief Objekt palety `{"plt": [4], "palgrp"}`. */
+static JsonObject *_vram_palette_json(const st_VRAM_SIM_PALETTE *p) {
+    JsonObject *o = json_object_new();
+    JsonArray *a = json_array_new();
+    for (int i = 0; i < 4; i++) json_array_add_int_element(a, p->plt[i]);
+    json_object_set_array_member(o, "plt", a);
+    json_object_set_int_member(o, "palgrp", p->palgrp);
+    return o;
+}
+
+/** @brief Pole dlaždic s polohou v bodech PNG při zvětšení @p scale. */
+static JsonArray *_vram_tiles_json(const st_VRAM_VIEW_LAYOUT *l, int scale) {
+    JsonArray *tiles = json_array_new();
+    for (int i = 0; i < l->tiles; i++) {
+        const st_VRAM_VIEW_TILE *t = &l->tile[i];
+        JsonObject *o = json_object_new();
+        json_object_set_int_member(o, "x", t->x0 * scale);
+        json_object_set_int_member(o, "y", t->y0 * l->y_aspect * scale);
+        json_object_set_int_member(o, "dots_w", t->w);
+        json_object_set_int_member(o, "dots_h", t->h);
+        json_object_set_int_member(o, "dot_w", t->x_scale * scale);
+        json_object_set_int_member(o, "dot_h", l->y_aspect * scale);
+        if (t->plane >= 0) {
+            json_object_set_int_member(o, "plane", t->plane);
+            json_object_set_string_member(o, "plane_name", s_vram_plane_names[t->plane & 3]);
+        } else {
+            json_object_set_int_member(o, "dmd", t->dmd);
+            json_object_set_string_member(o, "mode_name", _vram_mode_name(t->dmd));
+        }
+        json_array_add_object_element(tiles, o);
+    }
+    return tiles;
+}
+
+#endif /* MZARCH == 800 */
+
+/**
+ * @brief `vram_view_png` handler - obraz VRAM MZ-800 jako PNG, i v jiném režimu a s jinou paletou, než má stroj.
+ *
+ * Obraz skládá modul `vram_view` stejně jako okno VRAM Viewer; na okně ani jeho nastavení nezávisí
+ * a na stroji nic nemění. Parametry, odpověď a chyby popisuje docs/agent/vram.md. Mimo MZ-800 vrátí
+ * MCP_VRAM_UNAVAILABLE_MSG před kontrolou parametrů.
+ *
+ * @param req Požadavek. @param out_response Výstup (vlastní volající).
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_vram_view_png(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+#if MZARCH == 800
+    JsonObject *obj = _pcg_data_obj(req);
+    char err[MCP_VRAM_PATH_MAX + 256u] = "";
+    char path[MCP_VRAM_PATH_MAX] = "";
+    gint64 mode = 0, mask = VRAM_SIM_PLANE_MASK_ALL, palgrp = 0, raw_plane = 0, raw_width = 40, scale = 1;
+    bool want_data = true;
+    int plt[4] = {0, 0, 0, 0};
+    st_VRAM_VIEW_OPTS o;
+    vram_view_opts_default(&o);
+
+    bool ok = _pw_enum(obj, "view", s_vram_views, NULL, &o.kind, err, sizeof(err)) != PW_BAD;
+    const int has_mode = ok ? _pw_int(obj, "mode", 0, 15, &mode, err, sizeof(err)) : PW_BAD;
+    ok = ok && has_mode != PW_BAD;
+    ok = ok && _pw_enum(obj, "scroll", s_vram_scrolls, NULL, &o.scroll, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "plane_mask", 0, 15, &mask, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "palette", s_vram_palettes, NULL, &o.palette, err, sizeof(err)) != PW_BAD;
+    const int has_plt = ok ? _vram_plt(obj, plt, err, sizeof(err)) : PW_BAD;
+    ok = ok && has_plt != PW_BAD;
+    const int has_palgrp = ok ? _pw_int(obj, "palgrp", 0, 3, &palgrp, err, sizeof(err)) : PW_BAD;
+    ok = ok && has_palgrp != PW_BAD;
+    ok = ok && _pw_int(obj, "raw_plane", 0, 3, &raw_plane, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "raw_width", VRAM_VIEW_RAW_WIDTH_MIN, VRAM_VIEW_RAW_WIDTH_MAX, &raw_width, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "scale", 1, MCP_VRAM_SCALE_MAX, &scale, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_str(obj, "path", false, path, sizeof(path), err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_data", &want_data, err, sizeof(err)) != PW_BAD;
+    if (ok && o.palette != VRAM_VIEW_PAL_CUSTOM && (has_plt == PW_OK || has_palgrp == PW_OK)) {
+        g_strlcpy(err, "Invalid parameters: 'plt' and 'palgrp' need 'palette' = 'custom'", sizeof(err));
+        ok = false;
+    }
+    if (!ok) return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+
+    st_VRAM_VIEW_SNAP *s = g_new0(st_VRAM_VIEW_SNAP, 1);
+    bool running = false;
+    uint64_t frame = 0;
+    if (!_vram_fetch(s, &running, &frame)) {
+        g_free(s);
+        return _err_response(req_id, "VRAM state read failed", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (has_mode == PW_OK) o.dmd = (int)mode;
+    o.plane_mask = (int)mask;
+    o.raw_plane = (int)raw_plane;
+    o.raw_width = (int)raw_width;
+    /* nezadaná část vlastní palety zůstává podle stroje */
+    for (int i = 0; i < 4; i++) o.custom_plt[i] = has_plt == PW_OK ? plt[i] : s->palette.plt[i];
+    o.custom_palgrp = has_palgrp == PW_OK ? (int)palgrp : s->palette.palgrp;
+
+    st_VRAM_VIEW_LAYOUT l;
+    vram_view_layout(s, &o, &l);
+    uint8_t *img = g_malloc((size_t)l.w * (size_t)l.h);
+    vram_view_render(s, &o, &l, img);
+    uint32_t rgb[16];
+    vram_view_colors(s, &o, rgb);
+    const unsigned iw = (unsigned)(l.w * (int)scale), ih = (unsigned)(l.h * l.y_aspect * (int)scale);
+    uint8_t *rgba = g_malloc((size_t)iw * ih * 4u);
+    vram_view_rgba(&l, img, rgb, (int)scale, rgba);
+    g_free(img);
+
+    JsonObject *resp = json_object_new();
+    ok = _pcg1500_png_out(resp, rgba, iw, ih, path, want_data, err, sizeof(err));
+    g_free(rgba);
+    if (!ok) {
+        json_object_unref(resp);
+        g_free(s);
+        return _err_response(req_id, err, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+
+    const int dmd = vram_view_dmd(s, &o);
+    const bool by_mode = o.kind == VRAM_VIEW_SCREEN || o.kind == VRAM_VIEW_FRAMES;
+    const bool graphics = by_mode && (dmd & 0x08) == 0;
+    const unsigned used = vram_view_planes_used(s, &o);
+    json_object_set_string_member(resp, "view", s_vram_views[o.kind]);
+    json_object_set_int_member(resp, "scale", scale);
+    if (by_mode) {
+        json_object_set_int_member(resp, "dmd", dmd);
+        json_object_set_string_member(resp, "mode_name", _vram_mode_name(dmd));
+        json_object_set_boolean_member(resp, "mode_from_machine", o.dmd == VRAM_VIEW_DMD_MACHINE);
+        json_object_set_string_member(resp, "scroll", s_vram_scrolls[o.scroll]);
+    }
+    if (graphics) {
+        st_VRAM_SIM_PALETTE pal;
+        vram_view_palette(s, &o, dmd, &pal);
+        JsonObject *po = _vram_palette_json(&pal);
+        json_object_set_string_member(po, "source", s_vram_palettes[o.palette]);
+        json_object_set_object_member(resp, "palette", po);
+    }
+    if (o.kind == VRAM_VIEW_RAW) {
+        json_object_set_int_member(resp, "raw_plane", raw_plane);
+        json_object_set_int_member(resp, "raw_width", raw_width);
+    }
+    json_object_set_int_member(resp, "planes_used", used);
+    json_object_set_array_member(resp, "tiles", _vram_tiles_json(&l, (int)scale));
+    JsonObject *mo = _vram_palette_json(&s->palette);
+    json_object_set_int_member(mo, "dmd", s->dmd);
+    json_object_set_string_member(mo, "mode_name", _vram_mode_name(s->dmd));
+    json_object_set_int_member(mo, "border", s->border);
+    json_object_set_boolean_member(mo, "scroll_enabled", s->scroll_enabled != 0);
+    json_object_set_boolean_member(mo, "vram_extension", s->has_exvram != 0);
+    json_object_set_object_member(resp, "machine", mo);
+    json_object_set_boolean_member(resp, "running", running);
+    json_object_set_int_member(resp, "frame", (gint64)frame);
+    if ((used & 0x0Cu) && !s->has_exvram)
+        _cg_warning_add(resp, "planes III and IV are not installed (no VRAM extension); they read as 0xFF");
+    if (o.palette != VRAM_VIEW_PAL_MACHINE && !graphics)
+        _cg_warning_add(resp, "'palette' has no effect in this view (only screen and frames in display modes 0 to 7)");
+    if (o.kind == VRAM_VIEW_FRAMES && !vram_view_mode_has_frames(dmd))
+        _cg_warning_add(resp, "this display mode has no frames A and B; one picture is shown");
+    if ((o.kind == VRAM_VIEW_SCREEN || o.kind == VRAM_VIEW_FRAMES) && dmd >= 0x0C)
+        _cg_warning_add(resp, "display mode 0x0C to 0x0F: the machine draws the cells differently; the picture shows the characters only");
+    if (graphics && o.palette == VRAM_VIEW_PAL_MACHINE && (s->dmd & 0x08))
+        _cg_warning_add(resp, "the machine is in MZ-700 mode; its palette registers are not the ones a graphics program would set");
+    g_free(s);
+    return _ok_response(req_id, resp, out_response);
+#else
+    return _err_response(req_id, MCP_VRAM_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+#endif
 }
 
 /** @brief Začátek textu neprovedeného zápisu `cg_chars_write` (_write_multi_error()). */

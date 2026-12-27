@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "emulator/debugger/dbgapi_cmdrq.h"
+#include "emulator/mzarch/mz800/gdg/mz800_gdg_mirror.h"
 #include "emulator/replay.h"
 
 
@@ -117,6 +118,8 @@ typedef struct st_DISPATCH_STUB_STATE {
     int                  obs_calls;                 /**< Počet DBGAPI_CMD_STATE_OBSERVE. */
     st_DBGAPI_STATE_OBSERVE_PARAM obs_last;         /**< Kopie posledního STATE_OBSERVE po vyplnění (windows neplatné po návratu). */
     st_DBGAPI_OBSERVE_WINDOW obs_last_win[ 16 ];    /**< Kopie oken posledního STATE_OBSERVE (buf neplatný po návratu). */
+    st_GDG_MIRROR_MZ800  obs_gdg;                   /**< Registry GDG, které STATE_OBSERVE vrátí do `gdg_mirror`. */
+    bool                 obs_no_exvram;             /**< true = roviny III a IV (vram_phys_plane 2, 3) jsou odpojené. */
     int                  mh_calls;                  /**< Počet DBGAPI_CMD_MACHINE_HASH. */
     st_DBGAPI_MACHINE_HASH_PARAM mh_last;           /**< Kopie posledního MACHINE_HASH po vyplnění. */
     void                *last_result;  /**< result_ptr poslední call. */

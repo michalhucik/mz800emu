@@ -1,24 +1,24 @@
 /**
  * @file vram_sim_render.c
- * @brief Pixel extraction API pro VRAM Viewer canvas render.
+ * @brief Vykreslení VRAM v grafických režimech DMD 00h až 07h: bod, dohledání bajtů bodu a celé plátno.
  *
- * Implementuje `vram_sim_get_pixel_palette_index()` a `vram_sim_locate_pixel()`
- * - dvě komplementární funkce pro převod mezi canvas (x, y) a VRAM plane/byte/bit
- * adresou.
+ * Všechny tři pohledy (vram_sim_get_pixel_palette_index(), vram_sim_locate_pixel()
+ * a vram_sim_render_codes()) stojí na jedné tabulce s_code_planes: který bit kódu
+ * bodu bere kterou rovinu. Barvu kódu dává zvlášť vram_sim_code_colors().
  *
- * KRITICKÉ: bit ordering je LSB-first (bit 0 = nejlevější pixel uvnitř bytu).
- * Ověřeno proti `mz800_framebuffer.c` switch case 0x00/0x04/0x06 - renderer
- * používá makro `BIT0POS(val, pos) = ((val & 1) << pos)` a po každém pixelu
- * `data >> 1`. Tedy první rendrovaný pixel je z bit 0.
+ * Pořadí bodů v bajtu je LSB-first: bit 0 = nejlevější bod (makro BIT0POS
+ * v `mz800_framebuffer.c`).
  *
- * Pozn: rozbory/02-VRAM-SIMULATOR.md sekce 3 původně chybně tvrdily MSB-first.
- * Toto je opraveno - viz knowledge harvest `vram_pixel_bit_order_lsb_first.md`.
+ * Řádek má ve všech režimech 40 adres (buněk). V režimech 320x200 je buňka
+ * 8 bodů, v 640x200 16 bodů: 8 z rovin I a III (sudý bajt CPU) a 8 z rovin II
+ * a IV (lichý bajt). HW scroll posouvá adresu buňky.
  *
- * Mode dispatch:
- *  - 320 modes (320@4 A/B, 320@16): byte_index = x / 8, bit = x & 7
- *  - 640 modes (640@2 A/B, 640@4): byte_index = x / 16 (sdílený byte-pair),
- *    plane select dle (x & 8): bit 0..7 jdou do "sudého" plane, 8..15 do "lichého"
- *  - undoc 0x03, 0x07, MZ-700: neimplementováno (vrátí -1 / 0)
+ * Pravidla jsou shodná s framebuffer_MZ800_screen_row_fill() emulátoru; shodu
+ * bod po bodu hlídá `tests/libs/vram_sim/test_vram_sim.c`. Režimy MZ-700
+ * (DMD 08h až 0Fh) knihovna nekreslí.
+ *
+ * @par Licence:
+ * GPL-3.0-or-later.
  */
 
 #include "vram_sim.h"
@@ -26,218 +26,142 @@
 
 #include <stddef.h>
 
-/* ---------------------------------------------------------------------------
- * Pomocné funkce
- * ------------------------------------------------------------------------- */
+/** Počet adres (buněk) na řádek obrazu ve všech grafických režimech. */
+#define VS_CELLS_PER_ROW 40u
+
+/** Největší počet bitů kódu bodu. */
+#define VS_CODE_BITS 4
 
 /**
- * @brief Extrakce 1 bitu z plane bytu.
+ * @brief Rovina každého bitu kódu bodu podle režimu.
  *
- * @param state         Snapshot
- * @param plane_idx     0..3
- * @param byte_offset   offset uvnitř plane
- * @param bit_in_byte   0..7 (LSB-first - bit 0 = nejlevější pixel)
- * @return 0 nebo 1
+ * Indexy: DMD bity 0 až 2; polovina buňky (0 = sudý bajt CPU, 1 = lichý; režimy
+ * 320x200 mají jen polovinu 0); bit kódu. Hodnota 0 až 3 = rovina I až IV,
+ * -1 = bit v kódu není. V DMD 07h berou oba bity kódu tutéž rovinu.
  */
-static int extract_plane_bit(const st_VRAM_SIM_STATE *state, int plane_idx,
-                             uint16_t byte_offset, uint8_t bit_in_byte)
+static const int8_t s_code_planes[8][2][VS_CODE_BITS] = {
+    /* 00h 320x200@4 A   */ { {  0,  1, -1, -1 }, { -1, -1, -1, -1 } },
+    /* 01h 320x200@4 B   */ { {  2,  3, -1, -1 }, { -1, -1, -1, -1 } },
+    /* 02h 320x200@16    */ { {  0,  1,  2,  3 }, { -1, -1, -1, -1 } },
+    /* 03h 320x200 undoc */ { {  0,  1,  2,  3 }, { -1, -1, -1, -1 } },
+    /* 04h 640x200@2 A   */ { {  0, -1, -1, -1 }, {  1, -1, -1, -1 } },
+    /* 05h 640x200@2 B   */ { {  2, -1, -1, -1 }, {  3, -1, -1, -1 } },
+    /* 06h 640x200@4     */ { {  0,  2, -1, -1 }, {  1,  3, -1, -1 } },
+    /* 07h 640x200 undoc */ { {  2,  2, -1, -1 }, {  3,  3, -1, -1 } },
+};
+
+/**
+ * @brief Adresa buňky v rovině po HW scrollu.
+ * @param state Stav.
+ * @param cell  Číslo buňky od začátku obrazu (řádek * 40 + sloupec).
+ * @return Offset v rovině 0 až 1FFFh.
+ */
+static uint16_t vs_cell_offset(const st_VRAM_SIM_STATE *state, unsigned cell)
 {
-    uint8_t b = vs_read_plane_byte(state, plane_idx, byte_offset);
-    return (b >> bit_in_byte) & 0x01;
+    return (uint16_t)(vram_sim_hwscroll_shift(state, (uint16_t)cell) & (VRAM_SIM_PLANE_SIZE - 1));
 }
 
-/* ---------------------------------------------------------------------------
- * Pixel palette index
- * ------------------------------------------------------------------------- */
+/**
+ * @brief Najde buňku, polovinu a bit bodu plátna.
+ * @param state  Stav.
+ * @param x,y    Bod plátna.
+ * @param offset Výstup: offset bajtu v rovině.
+ * @param half   Výstup: polovina buňky (index do s_code_planes).
+ * @param bit    Výstup: bit v bajtu, 0 = nejlevější bod.
+ * @return 1 = bod leží na plátně grafického režimu, 0 = ne (výstupy beze změny).
+ */
+static int vs_locate(const st_VRAM_SIM_STATE *state, int x, int y, uint16_t *offset, unsigned *half, unsigned *bit)
+{
+    int w, h;
+    vram_sim_canvas_dimensions(vram_sim_decode_mode(state->dmd), &w, &h);
+    if (x < 0 || x >= w || y < 0 || y >= h) return 0;
+
+    const unsigned cell_w = VS_DMD_TEST_SCRW640(state) ? 16u : 8u;
+    *offset = vs_cell_offset(state, (unsigned)y * VS_CELLS_PER_ROW + (unsigned)x / cell_w);
+    *half = ((unsigned)x % cell_w) / 8u;
+    *bit = (unsigned)x % 8u;
+    return 1;
+}
 
 int vram_sim_get_pixel_palette_index(const st_VRAM_SIM_STATE *state, int x, int y)
 {
-    en_VRAM_SIM_MODE mode = vram_sim_decode_mode(state->dmd);
-    int canvas_w, canvas_h;
-    vram_sim_canvas_dimensions(mode, &canvas_w, &canvas_h);
+    uint16_t offset;
+    unsigned half, bit;
+    if (!vs_locate(state, x, y, &offset, &half, &bit)) return -1;
 
-    if (canvas_w == 0 || canvas_h == 0) return -1;
-    if (x < 0 || x >= canvas_w) return -1;
-    if (y < 0 || y >= canvas_h) return -1;
-
-    /* Bytes per row: 320/8 = 40, 640/8 = 80 ale 640 mod sdili byte-pair takze fakticky 40 byte-pairs. */
-    /* Logical row offset v plane: 40 bytu per row v 320 modu i 640 modu (kazdy plane).
-     * V 640 modu jeden byte-pair (2 plane bytes) pokryje 16 pixelu, takze byte_offset
-     * = y * 40 + (x / 16). V 320 modu: byte_offset = y * 40 + (x / 8). */
-
-    uint16_t byte_offset;
-    uint8_t bit;
-
-    switch (mode) {
-        case VRAM_SIM_MODE_320_4_A:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            return (extract_plane_bit(state, 1, byte_offset, bit) << 1) |
-                    extract_plane_bit(state, 0, byte_offset, bit);
-
-        case VRAM_SIM_MODE_320_4_B:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            return (extract_plane_bit(state, 3, byte_offset, bit) << 1) |
-                    extract_plane_bit(state, 2, byte_offset, bit);
-
-        case VRAM_SIM_MODE_320_16:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            return (extract_plane_bit(state, 3, byte_offset, bit) << 3) |
-                   (extract_plane_bit(state, 2, byte_offset, bit) << 2) |
-                   (extract_plane_bit(state, 1, byte_offset, bit) << 1) |
-                    extract_plane_bit(state, 0, byte_offset, bit);
-
-        case VRAM_SIM_MODE_640_2_A: {
-            /* 640 mod: byte_pair_index = x / 16 (= vram_addr increment). */
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            if (x & 8) {
-                /* lichá polovina pair → plane II */
-                return extract_plane_bit(state, 1, pair, bit);
-            } else {
-                /* sudá polovina → plane I */
-                return extract_plane_bit(state, 0, pair, bit);
-            }
-        }
-
-        case VRAM_SIM_MODE_640_2_B: {
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            if (x & 8) {
-                return extract_plane_bit(state, 3, pair, bit);
-            } else {
-                return extract_plane_bit(state, 2, pair, bit);
-            }
-        }
-
-        case VRAM_SIM_MODE_640_4: {
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            if (x & 8) {
-                /* lichá: plane II (lo bit) + plane IV (hi bit) */
-                return (extract_plane_bit(state, 3, pair, bit) << 1) |
-                        extract_plane_bit(state, 1, pair, bit);
-            } else {
-                /* sudá: plane I (lo bit) + plane III (hi bit) */
-                return (extract_plane_bit(state, 2, pair, bit) << 1) |
-                        extract_plane_bit(state, 0, pair, bit);
-            }
-        }
-
-        case VRAM_SIM_MODE_320_UNDOC:
-        case VRAM_SIM_MODE_640_UNDOC:
-        case VRAM_SIM_MODE_MZ700:
-        default:
-            /* Neimplementováno v V-1d. */
-            return -1;
+    const int8_t *planes = s_code_planes[state->dmd & 0x07][half];
+    int code = 0;
+    for (int i = 0; i < VS_CODE_BITS && planes[i] >= 0; i++) {
+        code |= ((vs_read_plane_byte(state, planes[i], offset) >> bit) & 1) << i;
     }
+    return code;
 }
-
-/* ---------------------------------------------------------------------------
- * Locate pixel (canvas → plane offsets)
- * ------------------------------------------------------------------------- */
 
 int vram_sim_locate_pixel(const st_VRAM_SIM_STATE *state, int x, int y,
                           st_VRAM_PIXEL_LOC *out_locations)
 {
-    en_VRAM_SIM_MODE mode = vram_sim_decode_mode(state->dmd);
-    int canvas_w, canvas_h;
-    vram_sim_canvas_dimensions(mode, &canvas_w, &canvas_h);
+    uint16_t offset;
+    unsigned half, bit;
+    if (!out_locations || !vs_locate(state, x, y, &offset, &half, &bit)) return 0;
 
-    if (canvas_w == 0 || canvas_h == 0) return 0;
-    if (x < 0 || x >= canvas_w) return 0;
-    if (y < 0 || y >= canvas_h) return 0;
-    if (!out_locations) return 0;
-
-    uint16_t byte_offset;
-    uint8_t bit;
+    const int8_t *planes = s_code_planes[state->dmd & 0x07][half];
     int count = 0;
-
-    switch (mode) {
-        case VRAM_SIM_MODE_320_4_A:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            out_locations[0].plane_index = 0; /* I (low bit) */
-            out_locations[0].byte_offset = byte_offset;
-            out_locations[0].bit_in_byte = bit;
-            out_locations[1].plane_index = 1; /* II (high bit) */
-            out_locations[1].byte_offset = byte_offset;
-            out_locations[1].bit_in_byte = bit;
-            count = 2;
-            break;
-
-        case VRAM_SIM_MODE_320_4_B:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            out_locations[0].plane_index = 2;
-            out_locations[0].byte_offset = byte_offset;
-            out_locations[0].bit_in_byte = bit;
-            out_locations[1].plane_index = 3;
-            out_locations[1].byte_offset = byte_offset;
-            out_locations[1].bit_in_byte = bit;
-            count = 2;
-            break;
-
-        case VRAM_SIM_MODE_320_16:
-            byte_offset = (uint16_t)(y * 40 + (x / 8));
-            bit = (uint8_t)(x & 7);
-            for (int i = 0; i < 4; i++) {
-                out_locations[i].plane_index = i;
-                out_locations[i].byte_offset = byte_offset;
-                out_locations[i].bit_in_byte = bit;
-            }
-            count = 4;
-            break;
-
-        case VRAM_SIM_MODE_640_2_A: {
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            int plane = (x & 8) ? 1 : 0;
-            out_locations[0].plane_index = plane;
-            out_locations[0].byte_offset = pair;
-            out_locations[0].bit_in_byte = bit;
-            count = 1;
-            break;
-        }
-
-        case VRAM_SIM_MODE_640_2_B: {
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            int plane = (x & 8) ? 3 : 2;
-            out_locations[0].plane_index = plane;
-            out_locations[0].byte_offset = pair;
-            out_locations[0].bit_in_byte = bit;
-            count = 1;
-            break;
-        }
-
-        case VRAM_SIM_MODE_640_4: {
-            uint16_t pair = (uint16_t)(y * 40 + (x / 16));
-            bit = (uint8_t)((x & 7));
-            if (x & 8) {
-                out_locations[0].plane_index = 1; /* II low bit */
-                out_locations[1].plane_index = 3; /* IV high bit */
-            } else {
-                out_locations[0].plane_index = 0; /* I low bit */
-                out_locations[1].plane_index = 2; /* III high bit */
-            }
-            out_locations[0].byte_offset = pair;
-            out_locations[0].bit_in_byte = bit;
-            out_locations[1].byte_offset = pair;
-            out_locations[1].bit_in_byte = bit;
-            count = 2;
-            break;
-        }
-
-        case VRAM_SIM_MODE_320_UNDOC:
-        case VRAM_SIM_MODE_640_UNDOC:
-        case VRAM_SIM_MODE_MZ700:
-        default:
-            count = 0;
-            break;
+    for (int i = 0; i < VS_CODE_BITS && planes[i] >= 0; i++) {
+        if (count > 0 && out_locations[count - 1].plane_index == planes[i]) continue; /* DMD 07h */
+        out_locations[count].plane_index = planes[i];
+        out_locations[count].byte_offset = offset;
+        out_locations[count].bit_in_byte = (uint8_t)bit;
+        count++;
     }
-
     return count;
+}
+
+int vram_sim_code_palette_entry(uint8_t dmd, uint8_t palgrp, uint8_t code)
+{
+    if (dmd & 0x08) return -1;
+    switch (dmd & 0x07) {
+        case 0x02:
+            return ((code >> 2) & 3) == (palgrp & 3) ? (code & 3) : -1;
+        case 0x03:
+            /* Ve skupině palety nahradí bity rovin I a II bity rovin III a IV. */
+            return ((code >> 2) & 3) == (palgrp & 3) ? ((code >> 2) & 3) : -1;
+        default:
+            return code & 3;
+    }
+}
+
+void vram_sim_code_colors(uint8_t dmd, const st_VRAM_SIM_PALETTE *palette, uint8_t out_igrb[VRAM_SIM_CODE_COUNT])
+{
+    for (unsigned c = 0; c < VRAM_SIM_CODE_COUNT; c++) {
+        const int entry = vram_sim_code_palette_entry(dmd, palette->palgrp, (uint8_t)c);
+        out_igrb[c] = (uint8_t)((entry >= 0 ? palette->plt[entry] : c) & 0x0F);
+    }
+}
+
+int vram_sim_render_codes(const st_VRAM_SIM_STATE *state, uint8_t plane_mask, uint8_t *out, size_t stride)
+{
+    int w, h;
+    vram_sim_canvas_dimensions(vram_sim_decode_mode(state->dmd), &w, &h);
+    if (w == 0 || h == 0) return 0;
+
+    const unsigned halves = VS_DMD_TEST_SCRW640(state) ? 2u : 1u;
+    for (unsigned y = 0; y < (unsigned)h; y++) {
+        uint8_t *p = out + (size_t)y * stride;
+        for (unsigned c = 0; c < VS_CELLS_PER_ROW; c++) {
+            const uint16_t offset = vs_cell_offset(state, y * VS_CELLS_PER_ROW + c);
+            for (unsigned half = 0; half < halves; half++) {
+                const int8_t *planes = s_code_planes[state->dmd & 0x07][half];
+                unsigned b[VS_CODE_BITS] = { 0, 0, 0, 0 };
+                for (int i = 0; i < VS_CODE_BITS && planes[i] >= 0; i++) {
+                    /* rovina vypnutá maskou má samé nuly */
+                    if (plane_mask & (1u << planes[i])) b[i] = vs_read_plane_byte(state, planes[i], offset);
+                }
+                for (unsigned bit = 0; bit < 8; bit++) {
+                    *p++ = (uint8_t)(((b[0] >> bit) & 1u) | (((b[1] >> bit) & 1u) << 1)
+                                     | (((b[2] >> bit) & 1u) << 2) | (((b[3] >> bit) & 1u) << 3));
+                }
+            }
+        }
+    }
+    return 1;
 }

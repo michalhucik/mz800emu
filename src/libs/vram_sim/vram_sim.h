@@ -33,6 +33,7 @@
 #ifndef VRAM_SIM_H
 #define VRAM_SIM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -51,6 +52,17 @@ extern "C" {
 
 /** Maximální počet plane lokací které může jeden pixel vrátit (320@16). */
 #define VRAM_SIM_MAX_PIXEL_LOCATIONS 4
+
+/** Počet možných kódů bodu (nejvýš 4 bity). */
+#define VRAM_SIM_CODE_COUNT 16
+
+/** Největší šířka plátna v bodech (640x200). */
+#define VRAM_SIM_CANVAS_MAX_W 640
+/** Výška plátna v bodech. */
+#define VRAM_SIM_CANVAS_H 200
+
+/** Maska všech čtyř rovin pro vram_sim_render_codes(). */
+#define VRAM_SIM_PLANE_MASK_ALL 0x0F
 
 /* ---------------------------------------------------------------------------
  * Enumerace
@@ -161,8 +173,19 @@ typedef struct st_VRAM_SIM_STATE {
 typedef struct st_VRAM_PIXEL_LOC {
     int plane_index;       /**< 0..3 = I..IV */
     uint16_t byte_offset;  /**< 0..0x1FFF (offset uvnitř plane) */
-    uint8_t bit_in_byte;   /**< 0..7, MSB-first (bit 7 = nejlevější pixel) */
+    uint8_t bit_in_byte;   /**< 0..7, LSB-first (bit 0 = nejlevější pixel) */
 } st_VRAM_PIXEL_LOC;
+
+/**
+ * @brief Registry palety GDG potřebné k převodu kódu bodu na barvu.
+ *
+ * Nejsou součástí st_VRAM_SIM_STATE: přístup CPU ani kódy bodů na paletě
+ * nezávisí a prohlížeč smí použít jinou paletu, než má stroj.
+ */
+typedef struct st_VRAM_SIM_PALETTE {
+    uint8_t plt[4];  /**< Položky PLT0 až PLT3, barva IGRB 0..15 */
+    uint8_t palgrp;  /**< Skupina palety PALGRP 0..3 (jen DMD 02h a 03h) */
+} st_VRAM_SIM_PALETTE;
 
 /* ---------------------------------------------------------------------------
  * Snapshot helpers
@@ -242,25 +265,28 @@ extern uint8_t vram_sim_cpu_read(const st_VRAM_SIM_STATE *state, uint16_t addr);
 extern void vram_sim_cpu_write(st_VRAM_SIM_STATE *state, uint16_t addr, uint8_t value);
 
 /* ---------------------------------------------------------------------------
- * Pixel rendering API (basic)
+ * Vykreslení: bod, bajty bodu, celé plátno, barvy
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Vrátí palette index pro pixel na canvas pozici (x, y).
+ * @brief Vrátí kód bodu plátna (x, y): bity rovin, ze kterých GDG bod skládá.
  *
- * Vstup: state s plane data + DMD mode. Výstup: 0..15 dle počtu bitů per
- * pixel v aktuálním režimu:
- *  - 320@4 A/B, 640@4: 2-bit (0..3)
- *  - 320@16: 4-bit (0..15)
- *  - 640@2 A/B: 1-bit (0..1)
- *  - undoc 0x03/0x07, MZ-700: vrací -1 (neimplementováno v V-1d)
+ * Platí pro HW scroll ze state (hwscroll_enabled = 0 = syrová VRAM). Rozsah
+ * kódu podle režimu:
+ *  - 320@4 A/B, 640@4: 0..3
+ *  - 320@16: 0..15 (bit 0 = rovina I až bit 3 = rovina IV)
+ *  - 640@2 A/B: 0..1
+ *  - nedokumentovaný 03h: 0..15 jako 320@16, liší se jen převod na barvu
+ *  - nedokumentovaný 07h: 0 nebo 3 (oba bity z téže roviny III / IV)
+ *  - MZ-700: vrací -1
  *
- * Hot path safe: žádné malloc, side-effect free.
+ * Kód není barva; tu dá vram_sim_code_colors(). Bez alokací a vedlejších
+ * efektů. Pro celé plátno použij vram_sim_render_codes(), je rychlejší.
  *
  * @param[in] state  Snapshot
  * @param[in] x      0..319 nebo 0..639 dle DMD SCRW640
  * @param[in] y      0..199
- * @return Palette index 0..15, nebo -1 pokud (x,y) out of range / neimplementovaný mód
+ * @return Kód 0..15, nebo -1 pokud (x,y) leží mimo plátno nebo jde o režim MZ-700
  */
 extern int vram_sim_get_pixel_palette_index(const st_VRAM_SIM_STATE *state,
                                             int x, int y);
@@ -269,7 +295,9 @@ extern int vram_sim_get_pixel_palette_index(const st_VRAM_SIM_STATE *state,
  * @brief Inverze: canvas pozice (x, y) → seznam plane lokací.
  *
  * Pro "klikni na pixel v canvas → najdi bajt v Memory Browser hex view".
- * Vrací 1-4 lokace dle DMD modu (320@4: 2, 320@16: 4, 640@2: 1, 640@4: 2).
+ * Vrací 1-4 lokace dle DMD modu (320@4: 2, 320@16 a 03h: 4, 640@2 a 07h: 1,
+ * 640@4: 2) v pořadí bitů kódu od bitu 0. Offset je po HW scrollu ze state,
+ * tedy skutečné místo v rovině.
  *
  * @param[in]  state           Snapshot
  * @param[in]  x, y            Canvas pozice
@@ -279,6 +307,49 @@ extern int vram_sim_get_pixel_palette_index(const st_VRAM_SIM_STATE *state,
 extern int vram_sim_locate_pixel(const st_VRAM_SIM_STATE *state,
                                  int x, int y,
                                  st_VRAM_PIXEL_LOC *out_locations);
+
+/**
+ * @brief Položka palety, ze které má kód bodu barvu.
+ *
+ * Režimy se 2 a 4 barvami jdou vždy přes paletu. V DMD 02h jde přes paletu jen
+ * skupina kódů PALGRP (bity 3 a 2 kódu), jinak je barvou přímo kód. V DMD 03h
+ * totéž, ale položku ve skupině určují znovu bity 3 a 2 (pravidlo emulátoru,
+ * na stroji [neověřeno]).
+ *
+ * @param dmd    DMD 00h..07h.
+ * @param palgrp Skupina palety 0..3.
+ * @param code   Kód bodu 0..15.
+ * @return Položka 0..3, nebo -1: barvou je přímo kód (nebo režim MZ-700).
+ */
+extern int vram_sim_code_palette_entry(uint8_t dmd, uint8_t palgrp, uint8_t code);
+
+/**
+ * @brief Tabulka barev IGRB pro všechny kódy bodu daného režimu.
+ *
+ * @param dmd      DMD 00h..07h (u režimu MZ-700 vrátí identitu).
+ * @param palette  Paleta stroje, nebo vlastní paleta prohlížeče; nesmí být NULL.
+ * @param out_igrb Výstup: barva 0..15 (bit 3 I, bit 2 G, bit 1 R, bit 0 B) pro kód 0..15.
+ */
+extern void vram_sim_code_colors(uint8_t dmd, const st_VRAM_SIM_PALETTE *palette,
+                                 uint8_t out_igrb[VRAM_SIM_CODE_COUNT]);
+
+/**
+ * @brief Vykreslí celé plátno grafického režimu jako kódy bodů.
+ *
+ * Jeden bajt na bod v rozlišení režimu (320x200 nebo 640x200, viz
+ * vram_sim_canvas_dimensions()). Kódy jsou stejné jako
+ * z vram_sim_get_pixel_palette_index(); barvy dá vram_sim_code_colors().
+ * Výsledek je ustálený obraz: změny registrů uprostřed snímku neukáže.
+ *
+ * @param state      Stav (DMD, scroll, roviny, has_exvram).
+ * @param plane_mask Bity 0..3 = roviny I..IV; body z vypnuté roviny mají její
+ *                   bit 0. Vše = VRAM_SIM_PLANE_MASK_ALL.
+ * @param out        Cíl, aspoň výška * stride bajtů.
+ * @param stride     Bajtů na řádek cíle, aspoň šířka plátna.
+ * @return 1 = vykresleno, 0 = režim MZ-700 (cíl beze změny).
+ */
+extern int vram_sim_render_codes(const st_VRAM_SIM_STATE *state, uint8_t plane_mask,
+                                 uint8_t *out, size_t stride);
 
 /* ---------------------------------------------------------------------------
  * Metadata helpers
@@ -308,7 +379,7 @@ extern const char *vram_sim_mode_name(en_VRAM_SIM_MODE mode);
  * @brief Vrací počet bitů per pixel v daném režimu.
  *
  * @param[in] mode
- * @return 1, 2, 4, nebo 0 pro neimplementované módy (undoc, MZ-700)
+ * @return 1, 2, 4, nebo 0 pro režim MZ-700
  */
 extern int vram_sim_bits_per_pixel(en_VRAM_SIM_MODE mode);
 

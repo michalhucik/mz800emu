@@ -35,6 +35,10 @@
 #include "hw-generic/memory/memory.h"
 #include "hw-generic/memory/rom.h"
 #include "mzarch/mz800/memory/mz800_memory.h"
+#if MZARCH == 800
+#include "mzarch/mz800/gdg/mz800_gdg.h"
+#include "mzarch/mz800/gdg/mz800_gdg_mirror.h"
+#endif
 #include "libs/cpu-z80/z80.h"
 
 #include <string.h>
@@ -1509,6 +1513,34 @@ void test_cmd_state_observe_windows_regs_hash ( void ) {
 }
 
 
+#if MZARCH == 800
+/**
+ * @brief STATE_OBSERVE naplní na vyžádání registry GDG z téhož okamžiku jako okna.
+ */
+void test_cmd_state_observe_gdg_mirror ( void ) {
+    st_GDG_MIRROR_MZ800 want;
+    st_GDG_MIRROR_MZ800 got;
+    memset ( &got, 0xEE, sizeof ( got ) );
+    const unsigned saved_pal = g_gdg.regPAL2;
+    const unsigned saved_grp = g_gdg.regPALGRP;
+    g_gdg.regPAL2 = 11;
+    g_gdg.regPALGRP = 2;
+    gdg_mirror_snapshot ( &want );
+    st_DBGAPI_STATE_OBSERVE_PARAM *p = g_new0 ( st_DBGAPI_STATE_OBSERVE_PARAM, 1 );
+    p->gdg_mirror = &got;
+    const bool ok = call_dispatch ( DBGAPI_CMD_STATE_OBSERVE, p, NULL );
+    g_gdg.regPAL2 = saved_pal;
+    g_gdg.regPALGRP = saved_grp;
+    g_free ( p );
+    TEST_ASSERT_TRUE ( ok );
+    TEST_ASSERT_EQUAL_UINT8 ( 11, got.regPAL2 );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, got.regPALGRP );
+    TEST_ASSERT_EQUAL_UINT8 ( want.regDMD, got.regDMD );
+    TEST_ASSERT_EQUAL_UINT8 ( want.regBOR, got.regBOR );
+}
+#endif
+
+
 /**
  * @brief Nedostupný region a okno přes konec regionu: příkaz uspěje,
  *        okno má status a vynulovaný buffer.
@@ -2356,6 +2388,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_cmd_mem_write_checked_ram_succeeds );
 
     RUN_TEST ( test_cmd_state_observe_windows_regs_hash );
+#if MZARCH == 800
+    RUN_TEST ( test_cmd_state_observe_gdg_mirror );
+#endif
     RUN_TEST ( test_cmd_state_observe_unavailable_and_out_of_range );
     RUN_TEST ( test_cmd_state_observe_limits );
 

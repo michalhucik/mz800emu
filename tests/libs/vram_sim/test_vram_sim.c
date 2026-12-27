@@ -9,6 +9,8 @@
  *  - Pixel render extraction (320@4, 320@16, 640@2, 640@4)
  *  - Locate pixel inverse
  *  - SMOKE IDENTITY: porovnání sim vs emu na matrix DMD x WF x HW scroll
+ *  - SHODA OBRAZU: vram_sim_render_codes() + vram_sim_code_colors() proti
+ *    vykreslení emulátoru bod po bodu (DMD 00h až 07h, scroll, paleta, exvram)
  *  - HW scroll u CPU přístupu jen pro zobrazenou frame (B/A == DMD bit 0)
  *    pro celý 16 KB rozsah 0x8000-0xBFFF (byte-by-byte)
  *
@@ -26,6 +28,8 @@
 #include "mzarch/mz800/gdg/mz800_vramctrl.h"
 #include "mzarch/mz800/gdg/mz800_gdg.h"
 #include "mzarch/mz800/gdg/mz800_hwscroll.h"
+#include "mzarch/mz800/gdg/mz800_framebuffer.h"
+#include "mzarch/mz800/gdg/mz800_video.h"
 #include "memory/memory.h"
 #include "mzarch/mz800/memory/mz800_memory.h"
 
@@ -81,6 +85,8 @@ static void test_metadata_canvas_and_bpp(void)
     TEST_ASSERT_EQUAL_INT(1, vram_sim_bits_per_pixel(VRAM_SIM_MODE_640_2_A));
     TEST_ASSERT_EQUAL_INT(1, vram_sim_bits_per_pixel(VRAM_SIM_MODE_640_2_B));
     TEST_ASSERT_EQUAL_INT(2, vram_sim_bits_per_pixel(VRAM_SIM_MODE_640_4));
+    TEST_ASSERT_EQUAL_INT(4, vram_sim_bits_per_pixel(VRAM_SIM_MODE_320_UNDOC));
+    TEST_ASSERT_EQUAL_INT(2, vram_sim_bits_per_pixel(VRAM_SIM_MODE_640_UNDOC));
     TEST_ASSERT_EQUAL_INT(0, vram_sim_bits_per_pixel(VRAM_SIM_MODE_MZ700));
 }
 
@@ -769,6 +775,204 @@ static void test_emu_cpu_scroll_always_in_hicolor(void)
 }
 
 /* ========================================================================
+ * SHODA OBRAZU - vykreslení knihovny proti framebufferu emulátoru
+ * ======================================================================== */
+
+/** @brief Generátor náhodných čísel testu (xorshift32), opakovatelný. */
+static uint32_t s_rnd = 0x1234567u;
+static uint32_t rnd(void)
+{
+    s_rnd ^= s_rnd << 13;
+    s_rnd ^= s_rnd >> 17;
+    s_rnd ^= s_rnd << 5;
+    return s_rnd;
+}
+
+/** @brief Naplní všechny čtyři roviny náhodným obsahem (rozšíření VRAM musí být osazené). */
+static void img_fill_planes(void)
+{
+    uint8_t *pl[4] = { g_memoryVRAM_I, g_memoryVRAM_II, g_memoryVRAM_III_WR, g_memoryVRAM_IV_WR };
+    for (int i = 0; i < 4; i++) {
+        for (int k = 0; k < VRAM_SIM_PLANE_SIZE; k++) pl[i][k] = (uint8_t)(rnd() >> 11);
+    }
+}
+
+/** @brief Nastaví emulátoru náhodnou paletu a skupinu a vrátí je pro knihovnu. */
+static st_VRAM_SIM_PALETTE img_random_palette(void)
+{
+    st_VRAM_SIM_PALETTE p;
+    for (int i = 0; i < 4; i++) p.plt[i] = (uint8_t)((rnd() >> 9) & 0x0F);
+    p.palgrp = (uint8_t)((rnd() >> 9) & 3);
+    g_gdg.regPAL0 = p.plt[0];
+    g_gdg.regPAL1 = p.plt[1];
+    g_gdg.regPAL2 = p.plt[2];
+    g_gdg.regPAL3 = p.plt[3];
+    g_gdg.regPALGRP = p.palgrp;
+    return p;
+}
+
+/**
+ * @brief Nastaví HW scroll emulátoru.
+ * @param variant 0 = vypnutý, 1 = celý obraz o 5 řádků, 2 = okno, jinak náhodné
+ *        hodnoty všech registrů (i nesmyslné).
+ */
+static void img_set_scroll(unsigned variant)
+{
+    uint8_t r[6] = { 0, 0, 0, 0x7D, 0, 0x7D }; /* index = registr: 1 SOF1, 2 SOF2, 3 SW, 4 SSA, 5 SEA */
+    if (variant == 1) {
+        r[1] = 0x19;
+    } else if (variant == 2) {
+        r[1] = 0x28;
+        r[3] = 0x32;
+        r[4] = 0x14;
+        r[5] = 0x46;
+    } else if (variant > 2) {
+        for (int i = 1; i < 6; i++) r[i] = (uint8_t)(rnd() >> 7);
+    }
+    for (uint8_t i = 1; i < 6; i++) hwscroll_set_reg(i, r[i]);
+}
+
+/** @brief Počet případů shody obrazu na jeden režim. */
+#define IMG_CASES 40u
+
+/**
+ * @brief Plátno knihovny = plátno emulátoru v každém bodu.
+ *
+ * Emulátor kreslí framebuffer_MZ800_all_screen_rows_fill() (stejná cesta jako
+ * obraz stroje a vynucené překreslení v pauze) s čítačem řádků ustáleného
+ * snímku. Režim 640x200 má v framebufferu canvas o 2 sloupce vlevo, body
+ * 320x200 jsou dvojité. Test hlídá i to, že porovnává různorodý obraz
+ * a že se náhodný scroll opravdu zapínal.
+ */
+static void test_image_matches_emulator(void)
+{
+    static uint8_t codes[VRAM_SIM_CANVAS_H * VRAM_SIM_CANVAS_MAX_W];
+    unsigned scrolled = 0;
+
+    g_framebuffer.pixels = g_framebuffer.pixbuff[0];
+    for (unsigned i = 0; i < VRAM_SIM_CANVAS_H; i++) {
+        g_gdg.row_addr_of_row[VIDEO_BEAM_CANVAS_FIRST_ROW + i] = (uint16_t)i;
+    }
+
+    for (unsigned dmd = 0; dmd < 8; dmd++) {
+        for (unsigned n = 0; n < IMG_CASES; n++) {
+            mz800_memory_set_exvram(1);
+            img_fill_planes();
+            mz800_memory_set_exvram((n % 5) != 4);
+            g_gdg.regDMD = dmd;
+            img_set_scroll(n % 8);
+            const st_VRAM_SIM_PALETTE pal = img_random_palette();
+            memset(g_framebuffer.pixels, 0xEE, GDG_FRAMEBUFFER_PIXBUF_SIZE);
+            framebuffer_MZ800_all_screen_rows_fill();
+
+            st_VRAM_SIM_STATE state;
+            uint8_t lut[VRAM_SIM_CODE_COUNT];
+            vram_sim_capture_from_emu(&state);
+            scrolled += state.hwscroll_enabled;
+            const uint8_t enabled = state.hwscroll_enabled;
+            vram_sim_recompute_hwscroll_enabled(&state);
+            TEST_ASSERT_EQUAL_UINT8(enabled, state.hwscroll_enabled);
+            TEST_ASSERT_EQUAL_INT(1, vram_sim_render_codes(&state, VRAM_SIM_PLANE_MASK_ALL, codes, VRAM_SIM_CANVAS_MAX_W));
+            vram_sim_code_colors((uint8_t)dmd, &pal, lut);
+
+            const int hires = (dmd & 4) != 0;
+            unsigned seen = 0;
+            for (unsigned y = 0; y < VRAM_SIM_CANVAS_H; y++) {
+                const uint8_t *emu = g_framebuffer.pixels + (VIDEO_BEAM_CANVAS_FIRST_ROW + y) * VIDEO_DISPLAY_WIDTH
+                                     + VIDEO_BORDER_LEFT_WIDTH - (hires ? 2 : 0);
+                for (unsigned x = 0; x < VIDEO_CANVAS_WIDTH; x++) {
+                    const unsigned code = codes[y * VRAM_SIM_CANVAS_MAX_W + (hires ? x : x / 2)];
+                    if (emu[x] != lut[code]) {
+                        char msg[160];
+                        snprintf(msg, sizeof(msg), "DMD=%02X case=%u x=%u y=%u emu=%02X sim=%02X code=%u",
+                                 dmd, n, x, y, emu[x], lut[code], code);
+                        TEST_FAIL_MESSAGE(msg);
+                    }
+                    seen |= 1u << code;
+                }
+            }
+            TEST_ASSERT_TRUE(g_mz800_exvram_installed == 0 || (seen & (seen - 1)) != 0);
+        }
+    }
+    mz800_memory_set_exvram(1);
+    TEST_ASSERT_GREATER_THAN_UINT(8u * IMG_CASES / 4u, scrolled);
+}
+
+/**
+ * @brief Bod, dohledání bajtů a celé plátno dávají týž kód; maska vypne právě bity své roviny.
+ */
+static void test_pixel_locate_and_frame_agree(void)
+{
+    static uint8_t all[VRAM_SIM_CANVAS_H * VRAM_SIM_CANVAS_MAX_W];
+    static uint8_t one[VRAM_SIM_CANVAS_H * VRAM_SIM_CANVAS_MAX_W];
+    img_fill_planes();
+
+    for (unsigned dmd = 0; dmd < 8; dmd++) {
+        g_gdg.regDMD = dmd;
+        img_set_scroll(2);
+        st_VRAM_SIM_STATE state;
+        vram_sim_capture_from_emu(&state);
+        TEST_ASSERT_EQUAL_UINT8(1, state.hwscroll_enabled);
+        TEST_ASSERT_EQUAL_INT(1, vram_sim_render_codes(&state, VRAM_SIM_PLANE_MASK_ALL, all, VRAM_SIM_CANVAS_MAX_W));
+
+        int w, h;
+        vram_sim_canvas_dimensions(vram_sim_decode_mode((uint8_t)dmd), &w, &h);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                const int code = all[y * VRAM_SIM_CANVAS_MAX_W + x];
+                TEST_ASSERT_EQUAL_INT(code, vram_sim_get_pixel_palette_index(&state, x, y));
+                st_VRAM_PIXEL_LOC loc[VRAM_SIM_MAX_PIXEL_LOCATIONS];
+                const int n = vram_sim_locate_pixel(&state, x, y, loc);
+                int back = 0;
+                for (int i = 0; i < n; i++) {
+                    TEST_ASSERT_BITS_HIGH(1u << loc[i].plane_index, vram_sim_display_planes(&state));
+                    back |= ((state.plane_data[loc[i].plane_index][loc[i].byte_offset] >> loc[i].bit_in_byte) & 1) << i;
+                }
+                if (dmd == 7) back *= 3; /* jedna rovina v obou bitech kódu */
+                TEST_ASSERT_EQUAL_INT(code, back);
+            }
+        }
+
+        /* součet pohledů na jednotlivé roviny = celý obraz */
+        static uint8_t sum[VRAM_SIM_CANVAS_H * VRAM_SIM_CANVAS_MAX_W];
+        memset(sum, 0, sizeof(sum));
+        for (unsigned pl = 0; pl < 4; pl++) {
+            vram_sim_render_codes(&state, (uint8_t)(1u << pl), one, VRAM_SIM_CANVAS_MAX_W);
+            unsigned any = 0;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    const uint8_t c = one[y * VRAM_SIM_CANVAS_MAX_W + x];
+                    any |= c;
+                    sum[y * VRAM_SIM_CANVAS_MAX_W + x] |= c;
+                }
+            }
+            TEST_ASSERT_EQUAL_INT((vram_sim_display_planes(&state) >> pl) & 1, any != 0);
+        }
+        for (int y = 0; y < h; y++) {
+            TEST_ASSERT_EQUAL_UINT8_ARRAY(&all[y * VRAM_SIM_CANVAS_MAX_W], &sum[y * VRAM_SIM_CANVAS_MAX_W], (unsigned)w);
+        }
+    }
+}
+
+/** @brief Kód na položku palety: přímá barva mimo PALGRP, zdvojené bity v DMD 03h, MZ-700 bez palety. */
+static void test_code_palette_entry(void)
+{
+    TEST_ASSERT_EQUAL_INT(2, vram_sim_code_palette_entry(0x00, 3, 2));
+    TEST_ASSERT_EQUAL_INT(1, vram_sim_code_palette_entry(0x04, 3, 1));
+    TEST_ASSERT_EQUAL_INT(1, vram_sim_code_palette_entry(0x02, 2, 0x9));
+    TEST_ASSERT_EQUAL_INT(-1, vram_sim_code_palette_entry(0x02, 1, 0x9));
+    TEST_ASSERT_EQUAL_INT(2, vram_sim_code_palette_entry(0x03, 2, 0x9));
+    TEST_ASSERT_EQUAL_INT(-1, vram_sim_code_palette_entry(0x08, 0, 0));
+
+    st_VRAM_SIM_STATE state;
+    uint8_t out = 0x55;
+    memset(&state, 0, sizeof(state));
+    state.dmd = 0x08;
+    TEST_ASSERT_EQUAL_INT(0, vram_sim_render_codes(&state, VRAM_SIM_PLANE_MASK_ALL, &out, 1));
+    TEST_ASSERT_EQUAL_UINT8(0x55, out);
+}
+
+/* ========================================================================
  * Main runner
  * ======================================================================== */
 
@@ -812,6 +1016,9 @@ int main(int argc, char **argv)
 
     /* HW scroll a CPU přístup do nezobrazené frame */
     RUN_TEST(test_emu_cpu_scroll_only_for_displayed_frame);
+    RUN_TEST(test_image_matches_emulator);
+    RUN_TEST(test_pixel_locate_and_frame_agree);
+    RUN_TEST(test_code_palette_entry);
     RUN_TEST(test_emu_cpu_scroll_always_in_hicolor);
 
     return UNITY_END();

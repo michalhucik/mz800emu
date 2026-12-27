@@ -181,6 +181,8 @@ extern "C" ui_glimage_t *imgui_images_get_image_by_name(const char *name) { (voi
 extern "C" void mhmap_window_show_hide(void) {}
 /** @brief Přepnutí okna Character Generator, které test nelinkuje (jen příznak okna). */
 extern "C" void cg_window_toggle(void) { g_gui->showCgEditorWindow = !g_gui->showCgEditorWindow; }
+/** @brief Přepnutí okna VRAM Viewer, které test nelinkuje. */
+extern "C" void vram_viewer_window_toggle(void) { }
 
 void imgui_filechooser_prepare_config(baseui_fchooser_category_t category, IGFD::FileDialogConfig &config)
 {
@@ -798,7 +800,7 @@ static void de_scan_menu(int depth, std::vector<ImGuiID> &leaves)
 
 /**
  * @brief Nabídka Windows okna Debugger má všech 64 dřívějších položek nabídky DbgTool, Bus Map z kroku 12c
- *        a položky Character Generator a GIDE State.
+ *        a položky Character Generator, VRAM Viewer a GIDE State.
  *
  * Obsah je stejný jako nabídka Debugger hlavního okna bez první položky
  * (MZ-800 Debugger): seznamy ID listových položek se shodují.
@@ -827,8 +829,8 @@ static void test_windows_menu_items(void)
 
     char msg[128];
     snprintf(msg, sizeof(msg), "Windows has %d items, the main window Debugger menu %d", (int)win.size(), (int)top.size());
-    /* 64 dřívějších položek, Bus Map, Character Generator (Chips) a GIDE State (Storage) */
-    TEST_ASSERT_EQUAL_INT_MESSAGE(64 + 3, (int)win.size(), msg);
+    /* 64 dřívějších položek, Bus Map, Character Generator a VRAM Viewer (Chips) a GIDE State (Storage) */
+    TEST_ASSERT_EQUAL_INT_MESSAGE(64 + 4, (int)win.size(), msg);
     TEST_ASSERT_EQUAL_INT_MESSAGE((int)top.size() - 1, (int)win.size(), msg);
     for (size_t i = 0; i < win.size(); i++)
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(top[i + 1], win[i], "Windows lists the same items as the Debugger menu without its first item");

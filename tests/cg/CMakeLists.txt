@@ -40,6 +40,19 @@ mz_add_test(cg_screen
     LABELS   "standalone;debugger;cg"
 )
 
+# Pohledy okna VRAM Viewer (čistý modul nad knihovnou vram_sim a mapou textu)
+mz_add_test(vram_view
+    TYPE     STANDALONE
+    SOURCES  test_vram_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_glyph.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+    LABELS   "standalone;debugger;vram_view"
+)
+
 mz_add_test(cg_query
     TYPE     STANDALONE
     SOURCES  test_cg_query.c

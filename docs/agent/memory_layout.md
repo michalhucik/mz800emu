@@ -362,6 +362,10 @@ each region in the list says whether it is `writable`).
 `emu_mem_write_force` skips the region check but still writes through
 the current mapping.
 
+To see the MZ-800 graphics memory as a picture, also in another display
+mode than the machine uses, use `emu_vram_view_png`
+(`emulator://docs/vram`).
+
 ## Related
 
 - `emulator://memory/map` - live 16 x 4 KB banking snapshot.

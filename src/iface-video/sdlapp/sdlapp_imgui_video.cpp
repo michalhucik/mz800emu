@@ -27,6 +27,7 @@
 #include "ui-imgui/debugger/psg_audio_scope_window.h"
 #include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/debugger/cg/cg_window.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
 #include "ui-imgui/cmt/cmt_analyze_dialog.h"
 #if MZARCH == 700
 #include "ui-imgui/mz700/devices/kp80/kp80_window.h"
@@ -282,6 +283,8 @@ static gboolean sdlapp_myimgui_video_init(void)
     imgui_pcg_window_cfg_init();
     /* Volby okna Character Generator ([CG_EDITOR_UI]); bez debuggeru funkce nic nedělá. */
     imgui_cg_window_cfg_init();
+    /* Volby okna VRAM Viewer ([VRAM_VIEWER_UI]); mimo MZ-800 funkce nic nedělá. */
+    imgui_vram_viewer_window_cfg_init();
     /* Ruční měřítko UI ([UI] ui_scale_percent); do ImGui se přenese při
      * inicializaci UI, případně na začátku nejbližšího snímku. */
     ui_scale_cfg_register(g_cfgmain);

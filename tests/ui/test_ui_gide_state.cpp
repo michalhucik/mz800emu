@@ -88,6 +88,8 @@ extern "C" void dbg_ui_debugger_state_recompute(void) { }
 extern "C" void mhmap_window_show_hide(void) { }
 /** @brief Stub okna Character Generator (volá ho nabídka Debugger). */
 extern "C" void cg_window_toggle(void) { }
+/** @brief Přepnutí okna VRAM Viewer, které test nelinkuje. */
+extern "C" void vram_viewer_window_toggle(void) { }
 
 /* ================================================================
  * Pomocné funkce: karta a soubory

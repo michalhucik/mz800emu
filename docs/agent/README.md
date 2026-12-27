@@ -44,6 +44,7 @@ paragraph is the description.
 | `emulator://docs/state_revision` | `state_revision.md` |
 | `emulator://docs/coverage` | `coverage.md` |
 | `emulator://docs/pcg` | `pcg.md` |
+| `emulator://docs/vram` | `vram.md` |
 | `emulator://docs/unicard` | `unicard.md` |
 | `emulator://docs/gide` | `gide.md` |
 

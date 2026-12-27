@@ -35,6 +35,7 @@
 #include "ui-imgui/topmenu/topmenu.h"
 #include "ui-imgui/audiocap/audio_capture_ui.h"
 #include "ui-imgui/debugger/cg/cg_window.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
 
 extern "C"
 {
@@ -215,11 +216,21 @@ void imgui_global_shortcuts(void)
         };
 
         /*
-         * Virtual keyboard: Alt + K
+         * Klávesa K, jedna obsluha (Shift rozhodne):
+         *  - Alt + K = Virtual keyboard;
+         *  - Alt + Shift + K = okno VRAM Viewer (vram_viewer_window.h); mimo
+         *    MZ-800 a v sestavě bez debuggeru nedělá nic.
          */
         if (ImGui::IsKeyPressed(ImGuiKey_K, false))
         {
-            g_gui->showVirtualKeyboardWindow = !g_gui->showVirtualKeyboardWindow;
+            if (io.KeyShift)
+            {
+                vram_viewer_window_toggle();
+            }
+            else
+            {
+                g_gui->showVirtualKeyboardWindow = !g_gui->showVirtualKeyboardWindow;
+            }
         };
 
         /*

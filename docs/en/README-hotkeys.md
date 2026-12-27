@@ -159,6 +159,7 @@ window (e.g. `Alt + W` fixes aspect ratio, `Alt + Shift + W` toggles Watch).
 |----------------------------|-----------------------------------------------------------------------------|
 | `Alt + D`                  | Show / Hide MZ-800 Debugger window                                          |
 | `Alt + Shift + D`          | Show / Hide Disassembler window (range-based + export)                      |
+| `Alt + Shift + K`          | Show / Hide the VRAM Viewer window (MZ-800 only)                            |
 | `Alt + B`                  | Show / Hide Breakpoints window                                              |
 | `Alt + Shift + B`          | Show / Hide Bookmarks window (named address bookmarks)                      |
 | `Alt + V`                  | Show / Hide Variables window                                                |

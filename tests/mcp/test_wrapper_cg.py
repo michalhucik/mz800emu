@@ -122,6 +122,9 @@ async def part_b():
     r, err = await _call("emu_cg_screen_map", {"col": "8", "row": "0x2", "cols": "2", "rows": "1"})
     check(r is not None and (r.get("col"), r.get("row"), r.get("cols"), r.get("rows")) == (8, 2, 2, 1),
           f"screen_map rectangle from strings ({r or err!r})"[:200])
+    r, err = await _call("emu_vram_view_png", {"mode": "0x02", "palette": "custom", "plt": ["0x0", 9, "0Ah", 15], "plane_mask": "%0011"})
+    check(r is not None and (r.get("mode"), r.get("plt"), r.get("plane_mask")) == (2, [0, 9, 10, 15], 3),
+          f"vram_view_png mode '0x02', plt with strings, plane_mask '%0011' ({r or err!r})"[:200])
     r, err = await _call("emu_cg_chars_read", {"codes": ["4A"]})
     check(r is None and "4A" in err, f"'4A' (hex without prefix) is an error naming it ({err[:120]!r})")
 
@@ -151,6 +154,10 @@ async def part_d():
         check(t is not None and t.inputSchema.get("additionalProperties") is False
               and "emulator://docs/cg" in (t.description or ""),
               f"{name} is listed with additionalProperties false and a link to emulator://docs/cg")
+    t = tools.get("emu_vram_view_png")
+    check(t is not None and t.inputSchema.get("additionalProperties") is False
+          and "emulator://docs/vram" in (t.description or ""),
+          "emu_vram_view_png is listed with additionalProperties false and a link to emulator://docs/vram")
     r, err = await _call("emu_cg_sheet_png", {"colour": "red"})
     check(r is None and "colour" in err, f"unknown argument is an error naming it ({err[:120]!r})")
 

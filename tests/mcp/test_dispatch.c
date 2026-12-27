@@ -188,8 +188,9 @@
  * cmd_map[]) = 264 + 1 = 265.
  * Quick Disk doplnil qd_dir, qd_save_as a qd_new_image (na KONEC cmd_map[])
  * = 265 + 3 = 268.
+ * Obraz VRAM MZ-800 jako PNG doplnil vram_view_png (na KONEC cmd_map[]) = 268 + 1 = 269.
  */
-#define MCP_EXPECTED_CMD_COUNT 268
+#define MCP_EXPECTED_CMD_COUNT 269
 
 
 /* ====================================================================== */
@@ -11887,6 +11888,129 @@ void test_cg_sheet_png(void) {
     mcp_dispatch_set_cg_hook(NULL);
 }
 
+/**
+ * @brief vram_view_png: výchozí pohled podle stroje, vlastní režim a paleta, upozornění, registry stroje.
+ *
+ * Roviny ze stubu nesou 5Ah ^ offset, registry `obs_gdg`; obraz sám ověřuje test_vram_view.py.
+ */
+void test_vram_view_png(void) {
+    JsonParser *p;
+    JsonObject *o;
+    en_MCP_DISPATCH_RESULT rc;
+    dispatch_stub_reset();
+    g_stub_state.obs_gdg.regDMD = 0;
+    g_stub_state.obs_gdg.regPAL1 = 6;
+    g_stub_state.obs_gdg.regBOR = 5;
+    _pw_request("{\"type\":\"request\",\"req_id\":60,\"cmd\":\"vram_view_png\"}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(1, g_stub_state.obs_calls); /* roviny i registry z jednoho čtení */
+    TEST_ASSERT_EQUAL_STRING("png", json_object_get_string_member(d, "format"));
+    TEST_ASSERT_EQUAL_INT(640, json_object_get_int_member(d, "width"));
+    TEST_ASSERT_EQUAL_INT(400, json_object_get_int_member(d, "height"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "data_b64"));
+    TEST_ASSERT_EQUAL_STRING("screen", json_object_get_string_member(d, "view"));
+    TEST_ASSERT_EQUAL_INT(0, json_object_get_int_member(d, "dmd"));
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(d, "mode_from_machine"));
+    TEST_ASSERT_EQUAL_INT(3, json_object_get_int_member(d, "planes_used"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "warning"));
+    JsonObject *pal = json_object_get_object_member(d, "palette");
+    TEST_ASSERT_EQUAL_STRING("machine", json_object_get_string_member(pal, "source"));
+    TEST_ASSERT_EQUAL_INT(6, json_array_get_int_element(json_object_get_array_member(pal, "plt"), 1));
+    JsonObject *m = json_object_get_object_member(d, "machine");
+    TEST_ASSERT_EQUAL_INT(5, json_object_get_int_member(m, "border"));
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(m, "vram_extension"));
+    JsonObject *t = json_array_get_object_element(json_object_get_array_member(d, "tiles"), 0);
+    TEST_ASSERT_EQUAL_INT(320, json_object_get_int_member(t, "dots_w"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(t, "dot_w"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(t, "dot_h"));
+    g_object_unref(p);
+
+    /* vlastní režim bez rozšíření VRAM; z palety jen PALGRP, zbytek podle stroje */
+    g_stub_state.obs_no_exvram = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":61,\"cmd\":\"vram_view_png\",\"data\":{\"mode\":2,\"palette\":\"custom\","
+                "\"palgrp\":3,\"scale\":2,\"want_data\":false}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(1280, json_object_get_int_member(d, "width"));
+    TEST_ASSERT_EQUAL_INT(800, json_object_get_int_member(d, "height"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "data_b64"));
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(d, "mode_from_machine"));
+    TEST_ASSERT_EQUAL_STRING("320x200 16-color", json_object_get_string_member(d, "mode_name"));
+    pal = json_object_get_object_member(d, "palette");
+    TEST_ASSERT_EQUAL_INT(3, json_object_get_int_member(pal, "palgrp"));
+    TEST_ASSERT_EQUAL_INT(6, json_array_get_int_element(json_object_get_array_member(pal, "plt"), 1));
+    TEST_ASSERT_NOT_NULL(strstr(json_object_get_string_member(d, "warning"), "planes III and IV are not installed"));
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(json_object_get_object_member(d, "machine"), "vram_extension"));
+    g_object_unref(p);
+
+    /* roviny: čtyři dlaždice se jmény, paleta se nepoužije */
+    _pw_request("{\"type\":\"request\",\"req_id\":62,\"cmd\":\"vram_view_png\",\"data\":{\"view\":\"planes\",\"palette\":\"gray\"}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    d = json_object_get_object_member(o, "data");
+    JsonArray *tiles = json_object_get_array_member(d, "tiles");
+    TEST_ASSERT_EQUAL_INT(4, json_array_get_length(tiles));
+    TEST_ASSERT_EQUAL_STRING("IV", json_object_get_string_member(json_array_get_object_element(tiles, 3), "plane_name"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "palette"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "dmd"));
+    TEST_ASSERT_NOT_NULL(strstr(json_object_get_string_member(d, "warning"), "'palette' has no effect"));
+    g_object_unref(p);
+
+    /* odpojené roviny III a IV se kreslí jako 0FFh: obraz roviny III nezávisí na obsahu, roviny II ano */
+    static const char *const raw[2] = {
+        "{\"type\":\"request\",\"req_id\":64,\"cmd\":\"vram_view_png\",\"data\":{\"view\":\"raw\",\"raw_plane\":2,\"raw_width\":128}}",
+        "{\"type\":\"request\",\"req_id\":65,\"cmd\":\"vram_view_png\",\"data\":{\"view\":\"raw\",\"raw_plane\":1,\"raw_width\":128}}"};
+    guint8 *white = g_malloc(1024 * 64 * 4);
+    memset(white, 0xF0, 1024 * 64 * 4); /* barva 15 je ve stubu 0F0F0F0h */
+    for (int i = 0; i < 1024 * 64; i++) white[4 * i + 3] = 0xFF;
+    gchar *sha = g_compute_checksum_for_data(G_CHECKSUM_SHA256, white, 1024 * 64 * 4);
+    g_free(white);
+    for (int i = 0; i < 2; i++) {
+        _pw_request(raw[i], &p, &o, &rc);
+        TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+        d = json_object_get_object_member(o, "data");
+        TEST_ASSERT_EQUAL_INT(1024, json_object_get_int_member(d, "width"));
+        TEST_ASSERT_EQUAL_INT(64, json_object_get_int_member(d, "height"));
+        TEST_ASSERT_EQUAL(i == 0, strcmp(sha, json_object_get_string_member(d, "image_sha256")) == 0);
+        g_object_unref(p);
+    }
+    g_free(sha);
+}
+
+/** @brief vram_view_png: chyby parametrů přijdou před čtením stavu a jmenují parametr. */
+void test_vram_view_png_errors(void) {
+    static const struct { const char *data, *msg; } bad[] = {
+        {"{\"view\":\"Screen\"}", "Invalid parameters: 'view' must be 'screen', 'frames', 'planes' or 'raw'"},
+        {"{\"mode\":16}", "Invalid parameters: 'mode' must be 0 to 15"},
+        {"{\"scroll\":\"on\"}", "Invalid parameters: 'scroll' must be 'machine' or 'off'"},
+        {"{\"plane_mask\":16}", "Invalid parameters: 'plane_mask' must be 0 to 15"},
+        {"{\"palette\":\"x\"}", "Invalid parameters: 'palette' must be 'machine', 'custom', 'identity', 'basic' or 'gray'"},
+        {"{\"palette\":\"custom\",\"plt\":[1,2,3]}", "Invalid parameters: 'plt' must be an array of 4 integers 0 to 15"},
+        {"{\"palette\":\"custom\",\"plt\":[1,2,3,16]}", "Invalid parameters: 'plt' must be an array of 4 integers 0 to 15"},
+        {"{\"palette\":\"custom\",\"plt\":[1,2,3,\"4\"]}", "Invalid parameters: 'plt' must be an array of 4 integers 0 to 15"},
+        {"{\"palette\":\"custom\",\"palgrp\":4}", "Invalid parameters: 'palgrp' must be 0 to 3"},
+        {"{\"plt\":[0,1,2,3]}", "Invalid parameters: 'plt' and 'palgrp' need 'palette' = 'custom'"},
+        {"{\"raw_plane\":4}", "Invalid parameters: 'raw_plane' must be 0 to 3"},
+        {"{\"raw_width\":7}", "Invalid parameters: 'raw_width' must be 8 to 128"},
+        {"{\"scale\":5}", "Invalid parameters: 'scale' must be 1 to 4"},
+        {"{\"want_data\":1}", "Invalid parameters: 'want_data' must be a boolean"},
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(bad); i++) {
+        char line[256];
+        JsonParser *p;
+        JsonObject *o;
+        en_MCP_DISPATCH_RESULT rc;
+        dispatch_stub_reset();
+        g_snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":63,\"cmd\":\"vram_view_png\",\"data\":%s}", bad[i].data);
+        _pw_request(line, &p, &o, &rc);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_INVALID_PARAMS, rc, bad[i].data);
+        TEST_ASSERT_EQUAL_STRING(bad[i].msg, json_object_get_string_member(o, "error"));
+        TEST_ASSERT_EQUAL_INT(0, g_stub_state.call_count);
+        g_object_unref(p);
+    }
+}
+
 /** @brief cg_screen_map: text, buňky, obraz, bez textu na obrazovce; obdélník mimo 40 x 25. */
 void test_cg_screen_map(void) {
     _cg_setup();
@@ -13005,6 +13129,8 @@ int main(void) {
     RUN_TEST(test_cg_chars_read_params);
     RUN_TEST(test_cg_sheet_png);
     RUN_TEST(test_cg_screen_map);
+    RUN_TEST(test_vram_view_png);
+    RUN_TEST(test_vram_view_png_errors);
     RUN_TEST(test_cg_result_texts);
     RUN_TEST(test_cg_chars_write_params);
     RUN_TEST(test_cg_chars_write_batch);

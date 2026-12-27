@@ -43,6 +43,7 @@
 #if (MZARCH == 800) || (MZARCH == 1500) || (MZARCH == 700)
 #include "ui-imgui/debugger/heatmap/mhmap_window.h"
 #include "ui-imgui/debugger/cg/cg_window.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
 #endif
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -611,6 +612,13 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
             if (ImGui::MenuItem(_L("Character Generator##menu_cg_editor"), "Alt+X", g_gui->showCgEditorWindow))
             {
                 cg_window_toggle(); /* zavření = zavření křížkem */
+            };
+#endif
+#if (MZARCH == 800) && defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
+            /* VRAM Viewer: grafická VRAM MZ-800 (vram_viewer_window.h). */
+            if (ImGui::MenuItem(_L("VRAM Viewer##menu_vram_viewer"), "Alt+Shift+K", g_gui->showVramViewerWindow))
+            {
+                vram_viewer_window_toggle();
             };
 #endif
 

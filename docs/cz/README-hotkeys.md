@@ -156,6 +156,7 @@ poměr stran, `Alt + Shift + W` přepne okno Watch).
 |----------------------------|-----------------------------------------------------------------------------|
 | `Alt + D`                  | Zobrazit / Skrýt okno MZ-800 Debuggeru                                      |
 | `Alt + Shift + D`          | Zobrazit / Skrýt okno Disassembler (range-based + export)                   |
+| `Alt + Shift + K`          | Zobrazit / Skrýt okno VRAM Viewer (jen MZ-800)                              |
 | `Alt + B`                  | Zobrazit / Skrýt okno Breakpoints                                           |
 | `Alt + Shift + B`          | Zobrazit / Skrýt okno Bookmarks (pojmenované adresové záložky)              |
 | `Alt + V`                  | Zobrazit / Skrýt okno Variables                                             |

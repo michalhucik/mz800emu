@@ -93,6 +93,7 @@
 #include "memory/memory.h"
 #if MZARCH == 800
 #include "mzarch/mz800/gdg/mz800_gdg.h"
+#include "mzarch/mz800/gdg/mz800_gdg_mirror.h"
 #elif MZARCH == 1500
 #include "mzarch/mz1500/gdg/mz1500_gdg.h"
 #elif MZARCH == 700
@@ -2163,8 +2164,8 @@ static void dbgapi_observe_read_window ( st_DBGAPI_OBSERVE_WINDOW *w )
  * @brief Vyplní výsledek DBGAPI_CMD_STATE_OBSERVE.
  *
  * Registry a příznaky (dbgapi_cpu_panel_fill()), stav běhu, číslo běhu,
- * čas, okna paměti, vyžádané hashe částí stavu (state_hash_part())
- * a mapu paměti, vše v jednom volání v emu vlákně, tedy z jednoho
+ * čas, okna paměti, vyžádané hashe částí stavu (state_hash_part()),
+ * mapu paměti a na MZ-800 registry GDG, vše v jednom volání v emu vlákně, tedy z jednoho
  * okamžiku emulace. Nic se nezapisuje.
  *
  * @param p Parametr odesílatele.
@@ -2227,6 +2228,9 @@ static bool dbgapi_state_observe_fill ( st_DBGAPI_STATE_OBSERVE_PARAM *p )
             p->page_kind[ page ] = (uint8_t) memmap_query ( page );
         };
     };
+#if MZARCH == 800
+    if ( p->gdg_mirror ) gdg_mirror_snapshot ( (st_GDG_MIRROR_MZ800 *) p->gdg_mirror );
+#endif
     return true;
 }
 

@@ -243,6 +243,7 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_cg_window_get` | no | Only with the emulator window: state of the Character Generator window (source, view, selection, options, undo, dialog) |
 | `emu_cg_window_set` | no | Only with the emulator window: opens, closes or sets the Character Generator window (all or nothing) |
 | `emu_cg_window_action` | **YES** | Only with the emulator window: actions of the Character Generator window (edits of the selection, undo, Restore from CG-ROM, saving and loading characters, export, CG-ROM actions) |
+| `emu_vram_view_png` | no | MZ-800: the graphics memory as a PNG picture, also in another display mode or palette than the machine uses |
 
 ## Sensitive operations
 
@@ -5068,6 +5069,31 @@ the past of the step-back history an action that writes is refused. Every
 action response has `action`, `opened`, the output of the action and
 `state`. Option values, error texts and recipes are in
 `emulator://docs/cg`.
+
+## MZ-800 VRAM picture
+
+### `emu_vram_view_png`
+
+The graphics memory as a PNG picture with the same views as the VRAM
+Viewer window. It only reads, does not need the emulator window and does
+not depend on the settings of the VRAM Viewer window. MZ-800 only; the
+other machines return the error `VRAM view tools are not available on
+this platform (MZ-800 only)`.
+
+Args: `view` (`screen` default, `frames`, `planes`, `raw`), `mode` (DMD 0
+to 15 instead of the mode of the machine), `scroll` (`machine`, `off`),
+`plane_mask` (drawn planes, bit 0 = I), `palette` (`machine`, `custom`,
+`identity`, `basic`, `gray`), `plt` (4 colours) and `palgrp` for the
+custom palette, `raw_plane` (0 to 3) and `raw_width` (8 to 128 bytes) for
+the `raw` view, `scale` (1 to 4), `path`, `want_data`. Output: the picture
+(`width`, `height`, `image_sha256`, `data_b64` or `path`), the mode and
+palette used, `tiles` (position of the parts of the picture), `machine`
+(registers of the machine), `running`, `frame` and possibly `warning`.
+
+Planes and registers come from one moment. The picture is a steady state:
+register changes in the middle of a frame and the border show only in a
+screenshot. A detailed description for the client is in
+`emulator://docs/vram`.
 
 ## Related
 

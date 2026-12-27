@@ -287,5 +287,6 @@ PCG mód zapnutý - bez něj GDG PCG overlay ignoruje.
 | Surová data VRAM, CGROM, PCG bank | **Memory Map** (regiony) |
 | Všechny znaky PCG v barvách obrazovky (MZ-1500) | **PCG Editor**, viz [pcg-editor.md](pcg-editor.md) |
 | Znaky CG-RAM, CG-ROM a PCG-700, srovnání s CG-ROM | **Character Generator**, viz [character-generator.md](character-generator.md) |
+| Obraz VRAM MZ-800, režimy, rámce a roviny, bajty bodu | **VRAM Viewer**, viz [vram-viewer.md](vram-viewer.md) |
 | Per-řádek timing měření (frame analysis) | **Measuring GDG** (jiné okno, jiný účel) |
 | Periodické přerušení odvozené z GDG tempo signálu | **CTC State** (kanál CTC2) |

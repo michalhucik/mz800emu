@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 13:56+0100\n"
+"POT-Creation-Date: 2026-12-27 20:08+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -37,11 +37,11 @@ msgid "Open Files"
 msgstr "ファイルを開く"
 
 #: src/baseui/baseui_filechooser.c:115
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:680
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:687
 msgid "Untitled File Chooser"
 msgstr "ファイル選択"
 
-#: src/emulator/audio.c:260
+#: src/emulator/audio.c:261
 msgid "Audio volume settings:"
 msgstr "オーディオ音量設定:"
 
@@ -66,24 +66,24 @@ msgstr ""
 "アドレス = 0x%04x\n"
 "命令 = '%s'\n"
 
-#: src/emulator/emulator.c:585 src/ui-imgui/videorec/videorec_menu.cpp:143
+#: src/emulator/emulator.c:586 src/ui-imgui/videorec/videorec_menu.cpp:143
 msgid "PAUSED"
 msgstr "一時停止"
 
-#: src/emulator/emulator.c:588 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:589 src/ui-imgui/overlay/overlay.cpp:777
 msgid "Max speed"
 msgstr "最高速度"
 
-#: src/emulator/emulator.c:591 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:592 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "カスタム速度"
 
-#: src/emulator/emulator.c:593
+#: src/emulator/emulator.c:594
 msgid "Normal speed"
 msgstr "通常速度"
 
-#: src/emulator/emulator.c:599
+#: src/emulator/emulator.c:600
 msgid "MUTED"
 msgstr "ミュート中"
 
@@ -101,7 +101,7 @@ msgstr ""
 "ファイルを参照しています。続けるにはイメージを挿入し直してください。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1243
-#: src/emulator/hw-generic/qdisk/qdisk.c:3822
+#: src/emulator/hw-generic/qdisk/qdisk.c:3934
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -119,7 +119,7 @@ msgstr ""
 "そちらが書き込める状態です。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1265
-#: src/emulator/hw-generic/qdisk/qdisk.c:3832
+#: src/emulator/hw-generic/qdisk/qdisk.c:3944
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "イメージは保存されませんでした: 別のメディアがそのファイルに書き込んでいま"
@@ -229,12 +229,12 @@ msgstr "ファイルに書き込めません"
 msgid "unknown error"
 msgstr "不明なエラー"
 
-#: src/emulator/hw-generic/gide/gide_request.c:39
+#: src/emulator/hw-generic/gide/gide_request.c:40
 #, c-format
 msgid "GIDE HDD%d: the disk image '%s' cannot be used: %s"
 msgstr "GIDE HDD%d: ディスクイメージ '%s' は使用できません: %s"
 
-#: src/emulator/hw-generic/ide8/ide8.c:413
+#: src/emulator/hw-generic/ide8/ide8.c:414
 #: src/emulator/hw-generic/ide8/ide8_request.c:23
 #, c-format
 msgid ""
@@ -244,7 +244,7 @@ msgstr ""
 "IDE8 HDD%d: ディスクイメージ '%s' を開けません。ディスクは切断されたままで"
 "す。"
 
-#: src/emulator/hw-generic/ide8/ide8.c:414
+#: src/emulator/hw-generic/ide8/ide8.c:415
 #, c-format
 msgid ""
 "IDE8 HDD%d: the disk image '%s' does not exist. The disk stays disconnected; "
@@ -253,15 +253,20 @@ msgstr ""
 "IDE8 HDD%d: ディスクイメージ '%s' は存在しません。ディスクは切断されたままで"
 "す。HWとデバイス > IDE8 で接続すると、新しい空のイメージが作成されます。"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1570
+#: src/emulator/hw-generic/qdisk/qdisk.c:441
+#, c-format
+msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
+msgstr "仮想 Quick Disk のファイルを '%s' として保存できません: %s"
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1697
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQDイメージを作成"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1573
+#: src/emulator/hw-generic/qdisk/qdisk.c:1700
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3632
+#: src/emulator/hw-generic/qdisk/qdisk.c:3744
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -287,11 +292,6 @@ msgstr "最後のブロックはトラックの終端を越えていたため、
 #, c-format
 msgid "%u non-zero bytes outside blocks were left out."
 msgstr "ブロック外の非ゼロバイト%u個は省略されました。"
-
-#: src/emulator/hw-generic/qdisk/qdisk.c:441
-#, c-format
-msgid "Can't save the file on the virtual Quick Disk as '%s': %s"
-msgstr "仮想 Quick Disk のファイルを '%s' として保存できません: %s"
 
 #: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The blocks of the copy differ from the blocks of the image."
@@ -333,7 +333,7 @@ msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr ""
 "RAMディスクは変更されませんでした: バックアップファイルを読み取れません。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:1114
+#: src/emulator/hw-generic/unicard/unicard.c:1115
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
@@ -345,7 +345,7 @@ msgstr ""
 "ファイルを書き込み可能にする (または保存せずに取り出す) と、MZ をリセットした"
 "ときにカードが自身の Quick Disk イメージを挿入します。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:2824
+#: src/emulator/hw-generic/unicard/unicard.c:2825
 msgid "Select SD root directory for Unicard"
 msgstr "UnicardのSDルートディレクトリを選択"
 
@@ -413,7 +413,7 @@ msgstr "ユーザー定義ROM"
 msgid "The file %s is not a complete MZF program."
 msgstr "ファイル %s は完全なMZFプログラムではありません。"
 
-#: src/emulator/replay.c:1920
+#: src/emulator/replay.c:1977
 #, c-format
 msgid ""
 "The image of %s is too large to be stored in the input recording. Playback "
@@ -425,7 +425,7 @@ msgstr ""
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:112
 #: src/emulator/snapshot/handlers/snap_gide.c:379
-#: src/emulator/snapshot/handlers/snap_ide8.c:273
+#: src/emulator/snapshot/handlers/snap_ide8.c:274
 #: src/emulator/snapshot/handlers/snap_qdisk.c:174
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:426
@@ -452,12 +452,12 @@ msgstr "GIDE HDD%d: %s (現在: %s)"
 msgid "GIDE card: not connected in the snapshot, it was disconnected"
 msgstr "GIDEカード: スナップショットでは接続されていないため、切断されました"
 
-#: src/emulator/snapshot/handlers/snap_ide8.c:278
+#: src/emulator/snapshot/handlers/snap_ide8.c:279
 #, c-format
 msgid "IDE8 HDD%d: %s (%s was disconnected)"
 msgstr "IDE8 HDD%d: %s (%s は切断されました)"
 
-#: src/emulator/snapshot/handlers/snap_ide8.c:283
+#: src/emulator/snapshot/handlers/snap_ide8.c:284
 #, c-format
 msgid "IDE8 HDD%d: %s (now: %s)"
 msgstr "IDE8 HDD%d: %s (現在: %s)"
@@ -505,7 +505,7 @@ msgid "Custom pulses..."
 msgstr "カスタムパルス..."
 
 #: src/ui/cmt/UiCmt.cpp:36 src/ui-imgui/cmt/cmt_view.cpp:159
-#: src/ui-imgui/cmt/cmt_window.cpp:1220
+#: src/ui-imgui/cmt/cmt_window.cpp:1221
 msgid "Custom pulses"
 msgstr "カスタムパルス"
 
@@ -641,8 +641,8 @@ msgid "See the GNU General Public License, version 3 or later for details."
 msgstr "詳細はGNU General Public License バージョン3以降をご覧ください。"
 
 #: src/ui-imgui/about_window.cpp:796 src/ui-imgui/dsk/dsk_create_window.cpp:100
-#: src/ui-imgui/overlay/overlay.cpp:913 src/ui-imgui/overlay/overlay.cpp:915
-#: src/ui-imgui/overlay/overlay.cpp:978 src/ui-imgui/overlay/overlay.cpp:1113
+#: src/ui-imgui/overlay/overlay.cpp:910 src/ui-imgui/overlay/overlay.cpp:912
+#: src/ui-imgui/overlay/overlay.cpp:975 src/ui-imgui/overlay/overlay.cpp:1110
 #: src/ui-imgui/version_check/imgui_version_check.cpp:405
 msgid "Close"
 msgstr "閉じる"
@@ -941,7 +941,7 @@ msgstr "オーディオをキャプチャ でキャプチャを開始/停止し�
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1213
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1277
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
-#: src/ui-imgui/cmt/cmt_window.cpp:3743 src/ui-imgui/cmt/ImGuiCmt.cpp:209
+#: src/ui-imgui/cmt/cmt_window.cpp:3744 src/ui-imgui/cmt/ImGuiCmt.cpp:209
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:200
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
@@ -1185,7 +1185,7 @@ msgstr "不明な信号"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:942
 #: src/ui-imgui/cmt/cmt_check_window.cpp:263
-#: src/ui-imgui/cmt/cmt_window.cpp:828 src/ui-imgui/cmt/cmt_window.cpp:834
+#: src/ui-imgui/cmt/cmt_window.cpp:829 src/ui-imgui/cmt/cmt_window.cpp:835
 msgid "(no name)"
 msgstr "(名前なし)"
 
@@ -1202,7 +1202,7 @@ msgid "Body error"
 msgstr "本体エラー"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:972
-#: src/ui-imgui/cmt/cmt_window.cpp:2701
+#: src/ui-imgui/cmt/cmt_window.cpp:2702
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1698
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1371
@@ -1224,9 +1224,9 @@ msgid "Name"
 msgstr "名前"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:973
-#: src/ui-imgui/cmt/cmt_window.cpp:2702 src/ui-imgui/cmt/cmt_window.cpp:4308
-#: src/ui-imgui/cmt/cmt_window.cpp:4327 src/ui-imgui/cmt/cmt_window.cpp:4334
-#: src/ui-imgui/cmt/cmt_window.cpp:4342
+#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4309
+#: src/ui-imgui/cmt/cmt_window.cpp:4328 src/ui-imgui/cmt/cmt_window.cpp:4335
+#: src/ui-imgui/cmt/cmt_window.cpp:4343
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:664
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
@@ -1258,7 +1258,7 @@ msgid "Start"
 msgstr "開始"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:977
-#: src/ui-imgui/cmt/cmt_window.cpp:2703 src/ui-imgui/cmt/cmt_window.cpp:4309
+#: src/ui-imgui/cmt/cmt_window.cpp:2704 src/ui-imgui/cmt/cmt_window.cpp:4310
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
@@ -1336,9 +1336,9 @@ msgstr "リプレイの記録中または再生中はテープを編集できま
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:2504
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:486
-#: src/ui-imgui/cmt/cmt_window.cpp:3014 src/ui-imgui/cmt/cmt_window.cpp:3422
-#: src/ui-imgui/cmt/cmt_window.cpp:3531 src/ui-imgui/cmt/cmt_window.cpp:3709
-#: src/ui-imgui/cmt/cmt_window.cpp:4056 src/ui-imgui/cmt/cmt_window.cpp:4613
+#: src/ui-imgui/cmt/cmt_window.cpp:3015 src/ui-imgui/cmt/cmt_window.cpp:3423
+#: src/ui-imgui/cmt/cmt_window.cpp:3532 src/ui-imgui/cmt/cmt_window.cpp:3710
+#: src/ui-imgui/cmt/cmt_window.cpp:4057 src/ui-imgui/cmt/cmt_window.cpp:4614
 msgid "The tape changed; the action was cancelled."
 msgstr "テープが変更されたため、操作をキャンセルしました。"
 
@@ -1548,8 +1548,8 @@ msgid "(current)"
 msgstr "(現在)"
 
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:551
-#: src/ui-imgui/cmt/cmt_window.cpp:2706 src/ui-imgui/cmt/cmt_window.cpp:4315
-#: src/ui-imgui/cmt/cmt_window.cpp:4343
+#: src/ui-imgui/cmt/cmt_window.cpp:2707 src/ui-imgui/cmt/cmt_window.cpp:4316
+#: src/ui-imgui/cmt/cmt_window.cpp:4344
 #: src/ui-imgui/overlay/overlay_actions.cpp:1223
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:269
 #: src/ui-imgui/topmenu/menu_speed.cpp:27
@@ -1684,8 +1684,8 @@ msgid "Truncate"
 msgstr "切り詰め"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:459
-#: src/ui-imgui/cmt/cmt_window.cpp:4772
-#: src/ui-imgui/devices/media_exit_dialog.cpp:622
+#: src/ui-imgui/cmt/cmt_window.cpp:4773
+#: src/ui-imgui/devices/media_exit_dialog.cpp:623
 msgid "Save as..."
 msgstr "名前を付けて保存..."
 
@@ -1713,9 +1713,9 @@ msgstr "ブロック %d"
 
 #: src/ui-imgui/cmt/cmt_check_window.cpp:333
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:316
-#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1770
-#: src/ui-imgui/cmt/cmt_window.cpp:1789 src/ui-imgui/cmt/cmt_window.cpp:1995
-#: src/ui-imgui/cmt/cmt_window.cpp:2221
+#: src/ui-imgui/cmt/cmt_window.cpp:872 src/ui-imgui/cmt/cmt_window.cpp:1771
+#: src/ui-imgui/cmt/cmt_window.cpp:1790 src/ui-imgui/cmt/cmt_window.cpp:1996
+#: src/ui-imgui/cmt/cmt_window.cpp:2222
 #: src/ui-imgui/overlay/overlay_actions.cpp:277
 #: src/ui-imgui/overlay/overlay_actions.cpp:298
 #: src/ui-imgui/overlay/overlay_actions.cpp:312
@@ -1807,8 +1807,8 @@ msgstr "開くCMTファイルを選択"
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1162
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_view.cpp:392 src/ui-imgui/cmt/cmt_view.cpp:401
-#: src/ui-imgui/cmt/cmt_window.cpp:2059 src/ui-imgui/cmt/cmt_window.cpp:4280
-#: src/ui-imgui/cmt/cmt_window.cpp:4684
+#: src/ui-imgui/cmt/cmt_window.cpp:2060 src/ui-imgui/cmt/cmt_window.cpp:4281
+#: src/ui-imgui/cmt/cmt_window.cpp:4685
 msgid "(new tape)"
 msgstr "(新しいテープ)"
 
@@ -1826,7 +1826,7 @@ msgid "Discard recording"
 msgstr "録音を破棄"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1215
-#: src/ui-imgui/cmt/cmt_window.cpp:2404
+#: src/ui-imgui/cmt/cmt_window.cpp:2405
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:758
 msgid "Stop recording"
 msgstr "録音を停止"
@@ -1892,7 +1892,7 @@ msgstr "ダイレクト保存: オフ (ROMのSAVEには録音が必要)"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1547
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:681
-#: src/ui-imgui/cmt/cmt_window.cpp:3783
+#: src/ui-imgui/cmt/cmt_window.cpp:3784
 msgid "The tape state changed; the action was cancelled."
 msgstr "テープの状態が変更されたため、操作をキャンセルしました。"
 
@@ -1924,8 +1924,8 @@ msgstr "別のインポートがまだ実行中です。"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1910
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1949
-#: src/ui-imgui/cmt/cmt_window.cpp:1739 src/ui-imgui/cmt/cmt_window.cpp:2926
-#: src/ui-imgui/cmt/cmt_window.cpp:2942
+#: src/ui-imgui/cmt/cmt_window.cpp:1740 src/ui-imgui/cmt/cmt_window.cpp:2927
+#: src/ui-imgui/cmt/cmt_window.cpp:2943
 msgid "Not available while an input replay is played."
 msgstr "リプレイの再生中は使用できません。"
 
@@ -2135,7 +2135,7 @@ msgstr "BASICデータ"
 msgid "CP/M file"
 msgstr "CP/Mファイル"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2762
+#: src/ui-imgui/cmt/cmt_view.cpp:174 src/ui-imgui/cmt/cmt_window.cpp:2763
 msgid "Not decoded"
 msgstr "未デコード"
 
@@ -2143,12 +2143,12 @@ msgstr "未デコード"
 msgid "Unsaved"
 msgstr "未保存"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2762
+#: src/ui-imgui/cmt/cmt_view.cpp:176 src/ui-imgui/cmt/cmt_window.cpp:2763
 msgid "Cannot play"
 msgstr "再生不可"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:823
-#: src/ui-imgui/cmt/cmt_window.cpp:830
+#: src/ui-imgui/cmt/cmt_view.cpp:177 src/ui-imgui/cmt/cmt_window.cpp:824
+#: src/ui-imgui/cmt/cmt_window.cpp:831
 msgid "Control block"
 msgstr "制御ブロック"
 
@@ -2204,7 +2204,7 @@ msgid "ROM SAVE stored \"%s\" (%u bytes) as tape block %d."
 msgstr "ROMのSAVEで \"%s\" (%uバイト) をテープブロック %d として保存しました。"
 
 #: src/ui-imgui/cmt/cmt_view.cpp:726 src/ui-imgui/cmt/cmt_view.cpp:1399
-#: src/ui-imgui/cmt/cmt_window.cpp:2761
+#: src/ui-imgui/cmt/cmt_window.cpp:2762
 #, c-format
 msgid "Loop start x%u"
 msgstr "ループ開始 x%u"
@@ -2227,7 +2227,7 @@ msgid "Jump"
 msgstr "ジャンプ"
 
 #: src/ui-imgui/cmt/cmt_view.cpp:737 src/ui-imgui/cmt/cmt_view.cpp:738
-#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2762
+#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:2763
 msgid "Stop the tape"
 msgstr "テープ停止"
 
@@ -2251,34 +2251,34 @@ msgstr "WAV録音"
 msgid "Raw recording"
 msgstr "生の録音"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:757 src/ui-imgui/cmt/cmt_window.cpp:1207
-#: src/ui-imgui/cmt/cmt_window.cpp:2085 src/ui-imgui/cmt/cmt_window.cpp:4279
+#: src/ui-imgui/cmt/cmt_window.cpp:758 src/ui-imgui/cmt/cmt_window.cpp:1208
+#: src/ui-imgui/cmt/cmt_window.cpp:2086 src/ui-imgui/cmt/cmt_window.cpp:4280
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:696
 msgid "No tape"
 msgstr "テープなし"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:758
+#: src/ui-imgui/cmt/cmt_window.cpp:759
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 msgid "Stopped"
 msgstr "停止中"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:759
+#: src/ui-imgui/cmt/cmt_window.cpp:760
 #: src/ui-imgui/topmenu/replay_window.cpp:471
 msgid "Playing"
 msgstr "再生中"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:760
+#: src/ui-imgui/cmt/cmt_window.cpp:761
 msgid "Waiting for motor"
 msgstr "モーター待ち"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:761
+#: src/ui-imgui/cmt/cmt_window.cpp:762
 #: src/ui-imgui/debugger/debugger_window.cpp:336
-#: src/ui-imgui/overlay/overlay.cpp:970
+#: src/ui-imgui/overlay/overlay.cpp:967
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
 msgstr "一時停止中"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:762
+#: src/ui-imgui/cmt/cmt_window.cpp:763
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:608
@@ -2286,40 +2286,40 @@ msgstr "一時停止中"
 msgid "Recording"
 msgstr "録音中"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:764
+#: src/ui-imgui/cmt/cmt_window.cpp:765
 msgid "Direct load"
 msgstr "ダイレクト読み込み"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:829
+#: src/ui-imgui/cmt/cmt_window.cpp:830
 msgid "ZX header"
 msgstr "ZXヘッダー"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:869 src/ui-imgui/cmt/cmt_window.cpp:890
-#: src/ui-imgui/cmt/cmt_window.cpp:896 src/ui-imgui/cmt/cmt_window.cpp:1171
+#: src/ui-imgui/cmt/cmt_window.cpp:870 src/ui-imgui/cmt/cmt_window.cpp:891
+#: src/ui-imgui/cmt/cmt_window.cpp:897 src/ui-imgui/cmt/cmt_window.cpp:1172
 msgid "Elapsed"
 msgstr "経過"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:871 src/ui-imgui/cmt/cmt_window.cpp:1221
-#: src/ui-imgui/cmt/cmt_window.cpp:2220 src/ui-imgui/cmt/cmt_window.cpp:2543
-#: src/ui-imgui/cmt/cmt_window.cpp:2928
+#: src/ui-imgui/cmt/cmt_window.cpp:872 src/ui-imgui/cmt/cmt_window.cpp:1222
+#: src/ui-imgui/cmt/cmt_window.cpp:2221 src/ui-imgui/cmt/cmt_window.cpp:2544
+#: src/ui-imgui/cmt/cmt_window.cpp:2929
 #: src/ui-imgui/overlay/overlay_actions.cpp:297
 #: src/ui-imgui/overlay/overlay_actions.cpp:311
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "Not used in Direct mode"
 msgstr "ダイレクトモードでは使用しません"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:876 src/ui-imgui/cmt/cmt_window.cpp:1171
+#: src/ui-imgui/cmt/cmt_window.cpp:877 src/ui-imgui/cmt/cmt_window.cpp:1172
 msgid "Recording time"
 msgstr "録音時間"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:877 src/ui-imgui/cmt/cmt_window.cpp:2223
-#: src/ui-imgui/cmt/cmt_window.cpp:2929 src/ui-imgui/cmt/cmt_window.cpp:2944
+#: src/ui-imgui/cmt/cmt_window.cpp:878 src/ui-imgui/cmt/cmt_window.cpp:2224
+#: src/ui-imgui/cmt/cmt_window.cpp:2930 src/ui-imgui/cmt/cmt_window.cpp:2945
 #: src/ui-imgui/overlay/overlay_actions.cpp:279
 #: src/ui-imgui/overlay/overlay_actions.cpp:299
 msgid "Not available while recording."
 msgstr "録音中は使用できません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:883
+#: src/ui-imgui/cmt/cmt_window.cpp:884
 msgid ""
 "The remaining time is shown once the lengths of all blocks are known. They "
 "are computed while the tape is stopped."
@@ -2327,59 +2327,59 @@ msgstr ""
 "残り時間は、すべてのブロックの長さが判明すると表示されます。長さはテープの停"
 "止中に計算されます。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:887 src/ui-imgui/cmt/cmt_window.cpp:1171
+#: src/ui-imgui/cmt/cmt_window.cpp:888 src/ui-imgui/cmt/cmt_window.cpp:1172
 msgid "Remaining"
 msgstr "残り"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:893 src/ui-imgui/cmt/cmt_window.cpp:1171
+#: src/ui-imgui/cmt/cmt_window.cpp:894 src/ui-imgui/cmt/cmt_window.cpp:1172
 msgid "Block time"
 msgstr "ブロック時間"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:915 src/ui-imgui/cmt/cmt_window.cpp:917
-#: src/ui-imgui/cmt/cmt_window.cpp:919 src/ui-imgui/cmt/cmt_window.cpp:1267
+#: src/ui-imgui/cmt/cmt_window.cpp:916 src/ui-imgui/cmt/cmt_window.cpp:918
+#: src/ui-imgui/cmt/cmt_window.cpp:920 src/ui-imgui/cmt/cmt_window.cpp:1268
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:734
 #, c-format
 msgid "Block %d / %d"
 msgstr "ブロック %d / %d"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:922 src/ui-imgui/cmt/cmt_window.cpp:1185
+#: src/ui-imgui/cmt/cmt_window.cpp:923 src/ui-imgui/cmt/cmt_window.cpp:1186
 msgid "No block"
 msgstr "ブロックなし"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
+#: src/ui-imgui/cmt/cmt_window.cpp:1184 src/ui-imgui/cmt/cmt_window.cpp:2177
 msgid "Motor on"
 msgstr "モーター オン"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1183 src/ui-imgui/cmt/cmt_window.cpp:2176
+#: src/ui-imgui/cmt/cmt_window.cpp:1184 src/ui-imgui/cmt/cmt_window.cpp:2177
 msgid "Motor off"
 msgstr "モーター オフ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2138
+#: src/ui-imgui/cmt/cmt_window.cpp:1186 src/ui-imgui/cmt/cmt_window.cpp:2139
 msgid "New recording"
 msgstr "新しい録音"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2157
+#: src/ui-imgui/cmt/cmt_window.cpp:1186 src/ui-imgui/cmt/cmt_window.cpp:2158
 msgid "Next LOAD takes this block"
 msgstr "次のLOADでこのブロックを読み込みます"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1185 src/ui-imgui/cmt/cmt_window.cpp:2158
+#: src/ui-imgui/cmt/cmt_window.cpp:1186 src/ui-imgui/cmt/cmt_window.cpp:2159
 msgid "This block cannot be loaded directly"
 msgstr "このブロックは直接読み込めません"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1193 src/ui-imgui/cmt/cmt_window.cpp:2152
+#: src/ui-imgui/cmt/cmt_window.cpp:1194 src/ui-imgui/cmt/cmt_window.cpp:2153
 #, c-format
 msgid "%s pulses"
 msgstr "%s パルス"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2044
-#: src/ui-imgui/cmt/cmt_window.cpp:4769
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2045
+#: src/ui-imgui/cmt/cmt_window.cpp:4770
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:111
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:114
 msgid "Open..."
 msgstr "開く..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1205 src/ui-imgui/cmt/cmt_window.cpp:2043
-#: src/ui-imgui/cmt/cmt_window.cpp:4796
+#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2044
+#: src/ui-imgui/cmt/cmt_window.cpp:4797
 #: src/ui-imgui/overlay/overlay_actions.cpp:1235
 #: src/ui-imgui/overlay/overlay_actions.cpp:1236
 #: src/ui-imgui/overlay/overlay_actions.cpp:1237
@@ -2389,257 +2389,257 @@ msgstr "開く..."
 msgid "Eject"
 msgstr "取り出し"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2073
+#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2074
 msgid "Open tape..."
 msgstr "テープを開く..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1206 src/ui-imgui/cmt/cmt_window.cpp:2072
-#: src/ui-imgui/cmt/cmt_window.cpp:4768
+#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2073
+#: src/ui-imgui/cmt/cmt_window.cpp:4769
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:830
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:697
 msgid "New tape"
 msgstr "新しいテープ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1207 src/ui-imgui/cmt/cmt_window.cpp:2060
+#: src/ui-imgui/cmt/cmt_window.cpp:1208 src/ui-imgui/cmt/cmt_window.cpp:2061
 msgid "Modified"
 msgstr "変更あり"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1211 src/ui-imgui/cmt/cmt_window.cpp:2416
-#: src/ui-imgui/cmt/cmt_window.cpp:4288
+#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2417
+#: src/ui-imgui/cmt/cmt_window.cpp:4289
 msgid "Blocks"
 msgstr "ブロック"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1212 src/ui-imgui/cmt/cmt_window.cpp:2424
+#: src/ui-imgui/cmt/cmt_window.cpp:1213 src/ui-imgui/cmt/cmt_window.cpp:2425
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:538
 msgid "Echo"
 msgstr "エコー"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1216 src/ui-imgui/cmt/cmt_window.cpp:2539
+#: src/ui-imgui/cmt/cmt_window.cpp:1217 src/ui-imgui/cmt/cmt_window.cpp:2540
 msgid "Signal speed"
 msgstr "信号速度"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1220 src/ui-imgui/cmt/cmt_window.cpp:2545
-#: src/ui-imgui/cmt/cmt_window.cpp:2547 src/ui-imgui/cmt/cmt_window.cpp:4315
+#: src/ui-imgui/cmt/cmt_window.cpp:1221 src/ui-imgui/cmt/cmt_window.cpp:2546
+#: src/ui-imgui/cmt/cmt_window.cpp:2548 src/ui-imgui/cmt/cmt_window.cpp:4316
 msgid "(set in file)"
 msgstr "(ファイルで指定)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1221 src/ui-imgui/cmt/cmt_window.cpp:2547
+#: src/ui-imgui/cmt/cmt_window.cpp:1222 src/ui-imgui/cmt/cmt_window.cpp:2548
 msgid "(recorded signal)"
 msgstr "(録音された信号)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1226 src/ui-imgui/cmt/cmt_window.cpp:2600
+#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2601
 msgid "Loading"
 msgstr "読み込み"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2624
-#: src/ui-imgui/cmt/cmt_window.cpp:4765
+#: src/ui-imgui/cmt/cmt_window.cpp:1228 src/ui-imgui/cmt/cmt_window.cpp:2625
+#: src/ui-imgui/cmt/cmt_window.cpp:4766
 #: src/ui-imgui/overlay/overlay_actions.cpp:1253
 msgid "Tape"
 msgstr "テープ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2625
+#: src/ui-imgui/cmt/cmt_window.cpp:1228 src/ui-imgui/cmt/cmt_window.cpp:2626
 #: src/ui-imgui/overlay/overlay_actions.cpp:1254
 msgid "Boost"
 msgstr "Boost"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1227 src/ui-imgui/cmt/cmt_window.cpp:2626
+#: src/ui-imgui/cmt/cmt_window.cpp:1228 src/ui-imgui/cmt/cmt_window.cpp:2627
 #: src/ui-imgui/overlay/overlay_actions.cpp:1255
 msgid "Direct"
 msgstr "ダイレクト"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1754 src/ui-imgui/cmt/cmt_window.cpp:1788
-#: src/ui-imgui/cmt/cmt_window.cpp:1805 src/ui-imgui/cmt/cmt_window.cpp:2224
-#: src/ui-imgui/cmt/cmt_window.cpp:2561 src/ui-imgui/cmt/cmt_window.cpp:2605
-#: src/ui-imgui/cmt/cmt_window.cpp:3019
+#: src/ui-imgui/cmt/cmt_window.cpp:1755 src/ui-imgui/cmt/cmt_window.cpp:1789
+#: src/ui-imgui/cmt/cmt_window.cpp:1806 src/ui-imgui/cmt/cmt_window.cpp:2225
+#: src/ui-imgui/cmt/cmt_window.cpp:2562 src/ui-imgui/cmt/cmt_window.cpp:2606
+#: src/ui-imgui/cmt/cmt_window.cpp:3020
 msgid "Not available while an input replay is recorded."
 msgstr "リプレイの記録中は使用できません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1755 src/ui-imgui/cmt/cmt_window.cpp:1771
-#: src/ui-imgui/cmt/cmt_window.cpp:2259 src/ui-imgui/cmt/cmt_window.cpp:2607
+#: src/ui-imgui/cmt/cmt_window.cpp:1756 src/ui-imgui/cmt/cmt_window.cpp:1772
+#: src/ui-imgui/cmt/cmt_window.cpp:2260 src/ui-imgui/cmt/cmt_window.cpp:2608
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 #: src/ui-imgui/overlay/overlay_actions.cpp:364
 msgid "Stop the recording first."
 msgstr "先に録音を停止してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1790 src/ui-imgui/cmt/cmt_window.cpp:1806
-#: src/ui-imgui/cmt/cmt_window.cpp:2253 src/ui-imgui/cmt/cmt_window.cpp:2259
-#: src/ui-imgui/cmt/cmt_window.cpp:2270 src/ui-imgui/cmt/cmt_window.cpp:2608
-#: src/ui-imgui/cmt/cmt_window.cpp:3020
+#: src/ui-imgui/cmt/cmt_window.cpp:1791 src/ui-imgui/cmt/cmt_window.cpp:1807
+#: src/ui-imgui/cmt/cmt_window.cpp:2254 src/ui-imgui/cmt/cmt_window.cpp:2260
+#: src/ui-imgui/cmt/cmt_window.cpp:2271 src/ui-imgui/cmt/cmt_window.cpp:2609
+#: src/ui-imgui/cmt/cmt_window.cpp:3021
 #: src/ui-imgui/overlay/overlay_actions.cpp:335
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 msgid "Stop the tape first."
 msgstr "先にテープを停止してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1938
+#: src/ui-imgui/cmt/cmt_window.cpp:1939
 msgid "Select a single block to move it."
 msgstr "移動するには、ブロックを1つだけ選択してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1939
+#: src/ui-imgui/cmt/cmt_window.cpp:1940
 msgid "This is the first block."
 msgstr "これは最初のブロックです。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1940
+#: src/ui-imgui/cmt/cmt_window.cpp:1941
 msgid "This is the last block."
 msgstr "これは最後のブロックです。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1959
+#: src/ui-imgui/cmt/cmt_window.cpp:1960
 msgid "Select one raw recording in the list of blocks."
 msgstr "ブロック一覧で生の録音を 1 つ選択してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1960
+#: src/ui-imgui/cmt/cmt_window.cpp:1961
 msgid "Only a raw recording can be analyzed."
 msgstr "解析できるのは生の録音だけです。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1979
+#: src/ui-imgui/cmt/cmt_window.cpp:1980
 msgid "Select a single block to convert it."
 msgstr "変換するブロックを 1 つだけ選択してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:1980
+#: src/ui-imgui/cmt/cmt_window.cpp:1981
 msgid "This block cannot be converted to another profile."
 msgstr "このブロックは別のプロファイルに変換できません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2049 src/ui-imgui/cmt/cmt_window.cpp:2078
+#: src/ui-imgui/cmt/cmt_window.cpp:2050 src/ui-imgui/cmt/cmt_window.cpp:2079
 msgid "Open a tape file"
 msgstr "テープファイルを開く"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2053
+#: src/ui-imgui/cmt/cmt_window.cpp:2054
 msgid "Eject the tape"
 msgstr "テープを取り出す"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2069
+#: src/ui-imgui/cmt/cmt_window.cpp:2070
 msgid "The tape has unsaved changes."
 msgstr "テープに未保存の変更があります。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2081
+#: src/ui-imgui/cmt/cmt_window.cpp:2082
 msgid "Insert a new empty tape"
 msgstr "新しい空のテープを挿入"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2109
+#: src/ui-imgui/cmt/cmt_window.cpp:2110
 msgid "Click to show the time from the start of the tape"
 msgstr "クリックするとテープの先頭からの時間を表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2110
+#: src/ui-imgui/cmt/cmt_window.cpp:2111
 msgid "Click to show the time to the end of the tape"
 msgstr "クリックするとテープの終わりまでの時間を表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2222
+#: src/ui-imgui/cmt/cmt_window.cpp:2223
 #: src/ui-imgui/overlay/overlay_actions.cpp:278
 #: src/ui-imgui/overlay/overlay_actions.cpp:300
 msgid "The tape is empty."
 msgstr "テープは空です。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2234
+#: src/ui-imgui/cmt/cmt_window.cpp:2235
 #: src/ui-imgui/overlay/overlay_actions.cpp:280
 msgid "The tape has no playable block."
 msgstr "テープに再生可能なブロックがありません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2235
+#: src/ui-imgui/cmt/cmt_window.cpp:2236
 msgid "There is no playable block before this one."
 msgstr "このブロックより前に再生可能なブロックはありません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2236
+#: src/ui-imgui/cmt/cmt_window.cpp:2237
 msgid "There is no playable block after this one."
 msgstr "このブロックより後に再生可能なブロックはありません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2249
+#: src/ui-imgui/cmt/cmt_window.cpp:2250
 #: src/ui-imgui/overlay/overlay_actions.cpp:324
 msgid "The tape is already stopped."
 msgstr "テープはすでに停止しています。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2263
+#: src/ui-imgui/cmt/cmt_window.cpp:2264
 msgid "No block is selected on the tape."
 msgstr "テープ上でブロックが選択されていません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2265 src/ui-imgui/cmt/cmt_window.cpp:2616
+#: src/ui-imgui/cmt/cmt_window.cpp:2266 src/ui-imgui/cmt/cmt_window.cpp:2617
 #: src/ui-imgui/overlay/overlay_actions.cpp:355
 msgid "The current block does not contain an MZF file."
 msgstr "現在のブロックにはMZFファイルが含まれていません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2379
+#: src/ui-imgui/cmt/cmt_window.cpp:2380
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:232
 msgctxt "cmt"
 msgid "Rewind"
 msgstr "巻き戻し"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2383
+#: src/ui-imgui/cmt/cmt_window.cpp:2384
 msgid "Previous block"
 msgstr "前のブロック"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2388
+#: src/ui-imgui/cmt/cmt_window.cpp:2389
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "一時停止"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2388
+#: src/ui-imgui/cmt/cmt_window.cpp:2389
 #: src/ui-imgui/overlay/overlay_actions.cpp:1249
 msgid "Play"
 msgstr "再生"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2392
+#: src/ui-imgui/cmt/cmt_window.cpp:2393
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
 #: src/ui-imgui/overlay/overlay_actions.cpp:1251
 msgid "Stop"
 msgstr "停止"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2396
+#: src/ui-imgui/cmt/cmt_window.cpp:2397
 msgid "Next block"
 msgstr "次のブロック"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2404
+#: src/ui-imgui/cmt/cmt_window.cpp:2405
 #: src/ui-imgui/overlay/overlay_actions.cpp:1252
 msgid "Record"
 msgstr "録音"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2414
+#: src/ui-imgui/cmt/cmt_window.cpp:2415
 msgid "Open or create a tape to see its blocks."
 msgstr "ブロックを表示するには、テープを開くか作成してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2417
+#: src/ui-imgui/cmt/cmt_window.cpp:2418
 msgid "Show only the deck"
 msgstr "デッキのみ表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2417
+#: src/ui-imgui/cmt/cmt_window.cpp:2418
 msgid "Show the list of blocks"
 msgstr "ブロック一覧を表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2425
+#: src/ui-imgui/cmt/cmt_window.cpp:2426
 msgid "Play the tape signal through the speaker"
 msgstr "テープの信号をスピーカーから鳴らす"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2562
+#: src/ui-imgui/cmt/cmt_window.cpp:2563
 msgid "Stop the tape to change the speed."
 msgstr "速度を変更するにはテープを停止してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2590
+#: src/ui-imgui/cmt/cmt_window.cpp:2591
 msgid "Speed of the tape signal for blocks without their own speed"
 msgstr "独自の速度を持たないブロックに使うテープ信号の速度"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2624
+#: src/ui-imgui/cmt/cmt_window.cpp:2625
 msgid "Play the signal in real time"
 msgstr "信号を実時間で再生"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2625
+#: src/ui-imgui/cmt/cmt_window.cpp:2626
 msgid "Run at maximum speed while the motor is on"
 msgstr "モーターの動作中は最高速度で実行"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2626 src/ui-imgui/cmt/cmt_window.cpp:3043
+#: src/ui-imgui/cmt/cmt_window.cpp:2627 src/ui-imgui/cmt/cmt_window.cpp:3044
 msgid "Copy the program into memory without playing the signal"
 msgstr "信号を再生せずにプログラムをメモリへコピー"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2704
+#: src/ui-imgui/cmt/cmt_window.cpp:2705
 msgctxt "cmt column"
 msgid "Load"
 msgstr "ロード"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2705
+#: src/ui-imgui/cmt/cmt_window.cpp:2706
 msgctxt "cmt column"
 msgid "Exec"
 msgstr "実行"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2707 src/ui-imgui/cmt/cmt_window.cpp:4322
-#: src/ui-imgui/cmt/cmt_window.cpp:4328 src/ui-imgui/cmt/cmt_window.cpp:4344
+#: src/ui-imgui/cmt/cmt_window.cpp:2708 src/ui-imgui/cmt/cmt_window.cpp:4323
+#: src/ui-imgui/cmt/cmt_window.cpp:4329 src/ui-imgui/cmt/cmt_window.cpp:4345
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
@@ -2648,101 +2648,101 @@ msgstr "実行"
 msgid "Length"
 msgstr "長さ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2709 src/ui-imgui/cmt/cmt_window.cpp:4348
+#: src/ui-imgui/cmt/cmt_window.cpp:2710 src/ui-imgui/cmt/cmt_window.cpp:4349
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1289
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1375
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Status"
 msgstr "状態"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2768 src/ui-imgui/cmt/cmt_window.cpp:3384
+#: src/ui-imgui/cmt/cmt_window.cpp:2769 src/ui-imgui/cmt/cmt_window.cpp:3385
 msgid "Recording..."
 msgstr "録音中..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:2927 src/ui-imgui/cmt/cmt_window.cpp:2943
-#: src/ui-imgui/cmt/cmt_window.cpp:3056
+#: src/ui-imgui/cmt/cmt_window.cpp:2928 src/ui-imgui/cmt/cmt_window.cpp:2944
+#: src/ui-imgui/cmt/cmt_window.cpp:3057
 msgid "This block cannot be played."
 msgstr "このブロックは再生できません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3021
+#: src/ui-imgui/cmt/cmt_window.cpp:3022
 msgid "This block does not contain an MZF file."
 msgstr "このブロックにはMZFファイルが含まれていません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3024
+#: src/ui-imgui/cmt/cmt_window.cpp:3025
 msgid "Play from here"
 msgstr "ここから再生"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3032
+#: src/ui-imgui/cmt/cmt_window.cpp:3033
 msgid "Go to this block"
 msgstr "このブロックへ移動"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3033
+#: src/ui-imgui/cmt/cmt_window.cpp:3034
 msgid ""
 "Move the tape to the start of this block; playback state does not change"
 msgstr "テープをこのブロックの先頭へ移動します。再生状態は変わりません"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3042
+#: src/ui-imgui/cmt/cmt_window.cpp:3043
 msgid "Load directly"
 msgstr "直接読み込む"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3051
+#: src/ui-imgui/cmt/cmt_window.cpp:3052
 msgid "Export as MZF..."
 msgstr "MZFとしてエクスポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3057
+#: src/ui-imgui/cmt/cmt_window.cpp:3058
 msgid "Export as WAV..."
 msgstr "WAVとしてエクスポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3065
+#: src/ui-imgui/cmt/cmt_window.cpp:3066
 msgid "The speed of this block is given by the file."
 msgstr "このブロックの速度はファイルで指定されています。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3067
+#: src/ui-imgui/cmt/cmt_window.cpp:3068
 msgid "Set speed"
 msgstr "速度を設定"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3100
+#: src/ui-imgui/cmt/cmt_window.cpp:3101
 msgid "Analyze..."
 msgstr "解析..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3102
+#: src/ui-imgui/cmt/cmt_window.cpp:3103
 msgid "Convert to profile..."
 msgstr "プロファイルに変換..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3110
+#: src/ui-imgui/cmt/cmt_window.cpp:3111
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:491
 msgid "Move up"
 msgstr "上へ移動"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3111
+#: src/ui-imgui/cmt/cmt_window.cpp:3112
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:496
 msgid "Move down"
 msgstr "下へ移動"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3113
+#: src/ui-imgui/cmt/cmt_window.cpp:3114
 msgid "Import file here..."
 msgstr "ここにファイルをインポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3118
+#: src/ui-imgui/cmt/cmt_window.cpp:3119
 #, c-format
 msgid "Delete %d blocks"
 msgstr "%d 個のブロックを削除"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3121
+#: src/ui-imgui/cmt/cmt_window.cpp:3122
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1356
 #: src/ui-imgui/topmenu/replay_window.cpp:305
 msgid "Delete"
 msgstr "削除"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3128
+#: src/ui-imgui/cmt/cmt_window.cpp:3129
 msgid "Properties"
 msgstr "プロパティ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3717 src/ui-imgui/cmt/cmt_window.cpp:3742
+#: src/ui-imgui/cmt/cmt_window.cpp:3718 src/ui-imgui/cmt/cmt_window.cpp:3743
 msgid "Delete blocks"
 msgstr "ブロックを削除"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3729
+#: src/ui-imgui/cmt/cmt_window.cpp:3730
 #, c-format
 msgid ""
 "Delete blocks: %d. Unsaved: %d. Data of the unsaved blocks is not stored "
@@ -2751,56 +2751,56 @@ msgstr ""
 "削除するブロック: %d。未保存: %d。未保存のブロックのデータは他のどこにも保存"
 "されていません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3732
+#: src/ui-imgui/cmt/cmt_window.cpp:3733
 msgid "Delete this unsaved block? Its data is not stored anywhere else."
 msgstr ""
 "この未保存のブロックを削除しますか? そのデータは他のどこにも保存されていませ"
 "ん。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3734
+#: src/ui-imgui/cmt/cmt_window.cpp:3735
 #, c-format
 msgid "Delete %d unsaved blocks? Their data is not stored anywhere else."
 msgstr ""
 "未保存の %d 個のブロックを削除しますか? そのデータは他のどこにも保存されてい"
 "ません。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3844 src/ui-imgui/cmt/cmt_window.cpp:3875
+#: src/ui-imgui/cmt/cmt_window.cpp:3845 src/ui-imgui/cmt/cmt_window.cpp:3876
 msgid "Finish the open dialog first."
 msgstr "先に開いているダイアログを終了してください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3929
+#: src/ui-imgui/cmt/cmt_window.cpp:3930
 msgid "This tape is empty."
 msgstr "このテープは空です。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:3929
+#: src/ui-imgui/cmt/cmt_window.cpp:3930
 msgid "Press Record to save a program from the computer, or open a tape file."
 msgstr ""
 "「録音」を押してコンピューターからプログラムを保存するか、テープファイルを開"
 "いてください。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4250
+#: src/ui-imgui/cmt/cmt_window.cpp:4251
 msgid "Imported from MZF"
 msgstr "MZFからインポート"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4251
+#: src/ui-imgui/cmt/cmt_window.cpp:4252
 msgctxt "cmt"
 msgid "Recorded"
 msgstr "録音済み"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4252
+#: src/ui-imgui/cmt/cmt_window.cpp:4253
 msgctxt "cmt"
 msgid "Imported"
 msgstr "インポート済み"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4254
+#: src/ui-imgui/cmt/cmt_window.cpp:4255
 msgid "From tape file"
 msgstr "テープファイルから"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4278
+#: src/ui-imgui/cmt/cmt_window.cpp:4279
 msgid "Tape properties"
 msgstr "テープのプロパティ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4283
+#: src/ui-imgui/cmt/cmt_window.cpp:4284
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/fdc_window.cpp:429
 #: src/ui-imgui/debugger/ide8_window.cpp:194
@@ -2808,7 +2808,7 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:351
-#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_exit_dialog.cpp:813
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
@@ -2818,11 +2818,11 @@ msgstr "テープのプロパティ"
 msgid "File"
 msgstr "ファイル"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4289
+#: src/ui-imgui/cmt/cmt_window.cpp:4290
 msgid "Total length"
 msgstr "合計の長さ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4297
+#: src/ui-imgui/cmt/cmt_window.cpp:4298
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -2832,28 +2832,28 @@ msgstr "合計の長さ"
 msgid "Format"
 msgstr "フォーマット"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4300
+#: src/ui-imgui/cmt/cmt_window.cpp:4301
 msgid "Block properties"
 msgstr "ブロックのプロパティ"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4312
+#: src/ui-imgui/cmt/cmt_window.cpp:4313
 msgid "Load address"
 msgstr "ロードアドレス"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4314
+#: src/ui-imgui/cmt/cmt_window.cpp:4315
 msgid "Exec address"
 msgstr "実行アドレス"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4318
+#: src/ui-imgui/cmt/cmt_window.cpp:4319
 msgid "Long pulse (µs)"
 msgstr "長パルス (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4320
+#: src/ui-imgui/cmt/cmt_window.cpp:4321
 msgid "Short pulse (µs)"
 msgstr "短パルス (µs)"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4323 src/ui-imgui/cmt/cmt_window.cpp:4329
-#: src/ui-imgui/cmt/cmt_window.cpp:4336 src/ui-imgui/cmt/cmt_window.cpp:4345
+#: src/ui-imgui/cmt/cmt_window.cpp:4324 src/ui-imgui/cmt/cmt_window.cpp:4330
+#: src/ui-imgui/cmt/cmt_window.cpp:4337 src/ui-imgui/cmt/cmt_window.cpp:4346
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
@@ -2862,15 +2862,15 @@ msgstr "短パルス (µs)"
 msgid "Source"
 msgstr "発生元"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4330
+#: src/ui-imgui/cmt/cmt_window.cpp:4331
 msgid "Sample rate"
 msgstr "サンプリングレート"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4331
+#: src/ui-imgui/cmt/cmt_window.cpp:4332
 msgid "Pulse count"
 msgstr "パルス数"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4335
+#: src/ui-imgui/cmt/cmt_window.cpp:4336
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2384
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2524
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:199
@@ -2878,62 +2878,63 @@ msgstr "パルス数"
 msgid "Description"
 msgstr "説明"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4425
+#: src/ui-imgui/cmt/cmt_window.cpp:4426
 msgid "Hide the properties"
 msgstr "プロパティを隠す"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4425
+#: src/ui-imgui/cmt/cmt_window.cpp:4426
 msgid "Show the properties"
 msgstr "プロパティを表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4557
+#: src/ui-imgui/cmt/cmt_window.cpp:4558
 msgid "Columns"
 msgstr "列"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4558 src/ui-imgui/cmt/cmt_window.cpp:4821
+#: src/ui-imgui/cmt/cmt_window.cpp:4559 src/ui-imgui/cmt/cmt_window.cpp:4822
 msgid "The list of blocks is shown in the Full layout."
 msgstr "ブロック一覧は「フル」レイアウトで表示されます。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4565
+#: src/ui-imgui/cmt/cmt_window.cpp:4566
 msgid "Show all"
 msgstr "すべて表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4681
+#: src/ui-imgui/cmt/cmt_window.cpp:4682
 msgid "Virtual CMT"
 msgstr "仮想CMT"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4770
+#: src/ui-imgui/cmt/cmt_window.cpp:4771
 msgid "Import file..."
 msgstr "ファイルをインポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4771
+#: src/ui-imgui/cmt/cmt_window.cpp:4772
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
 #: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
 msgid "Save"
 msgstr "保存"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4774
+#: src/ui-imgui/cmt/cmt_window.cpp:4775
 msgid "Export block as MZF..."
 msgstr "ブロックをMZFとしてエクスポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4776
+#: src/ui-imgui/cmt/cmt_window.cpp:4777
 msgid "Export block as WAV..."
 msgstr "ブロックをWAVとしてエクスポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4778
+#: src/ui-imgui/cmt/cmt_window.cpp:4779
 msgid "Export tape as WAV..."
 msgstr "テープをWAVとしてエクスポート..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4785
+#: src/ui-imgui/cmt/cmt_window.cpp:4786
 msgid "Analyze recording..."
 msgstr "録音を解析..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4789
+#: src/ui-imgui/cmt/cmt_window.cpp:4790
 msgid "Find files while playing"
 msgstr "再生中にファイルを探す"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4790
+#: src/ui-imgui/cmt/cmt_window.cpp:4791
 msgid ""
 "While a raw recording plays, the files in it are looked for in the "
 "background and reported when it stops."
@@ -2941,32 +2942,32 @@ msgstr ""
 "生の録音の再生中に、その中のファイルをバックグラウンドで探し、停止したときに"
 "知らせます。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4793
+#: src/ui-imgui/cmt/cmt_window.cpp:4794
 msgid "Tape information..."
 msgstr "テープ情報..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4794
+#: src/ui-imgui/cmt/cmt_window.cpp:4795
 msgid "Check tape"
 msgstr "テープをチェック"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4811
+#: src/ui-imgui/cmt/cmt_window.cpp:4812
 #: src/ui-imgui/debugger/ppi_window.cpp:353
 msgid "View"
 msgstr "表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4815
+#: src/ui-imgui/cmt/cmt_window.cpp:4816
 msgid "Compact"
 msgstr "コンパクト"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4816
+#: src/ui-imgui/cmt/cmt_window.cpp:4817
 msgid "Full"
 msgstr "フル"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4820
+#: src/ui-imgui/cmt/cmt_window.cpp:4821
 msgid "Reset column widths"
 msgstr "列幅をリセット"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5103
+#: src/ui-imgui/cmt/cmt_window.cpp:5104
 #, c-format
 msgid "%d blocks selected"
 msgstr "%d 個のブロックを選択中"
@@ -3032,6 +3033,7 @@ msgstr "ブックマークを変更できませんでした。"
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:153
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
 #, c-format
@@ -3504,6 +3506,7 @@ msgstr "アドレスの扱い"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:684
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
 #: src/ui-imgui/debugger/ramdisk_window.cpp:201
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "オフセット"
@@ -3648,6 +3651,7 @@ msgstr "ログのみ"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:913
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4531,8 +4535,8 @@ msgstr "親"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1373
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
-#: src/ui-imgui/topmenu/menu_debugger.cpp:112
-#: src/ui-imgui/topmenu/menu_debugger.cpp:324
+#: src/ui-imgui/topmenu/menu_debugger.cpp:113
+#: src/ui-imgui/topmenu/menu_debugger.cpp:325
 msgid "Breakpoints"
 msgstr "ブレークポイント"
 
@@ -4673,7 +4677,7 @@ msgid "Memory"
 msgstr "メモリ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
-#: src/ui-imgui/topmenu/menu_debugger.cpp:548
+#: src/ui-imgui/topmenu/menu_debugger.cpp:549
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "イベント"
@@ -5359,6 +5363,9 @@ msgstr "オン"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1051
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr "オフ"
@@ -5576,6 +5583,7 @@ msgstr[0] "%u ドット異なる"
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:644
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
 msgid "Cell"
 msgstr "セル"
 
@@ -5604,6 +5612,7 @@ msgstr "描画元"
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1031
 msgid "Palette"
 msgstr "パレット"
 
@@ -5643,6 +5652,7 @@ msgid "Unfreeze the view to edit."
 msgstr "編集するには表示の凍結を解除してください。"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:246
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5651,6 +5661,7 @@ msgstr ""
 "ライブで再開」を使ってください。"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:249
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5660,6 +5671,7 @@ msgstr ""
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:253
 msgid "Writing to the machine failed."
 msgstr "マシンへの書き込みに失敗しました。"
 
@@ -6032,6 +6044,7 @@ msgstr "キャンバス"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
 msgid "Screen"
 msgstr "スクリーン"
 
@@ -6054,6 +6067,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:684
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2790
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:121
 #: src/ui-imgui/plotter/plotter_window.cpp:494
 #, c-format
 msgid "File: %s"
@@ -6063,6 +6077,7 @@ msgstr "ファイル: %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:686
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2792
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:125
 #: src/ui-imgui/plotter/plotter_window.cpp:496
 #, c-format
 msgid "System error: %s"
@@ -6071,6 +6086,7 @@ msgstr "システムエラー: %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2788
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:139
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "ファイルを書き込み用に開けません。"
@@ -6078,6 +6094,7 @@ msgstr "ファイルを書き込み用に開けません。"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2785
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:147
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr ""
@@ -6086,6 +6103,7 @@ msgstr ""
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:149
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr ""
@@ -6105,6 +6123,7 @@ msgstr "エクスポートに失敗しました"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:977
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2249
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:211
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "PNG 画像を作成できませんでした。"
@@ -6409,6 +6428,7 @@ msgid "Read as"
 msgstr "読み取り形式"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1082
 msgid "Position"
 msgstr "位置"
 
@@ -6493,6 +6513,7 @@ msgstr "ファイルを読み込めません。"
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "保存に失敗しました"
@@ -6504,6 +6525,7 @@ msgstr "文字セットを作成できませんでした。"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1380
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
 msgid "Load Failed"
 msgstr "読み込みに失敗しました"
 
@@ -6679,6 +6701,7 @@ msgid "Attribute 0x%02X"
 msgstr "属性 0x%02X"
 
 #: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:602
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6798,6 +6821,7 @@ msgstr "ソース: %s"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
 msgid "Frozen"
 msgstr "凍結中"
 
@@ -6809,6 +6833,7 @@ msgstr "フリーズ"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
 msgid "Freeze the view (F)"
 msgstr "表示を凍結 (F)"
 
@@ -6894,6 +6919,7 @@ msgstr "バイトのどのビットが文字の左のドットか"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:438
 msgid "Fit"
 msgstr "全体表示"
 
@@ -6904,6 +6930,7 @@ msgstr "全体表示"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1163
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:439
 #, c-format
 msgid "Zoom: %s"
 msgstr "ズーム: %s"
@@ -7059,6 +7086,7 @@ msgstr "空: %u    相違: %u    変更: %u"
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
 msgid "Live"
 msgstr "ライブ"
 
@@ -7495,8 +7523,8 @@ msgstr "「開始」-「終了」の範囲を逆アセンブルします (F5)。
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:645
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:485
-#: src/ui-imgui/topmenu/menu_debugger.cpp:161
-#: src/ui-imgui/topmenu/menu_debugger.cpp:503
+#: src/ui-imgui/topmenu/menu_debugger.cpp:162
+#: src/ui-imgui/topmenu/menu_debugger.cpp:504
 msgid "Symbols"
 msgstr "シンボル"
 
@@ -9160,7 +9188,7 @@ msgid "mounted"
 msgstr "マウント済み"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:437
-#: src/ui-imgui/topmenu/menu_debugger.cpp:630
+#: src/ui-imgui/topmenu/menu_debugger.cpp:638
 msgid "Storage"
 msgstr "ストレージ"
 
@@ -9244,7 +9272,7 @@ msgid "Not connected"
 msgstr "未接続"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:589
-#: src/ui-imgui/topmenu/menu_debugger.cpp:635
+#: src/ui-imgui/topmenu/menu_debugger.cpp:643
 msgid "FDC State"
 msgstr "FDC State"
 
@@ -9445,6 +9473,7 @@ msgstr "パレットエントリ"
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1091
 msgid "Color"
 msgstr "色"
 
@@ -9465,62 +9494,77 @@ msgid "See common Raster section below for live timing info."
 msgstr "ライブタイミング情報については下の共通ラスタセクションを参照。"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:76
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
 msgid "320x200 4-color VBANK A"
 msgstr "320x200 4色 VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:77
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
 msgid "320x200 4-color VBANK B"
 msgstr "320x200 4色 VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:78
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
 msgid "320x200 16-color"
 msgstr "320x200 16色"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:79
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
 msgid "320x200 16-color undoc"
 msgstr "320x200 16色 (未文書化)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:80
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
 msgid "640x200 2-color VBANK A"
 msgstr "640x200 2色 VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:81
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
 msgid "640x200 2-color VBANK B"
 msgstr "640x200 2色 VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:82
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
 msgid "640x200 4-color"
 msgstr "640x200 4色"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:83
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
 msgid "640x200 4-color undoc"
 msgstr "640x200 4色 (未文書化)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:92
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "SINGLE"
 msgstr "SINGLE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:93
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "EXOR"
 msgstr "EXOR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:94
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "OR"
 msgstr "OR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:95
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "RESET"
 msgstr "RESET"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:96
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "REPLACE"
 msgstr "REPLACE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:97
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "???"
 msgstr "???"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:98
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
 msgid "PSET"
 msgstr "PSET"
 
@@ -9601,6 +9645,7 @@ msgid "clear"
 msgstr "クリア"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:278
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1043
 msgid "HW scroll"
 msgstr "HW スクロール"
 
@@ -9651,6 +9696,10 @@ msgid "Palette group: which four codes of the 16-color mode go through PAL0-3."
 msgstr "パレットグループ: 16 色モードのどの 4 コードが PAL0-3 を通るか。"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:390
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1040
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1164
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1268
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1428
 msgid "Border"
 msgstr "ボーダー"
 
@@ -10009,7 +10058,7 @@ msgid "Period"
 msgstr "周期"
 
 #: src/ui-imgui/debugger/gide_window.cpp:601
-#: src/ui-imgui/topmenu/menu_debugger.cpp:659
+#: src/ui-imgui/topmenu/menu_debugger.cpp:667
 msgid "GIDE State"
 msgstr "GIDE の状態"
 
@@ -10824,7 +10873,7 @@ msgstr ""
 "コマンドが Sector count レジスタから読み込み、転送したセクタごとに減算される"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:300
-#: src/ui-imgui/topmenu/menu_debugger.cpp:653
+#: src/ui-imgui/topmenu/menu_debugger.cpp:661
 msgid "IDE8 State"
 msgstr "IDE8 State"
 
@@ -11954,6 +12003,7 @@ msgstr "ビット"
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 #: src/ui-imgui/debugger/vars/vars_window.cpp:672
 #: src/ui-imgui/debugger/vars/vars_window.cpp:868
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1148
 msgid "Value"
 msgstr "値"
@@ -12560,11 +12610,12 @@ msgid "   Snapshots at pause: %d"
 msgstr "   一時停止時のスナップショット: %d"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1054
-#: src/ui-imgui/topmenu/menu_debugger.cpp:423
+#: src/ui-imgui/topmenu/menu_debugger.cpp:424
 msgid "Memory Diff"
 msgstr "メモリ差分"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_encoding.cpp:50
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
 msgid "Raw"
 msgstr "Raw"
 
@@ -13022,8 +13073,8 @@ msgstr "検索パターンバッファ"
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2339
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2341
-#: src/ui-imgui/topmenu/menu_debugger.cpp:123
-#: src/ui-imgui/topmenu/menu_debugger.cpp:365
+#: src/ui-imgui/topmenu/menu_debugger.cpp:124
+#: src/ui-imgui/topmenu/menu_debugger.cpp:366
 msgid "Memory Browser"
 msgstr "メモリブラウザ"
 
@@ -13069,7 +13120,7 @@ msgstr ""
 "です。"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:514
-#: src/ui-imgui/topmenu/menu_debugger.cpp:444
+#: src/ui-imgui/topmenu/menu_debugger.cpp:445
 msgid "Char Inserter"
 msgstr "文字インサータ"
 
@@ -14900,7 +14951,7 @@ msgid "Auto refresh at every CPU step"
 msgstr "毎CPUステップで自動更新"
 
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:848
-#: src/ui-imgui/topmenu/menu_debugger.cpp:60
+#: src/ui-imgui/topmenu/menu_debugger.cpp:61
 msgid "Windows"
 msgstr "ウィンドウ"
 
@@ -14966,6 +15017,7 @@ msgstr "マシン"
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
 msgid "Identity"
 msgstr "恒等"
 
@@ -14973,6 +15025,7 @@ msgstr "恒等"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:303
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:255
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1177
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:391
 #, c-format
 msgid "Palette: %s"
 msgstr "パレット: %s"
@@ -15874,6 +15927,7 @@ msgid "%u of %u, %s"
 msgstr "%u / %u、%s"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1099
 msgid "Plane"
 msgstr "プレーン"
 
@@ -17093,7 +17147,7 @@ msgid "MZF body size"
 msgstr "MZF 本体サイズ"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:459
-#: src/ui-imgui/topmenu/menu_debugger.cpp:641
+#: src/ui-imgui/topmenu/menu_debugger.cpp:649
 msgid "QDisk State"
 msgstr "QDisk State"
 
@@ -17167,7 +17221,7 @@ msgid "allocated"
 msgstr "確保済み"
 
 #: src/ui-imgui/debugger/ramdisk_window.cpp:260
-#: src/ui-imgui/topmenu/menu_debugger.cpp:647
+#: src/ui-imgui/topmenu/menu_debugger.cpp:655
 msgid "Memory Disk State"
 msgstr "Memory Disk State"
 
@@ -17190,7 +17244,7 @@ msgid "NMI (return address)"
 msgstr "NMI (戻りアドレス)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:167
-#: src/ui-imgui/topmenu/menu_debugger.cpp:61
+#: src/ui-imgui/topmenu/menu_debugger.cpp:62
 msgid "Debugger"
 msgstr "デバッガ"
 
@@ -17203,11 +17257,13 @@ msgid "Tape (CMT hack)"
 msgstr "テープ (CMT hack)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:171
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
 #: src/ui-imgui/memext/memext_load_dialog.cpp:207
 msgid "Load"
 msgstr "読み込み"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:191
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
 msgid "plane"
 msgstr "プレーン"
 
@@ -18845,29 +18901,29 @@ msgstr "Disassembly #1"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4175
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
-#: src/ui-imgui/topmenu/menu_debugger.cpp:177
-#: src/ui-imgui/topmenu/menu_debugger.cpp:476
+#: src/ui-imgui/topmenu/menu_debugger.cpp:178
+#: src/ui-imgui/topmenu/menu_debugger.cpp:477
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
-#: src/ui-imgui/topmenu/menu_debugger.cpp:182
-#: src/ui-imgui/topmenu/menu_debugger.cpp:481
+#: src/ui-imgui/topmenu/menu_debugger.cpp:183
+#: src/ui-imgui/topmenu/menu_debugger.cpp:482
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
-#: src/ui-imgui/topmenu/menu_debugger.cpp:187
-#: src/ui-imgui/topmenu/menu_debugger.cpp:486
+#: src/ui-imgui/topmenu/menu_debugger.cpp:188
+#: src/ui-imgui/topmenu/menu_debugger.cpp:487
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:192
-#: src/ui-imgui/topmenu/menu_debugger.cpp:491
+#: src/ui-imgui/topmenu/menu_debugger.cpp:193
+#: src/ui-imgui/topmenu/menu_debugger.cpp:492
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
@@ -19789,12 +19845,12 @@ msgid "View##stack_menu_view"
 msgstr "表示##stack_menu_view"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:715
-#: src/ui-imgui/topmenu/menu_debugger.cpp:276
+#: src/ui-imgui/topmenu/menu_debugger.cpp:277
 msgid "Stack Regions"
 msgstr "スタックリージョン"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:719
-#: src/ui-imgui/topmenu/menu_debugger.cpp:286
+#: src/ui-imgui/topmenu/menu_debugger.cpp:287
 msgid "Stack History"
 msgstr "スタック履歴"
 
@@ -20117,8 +20173,8 @@ msgid "View##stack_hist_menu_view"
 msgstr "表示##stack_hist_menu_view"
 
 #: src/ui-imgui/debugger/stack_history_window/stack_history_window.cpp:67
-#: src/ui-imgui/topmenu/menu_debugger.cpp:102
-#: src/ui-imgui/topmenu/menu_debugger.cpp:266
+#: src/ui-imgui/topmenu/menu_debugger.cpp:103
+#: src/ui-imgui/topmenu/menu_debugger.cpp:267
 msgid "Stack Monitor"
 msgstr "スタックモニタ"
 
@@ -20949,6 +21005,471 @@ msgstr "変数をマージ?"
 msgid "Variables###bpt_vars_panel"
 msgstr "変数###bpt_vars_panel"
 
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:167
+msgid "Cannot open the file for reading."
+msgstr "ファイルを読み込み用に開けません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:176
+msgid "Reading the file failed."
+msgstr "ファイルの読み込みに失敗しました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:181
+msgid ""
+"The file must have 32768 bytes (planes I to IV) or 16384 bytes (planes I and "
+"II)."
+msgstr ""
+"ファイルは 32768 バイト (プレーン I から IV) または 16384 バイト (プレーン I "
+"と II) である必要があります。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:182
+msgid "The file of one plane must have 8192 bytes."
+msgstr "1 プレーンのファイルは 8192 バイトである必要があります。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:187
+msgid ""
+"The file has planes III and IV, but the VRAM extension is not installed."
+msgstr ""
+"ファイルにはプレーン III と IV がありますが、VRAM 拡張が装着されていません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:195
+#, c-format
+msgid "The file %s replaces planes %s in the machine. There is no undo."
+msgstr ""
+"ファイル %s がマシンのプレーン %s を置き換えます。元に戻すことはできません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:197
+#, c-format
+msgid "The file %s replaces plane %s in the machine. There is no undo."
+msgstr ""
+"ファイル %s がマシンのプレーン %s を置き換えます。元に戻すことはできません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:239
+msgid "All planes...##vv_all"
+msgstr "すべてのプレーン...##vv_all"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:243
+#, c-format
+msgid "Plane %s..."
+msgstr "プレーン %s..."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:245
+msgid "The VRAM extension is not installed."
+msgstr "VRAM 拡張が装着されていません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
+msgid "Load planes from a file into the machine"
+msgstr "ファイルからマシンにプレーンを読み込む"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
+msgid "Save the picture or the planes to a file"
+msgstr "画像またはプレーンをファイルに保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:266
+msgid "Picture as PNG...##vv_png"
+msgstr "画像を PNG で...##vv_png"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+msgid "Save picture"
+msgstr "画像を保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+msgid "Save planes"
+msgstr "プレーンを保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:310
+msgid "Load planes"
+msgstr "プレーンを読み込む"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+msgid "Load planes into the machine?"
+msgstr "マシンにプレーンを読み込みますか?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+msgid "Load##vv_load_ok"
+msgstr "読み込む##vv_load_ok"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:329
+msgid "Loaded into the machine."
+msgstr "マシンに読み込みました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+msgid "320x200 4-color"
+msgstr "320x200 4 色"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+msgid "640x200 2-color"
+msgstr "640x200 2 色"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:198
+msgid "MZ-700 text"
+msgstr "MZ-700 テキスト"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+msgid "Frames A, B"
+msgstr "フレーム A, B"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:409
+msgid "Planes"
+msgstr "プレーン"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:315
+msgid "Follow machine##vv_follow"
+msgstr "実機に追従##vv_follow"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:325
+msgid ""
+"Use the display mode, palette, scroll and planes of the machine. Off: the "
+"view keeps the current mode."
+msgstr ""
+"マシンの表示モード、パレット、スクロール、プレーンを使います。オフ: 現在の"
+"モードを保持します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:326
+msgid "Planes and Raw always show the VRAM as it is."
+msgstr "プレーンと Raw は常に VRAM をそのまま表示します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
+msgid "Freeze##vv_freeze"
+msgstr "フリーズ##vv_freeze"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:379
+#, c-format
+msgid "as the machine (%s)"
+msgstr "マシンと同じ (%s)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:383
+#, c-format
+msgid "Mode: %s"
+msgstr "モード: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:385
+msgid "Display mode of the view. The machine does not change."
+msgstr "ビューの表示モードです。マシンは変わりません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
+msgid "as the machine"
+msgstr "マシンと同じ"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+msgid "Gray by code"
+msgstr "コード順のグレー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:394
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1393
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+msgid "The MZ-700 text mode does not use it."
+msgstr "MZ-700 テキストモードでは使われません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:395
+msgid ""
+"Palette of the view. Identity: color = code of the dot. BASIC: the default "
+"palette of BASIC 1Z-016."
+msgstr ""
+"ビューのパレットです。恒等: 色 = ドットのコード。BASIC: BASIC 1Z-016 の既定の"
+"パレット。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:401
+#, c-format
+msgid "Scroll: %s"
+msgstr "スクロール: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
+msgid "HW scroll of the machine, or the VRAM from offset 0."
+msgstr "マシンの HW スクロール、またはオフセット 0 からの VRAM。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
+msgid "Planes the picture is made of. A plane that is off reads as 0."
+msgstr "画像を構成するプレーンです。オフのプレーンは 0 として読まれます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:425
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:660
+#, c-format
+msgid "Plane: %s"
+msgstr "プレーン: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:427
+msgid "Plane to show, 8192 bytes."
+msgstr "表示するプレーン、8192 バイト。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:429
+msgid "Bytes per row"
+msgstr "1 行のバイト数"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:433
+msgid "Bytes in one row of the picture."
+msgstr "画像 1 行のバイト数。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:441
+msgid "Fit: the largest zoom that shows the whole picture."
+msgstr "合わせる: 画像全体が見える最大の倍率。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
+msgid "pixels"
+msgstr "ピクセル"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+#, c-format
+msgid "Grid: %s"
+msgstr "グリッド: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:446
+msgid "Grid of 8 x 8 dots, or also single dots (from 4 screen pixels per dot)."
+msgstr ""
+"8 x 8 ドットのグリッド、または 1 ドットごと (1 ドットが画面 4 ピクセル以上の"
+"場合)。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:565
+msgid ""
+"The machine is in the MZ-700 mode: this is the last palette set, leaving the "
+"mode overwrites it."
+msgstr ""
+"マシンは MZ-700 モードです: これは最後に設定されたパレットで、モードを抜ける"
+"と上書きされます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:566
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+msgid "Use Identity##vv_use_identity"
+msgstr "恒等を使用##vv_use_identity"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:573
+msgid ""
+"Display mode 0x07 of the machine: writing PLT0 also changes PLT1, writing "
+"PLT3 also changes PLT2."
+msgstr ""
+"マシンの表示モード 0x07: PLT0 への書き込みは PLT1 も、PLT3 への書き込みは "
+"PLT2 も変えます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+msgid "All used palette entries have the same color."
+msgstr "使用中のパレット項目がすべて同じ色です。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:594
+msgid "The VRAM extension is not installed: planes III and IV read as 0xFF."
+msgstr ""
+"VRAM 拡張が装着されていません: プレーン III と IV は 0xFF として読まれます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:598
+msgid "This display mode has no frames A and B."
+msgstr "この表示モードにはフレーム A と B がありません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:661
+#, c-format
+msgid "Frame %s"
+msgstr "フレーム %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:784
+#, c-format
+msgid "Copied %s"
+msgstr "%s をコピーしました"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#, c-format
+msgid "Show the attribute, offset 0x%04X in Memory Browser"
+msgstr "Memory Browser で属性、オフセット 0x%04X を表示"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#, c-format
+msgid "Show the character, offset 0x%04X in Memory Browser"
+msgstr "Memory Browser で文字、オフセット 0x%04X を表示"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:805
+#, c-format
+msgid "Show plane %s, offset 0x%04X in Memory Browser"
+msgstr "Memory Browser でプレーン %s、オフセット 0x%04X を表示"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#, c-format
+msgid "Copy plane offset 0x%04X"
+msgstr "プレーン内オフセット 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#, c-format
+msgid "Copy CPU address 0x%04X"
+msgstr "CPU アドレス 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#, c-format
+msgid "Copy plane offset of the attribute 0x%04X"
+msgstr "属性のプレーン内オフセット 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#, c-format
+msgid "Copy CPU address of the attribute 0x%04X"
+msgstr "属性の CPU アドレス 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#, c-format
+msgid "Copy plane offset of the character 0x%04X"
+msgstr "文字のプレーン内オフセット 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#, c-format
+msgid "Copy CPU address of the character 0x%04X"
+msgstr "文字の CPU アドレス 0x%04X をコピー"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1025
+msgid "Machine state"
+msgstr "マシンの状態"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1037
+msgid "Palette group: which four codes of the 16-color mode go through PLT0-3."
+msgstr "パレットグループ: 16 色モードのどの 4 コードが PLT0-3 を通るか。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1055
+msgid "CPU write"
+msgstr "CPU 書き込み"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1056
+msgid ""
+"Write format (WF): mode, planes (\"-\" = none) and the frame A or B in "
+"parentheses."
+msgstr ""
+"書き込みフォーマット (WF): モード、プレーン (\"-\" = なし)、括弧内はフレーム "
+"A または B。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1060
+msgid "CPU read"
+msgstr "CPU 読み出し"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1061
+msgid ""
+"Read format (RF): kind, planes (\"-\" = none) and the frame A or B in "
+"parentheses."
+msgstr ""
+"読み出しフォーマット (RF): 種類、プレーン (\"-\" = なし)、括弧内はフレーム A "
+"または B。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
+msgid "search"
+msgstr "検索"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1077
+msgid "Pixel"
+msgstr "ピクセル"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
+msgid "Code"
+msgstr "コード"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/watch/watch_window.cpp:554
+#: src/ui-imgui/debugger/watch/watch_window.cpp:609
+msgid "Bit"
+msgstr "Bit"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1445
+msgid "Read##vv_pal_read"
+msgstr "読み込み##vv_pal_read"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1452
+msgid "Write##vv_pal_write"
+msgstr "書き込み##vv_pal_write"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1191
+msgid "Custom palette started from the colors shown."
+msgstr "カスタムパレットは表示中の色から始まりました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1272
+#, c-format
+msgid "PLT%d (code %s)"
+msgstr "PLT%d (コード %s)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1322
+msgid "Palette of the machine copied to Custom."
+msgstr "マシンのパレットをカスタムにコピーしました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1330
+msgid "Written to the machine."
+msgstr "マシンに書き込みました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1394
+#, c-format
+msgid "PLT%d is not used in this display mode."
+msgstr "PLT%d はこの表示モードでは使われません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1395
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1457
+msgid "Shades of gray are not colors of the machine."
+msgstr "グレーの階調はマシンの色ではありません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1397
+#, c-format
+msgid "PLT%d, code %s, color 0x%X"
+msgstr "PLT%d、コード %s、色 0x%X"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1399
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1421
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1437
+msgid "Differs from the machine"
+msgstr "マシンの値と異なります"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1419
+msgid ""
+"Codes whose color comes from PLT0-3; the other codes show their own number "
+"as the color."
+msgstr ""
+"PLT0-3 で色が決まるコードです。他のコードは番号がそのまま色になります。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
+msgid "Only the 320x200 16-color mode uses PALGRP."
+msgstr "PALGRP を使うのは 320x200 16 色モードだけです。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1435
+msgid ""
+"Border of the machine. The view does not draw it; Write sends the chosen "
+"color to the machine."
+msgstr ""
+"マシンのボーダーです。ビューには描かれません。「書き込み」で選んだ色をマシン"
+"に送ります。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+msgid "Copy the palette of the machine to Custom."
+msgstr "マシンのパレットをカスタムにコピーします。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1455
+msgid ""
+"Write the values marked with a dot to the machine, as the program would "
+"(ports 0xF0 and 0x06CF). There is no undo."
+msgstr ""
+"点の付いた値を、プログラムと同じようにマシンへ書き込みます (ポート 0xF0 と "
+"0x06CF)。元に戻せません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1456
+msgid ""
+"The machine is in the MZ-700 mode. Leaving it overwrites the palette "
+"registers, so the palette cannot be written now."
+msgstr ""
+"マシンは MZ-700 モードです。モードを抜けるとパレットレジスタが上書きされるた"
+"め、今はパレットを書き込めません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1458
+msgid "The view already uses the palette of the machine."
+msgstr "ビューはすでにマシンのパレットを使っています。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1459
+msgid "Nothing differs from the machine."
+msgstr "マシンとの違いはありません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1478
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1490
+msgid "VRAM is not available."
+msgstr "VRAM は利用できません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1501
+msgid "Point at the picture, or click to select a pixel."
+msgstr "画像にマウスを合わせるか、クリックしてピクセルを選択します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1541
+msgid "VRAM Viewer"
+msgstr "VRAM ビューア"
+
 #: src/ui-imgui/debugger/watch/watch_window.cpp:506
 msgid "Cannot parse address (unknown symbol or invalid format)."
 msgstr "アドレスをパースできません (不明なシンボルまたは無効な形式)。"
@@ -20956,11 +21477,6 @@ msgstr "アドレスをパースできません (不明なシンボルまたは�
 #: src/ui-imgui/debugger/watch/watch_window.cpp:513
 msgid "Expression cannot be empty."
 msgstr "式は空にできません。"
-
-#: src/ui-imgui/debugger/watch/watch_window.cpp:554
-#: src/ui-imgui/debugger/watch/watch_window.cpp:609
-msgid "Bit"
-msgstr "Bit"
 
 #: src/ui-imgui/debugger/watch/watch_window.cpp:557
 msgid "Add watch entry"
@@ -21286,36 +21802,36 @@ msgstr ""
 "未保存の変更ダイアログの表示後にメディアが交換されたため、何も実行されず、変"
 "更も破棄されませんでした。必要に応じてもう一度実行してください。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:274
+#: src/ui-imgui/devices/media_exit_dialog.cpp:275
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:823
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:276
+#: src/ui-imgui/devices/media_exit_dialog.cpp:277
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
 msgid "Floppy drive FDD %d"
 msgstr "フロッピードライブ FDD %d"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:448
+#: src/ui-imgui/devices/media_exit_dialog.cpp:449
 msgid "Save the image as"
 msgstr "イメージを名前を付けて保存"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:581
+#: src/ui-imgui/devices/media_exit_dialog.cpp:582
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:182
 msgid "Unknown error"
 msgstr "不明なエラー"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:584
+#: src/ui-imgui/devices/media_exit_dialog.cpp:585
 msgid ""
 "The current image was saved to the file below. Open this file next time."
 msgstr ""
 "現在のイメージは下のファイルに保存されました。次回はこのファイルを開いてくだ"
 "さい。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+#: src/ui-imgui/devices/media_exit_dialog.cpp:595
 msgid ""
 "The current image is complete in the recovery copy below. The original file "
 "holds what was written to it in the meantime."
@@ -21323,7 +21839,7 @@ msgstr ""
 "現在のイメージは下の復旧用コピーに完全に保存されています。元のファイルには、"
 "その間に書き込まれた内容が入っています。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:596
+#: src/ui-imgui/devices/media_exit_dialog.cpp:597
 msgid ""
 "The current image is complete in the recovery copy below. Open the copy next "
 "time: the original file may be incomplete."
@@ -21331,7 +21847,7 @@ msgstr ""
 "現在のイメージは下の復旧用コピーに完全に保存されています。次回はコピーを開い"
 "てください。元のファイルは不完全な可能性があります。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:600
+#: src/ui-imgui/devices/media_exit_dialog.cpp:601
 msgid ""
 "The current data could not be saved anywhere. The recovery copy below holds "
 "an older state from an earlier failed save."
@@ -21339,31 +21855,31 @@ msgstr ""
 "現在のデータはどこにも保存できませんでした。下の復旧用コピーには、以前に失敗"
 "した保存時の古い状態が入っています。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:605
+#: src/ui-imgui/devices/media_exit_dialog.cpp:606
 msgid "The current data could not be saved anywhere and no copy exists."
 msgstr "現在のデータはどこにも保存できず、コピーもありません。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:615
+#: src/ui-imgui/devices/media_exit_dialog.cpp:616
 #, c-format
 msgid "Save as failed: %s"
 msgstr "名前を付けて保存に失敗しました: %s"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:627
+#: src/ui-imgui/devices/media_exit_dialog.cpp:628
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:202
 msgid "Overwrite the file"
 msgstr "ファイルを上書き"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:659
-#: src/ui-imgui/devices/media_exit_dialog.cpp:727
+#: src/ui-imgui/devices/media_exit_dialog.cpp:660
+#: src/ui-imgui/devices/media_exit_dialog.cpp:728
 msgid "Quitting"
 msgstr "終了中"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:670
-#: src/ui-imgui/devices/media_exit_dialog.cpp:866
+#: src/ui-imgui/devices/media_exit_dialog.cpp:671
+#: src/ui-imgui/devices/media_exit_dialog.cpp:867
 msgid "Cancel quit"
 msgstr "終了を取り消す"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:674
+#: src/ui-imgui/devices/media_exit_dialog.cpp:675
 msgid ""
 "The replay playback could not be stopped, so the emulator cannot save the "
 "disk images and quit yet."
@@ -21371,25 +21887,25 @@ msgstr ""
 "リプレイの再生を停止できなかったため、エミュレーターはまだディスクイメージを"
 "保存して終了できません。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:678
-#: src/ui-imgui/devices/media_exit_dialog.cpp:870
+#: src/ui-imgui/devices/media_exit_dialog.cpp:679
+#: src/ui-imgui/devices/media_exit_dialog.cpp:871
 msgid "Retry"
 msgstr "再試行"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:754
-#: src/ui-imgui/devices/media_exit_dialog.cpp:1006
+#: src/ui-imgui/devices/media_exit_dialog.cpp:755
+#: src/ui-imgui/devices/media_exit_dialog.cpp:1007
 msgid "Saving disk images..."
 msgstr "ディスクイメージを保存しています..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:779
+#: src/ui-imgui/devices/media_exit_dialog.cpp:780
 msgid "Stopping replay playback..."
 msgstr "リプレイの再生を停止しています..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:792
+#: src/ui-imgui/devices/media_exit_dialog.cpp:793
 msgid "Disk images not saved"
 msgstr "ディスクイメージが保存されていません"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:806
+#: src/ui-imgui/devices/media_exit_dialog.cpp:807
 msgid ""
 "The emulator could not save these disk images to their files. Choose what to "
 "do before it quits."
@@ -21397,35 +21913,35 @@ msgstr ""
 "エミュレーターはこれらのディスクイメージを元のファイルに保存できませんでし"
 "た。終了する前に対応を選んでください。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_exit_dialog.cpp:813
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/message/message_window.cpp:199
 msgid "Error"
 msgstr "エラー"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_exit_dialog.cpp:813
 msgid "Data"
 msgstr "データ"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_exit_dialog.cpp:813
 msgid "Recovery copy"
 msgstr "復旧用コピー"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:812
+#: src/ui-imgui/devices/media_exit_dialog.cpp:813
 msgid "Saved as"
 msgstr "保存先"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:849
+#: src/ui-imgui/devices/media_exit_dialog.cpp:850
 msgid "All images are saved in other files. Open those files next time."
 msgstr ""
 "すべてのイメージは別のファイルに保存されています。次回はそれらのファイルを開"
 "いてください。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:854
+#: src/ui-imgui/devices/media_exit_dialog.cpp:855
 msgid "Quit anyway loses the changes that have no complete copy."
 msgstr "「それでも終了」を選ぶと、完全なコピーのない変更は失われます。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:859
+#: src/ui-imgui/devices/media_exit_dialog.cpp:860
 msgid ""
 "Quit anyway keeps the recovery copies: open them next time instead of the "
 "original files."
@@ -21433,15 +21949,15 @@ msgstr ""
 "「それでも終了」を選んでも復旧用コピーは残ります。次回は元のファイルの代わり"
 "にそれを開いてください。"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:869
+#: src/ui-imgui/devices/media_exit_dialog.cpp:870
 msgid "Quit anyway"
 msgstr "それでも終了"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:884
+#: src/ui-imgui/devices/media_exit_dialog.cpp:885
 msgid "Quit"
 msgstr "終了"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:978
+#: src/ui-imgui/devices/media_exit_dialog.cpp:979
 msgid "Saving the disk image..."
 msgstr "ディスクイメージを保存しています..."
 
@@ -21614,23 +22130,23 @@ msgstr "最近使用した場所"
 msgid "MZF File Info"
 msgstr "MZFファイル情報"
 
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:495
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:502
 msgid "NAME:"
 msgstr "名前:"
 
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:502
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:509
 msgid "TYPE:"
 msgstr "タイプ:"
 
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:509
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:516
 msgid "SIZE:"
 msgstr "サイズ:"
 
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:516
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:523
 msgid "STRT:"
 msgstr "STRT:"
 
-#: src/ui-imgui/filechooser/imgui_filechooser.cpp:523
+#: src/ui-imgui/filechooser/imgui_filechooser.cpp:530
 msgid "EXEC:"
 msgstr "EXEC:"
 
@@ -21743,7 +22259,7 @@ msgstr "ジョイスティック設定"
 msgid "Apply"
 msgstr "適用"
 
-#: src/ui-imgui/main_window.cpp:134
+#: src/ui-imgui/main_window.cpp:136
 msgid "No audio device - running without sound"
 msgstr "オーディオデバイスがありません - サウンドなしで実行中"
 
@@ -22656,34 +23172,34 @@ msgstr "入力"
 msgid "Capture"
 msgstr "キャプチャ"
 
-#: src/ui-imgui/overlay/overlay.cpp:975
+#: src/ui-imgui/overlay/overlay.cpp:972
 msgid "Muted"
 msgstr "ミュート中"
 
-#: src/ui-imgui/overlay/overlay.cpp:1110
+#: src/ui-imgui/overlay/overlay.cpp:1107
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1346
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1352
 msgctxt "overlay footer"
 msgid "to"
 msgstr "～"
 
-#: src/ui-imgui/overlay/overlay.cpp:1110
+#: src/ui-imgui/overlay/overlay.cpp:1107
 msgid "Tabs"
 msgstr "タブ"
 
-#: src/ui-imgui/overlay/overlay.cpp:1111
+#: src/ui-imgui/overlay/overlay.cpp:1108
 msgid "Arrows"
 msgstr "矢印キー"
 
-#: src/ui-imgui/overlay/overlay.cpp:1111
+#: src/ui-imgui/overlay/overlay.cpp:1108
 msgid "Move"
 msgstr "移動"
 
-#: src/ui-imgui/overlay/overlay.cpp:1112
+#: src/ui-imgui/overlay/overlay.cpp:1109
 msgid "Select"
 msgstr "選択"
 
-#: src/ui-imgui/overlay/overlay.cpp:1125
+#: src/ui-imgui/overlay/overlay.cpp:1122
 msgid "Right-click: classic menu"
 msgstr "右クリック: クラシックメニュー"
 
@@ -24321,7 +24837,7 @@ msgid "HW & Devices"
 msgstr "HWとデバイス"
 
 #: src/ui-imgui/topmenu/devices/menu_devices.cpp:36
-#: src/ui-imgui/topmenu/menu_debugger.cpp:537
+#: src/ui-imgui/topmenu/menu_debugger.cpp:538
 msgid "Bus Map"
 msgstr "バスマップ"
 
@@ -25989,138 +26505,142 @@ msgstr "キーボードとジョイスティック"
 msgid "Virtual Keyboard..."
 msgstr "仮想キーボード..."
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:75
+#: src/ui-imgui/topmenu/menu_debugger.cpp:76
 msgid "MZ-800 Debugger"
 msgstr "MZ-800デバッガ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:89
+#: src/ui-imgui/topmenu/menu_debugger.cpp:90
 msgid "DBG Workplace"
 msgstr "DBGワークプレース"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:92
-#: src/ui-imgui/topmenu/menu_debugger.cpp:256
+#: src/ui-imgui/topmenu/menu_debugger.cpp:93
+#: src/ui-imgui/topmenu/menu_debugger.cpp:257
 msgid "CPU Registers"
 msgstr "CPUレジスタ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:97
-#: src/ui-imgui/topmenu/menu_debugger.cpp:356
+#: src/ui-imgui/topmenu/menu_debugger.cpp:98
+#: src/ui-imgui/topmenu/menu_debugger.cpp:357
 msgid "Memory Map"
 msgstr "メモリマップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:107
-#: src/ui-imgui/topmenu/menu_debugger.cpp:298
+#: src/ui-imgui/topmenu/menu_debugger.cpp:108
+#: src/ui-imgui/topmenu/menu_debugger.cpp:299
 msgid "Callstack (experimental)"
 msgstr "Callstack (実験的)"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:117
-#: src/ui-imgui/topmenu/menu_debugger.cpp:342
+#: src/ui-imgui/topmenu/menu_debugger.cpp:118
+#: src/ui-imgui/topmenu/menu_debugger.cpp:343
 msgid "Watch"
 msgstr "ウォッチ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:131
-#: src/ui-imgui/topmenu/menu_debugger.cpp:396
+#: src/ui-imgui/topmenu/menu_debugger.cpp:132
+#: src/ui-imgui/topmenu/menu_debugger.cpp:397
 msgid "Memory Browser #2"
 msgstr "メモリブラウザ #2"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:136
-#: src/ui-imgui/topmenu/menu_debugger.cpp:401
+#: src/ui-imgui/topmenu/menu_debugger.cpp:137
+#: src/ui-imgui/topmenu/menu_debugger.cpp:402
 msgid "Memory Browser #3"
 msgstr "メモリブラウザ #3"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:141
-#: src/ui-imgui/topmenu/menu_debugger.cpp:406
+#: src/ui-imgui/topmenu/menu_debugger.cpp:142
+#: src/ui-imgui/topmenu/menu_debugger.cpp:407
 msgid "Memory Browser #4"
 msgstr "メモリブラウザ #4"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:146
-#: src/ui-imgui/topmenu/menu_debugger.cpp:411
+#: src/ui-imgui/topmenu/menu_debugger.cpp:147
+#: src/ui-imgui/topmenu/menu_debugger.cpp:412
 msgid "Memory Browser #5"
 msgstr "メモリブラウザ #5"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:151
-#: src/ui-imgui/topmenu/menu_debugger.cpp:311
+#: src/ui-imgui/topmenu/menu_debugger.cpp:152
+#: src/ui-imgui/topmenu/menu_debugger.cpp:312
 msgid "CPU Profiler"
 msgstr "CPU プロファイラ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:156
-#: src/ui-imgui/topmenu/menu_debugger.cpp:513
+#: src/ui-imgui/topmenu/menu_debugger.cpp:157
+#: src/ui-imgui/topmenu/menu_debugger.cpp:514
 msgid "Bookmarks"
 msgstr "ブックマーク"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:166
-#: src/ui-imgui/topmenu/menu_debugger.cpp:332
+#: src/ui-imgui/topmenu/menu_debugger.cpp:167
+#: src/ui-imgui/topmenu/menu_debugger.cpp:333
 msgid "Variables"
 msgstr "変数"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:202
-#: src/ui-imgui/topmenu/menu_debugger.cpp:569
+#: src/ui-imgui/topmenu/menu_debugger.cpp:203
+#: src/ui-imgui/topmenu/menu_debugger.cpp:570
 msgid "CTC State"
 msgstr "CTC 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:207
-#: src/ui-imgui/topmenu/menu_debugger.cpp:573
+#: src/ui-imgui/topmenu/menu_debugger.cpp:208
+#: src/ui-imgui/topmenu/menu_debugger.cpp:574
 msgid "PPI State"
 msgstr "PPI 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:215
-#: src/ui-imgui/topmenu/menu_debugger.cpp:578
+#: src/ui-imgui/topmenu/menu_debugger.cpp:216
+#: src/ui-imgui/topmenu/menu_debugger.cpp:579
 msgid "Z80 PIO State"
 msgstr "Z80 PIO 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:224
-#: src/ui-imgui/topmenu/menu_debugger.cpp:584
+#: src/ui-imgui/topmenu/menu_debugger.cpp:225
+#: src/ui-imgui/topmenu/menu_debugger.cpp:585
 msgid "PSG State"
 msgstr "PSG 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:231
-#: src/ui-imgui/topmenu/menu_debugger.cpp:591
+#: src/ui-imgui/topmenu/menu_debugger.cpp:232
+#: src/ui-imgui/topmenu/menu_debugger.cpp:592
 msgid "PSG Audio Scope"
 msgstr "PSG オーディオスコープ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:238
-#: src/ui-imgui/topmenu/menu_debugger.cpp:598
+#: src/ui-imgui/topmenu/menu_debugger.cpp:239
+#: src/ui-imgui/topmenu/menu_debugger.cpp:599
 msgid "GDG State"
 msgstr "GDG 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:375
+#: src/ui-imgui/topmenu/menu_debugger.cpp:376
 msgid "Memory Search"
 msgstr "メモリ検索"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:390
+#: src/ui-imgui/topmenu/menu_debugger.cpp:391
 msgid "RAM Write Log"
 msgstr "RAM 書き込みログ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:394
+#: src/ui-imgui/topmenu/menu_debugger.cpp:395
 msgid "Other memory browsers"
 msgstr "その他のメモリブラウザ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:433
+#: src/ui-imgui/topmenu/menu_debugger.cpp:434
 msgid "Memory Heatmap"
 msgstr "メモリヒートマップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:462
+#: src/ui-imgui/topmenu/menu_debugger.cpp:463
 msgid "Disassembler"
 msgstr "逆アセンブラ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:474
+#: src/ui-imgui/topmenu/menu_debugger.cpp:475
 msgid "Other disassembly"
 msgstr "その他の逆アセンブル"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:526
+#: src/ui-imgui/topmenu/menu_debugger.cpp:527
 msgid "I/O Ports"
 msgstr "I/O ポート"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:567
+#: src/ui-imgui/topmenu/menu_debugger.cpp:568
 msgid "Chips"
 msgstr "チップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:604
+#: src/ui-imgui/topmenu/menu_debugger.cpp:605
 msgid "PCG Editor##menu_pcg_editor"
 msgstr "PCG Editor##menu_pcg_editor"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:611
+#: src/ui-imgui/topmenu/menu_debugger.cpp:612
 msgid "Character Generator##menu_cg_editor"
 msgstr "Character Generator##menu_cg_editor"
+
+#: src/ui-imgui/topmenu/menu_debugger.cpp:619
+msgid "VRAM Viewer##menu_vram_viewer"
+msgstr "VRAM ビューア##menu_vram_viewer"
 
 #: src/ui-imgui/topmenu/menu_emulator.cpp:26
 msgid "Measuring of GDG Speed..."
@@ -27036,6 +27556,32 @@ msgstr "MZ-1500仮想キーボード"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
+
+#~ msgid "Fit: the largest zoom that shows the whole picture, at least 0.5x."
+#~ msgstr "合わせる: 画像全体が見える最大の倍率、最小 0.5x。"
+
+#~ msgid ""
+#~ "The machine is in the MZ-700 mode: its palette registers hold the colors "
+#~ "of drawn characters."
+#~ msgstr ""
+#~ "マシンは MZ-700 モードです: パレットレジスタには描画中の文字の色が入ってい"
+#~ "ます。"
+
+#, c-format
+#~ msgid "Differs from the machine: 0x%X"
+#~ msgstr "マシンと異なります: 0x%X"
+
+#~ msgid ""
+#~ "The machine is in the MZ-700 mode, the palette cannot be read or written."
+#~ msgstr ""
+#~ "マシンは MZ-700 モードなので、パレットの読み込みも書き込みもできません。"
+
+#~ msgid ""
+#~ "Use the display mode, scroll and planes of the machine. Off: the view "
+#~ "keeps the current mode."
+#~ msgstr ""
+#~ "マシンの表示モード、スクロール、プレーンを使います。オフ: 現在のモードを保"
+#~ "持します。"
 
 #~ msgid ""
 #~ "Effective write protection; in brackets the reasons kept separately (user "

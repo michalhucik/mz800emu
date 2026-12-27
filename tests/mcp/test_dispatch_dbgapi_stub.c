@@ -792,7 +792,9 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                     st_DBGAPI_OBSERVE_WINDOW *w = &p->windows[i];
                     w->status = DBGAPI_OBSERVE_WINDOW_OK;
                     w->region_size = w->by_region ? 4096u : 0u;
-                    if (w->by_region && w->region_kind == REGION_KIND_RAMDISK_PEZIK) {
+                    if (w->by_region && (w->region_kind == REGION_KIND_RAMDISK_PEZIK
+                                         || (w->region_kind == REGION_KIND_VRAM_PHYS_PLANE && w->sub_id >= 2
+                                             && g_stub_state.obs_no_exvram))) {
                         w->status = DBGAPI_OBSERVE_WINDOW_UNAVAILABLE;
                     } else if (w->by_region && w->sub_id == 99) {
                         w->status = DBGAPI_OBSERVE_WINDOW_OUT_OF_RANGE;
@@ -815,6 +817,7 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                     p->panel.raster.scanline = 12;
                     p->panel.raster_valid = 1;
                 }
+                if (p->gdg_mirror) *(st_GDG_MIRROR_MZ800 *)p->gdg_mirror = g_stub_state.obs_gdg;
                 p->running = g_stub_state.is_running ? 1 : 0;
                 p->run_seq = 7;
                 p->frame = 42;

@@ -86,8 +86,8 @@ extern void framebuffer_update_MZ700_current_screen_row(void);
  * Na MZ-800 se znak zapsaný do buňky 0 řádku ukáže ještě s T1 zápisu ve
  * sloupci 113, od 114 už ne (emu-experiments gdg-meas, měření 19, test 5:
  * 115 průchodů, shodně s C modelem netlistu). Buňka 1 má na stroji stejnou
- * mez (měření 21, test 1: 96 průchodů; C model ji má až od T1 124). Konec
- * M-cyklu zápisu bez čekání je T1 + 15.
+ * mez (měření 21, test 1: 96 průchodů; C model gdg-mz800 58f3d0e totéž).
+ * Konec M-cyklu zápisu bez čekání je T1 + 15.
  */
 #define FB_MZ700_CELL0_READ_E 129u
 

@@ -1064,6 +1064,34 @@ if(TARGET test_ui-cg-window)
     )
 endif()
 
+# Okno VRAM Viewer bez okna SDL a bez rendereru. Test linkuje skutečné jádro MZ-800 a lepidlo
+# okna; modul vram_view.c je v jádru testů (glob src/emulator/debugger).
+mz_add_test(ui-vram-viewer
+    TYPE     UI
+    SOURCES  test_vram_viewer.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;vram_view"
+)
+if(TARGET test_ui-vram-viewer)
+    target_compile_definitions(test_ui-vram-viewer PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
 # Editor okna Character Generator (zápis znaků do stroje, undo, plátno, nástroje,
 # transformace, schránka) bez okna SDL a bez rendereru. Zdroje jako ui-cg-window;
 # lepidlo zapisuje do skutečné CG-RAM jádra MZ-800 (příkaz fronty se v testu vykoná

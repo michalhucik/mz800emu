@@ -2,7 +2,6 @@
 # Plán dalších vlastností
 
 - debugger: další varianty krokování v okně debuggeru - do dalšího řádku obrazu, do opuštění ROM, do návratu z podprogramu (přes MCP už jsou emu_step_out a emu_run_until_raster)
-- VRAM viewer, především v MZ-800 s možností přepínat si režimy zobrazení a modifikovat palety
 - LUA scripting
 - sběrnice rozšiřujících jednotek (zatím jen MZ-700) i pro MZ-800 a MZ-1500
 - možnost připojovat externí moduly/knihovny na IORQ
