@@ -51,7 +51,9 @@ Kroky:
      zastihl při čtení, má bajty z adresy složené z dolních 8 bitů staré
      a horních 5 bitů nové adresy (měření 19 test 6);
  14  přepnutí 00h <-> 0Ch uvnitř řádku: první buňka 0Ch z bajtů, které ještě
-     načetla grafika, konec buňky 0Ch po 2 bodech na bit (měření 19 test 2).
+     načetla grafika, konec buňky 0Ch po 2 bodech na bit (měření 19 test 2);
+15  vstup do režimu MZ-700 uvnitř řádku: přechodové body z 00h do 0Ch až 0Fh
+    (v 0Eh a 0Fh i rovina III) a z 04h do 08h bity 4 až 6 (měření 22).
 
 Jen MZ-800. Binárka se hledá v kořeni repa nebo v adresáři z proměnné
 ``MZ_EMU_DIR``. Proces běží izolovaně (dočasný profil); zabíjí se jen vlastní
@@ -325,12 +327,12 @@ def _igrb(v):
 
 
 def _graphics_bytes(emu):
-    """Naplní roviny I a II náhodnými bajty a vrátí je (dvakrát 8192 bajtů).
+    """Naplní roviny I, II a III náhodnými bajty a vrátí je (třikrát 8192 bajtů).
 
     Poslední přístup CPU do VRAM je čtení offsetu 1000h (klidová adresa).
     """
     rnd = random.Random(19)
-    planes = [rnd.randbytes(8192) for _i in range(2)]
+    planes = [rnd.randbytes(8192) for _i in range(3)]
     for n, plane in enumerate(planes):
         emu.call("mem_write", {"addr": 0x4000, "data_hex": plane.hex()})
         # WF = SINGLE, rovina n; LDIR 4000h -> 8000h; LD A,(9000h)
@@ -392,7 +394,7 @@ def _scroll_mixed_cell(emu, planes, colors, line):
 def _mode0c_switch(emu, planes, colors, line):
     """Krok 14: přepnutí 00h -> 0Ch a 0Ch -> 00h uvnitř řádku, měřená pravidla."""
     row = line - 46
-    p1, p2 = planes
+    p1, p2 = planes[:2]
     for col in (300, 311, 402):
         # do 0Ch: čítač řádku VRAM běží po řádcích grafiky
         emu.call("io_write", {"port": 0x00CE, "value": 0x00})
@@ -439,6 +441,41 @@ def _mode0c_switch(emu, planes, colors, line):
         h.check(px[edge + 6:edge + 22] == want,
                 f"DMD 0Ch -> 00h inside a line (M-cycle end {end}): cell {k} has its character pattern in the colours "
                 f"of cell {k - 1}")
+    emu.call("io_write", {"port": 0x00CE, "value": 0x00})
+
+
+def _mode700_entry_points(emu, planes, colors, line):
+    """Krok 15: přechodové body na hraně registru DMD při vstupu do režimu MZ-700 (měření 22).
+
+    00h -> 0Ch až 0Fh: bity 6 a 7 buňky před hranou, pak jedničky; v 0Eh a 0Fh (bit 1 DMD) tvoří
+    položku palety rovina I a III, v 0Ch a 0Dh jen rovina I. 04h -> 08h: bity 4, 5 a 6 lichého bajtu
+    po dvou sloupcích, i na konci canvasu (měřená poloha).
+    """
+    row = line - 46
+    p1, p2, p3 = planes
+    entry = (0, 1, 2, 4)            # barvy položek palety 0 až 3
+    for before, after, cols in ((0x00, 0x0C, (300, 402)), (0x00, 0x0D, (300, 402)), (0x00, 0x0E, (300, 402, 500)),
+                                (0x00, 0x0F, (300, 402, 500)), (0x04, 0x08, (300, 402, 500, 790))):
+        for col in cols:
+            emu.call("io_write", {"port": 0x00CE, "value": before})
+            for v in (0x00, 0x11, 0x22, 0x34):
+                emu.call("io_write", {"port": 0xF0, "value": v})
+            emu.call("run", {"frames": 2})
+            end = fx._out_at(emu, 0x00CE, after, line, col, col + 4)
+            emu.call("run", {"frames": 1})
+            px = _frame_row(emu, line)
+            edge = 148 + -(-(end - 14 - 148) // 16) * 16
+            g = 40 * row + (edge + 6 - 154) // 16 - 1
+            if before == 0x00:
+                hi = p3[g] if after & 0x02 else 0
+                want = [entry[(p1[g] >> i & 1) | (hi >> i & 1) << 1] for i in (6, 7)] + [entry[3 if after & 0x02 else 1]]
+                got = px[edge + 1:edge + 4]
+            else:
+                want = [entry[p2[g] >> i & 1] for i in (4, 4, 5, 5, 6, 6)]
+                got = px[edge:edge + 6]
+            h.check(got == [colors[c] for c in want],
+                    f"DMD {before:02X}h -> {after:02X}h inside a line (M-cycle end {end}): the points at the register "
+                    f"edge {edge} have colours {want} (got {[colors.index(c) for c in got]})")
     emu.call("io_write", {"port": 0x00CE, "value": 0x00})
 
 
@@ -743,13 +780,14 @@ def run(exe):
         emu.call("io_write", {"port": 0x00CE, "value": 0x00})
         emu.call("io_write", {"port": 0xE0, "value": 0})
         emu.call("io_write", {"port": 0xE1, "value": 0})
-        # 13 a 14 - zápis scrollu a přepnutí 00h <-> 0Ch uvnitř řádku (řádek 109 = řádek canvasu 63)
+        # 13 až 15 - zápis scrollu, přepnutí 00h <-> 0Ch a vstup do režimu MZ-700 uvnitř řádku (řádek 109 = řádek canvasu 63)
         for v in (0x00, 0x11, 0x22, 0x34, 0x40):
             emu.call("io_write", {"port": 0xF0, "value": v})
         planes = _graphics_bytes(emu)
         colors = _colors(emu, 109)
         _scroll_mixed_cell(emu, planes, colors, 109)
         _mode0c_switch(emu, planes, colors, 109)
+        _mode700_entry_points(emu, planes, colors, 109)
         ok = True
         return True
     except h.TestFailure as e:

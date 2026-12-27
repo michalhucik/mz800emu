@@ -45,7 +45,8 @@ Kroky:
   7b celé rozhraní mezi režimem MZ-700 a všemi režimy 00h až 07h, oba směry,
      s náhodným obsahem všech rovin: první buňku grafiky kreslí nový režim
      z bajtů načtených v režimu MZ-700 a naopak. Pravidlo (_edge_*) je z C
-     modelu netlistu, kde sedí bod po bodu ve všech 41 buňkách.
+     modelu netlistu, kde sedí bod po bodu ve všech 41 buňkách; jen
+     posledních 6 bodů 640x200 před MZ-700 je podle stroje (měření 22).
   8  (A1, A2) režim 640: canvas ve sloupcích 152 až 791 (338 až 977 px),
      border končí o 1 px dřív (sloupec 927 je zatemnění); začátek canvasu
      se řídí režimem v okamžiku hrany (zápis DMD s koncem M-cyklu do
@@ -646,11 +647,12 @@ def _step_mode700_edges(emu):
                     for i in range(-16, 0):
                         want[i] = _edge_gfx(dmd, old, _EDGE_PAL, i + 16)
                     if dmd & 4:
-                        # 640: posun o 2 body vlevo, pak bity 5 až 7 lichého bajtu po dvou bodech
+                        # 640: posun o 2 body vlevo, pak bity 4 až 6 lichého bajtu po dvou bodech
+                        # (měření 22 na stroji; C model má bity 5 až 7)
                         for i in range(-16, -6):
                             want[i] = _edge_gfx(dmd, old, _EDGE_PAL, i + 18)
-                        want[-6] = want[-5] = _edge_gfx(dmd, old, _EDGE_PAL, 13)
-                        odd = old[1]
+                        want[-6] = want[-5] = _edge_gfx(dmd, old, _EDGE_PAL, 12)
+                        odd = old[1] << 1
                     else:
                         odd = old[0]
                     want[-4] = want[-3] = _EDGE_PAL[odd >> 6 & 1]

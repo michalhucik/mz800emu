@@ -1662,24 +1662,30 @@ void framebuffer_row_state_reset ( void ) {
  * II na adrese posledního přístupu CPU do VRAM (čtení naprázdno ve slotu CPU,
  * vramctrl_mz800_idle_read_addr()), v 640x200 bajt roviny II předchozí
  * buňky. Konec grafiky před buňkou: v 320x200 jdou body -4 až -1
- * jen z roviny I (položky 0 a 1), v 640x200 body -6 až -1 nesou bity 5, 6
- * a 7 lichého bajtu po dvou bodech, poslední dva v položkách 0 a 1.
+ * jen z roviny I (položky 0 a 1), v 640x200 body -6 až -1 nesou bity 4, 5
+ * a 6 lichého bajtu po dvou bodech, poslední dva v položkách 0 a 1. (C model
+ * má bity 5 až 7; stroj je o posun pozadu stejně jako u 640x200 -> 320x200
+ * a 0Ch -> 00h.)
  *
  * Do DMD 0Ch až 0Fh je buňka c obyčejná buňka těchto režimů (viz
  * framebuffer_DMD0C_row_render()) z týchž zbylých bajtů: body -2 až 5 vzor
  * z roviny I v barvách atributu, body 6 až 13 bity atributu buňky c + 1
  * (u buňky 39 bajtu roviny II) v barvách bajtu roviny II buňky c. Konec
  * grafiky: body -5 až -3 jsou z 320x200 bity 6 a 7 roviny I a jednička,
- * z 640x200 bity 5 až 7 lichého bajtu, v položkách 0 a 1. Změřeno na MZ-800
- * pro 00h -> 0Ch (gdg-meas, měření 19 test 2, 5 z 5 průchodů); 02h, 04h
- * a 06h podle C modelu, 0Dh až 0Fh stejně [neověřeno].
+ * z 640x200 bity 5 až 7 lichého bajtu, v položkách 0 a 1. V 0Eh a 0Fh (bit 1
+ * DMD) dává bit 1 položky rovina III, resp. IV, jednička je tedy položka 3.
+ * Změřeno na MZ-800: 00h až 07h -> 0Ch a 00h -> 0Dh až 0Fh (gdg-meas, měření
+ * 19 test 2 a 22 test 3, vždy 5 průchodů). 02h, 04h a 06h -> 0Eh, 04h ->
+ * 0Dh a 0Fh a 06h -> 0Fh podle C modelu, ostatní do 0Dh až 0Fh [neověřeno].
  *
  * Zdroj: C model netlistu (gdg-mz800 c-whid-0, emu-experiments dmd640-cell
  * a gdg-fuzz2, náhodný obsah VRAM). Na MZ-800 potvrzena barva buňky po přepnutí z 320x200
  * (měření 4 až 7, roviny I = 0Fh a II = 33h: celá buňka Bh) a závislost
  * atributu na posledním přístupu CPU (hwtest/dmd_edge: po čtení 0D000h černá,
- * i když na adrese 0 nula není); vzor, konec grafiky a 640x200 jsou jen
- * z modelu [na stroji neměřeno]. Atribut pro slot, ve kterém CPU právě čte
+ * i když na adrese 0 nula není; měření 22: čtení i zápis v režimu MZ-700,
+ * CG-RAM, 320x200 i 640x200). Konec grafiky 04h -> 08h: měření 22 test 2, 20 z 20
+ * průchodů, hrana na konci canvasu; uvnitř řádku a z 05h až 07h stejně
+ * [neověřeno]. Atribut pro slot, ve kterém CPU právě čte
  * nebo zapisuje VRAM, model nezkoušel.
  *
  * @param x Bod canvasu, od kterého platí obsah režimu MZ-700 (i mimo canvas).
@@ -1704,19 +1710,22 @@ static void framebuffer_MZ700_first_cell ( int x, unsigned new_dmd ) {
     if ( cell > 0 ) {
         unsigned addr = hwscroll_shift_addr ( line + cell - 1 );
         unsigned b1 = g_memoryVRAM_I [ addr ], b2 = g_memoryVRAM_II [ addr ], b4 = g_memoryVRAM_IV [ addr ];
+        /* rovina bitu 1 položky má v 0Ch a 0Dh hodnotu 0 */
+        unsigned hi = ( new_dmd & REGISTER_DMD_FLAG_HICOLOR ) ? ( ( dmd & REGISTER_DMD_FLAG_SCRW640 ) ? b4 : g_memoryVRAM_III [ addr ] ) : 0;
+        unsigned c4 = new_dmd & REGISTER_DMD_FLAG_HICOLOR;
         attr = b2;
         if ( new640 && ( dmd & REGISTER_DMD_FLAG_SCRW640 ) ) {
-            p[-5] = col [ ( b2 >> 5 ) & 1u ];
-            p[-4] = col [ ( b2 >> 6 ) & 1u ];
-            p[-3] = col [ ( b2 >> 7 ) & 1u ];
+            p[-5] = framebuffer_color640 ( c4, b2 >> 5, hi >> 5 );
+            p[-4] = framebuffer_color640 ( c4, b2 >> 6, hi >> 6 );
+            p[-3] = framebuffer_color640 ( c4, b2 >> 7, hi >> 7 );
         } else if ( new640 ) {
-            p[-5] = col [ ( b1 >> 6 ) & 1u ];
-            p[-4] = col [ ( b1 >> 7 ) & 1u ];
-            p[-3] = col[1];
+            p[-5] = framebuffer_color640 ( c4, b1 >> 6, hi >> 6 );
+            p[-4] = framebuffer_color640 ( c4, b1 >> 7, hi >> 7 );
+            p[-3] = framebuffer_color640 ( c4, 1, 1 );
         } else if ( dmd & REGISTER_DMD_FLAG_SCRW640 ) {
-            p[-6] = p[-5] = framebuffer_color640 ( dmd, ( ( dmd & 0x01 ) ? b4 : b2 ) >> 5, b4 >> 5 );
-            p[-4] = p[-3] = col [ ( b2 >> 6 ) & 1u ];
-            p[-2] = p[-1] = col [ ( b2 >> 7 ) & 1u ];
+            p[-6] = p[-5] = framebuffer_color640 ( dmd, ( ( dmd & 0x01 ) ? b4 : b2 ) >> 4, b4 >> 4 );
+            p[-4] = p[-3] = col [ ( b2 >> 5 ) & 1u ];
+            p[-2] = p[-1] = col [ ( b2 >> 6 ) & 1u ];
         } else {
             p[-4] = p[-3] = col [ ( b1 >> 6 ) & 1u ];
             p[-2] = p[-1] = col [ ( b1 >> 7 ) & 1u ];
