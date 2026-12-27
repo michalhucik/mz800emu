@@ -126,7 +126,8 @@ extern void framebuffer_MZ700_text_write_before(uint16_t addr);
  * před @p x má vlastní vzor, ale barvy z paletových registrů, tedy atribut
  * předchozí buňky (u buňky 0 viz gdg_palette_after_mz700()); do 640x200 je
  * užší. Při přechodu do režimu MZ-700 má první buňka grafický bajt jako vzor
- * a bajt roviny II jako atribut.
+ * a bajt roviny II jako atribut. Totéž platí pro DMD 0Ch až 0Fh, kde má
+ * buňka navíc druhou polovinu.
  *
  * Část řádku v režimu MZ-700 se kreslí hned, s obsahem VRAM v okamžiku
  * zápisu DMD (zápis CPU do textové VRAM se na stroji ve viditelné části
@@ -283,7 +284,10 @@ extern void framebuffer_MZ800_screen_changed(void);
  * leží 11,5 až 26,5 px po sestupné hraně /IORQ (měření analyzátorem,
  * emu-experiments gdg-meas, první měření: 1363 zápisů offsetu; v krajních
  * polohách 11,5 a 12,5 px asi pětina zápisů platí až od další hranice, tedy
- * 27,5 a 28,5 px - mez na stroji není ostrá, emulátor bere většinový případ).
+ * 27,5 a 28,5 px). Zápis nejvýš 7 sloupců za hranicí totiž zastihne buňku při
+ * čtení a její bajty jdou ze složené adresy, viz
+ * framebuffer_MZ800_scroll_write_end(); s obsahem prvního měření vypadá taková
+ * buňka v části poloh jako stará (výpočet 30 %, na stroji 17 ze 78 zápisů).
  * Do 2026-11-24 tu bylo 2 a emulátor dával 12,5 až 27,5 px (stejný skript
  * explore1.py nad během v emulátoru), o 1 px později. Změřen je jen offset
  * (SOF); pro SW, SSA a SEA se používá stejný předstih (U4: SSA 11,5 až 28,5,
@@ -319,6 +323,41 @@ extern void framebuffer_MZ800_reg_write_begin(unsigned lead, int align16);
  * @pre Emu vlákno; předcházelo framebuffer_MZ800_reg_write_begin().
  */
 extern void framebuffer_MZ800_reg_write_end(void);
+
+/**
+ * @brief Začátek zápisu do registru scrollu (SOF, SW, SSA, SEA) v režimu MZ-800.
+ *
+ * Jako framebuffer_MZ800_reg_write_begin() s předstihem GDG_SCROLL_WR_LEAD_TICKS;
+ * navíc zapamatuje buňku, ve které leží místo změny, a její starou adresu.
+ *
+ * @pre Emu vlákno; registry drží staré hodnoty; režim MZ-800; čas GDG je konec M-cyklu.
+ * @post Po změně registru musí následovat framebuffer_MZ800_scroll_write_end().
+ */
+extern void framebuffer_MZ800_scroll_write_begin(void);
+
+/**
+ * @brief Konec zápisu do registru scrollu: dokreslí řádek a buňku, kterou zápis zastihl při čtení.
+ *
+ * GDG posílá adresu do VRAM nadvakrát: řádkovou (dolních 8 bitů offsetu)
+ * a sloupcovou (horních 5 bitů), sloupcovou zvlášť pro roviny I + III a pak
+ * II + IV. Nový offset scrollu může padnout mezi ně. Podle vzdálenosti místa
+ * změny od začátku buňky (0 až 15 bodů):
+ * - 1: všechny roviny z adresy (stará & 0FFh) | (nová & 1F00h),
+ * - 2 až 4: roviny I a III ze staré adresy, II a IV ze složené,
+ * - 5 až 15: celá buňka ze staré adresy (framebuffer_MZ800_reg_write_begin()),
+ * - 0: celá buňka z nové adresy.
+ *
+ * Zdroj: C model netlistu GDG (emu-experiments gdg-fuzz2, nález N14), pro SOF
+ * v 320x200 potvrzeno na MZ-800 (gdg-meas, měření 19 test 6, sof19.py).
+ * Vzdálenost 0 je na stroji neostrá mez: ve 4 průchodech z 5 zachytil
+ * řádkovou adresu uprostřed překlápění (část bitů stará, část nová, obě
+ * roviny ze stejné adresy). Tady platí model. 640x200 a registry SW, SSA a SEA
+ * na stroji neměřeno.
+ *
+ * @pre Emu vlákno; předcházelo framebuffer_MZ800_scroll_write_begin(); registry drží nové hodnoty.
+ * @post Smíšená buňka je nakreslená celá (další zápis do registru přijde nejdřív o 55 bodů dál).
+ */
+extern void framebuffer_MZ800_scroll_write_end(void);
 
 /**
  * @brief Body na rozhraní při přepnutí mezi grafickými režimy (DMD 00h až 07h) uprostřed řádku.

@@ -26,8 +26,8 @@ Kroky:
      hranou; první měření -2,5 až 12,5 px, měření 8 U19); přechod na rozhraní smí
      začít až 6 sloupců před hranicí (U19, viz test_gdg_hw_fixes krok 12);
   8  nový offset scrollu (01CFh) platí od hranice 16 sloupců canvasu, nejvýš
-     4 sloupce před koncem M-cyklu (na stroji hranice 11,5 až 26,5 px po
-     sestupné hraně /IORQ);
+     3 sloupce před koncem M-cyklu (na stroji hranice 11,5 až 26,5 px po
+     sestupné hraně /IORQ; v krajní poloze 11,5 px je buňka smíšená, krok 13);
   9  čtení Status registru (IN A,(0CEh)): bit HBLN je 1, když M-cyklus
      čtení končí ve sloupcích 154 až 793, bit HSYNC ve sloupcích 2 až 929
      (na stroji náběžná hrana /IORQ 337 až 976 px a 185 až 1112 px);
@@ -46,7 +46,12 @@ Kroky:
      (měření 19 až 21);
  12  režim MZ-700: znak zapsaný do buňky 0 nebo 1 řádku s koncem M-cyklu
      ve sloupcích 129 až 153 se na tom řádku neukáže, na dalším ano (měření
-     19 a 21); oba bajty jedné instrukce PUSH jsou odvozené, ne měřené.
+     19 a 21); oba bajty jedné instrukce PUSH jsou odvozené, ne měřené;
+ 13  zápis offsetu scrollu (01CFh) uvnitř řádku 320x200: buňka, kterou
+     zastihl při čtení, má bajty z adresy složené z dolních 8 bitů staré
+     a horních 5 bitů nové adresy (měření 19 test 6);
+ 14  přepnutí 00h <-> 0Ch uvnitř řádku: první buňka 0Ch z bajtů, které ještě
+     načetla grafika, konec buňky 0Ch po 2 bodech na bit (měření 19 test 2).
 
 Jen MZ-800. Binárka se hledá v kořeni repa nebo v adresáři z proměnné
 ``MZ_EMU_DIR``. Proces běží izolovaně (dočasný profil); zabíjí se jen vlastní
@@ -57,6 +62,7 @@ Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (žádná binárka).
 
 import base64
 import gettext
+import random
 import sys
 import tempfile
 import zipfile
@@ -313,6 +319,129 @@ def _palette_after_mode700(emu, attr, line, col, cg0=None, enter=None):
     return pos["col"] + 60, [pal[3], pal[1], pal[2], pal[0]]
 
 
+def _igrb(v):
+    """Barva režimu MZ-700 (bity 0 až 2) jako IGRB."""
+    return (v & 7) | 8 if v & 7 else 0
+
+
+def _graphics_bytes(emu):
+    """Naplní roviny I a II náhodnými bajty a vrátí je (dvakrát 8192 bajtů).
+
+    Poslední přístup CPU do VRAM je čtení offsetu 1000h (klidová adresa).
+    """
+    rnd = random.Random(19)
+    planes = [rnd.randbytes(8192) for _i in range(2)]
+    for n, plane in enumerate(planes):
+        emu.call("mem_write", {"addr": 0x4000, "data_hex": plane.hex()})
+        # WF = SINGLE, rovina n; LDIR 4000h -> 8000h; LD A,(9000h)
+        _fill_vram(emu, "3e%02xd3cc" % (1 << n) + "210040" "110080" "010020" "edb0" "3a0090")
+    return planes
+
+
+def _colors(emu, line):
+    """RGB všech 16 barev IGRB podle borderu na řádku ``line``."""
+    out = []
+    for c in range(16):
+        emu.call("io_write", {"port": 0x06CF, "value": c})
+        emu.call("run", {"frames": 2})
+        out.append(_frame_row(emu, line)[100])
+    emu.call("io_write", {"port": 0x06CF, "value": 0})
+    emu.call("run", {"frames": 1})
+    return out
+
+
+def _scroll_mixed_cell(emu, planes, colors, line):
+    """Krok 13: bajty buňky, ve které začne platit nový offset scrollu (SOF 0 -> 05h).
+
+    Řádek canvasu musí být takový, aby posun o 40 bajtů změnil horní bity adresy ve všech buňkách
+    (jinak je složená adresa rovná staré); poloha 0 až 4 = konec M-cyklu od 3 sloupců za začátkem buňky.
+    """
+    row = line - 46
+    seen = set()
+    for cell in range(6, 26):
+        if seen >= set(range(5)):
+            break
+        for value, port in ((0x7D, 0x03CF), (0x00, 0x04CF), (0x7D, 0x05CF), (0x00, 0x01CF)):
+            emu.call("io_write", {"port": port, "value": value})
+        # každý snímek posune fázi hodin CPU vůči řádku o 2 sloupce, tím se poloha zápisu mění
+        emu.call("run", {"frames": 1 + cell % 3})
+        first = 157 + 16 * cell
+        end = fx._out_at(emu, 0x01CF, 0x05, line, first, first + 4)
+        emu.call("run", {"frames": 1})
+        px = _frame_row(emu, line)
+        old = 40 * row + cell
+        new = old + 40
+        mixed = (old & 0xFF) | (new & 0x1F00)
+        h.check(mixed not in (old, new), f"scroll offset: the composed address {mixed:04X}h differs from both others")
+        phase = end - first
+        seen.add(phase)
+        a1, a2 = (new, new) if phase == 0 else (mixed, mixed) if phase == 1 else (old, mixed)
+
+        def cell_px(c, addr1, addr2):
+            """16 bodů buňky ``c`` z bajtu roviny I na ``addr1`` a roviny II na ``addr2``."""
+            codes = [((planes[0][addr1] >> i) & 1) | (((planes[1][addr2] >> i) & 1) << 1) for i in range(8)]
+            return px[154 + 16 * c:170 + 16 * c] == [colors[(0, 1, 2, 4)[v]] for v in codes for _j in range(2)]
+
+        h.check(cell_px(cell - 1, old - 1, old - 1) and cell_px(cell, a1, a2) and cell_px(cell + 1, new + 1, new + 1),
+                f"scroll offset written inside a line (M-cycle end {end}): cell {cell} reads plane I at {a1:04X}h and "
+                f"plane II at {a2:04X}h (old {old:04X}h, new {new:04X}h)")
+    h.check(seen == set(range(5)), f"scroll offset: all five positions in the cell were tested ({sorted(seen)})")
+    emu.call("io_write", {"port": 0x01CF, "value": 0x00})
+
+
+def _mode0c_switch(emu, planes, colors, line):
+    """Krok 14: přepnutí 00h -> 0Ch a 0Ch -> 00h uvnitř řádku, měřená pravidla."""
+    row = line - 46
+    p1, p2 = planes
+    for col in (300, 311, 402):
+        # do 0Ch: čítač řádku VRAM běží po řádcích grafiky
+        emu.call("io_write", {"port": 0x00CE, "value": 0x00})
+        for v in (0x00, 0x11, 0x22, 0x34):
+            emu.call("io_write", {"port": 0xF0, "value": v})
+        emu.call("run", {"frames": 2})
+        old = _frame_row(emu, line)
+        end = fx._out_at(emu, 0x00CE, 0x0C, line, col, col + 4)
+        emu.call("run", {"frames": 1})
+        px = _frame_row(emu, line)
+        edge = 148 + -(-(end - 14 - 148) // 16) * 16
+        k = (edge + 6 - 154) // 16
+        g = 40 * row + k
+        idle, fourth, nxt = p2[0x1000], p2[g], p1[0x1800 + ((g + 1) & 0x3FF)]
+        want = [colors[(p1[g - 1] >> 6) & 1], colors[(p1[g - 1] >> 7) & 1], colors[1]]
+        want += [colors[_igrb(idle >> 4 if (p1[g] >> i) & 1 else idle)] for i in range(8)]
+        want += [colors[_igrb(fourth >> 4 if (nxt >> i) & 1 else fourth)] for i in range(8)]
+        h.check(px[154:edge + 1] == old[154:edge + 1] and px[edge + 1:edge + 20] == want,
+                f"DMD 00h -> 0Ch inside a line (M-cycle end {end}): graphics up to column {edge}, then cell {k} of "
+                f"mode 0Ch made of the graphics bytes")
+        # zpět do 00h: čítač řádku VRAM běží po osmi řádcích textu
+        emu.call("io_write", {"port": 0x00CE, "value": 0x0C})
+        emu.call("run", {"frames": 2})
+        old = _frame_row(emu, line)
+        end = fx._out_at(emu, 0x00CE, 0x00, line, col, col + 4)
+        emu.call("run", {"frames": 1})
+        px = _frame_row(emu, line)
+        edge = 148 + -(-(end - 14 - 148) // 16) * 16
+        k = (edge + 6 - 154) // 16
+        h.check(px[152:edge] == old[152:edge] and px[edge:edge + 6] == [old[edge + i // 2] for i in range(6)],
+                f"DMD 0Ch -> 00h inside a line (M-cycle end {end}): columns {edge} to {edge + 5} carry three bits of "
+                f"mode 0Ch, 2 px each")
+
+        def read(c):
+            """(vzor, čtvrtý bajt) buňky textu ``c``."""
+            off = (40 * (row // 8) + c) & 0x3FF
+            base = (p1[0x1800 + off] >> 7) * 0x800
+            low = p1[0x1000 + off] * 8 + row % 8
+            pat = p1[base + low]
+            return pat, p1[base + ((pat >> 5) << 8) + (low & 0xFF)]
+
+        pat, f = read(k)[0], read(k - 1)[1]
+        want = [colors[_igrb(f >> 4 if (pat >> (i // 2)) & 1 else f)] for i in range(16)]
+        h.check(px[edge + 6:edge + 22] == want,
+                f"DMD 0Ch -> 00h inside a line (M-cycle end {end}): cell {k} has its character pattern in the colours "
+                f"of cell {k - 1}")
+    emu.call("io_write", {"port": 0x00CE, "value": 0x00})
+
+
 def _tempo_count(emu, frames):
     """Počet překlopení TEMPO za daný počet celých snímků (čítač g_gdg.tempo).
 
@@ -476,13 +605,15 @@ def run(exe):
                 f"resolution switch: boundary lies 8 columns before to 7 after the M-cycle end (leads {sorted(leads)})")
         emu.call("io_write", {"port": 0x00CE, "value": 0x00})
 
-        # 8 - offset scrollu od hranice 16 sloupců (VRAM: liché řádky FFh, sudé 00h; posun o řádek)
+        # 8 - offset scrollu od hranice 16 sloupců (VRAM: liché řádky FFh, sudé 00h; posun o řádek).
+        # Zápis 4 až 7 sloupců za hranicí buňky zastihne její čtení (krok 13); složená adresa tu má
+        # horní bity stejné, takže buňka vypadá jako stará a celá nová je až pro nejvýš 3 sloupce.
         _fill_vram(emu, "210080" "0ec8" "af" "0628" "772310fc" "2f" "0d" "20f6")
         for port, value in ((0x03CF, 0x7D), (0x04CF, 0x00), (0x05CF, 0x7D), (0x02CF, 0x00)):
             emu.call("io_write", {"port": port, "value": value})
-        leads = _boundary_leads(emu, 0x01CF, 0x00, 0x05, canvas, "scroll offset", 4)
-        h.check(len(leads) >= 6 and min(leads) >= -11 and max(leads) <= 4,
-                f"scroll offset: boundary lies 4 columns before to 11 after the M-cycle end (leads {sorted(leads)})")
+        leads = _boundary_leads(emu, 0x01CF, 0x00, 0x05, canvas, "scroll offset", 3)
+        h.check(len(leads) >= 6 and min(leads) >= -12 and max(leads) <= 3,
+                f"scroll offset: boundary lies 3 columns before to 12 after the M-cycle end (leads {sorted(leads)})")
         emu.call("io_write", {"port": 0x01CF, "value": 0x00})
 
         # 9 - okamžik vzorkování Status registru
@@ -612,6 +743,13 @@ def run(exe):
         emu.call("io_write", {"port": 0x00CE, "value": 0x00})
         emu.call("io_write", {"port": 0xE0, "value": 0})
         emu.call("io_write", {"port": 0xE1, "value": 0})
+        # 13 a 14 - zápis scrollu a přepnutí 00h <-> 0Ch uvnitř řádku (řádek 109 = řádek canvasu 63)
+        for v in (0x00, 0x11, 0x22, 0x34, 0x40):
+            emu.call("io_write", {"port": 0xF0, "value": v})
+        planes = _graphics_bytes(emu)
+        colors = _colors(emu, 109)
+        _scroll_mixed_cell(emu, planes, colors, 109)
+        _mode0c_switch(emu, planes, colors, 109)
         ok = True
         return True
     except h.TestFailure as e:

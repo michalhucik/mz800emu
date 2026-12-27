@@ -538,7 +538,15 @@ static uint8_t framebuffer_MZ700_cell_color320 ( unsigned dmd, const uint8_t c[4
  * c-whid-0; emu-experiments dmd640-cell, všech osm režimů s náhodným obsahem
  * VRAM) [na stroji neměřeno].
  *
- * Při přepnutí z DMD 0Ch až 0Fh nedělá nic [chování neověřeno].
+ * Z DMD 0Ch až 0Fh je buňka k stejná, konec buňky k - 1 jiný: od hrany
+ * registru se vysouvá zbytek její druhé poloviny (bity atributu buňky k):
+ * - 320x200: body -6 a -5 bit 4 starým režimem, -4 a -3 bit 5 a -2 a -1
+ *   bit 6 novým režimem. Změřeno na MZ-800 pro 0Ch -> 00h (gdg-meas,
+ *   měření 19 test 2, 5 z 5 průchodů, i s celou buňkou k); C model dává
+ *   o jeden posun navíc (bity 5 až 7), stejně jako u 640 -> 320 (U19).
+ *   Pro 01h až 03h [na stroji neměřeno], dekódování podle C modelu.
+ * - 640x200: bod -6 bit 4 starým režimem, body -5 až -3 bity 5 až 7 novým
+ *   (C model, 04h až 07h) [na stroji neměřeno].
  *
  * @param x Bod canvasu, od kterého platí grafika (i mimo canvas).
  * @param new_dmd Nová hodnota DMD.
@@ -551,7 +559,7 @@ static void framebuffer_MZ700_last_cell ( int x, unsigned new_dmd ) {
     if ( x <= 0 ) return;
     unsigned cell = (unsigned) ( x - 1 ) / 16;
     if ( cell > VIDEO_CANVAS_WIDTH / 16 ) return;
-    if ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) return;
+    unsigned old640 = g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640;
 
     uint8_t *p = framebuffer_canvas_row ( g_gdg.beam_row ) + cell * 16;
     const uint8_t col[2] = { (uint8_t) g_gdg.regPAL0, (uint8_t) g_gdg.regPAL1 };
@@ -562,7 +570,23 @@ static void framebuffer_MZ700_last_cell ( int x, unsigned new_dmd ) {
 
     if ( cell > 0 ) {
         framebuffer_MZ700_cell_bytes ( cell - 1, c );
-        if ( mode640 ) {
+        if ( old640 ) {
+            /* Druhá polovina buňky 0Ch: bity atributu buňky k (u buňky 39 jejího čtvrtého bajtu)
+             * v řetězci rovin I / II, tatáž adresa rozšířené VRAM v řetězci III / IV. */
+            unsigned at = 0x1800 + ( ( g_gdg.row_addr_of_row [ g_gdg.beam_row ] * 40u + cell ) & 0x03ff );
+            unsigned lo = ( cell < 40 ) ? g_memoryVRAM_I [ at ] : c[1];
+            unsigned hi = ( cell < 40 ) ? g_memoryVRAM_III [ at ] : c[3];
+            if ( mode640 ) {
+                /* bit 4 zůstává starým režimem */
+                for ( i = 5; i <= 7; i++ ) p [ (int) i - 10 ] = framebuffer_color640 ( new_dmd, lo >> i, hi >> i );
+            } else {
+                p[-5] = p[-6];      /* bit 4 starým režimem přes dva body */
+                for ( i = 5; i <= 6; i++ ) {
+                    const uint8_t b[4] = { (uint8_t) ( lo >> i ), (uint8_t) ( lo >> i ), (uint8_t) ( hi >> i ), (uint8_t) ( hi >> i ) };
+                    p [ 2 * (int) i - 14 ] = p [ 2 * (int) i - 13 ] = framebuffer_MZ700_cell_color320 ( new_dmd, b, 0 );
+                };
+            };
+        } else if ( mode640 ) {
             p[-6] = col [ ( c[0] >> 5 ) & 1u ];
             p[-5] = col [ ( c[frame] >> 6 ) & 1u ];
             p[-4] = col [ ( c[frame] >> 7 ) & 1u ];
@@ -938,10 +962,12 @@ static unsigned s_fb_vram_data4 = 0; /**< Rovina IV. */
  * @param pos_X První kreslený bod canvasu.
  * @param last_pixel Bod canvasu za posledním kresleným (sudý).
  * @param dst Cíl: první bod canvasu řádku (framebuffer nebo pomocný řádek).
+ * @param cell Bajty rovin I až IV jedné buňky, které se použijí místo VRAM
+ *        (rozsah pak smí být nejvýš jedna buňka); NULL = číst z VRAM.
  * @return Bod canvasu, kam se dokreslilo.
  * @pre Emu vlákno; při pos_X uvnitř buňky platí s_fb_vram_data1 až 4.
  */
-static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_row, unsigned pos_X, unsigned last_pixel, uint8_t *dst ) {
+static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_row, unsigned pos_X, unsigned last_pixel, uint8_t *dst, const uint8_t *cell ) {
 
     uint8_t *p = dst + pos_X;
 
@@ -956,6 +982,10 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
 
     /* Neosazené rozšíření VRAM: g_memoryVRAM_III/IV ukazují na samé 0FFh
      * (mz800_memory_set_exvram()). */
+    const uint8_t *plane1 = cell ? &cell [ 0 ] : g_memoryVRAM_I;
+    const uint8_t *plane2 = cell ? &cell [ 1 ] : g_memoryVRAM_II;
+    const uint8_t *plane3 = cell ? &cell [ 2 ] : g_memoryVRAM_III;
+    const uint8_t *plane4 = cell ? &cell [ 3 ] : g_memoryVRAM_IV;
 
     switch ( g_gdg.regDMD & 0x07 ) {
 
@@ -964,9 +994,9 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data1 = plane1 [ real_vram_addr ];
+                    s_fb_vram_data2 = plane2 [ real_vram_addr ];
                 };
 
                 plt_code = BIT0POS ( s_fb_vram_data2, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
@@ -1002,9 +1032,9 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 plt_code = BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data3, 0 );
@@ -1039,11 +1069,11 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
         case 0x02:
             while ( pos_X < last_pixel ) {
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data1 = plane1 [ real_vram_addr ];
+                    s_fb_vram_data2 = plane2 [ real_vram_addr ];
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 plt_code = BIT0POS ( s_fb_vram_data4, 3 ) | BIT0POS ( s_fb_vram_data3, 2 ) | BIT0POS ( s_fb_vram_data2, 1 ) | BIT0POS ( s_fb_vram_data1, 0 );
@@ -1085,11 +1115,11 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data1 = plane1 [ real_vram_addr ];
+                    s_fb_vram_data2 = plane2 [ real_vram_addr ];
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 if ( g_gdg.regPALGRP == ( BIT0POS ( s_fb_vram_data4, 1 ) | BIT0POS ( s_fb_vram_data3, 0 ) ) ) {
@@ -1135,9 +1165,9 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data1 = plane1 [ real_vram_addr ];
+                    s_fb_vram_data2 = plane2 [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
@@ -1171,9 +1201,9 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
@@ -1207,11 +1237,11 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data1 = g_memoryVRAM_I [ real_vram_addr ];
-                    s_fb_vram_data2 = g_memoryVRAM_II [ real_vram_addr ];
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data1 = plane1 [ real_vram_addr ];
+                    s_fb_vram_data2 = plane2 [ real_vram_addr ];
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
@@ -1253,9 +1283,9 @@ static inline unsigned framebuffer_MZ800_screen_row_fill_pixels ( unsigned beam_
             while ( pos_X < last_pixel ) {
 
                 if ( 0 == ( pos_X & 0x0f ) ) {
-                    unsigned real_vram_addr = hwscroll_shift_addr ( vram_addr++ );
-                    s_fb_vram_data3 = g_memoryVRAM_III [ real_vram_addr ];
-                    s_fb_vram_data4 = g_memoryVRAM_IV [ real_vram_addr ];
+                    unsigned real_vram_addr = cell ? 0 : hwscroll_shift_addr ( vram_addr++ );
+                    s_fb_vram_data3 = plane3 [ real_vram_addr ];
+                    s_fb_vram_data4 = plane4 [ real_vram_addr ];
                 };
 
                 if ( 0x00 == ( pos_X & 0x08 ) ) {
@@ -1330,7 +1360,7 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
     if ( ( pos_X & 0x0f ) && ( pos_X < last_pixel ) ) {
         unsigned head_end = ( pos_X + 15u ) & ~15u;
         if ( head_end > last_pixel ) head_end = last_pixel;
-        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, head_end, dst );
+        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, head_end, dst, NULL );
     };
 
     if ( ( 0 == ( pos_X & 0x0f ) ) && ( pos_X + 16u <= last_pixel ) ) {
@@ -1439,7 +1469,7 @@ static inline unsigned framebuffer_MZ800_screen_row_fill ( unsigned beam_row, un
 
     /* neúplná buňka na konci (nebo kreslení od lichého bodu, které hranici buňky nepotká) */
     if ( pos_X < last_pixel ) {
-        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, last_pixel, dst );
+        pos_X = framebuffer_MZ800_screen_row_fill_pixels ( beam_row, pos_X, last_pixel, dst, NULL );
     };
     return pos_X;
 }
@@ -1635,8 +1665,17 @@ void framebuffer_row_state_reset ( void ) {
  * jen z roviny I (položky 0 a 1), v 640x200 body -6 až -1 nesou bity 5, 6
  * a 7 lichého bajtu po dvou bodech, poslední dva v položkách 0 a 1.
  *
- * Zdroj: C model netlistu (gdg-mz800 c-whid-0, emu-experiments dmd640-cell,
- * náhodný obsah VRAM). Na MZ-800 potvrzena barva buňky po přepnutí z 320x200
+ * Do DMD 0Ch až 0Fh je buňka c obyčejná buňka těchto režimů (viz
+ * framebuffer_DMD0C_row_render()) z týchž zbylých bajtů: body -2 až 5 vzor
+ * z roviny I v barvách atributu, body 6 až 13 bity atributu buňky c + 1
+ * (u buňky 39 bajtu roviny II) v barvách bajtu roviny II buňky c. Konec
+ * grafiky: body -5 až -3 jsou z 320x200 bity 6 a 7 roviny I a jednička,
+ * z 640x200 bity 5 až 7 lichého bajtu, v položkách 0 a 1. Změřeno na MZ-800
+ * pro 00h -> 0Ch (gdg-meas, měření 19 test 2, 5 z 5 průchodů); 02h, 04h
+ * a 06h podle C modelu, 0Dh až 0Fh stejně [neověřeno].
+ *
+ * Zdroj: C model netlistu (gdg-mz800 c-whid-0, emu-experiments dmd640-cell
+ * a gdg-fuzz2, náhodný obsah VRAM). Na MZ-800 potvrzena barva buňky po přepnutí z 320x200
  * (měření 4 až 7, roviny I = 0Fh a II = 33h: celá buňka Bh) a závislost
  * atributu na posledním přístupu CPU (hwtest/dmd_edge: po čtení 0D000h černá,
  * i když na adrese 0 nula není); vzor, konec grafiky a 640x200 jsou jen
@@ -1644,11 +1683,13 @@ void framebuffer_row_state_reset ( void ) {
  * nebo zapisuje VRAM, model nezkoušel.
  *
  * @param x Bod canvasu, od kterého platí obsah režimu MZ-700 (i mimo canvas).
+ * @param new_dmd Nová hodnota DMD (s bitem MZ-700).
  * @pre Emu vlákno; aktuální řádek je v canvasu a grafika je v něm nakreslená
  *      až po @p x; g_gdg.regDMD je ještě grafický režim.
  * @post Mění jen body x - 22 až x - 1.
  */
-static void framebuffer_MZ700_first_cell ( int x ) {
+static void framebuffer_MZ700_first_cell ( int x, unsigned new_dmd ) {
+    unsigned new640 = new_dmd & REGISTER_DMD_FLAG_SCRW640;
     int start = x - 16;
     if ( ( start < 0 ) || ( start > VIDEO_CANVAS_WIDTH ) ) return;
 
@@ -1664,7 +1705,15 @@ static void framebuffer_MZ700_first_cell ( int x ) {
         unsigned addr = hwscroll_shift_addr ( line + cell - 1 );
         unsigned b1 = g_memoryVRAM_I [ addr ], b2 = g_memoryVRAM_II [ addr ], b4 = g_memoryVRAM_IV [ addr ];
         attr = b2;
-        if ( dmd & REGISTER_DMD_FLAG_SCRW640 ) {
+        if ( new640 && ( dmd & REGISTER_DMD_FLAG_SCRW640 ) ) {
+            p[-5] = col [ ( b2 >> 5 ) & 1u ];
+            p[-4] = col [ ( b2 >> 6 ) & 1u ];
+            p[-3] = col [ ( b2 >> 7 ) & 1u ];
+        } else if ( new640 ) {
+            p[-5] = col [ ( b1 >> 6 ) & 1u ];
+            p[-4] = col [ ( b1 >> 7 ) & 1u ];
+            p[-3] = col[1];
+        } else if ( dmd & REGISTER_DMD_FLAG_SCRW640 ) {
             p[-6] = p[-5] = framebuffer_color640 ( dmd, ( ( dmd & 0x01 ) ? b4 : b2 ) >> 5, b4 >> 5 );
             p[-4] = p[-3] = col [ ( b2 >> 6 ) & 1u ];
             p[-2] = p[-1] = col [ ( b2 >> 7 ) & 1u ];
@@ -1683,6 +1732,15 @@ static void framebuffer_MZ700_first_cell ( int x ) {
     unsigned f = ( attr >> 4 ) & 0x07, b = attr & 0x07;
     uint8_t fg = (uint8_t) ( f ? ( f | 0x08 ) : 0 ), bg = (uint8_t) ( b ? ( b | 0x08 ) : 0 );
     unsigned i;
+    if ( new640 ) {
+        unsigned fourth = g_memoryVRAM_II [ hwscroll_shift_addr ( line + cell ) ];
+        unsigned next = ( cell < 39 ) ? g_memoryVRAM [ 0x1800 + ( ( line + cell + 1 ) & 0x03ff ) ] : fourth;
+        for ( i = 0; i < 8; i++ ) {
+            p [ (int) i - 2 ] = ( ( pattern >> i ) & 1u ) ? fg : bg;
+            p [ i + 6 ] = framebuffer_mz700_igrb ( ( ( next >> i ) & 1u ) ? fourth >> 4 : fourth );
+        };
+        return;
+    };
     for ( i = 0; i < 16; i++ ) {
         p[i] = ( ( pattern >> ( i / 2 ) ) & 1u ) ? fg : bg;
     };
@@ -1755,7 +1813,7 @@ void framebuffer_mode700_switch ( int x, unsigned new_dmd, int done ) {
         if ( !done ) {
             /* Před změnou DMD: grafika po místo přepnutí. */
             framebuffer_MZ800_current_screen_row_fill ( ux );
-            if ( !( new_dmd & REGISTER_DMD_FLAG_SCRW640 ) ) framebuffer_MZ700_first_cell ( x );
+            framebuffer_MZ700_first_cell ( x, new_dmd );
             return;
         };
         /* Po změně DMD: zbytek řádku v režimu MZ-700 hned; HBLN_END tohoto
@@ -1864,6 +1922,81 @@ void framebuffer_MZ800_reg_write_end ( void ) {
     if ( s_reg_write_refill_to ) {
         framebuffer_MZ800_current_screen_row_fill ( s_reg_write_refill_to );
         s_reg_write_refill_to = 0;
+    };
+}
+
+
+/** Buňka, ve které začíná platit zápis do registru scrollu (framebuffer_MZ800_scroll_write_begin()); -1 = žádná. */
+static int s_scroll_cell = -1;
+/** Vzdálenost místa změny od začátku buňky s_scroll_cell (0 až 15 bodů). */
+static unsigned s_scroll_phase;
+/** Adresa buňky s_scroll_cell v rovině se starými registry scrollu. */
+static unsigned s_scroll_old_addr;
+
+
+/* Začátek zápisu do registru scrollu, viz mz800_framebuffer.h. */
+void framebuffer_MZ800_scroll_write_begin ( void ) {
+    s_scroll_cell = -1;
+    framebuffer_MZ800_reg_write_begin ( GDG_SCROLL_WR_LEAD_TICKS, 0 );
+    unsigned row;
+    unsigned col = gdg_get_beam_pos ( g_gdg.total_elapsed.ticks, &row );
+    if ( ( row != g_gdg.beam_row ) || ( row < VIDEO_BEAM_CANVAS_FIRST_ROW ) || ( row > VIDEO_BEAM_CANVAS_LAST_ROW ) ) return;
+    if ( col < GDG_SCROLL_WR_LEAD_TICKS + VIDEO_BEAM_CANVAS_FIRST_COLUMN ) return;
+    unsigned x = col - GDG_SCROLL_WR_LEAD_TICKS - VIDEO_BEAM_CANVAS_FIRST_COLUMN;
+    if ( x >= VIDEO_CANVAS_WIDTH ) return;
+    s_scroll_cell = (int) ( x / 16u );
+    s_scroll_phase = x % 16u;
+    s_scroll_old_addr = hwscroll_shift_addr ( g_gdg.row_addr_of_row [ row ] * 40u + x / 16u );
+}
+
+
+/* Konec zápisu do registru scrollu, viz mz800_framebuffer.h. */
+void framebuffer_MZ800_scroll_write_end ( void ) {
+    framebuffer_MZ800_reg_write_end ( );
+    if ( s_scroll_cell < 0 ) return;
+    unsigned cell = (unsigned) s_scroll_cell;
+    s_scroll_cell = -1;
+    int mode640 = ( g_gdg.regDMD & REGISTER_DMD_FLAG_SCRW640 ) ? 1 : 0;
+    if ( ( s_scroll_phase > 4 ) || ( ( s_scroll_phase == 0 ) && !mode640 ) ) return;
+
+    unsigned beam_row = g_gdg.beam_row;
+    unsigned new_addr = hwscroll_shift_addr ( g_gdg.row_addr_of_row [ beam_row ] * 40u + cell );
+    if ( new_addr == s_scroll_old_addr ) return;
+    /* řádková adresa DRAM ještě stará, sloupcová už nová */
+    unsigned mixed = ( s_scroll_old_addr & 0x00ffu ) | ( new_addr & 0x1f00u );
+    unsigned even = ( s_scroll_phase == 0 ) ? new_addr : ( s_scroll_phase == 1 ) ? mixed : s_scroll_old_addr;
+    unsigned odd = ( s_scroll_phase == 0 ) ? new_addr : mixed;
+
+    const uint8_t bytes[4] = { g_memoryVRAM_I [ even ], g_memoryVRAM_II [ odd ], g_memoryVRAM_III [ even ], g_memoryVRAM_IV [ odd ] };
+    unsigned data[4] = { s_fb_vram_data1, s_fb_vram_data2, s_fb_vram_data3, s_fb_vram_data4 };
+    unsigned from = cell * 16u;
+    unsigned end = from + 16u;
+    uint8_t *line = mode640 ? s_row640 : s_row_tmp;
+    framebuffer_MZ800_screen_row_fill_pixels ( beam_row, from, end, line, bytes );
+
+    /* bod s indexem i leží v režimu 640 ve sloupci canvasu i - 2 */
+    unsigned lead = mode640 ? 2u : 0u;
+    uint8_t *dst = mode640 ? g_framebuffer.pixels + beam_row * VIDEO_DISPLAY_WIDTH + FB_CANVAS640_FIRST_COLUMN
+                           : framebuffer_canvas_row ( beam_row );
+    unsigned copy_from = from;
+    if ( mode640 && ( from == 0 ) && !g_gdg.geom640_cs ) copy_from = 2;
+    if ( g_gdg.canvas_split_x && ( copy_from < g_gdg.canvas_split_x + lead ) ) copy_from = g_gdg.canvas_split_x + lead;
+    if ( copy_from < end ) memcpy ( dst + copy_from, line + copy_from, end - copy_from );
+
+    if ( g_gdg.screen_need_update_from <= end - lead ) {
+        /* buňka je hotová, řádek pokračuje další */
+        g_gdg.screen_need_update_from = end - lead;
+        if ( mode640 ) {
+            s_row640_row = beam_row;
+            s_row640_done = end;
+            s_row640_dmd = g_gdg.regDMD & 0x07u;
+        };
+    } else {
+        /* řádek už je nakreslený dál: vrátit rozpracovaný bajt */
+        s_fb_vram_data1 = data[0];
+        s_fb_vram_data2 = data[1];
+        s_fb_vram_data3 = data[2];
+        s_fb_vram_data4 = data[3];
     };
 }
 

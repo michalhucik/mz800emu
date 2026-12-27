@@ -511,9 +511,10 @@ static void gdg_mz700_entry_store(void)
  * DMD 08h změřené na stroji (stejný posun modelu jako u DMD 08h); emulátor
  * používá okno a dělení buněk DMD 08h. Buňka 39 mimo okno je z pozadí
  * v sondě emu-experiments, v modelu dál nerozebráno [neověřeno].
- * [Celý přechod z 0Ch až 0Fh na stroji neměřen.]
+ * Na stroji je změřen přechod 0Ch -> 00h v okně (měření 19, test 2, T1 180 až
+ * 184); 0Dh až 0Fh a pobyt v 0Ch mimo okno [neověřeno].
  *
- * Pobyt v režimu MZ-700 mimo okno: když režim MZ-700 (DMD 08h) začal tak
+ * Pobyt v režimu MZ-700 mimo okno: když režim MZ-700 (DMD 08h až 0Fh) začal tak
  * pozdě, že buňku 39 řádku už načetla grafika, a skončil před oknem dalšího
  * řádku, plní latche palety jiný bajt, dekódovaný jako atribut:
  * - zapnutí ve sloupcích GDG_MZ700_ENTRY_LAST_CELL_COLUMN až
@@ -527,8 +528,9 @@ static void gdg_mz700_entry_store(void)
  * VYSLEDKY21.md): 80 průchodů pro první případ, 270 pro druhý, i ve svislém
  * zatemnění; programy měly poslední přístup CPU vždy na offsetu 1000h.
  * Závislost na adrese posledního přístupu je z C modelu netlistu GDG, kde
- * byla jiná než na stroji (offset 0). Pro DMD 0Ch až 0Fh [neměřeno], zůstává
- * u pravidla výše.
+ * byla jiná než na stroji (offset 0). Pro pobyt v DMD 0Ch platí v C modelu
+ * totéž (emu-experiments gdg-fuzz2, úlohy c1-dmd-0C-* a c2-dmd-*-0C-*), na
+ * stroji [neměřeno]; 0Dh až 0Fh nezkoušeno ani v modelu.
  *
  * @pre Emu vlákno; g_gdg.regDMD má ještě bit MZ-700; čas GDG je konec
  *      M-cyklu zápisu DMD.
@@ -544,9 +546,9 @@ static void gdg_palette_after_mz700(void)
                  && (col - GDG_PALRET_LEAD_TICKS <= VIDEO_BEAM_CANVAS_LAST_COLUMN);
 
     /* Sloupec zapnutí režimu MZ-700 počítaný od začátku posledního řádku, jehož okno už
-     * proběhlo; záporný = začal dřív než ten řádek. Mimo DMD 08h až 0Bh a v okně se nepoužije. */
+     * proběhlo; záporný = začal dřív než ten řádek. V okně se nepoužije. */
     int64_t entry = -1;
-    if (!inside && ((g_gdg.regDMD & 0x0c) != 0x0c))
+    if (!inside)
     {
         entry = (int64_t)col + ((before || (row != g_gdg.beam_row)) ? (int64_t)VIDEO_SCREEN_WIDTH : 0)
                 - (int64_t)(gdg_compute_total_ticks(g_gdg.total_elapsed.ticks) - s_mz700_entry_total_ticks);

@@ -191,7 +191,12 @@ static void hwscroll_regs_changed(void)
 void hwscroll_set_reg(unsigned addr, uint8_t value)
 {
 
-    hwscroll_flush_elapsed_pixels();
+    int mode800 = !GDG_MZ800_DMD_TEST_MZ700;
+    if (mode800)
+    {
+        /* Dokreslit uplynulou část řádku se starým mapováním. */
+        framebuffer_MZ800_scroll_write_begin();
+    };
 
     // printf ( "addr: 0x%02x, value: 0x%02x, PC: 0x%04x\n", addr, value, z80ex_get_reg ( g_mz800_main.cpu, regPC ) );
 
@@ -230,10 +235,10 @@ void hwscroll_set_reg(unsigned addr, uint8_t value)
 
     hwscroll_regs_changed();
 
-    if (!GDG_MZ800_DMD_TEST_MZ700)
+    if (mode800)
     {
-        /* Překreslit už nakreslenou část řádku za místem změny. */
-        framebuffer_MZ800_reg_write_end();
+        /* Překreslit už nakreslenou část řádku za místem změny a buňku, kterou zápis zastihl při čtení. */
+        framebuffer_MZ800_scroll_write_end();
     };
 }
 
