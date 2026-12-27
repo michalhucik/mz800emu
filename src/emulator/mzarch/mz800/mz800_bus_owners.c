@@ -111,7 +111,7 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
     { 0xea, 0xea, 0, BUS_DIR_R,  "ramdisk", "RAM disk (standard, data)", "RD",
       DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_RAMDISK_STD, BUS_SRC_NO_SCHEMATIC, MIRROR_800 },
 #endif
-    { 0xf0, 0xf0, 0, BUS_DIR_W,  "gdg", "GDG palette (0F0h)", "G",
+    { 0xf0, 0xf1, 0, BUS_DIR_W,  "gdg", "GDG palette (0F0h, 0F1h)", "G",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_ALWAYS, BUS_SRC_GDG_W, MIRROR_800 },
 #if HAVE_JOY
     { 0xf0, 0xf0, 0, BUS_DIR_R,  "joy0", "Joystick 1 (JOY0, 0F0h)", "J0",

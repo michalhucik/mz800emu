@@ -227,6 +227,7 @@ různý význam, jsou v katalogu dva oddělené entries:
 |------|-----------|----------|
 | 0xCE | `GDG - DMD (W)` | `GDG - Status (R)` |
 | 0xF0 | `GDG - Palette (W)` | `JOY0 (R)` |
+| 0xF1 | `GDG - Palette (W)` | `JOY1 (R)` |
 
 UI je zobrazí jako dva řádky se samostatnými bit popisy a direction tagy.
 

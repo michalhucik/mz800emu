@@ -278,7 +278,9 @@ def check_800(exe, tmp):
         check(joy["dir"] == "r" and joy["drive"] == "partial" and joy["drive_mask"] == 0x3F and joy["connected"] is True,
               f"mz800: joystick 0F0h partial 3Fh ({joy})")
         check(owner(pf0, "gdg")["dir"] == "w" and "dir_split" in pf0["flags"], f"mz800: 0F0h dir_split ({pf0['flags']})")
-        check(owner(port_entry(bm, 0xF1), "joy1")["drive_mask"] == 0x3F, "mz800: joystick 0F1h partial 3Fh")
+        pf1 = port_entry(bm, 0xF1)
+        check(owner(pf1, "joy1")["drive_mask"] == 0x3F, "mz800: joystick 0F1h partial 3Fh")
+        check(owner(pf1, "gdg")["dir"] == "w" and "dir_split" in pf1["flags"], f"mz800: 0F1h dir_split ({pf1['flags']})")
         psg = owner(port_entry(bm, 0xF2), "psg")
         check(psg["dir"] == "w" and psg["drive"] == "none" and psg["connected"] is True, f"mz800: PSG 0F2h write only ({psg})")
         st2 = owner(port_entry(bm, 0xF3), "psg_stereo")

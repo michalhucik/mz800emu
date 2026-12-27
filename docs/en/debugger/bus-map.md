@@ -119,13 +119,14 @@ the ports of an MZ-800 in MZ-700 mode, the second PSG without the HW
 compatibility option).
 
 A port with different owners for reads and writes carries the flag
-DIR_SPLIT: on the MZ-800 that is 0F0h (OUT palette of the GDG, IN
-joystick 1). Port 0CEh (OUT DMD, IN status) belongs to the GDG in both
-directions and is therefore not split. The MZ-800 mapper also decodes IN
-0E0h / 0E1h (VRAM / CG-ROM selection) but does not drive the bus; such a
-read counts as a ghost access. On 0E9h-0EBh of the MZ-800 two owners
-exist, the Pezik RAM disk at 0E8h and the standard RAM disk; the emulator
-gives the Pezik priority, so the window reports a potential conflict.
+DIR_SPLIT: on the MZ-800 these are 0F0h and 0F1h (OUT to either changes
+the palette of the GDG, IN reads joystick 1 and 2). Port 0CEh (OUT DMD, IN
+status) belongs to the GDG in both directions and is therefore not split.
+The MZ-800 mapper also decodes IN 0E0h / 0E1h (VRAM / CG-ROM selection)
+but does not drive the bus; such a read counts as a ghost access. On
+0E9h-0EBh of the MZ-800 two owners exist, the Pezik RAM disk at 0E8h and
+the standard RAM disk; the emulator gives the Pezik priority, so the
+window reports a potential conflict.
 
 The experimental GIDE card ([../devices/gide.md](../devices/gide.md)) has a
 selectable base, so the window shows it only when it is connected: ports

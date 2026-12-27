@@ -65,7 +65,7 @@ static const st_RANGE s_ref_write[] = {
     { 0xe0, 0xe6 },  /* mapper */
     { 0xe7, 0xe7 },  /* MemExt */
     { 0xe8, 0xef },  /* Pezik 0E8h (0E9h-0EBh i standardní RAM disk) */
-    { 0xf0, 0xf0 },  /* paleta */
+    { 0xf0, 0xf1 },  /* paleta */
     { 0xf2, 0xf3 },  /* PSG, druhý PSG (stereo) */
     { 0xf4, 0xf7 },  /* Quick Disk */
     { 0xf9, 0xfa },  /* druhý PSG (stereo), RAM disk std */

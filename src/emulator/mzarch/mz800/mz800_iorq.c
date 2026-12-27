@@ -568,7 +568,9 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 
     case 0xf0:
-        /* zapisujeme do GDG: 0xcc - 0xcf, 0xf0 */
+    case 0xf1:
+        /* zapisujeme do GDG: 0xcc - 0xcf, 0xf0, 0xf1; dekodér palety
+         * nerozlišuje A0 (netlist, položky palety ověřeny na MZ-800) */
         gdg_write_byte(addr, value);
         TRACELOG_IORQ_MARK_HANDLED();
         break;

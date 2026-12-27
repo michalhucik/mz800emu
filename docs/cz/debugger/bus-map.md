@@ -110,12 +110,12 @@ v aktuálním režimu nedekódují (8255 a 8253 na portech MZ-800 v režimu
 MZ-700, druhý PSG bez volby HW kompatibility).
 
 Port s jiným vlastníkem pro čtení a zápis má příznak DIR_SPLIT: na MZ-800
-je to 0F0h (OUT paleta GDG, IN joystick 1). Port 0CEh (OUT DMD, IN stav)
-patří v obou směrech GDG, proto rozdělený není. Mapper MZ-800 dekóduje
-i IN 0E0h / 0E1h (volba VRAM / CG-ROM), sběrnici při něm ale nebudí;
-takové čtení se počítá jako ghost přístup. Na 0E9h-0EBh MZ-800 má dva
-vlastníky RAM disk Pezik na 0E8h a standardní RAM disk; emulátor dává
-přednost Peziku, okno proto hlásí potenciální kolizi.
+jsou to 0F0h a 0F1h (OUT na oba mění paletu GDG, IN čte joystick 1 a 2).
+Port 0CEh (OUT DMD, IN stav) patří v obou směrech GDG, proto rozdělený
+není. Mapper MZ-800 dekóduje i IN 0E0h / 0E1h (volba VRAM / CG-ROM),
+sběrnici při něm ale nebudí; takové čtení se počítá jako ghost přístup. Na
+0E9h-0EBh MZ-800 má dva vlastníky RAM disk Pezik na 0E8h a standardní RAM
+disk; emulátor dává přednost Peziku, okno proto hlásí potenciální kolizi.
 
 Experimentální karta GIDE ([../devices/gide.md](../devices/gide.md)) má
 volitelnou základnu, proto ji okno ukazuje jen připojenou: porty základna

@@ -1598,7 +1598,8 @@ const st_IO_PORT_DESC g_io_ports[] = {
 #endif /* MZARCH == 800 - 0xCF sub-registry */
 
     /* 0xF0/F1 - per-arch ruzna semantika:
-     *  MZ-800:  0xF0 W = GDG palette + 0xF0 R = JOY0, 0xF1 R = JOY1
+     *  MZ-800:  0xF0 a 0xF1 W = GDG palette (dekodér nerozlišuje A0),
+     *           0xF0 R = JOY0, 0xF1 R = JOY1
      *  MZ-1500: 0xF0 W = GDG DMD register, 0xF1 W = GDG paleta (oba write-only)
      *  MZ-700:  0xF0 W = GDG DMD register, 0xF1 W = GDG paleta (oba write-only)
      * Joystick na MZ-1500/MZ-700 jde pres 8255 PPI, ne na techto portech. */
@@ -1625,6 +1626,14 @@ const st_IO_PORT_DESC g_io_ports[] = {
         NULL, 0,
         NULL, NULL,
 #endif
+        MZ_AVAIL_800
+    },
+    /* MZ-800: 0xF1 OUT = táž paleta jako 0xF0, IN = JOY1 */
+    {
+        0x00F1, "GDG - Palette (W)", "Palette / palette group register (write-only)",
+        IO_PORT_DIR_W,
+        NULL, 0,
+        read_gdg_palette, NULL,
         MZ_AVAIL_800
     },
     {

@@ -104,8 +104,8 @@ Payload:
 
 sub_event_type:
 - `0x01` BORDER - port 0x06CF write
-- `0x02` PALGRP - port 0xF0 write with bit 6 = 1
-- `0x03` PAL - port 0xF0 write with bit 6 = 0 (palette value)
+- `0x02` PALGRP - port 0xF0 or 0xF1 write with bit 6 = 1
+- `0x03` PAL - port 0xF0 or 0xF1 write with bit 6 = 0 (palette value)
 - `0x04` PCG - PCG write
 - `0x05` PACKETGROUP - packet group write
 

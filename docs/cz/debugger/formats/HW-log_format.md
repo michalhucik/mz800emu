@@ -100,8 +100,8 @@ Payload:
 
 sub_event_type:
 - `0x01` BORDER - port 0x06CF write
-- `0x02` PALGRP - port 0xF0 write s bit 6 = 1
-- `0x03` PAL - port 0xF0 write s bit 6 = 0 (paleta hodnota)
+- `0x02` PALGRP - port 0xF0 nebo 0xF1 write s bit 6 = 1
+- `0x03` PAL - port 0xF0 nebo 0xF1 write s bit 6 = 0 (paleta hodnota)
 - `0x04` PCG - PCG write
 - `0x05` PACKETGROUP - packet group write
 

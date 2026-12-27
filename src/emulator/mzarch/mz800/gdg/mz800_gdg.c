@@ -39,7 +39,7 @@
  *			0. - 3. bit	- IGRB barva borderu
  *
  *
- *		PAL (0xf0):
+ *		PAL (0xf0, 0xf1 - dekodér nerozlišuje A0):
  *			6. bit	- 0 = predvolba barvy v palete
  *					4. az 5. bit - kombinace rovin (cislo barvy): 0 - 3
  *					0. az 3. bit - IGRB barva
@@ -1005,7 +1005,7 @@ void gdg_write_byte(unsigned addr, uint8_t value)
             } else if ( msb == 7 ) {
                 hwlog_record ( HWLOG_CHIP_GDG_VIDEO, HWLOG_GDG_VIDEO_CKSW, payload );
             }
-        } else if ( low == 0xf0 ) {
+        } else if ( ( low & 0xfe ) == 0xf0 ) {
             uint8_t sub = ( value & 0x40 ) ? HWLOG_GDG_COLORS_PALGRP : HWLOG_GDG_COLORS_PAL;
             hwlog_record ( HWLOG_CHIP_GDG_COLORS, sub, payload );
         } else if ( low == 0xcc || low == 0xcd ) {
@@ -1018,8 +1018,8 @@ void gdg_write_byte(unsigned addr, uint8_t value)
      *   0xCF, msb=6       -> border_change (border barva)
      *   0xCF, msb=7       -> cksw_change (bit CKSW)
      *   0xCF, msb<6       -> HW scroll (= zadny BP event)
-     *   0xF0 & 0x40       -> palgrp_change (palette group selector)
-     *   0xF0 & ~0x40      -> palette_change (konkretni paleta) */
+     *   0xF0/F1 & 0x40    -> palgrp_change (palette group selector)
+     *   0xF0/F1 & ~0x40   -> palette_change (konkretni paleta) */
     {
         unsigned low = addr & 0xff;
         if ( low == 0xce ) {
@@ -1039,7 +1039,7 @@ void gdg_write_byte(unsigned addr, uint8_t value)
                     bp_event_fire ( BP_EVENT_GDG_CKSW_CHANGE, (int32_t) ( ( value >> 7 ) & 1 ) );
                 }
             }
-        } else if ( low == 0xf0 ) {
+        } else if ( ( low & 0xfe ) == 0xf0 ) {
             if ( value & 0x40 ) {
                 if ( g_bp_event_active[ BP_EVENT_GDG_PALGRP_CHANGE ] ) {
                     bp_event_fire ( BP_EVENT_GDG_PALGRP_CHANGE, (int32_t) value );
@@ -1126,6 +1126,7 @@ void gdg_write_byte(unsigned addr, uint8_t value)
         break;
 
     case 0xf0:
+    case 0xf1:
     {
         /* Zápis palety nebo skupiny palet. Na obraze se projeví
          * GDG_PALETTE_WR_LEAD_TICKS před koncem M-cyklu (měřeno na MZ-800);

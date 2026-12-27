@@ -58,6 +58,9 @@ Kroky:
  17  paleta po návratu z DMD 0Ch až 0Fh do grafiky nese barvy bajtu čtvrtého
      čtení buňky pod paprskem (mimo okno buňky 39), po návratu z DMD 08h dál
      atribut (C model netlistu; na stroji neměřeno).
+ 18  zápis na port 0F1h mění paletu a skupinu palet stejně jako 0F0h (netlist
+     GDG, dekodér nerozlišuje A0; paleta ověřena na MZ-800 programem
+     gdg-meas/pal_f1.asm, 2026-12-27).
   9  (A12) HW scroll s SW, SSA a SEA, které porušují SW = SEA - SSA, se
      nevypne a obraz jde podle vzorce posunu adres (měření U4).
  12  (A8) přepnutí 320 / 640 uprostřed řádku: sloupce 148 až 153 + 16k
@@ -809,6 +812,31 @@ def _step_border_end_cksw(emu, tmp):
         emu.call("run", {"frames": 2})
 
 
+def _step_palette_port_f1(emu):
+    """Krok 18: zápis na 0F1h mění paletu i skupinu palet stejně jako zápis na 0F0h."""
+    emu.call("io_write", {"port": 0xCE, "value": 0x00})
+    for port, group, values in ((0xF0, 1, (0x01, 0x11, 0x21, 0x31)), (0xF1, 2, (0x02, 0x14, 0x26, 0x3F)),
+                                (0xF0, 0, (0x00, 0x11, 0x22, 0x33))):
+        for value in values + (0x40 | group,):
+            emu.call("io_write", {"port": port, "value": value})
+        g = _gdg(emu)
+        want = [v & 0x0F for v in values]
+        got = list(g["palette"][:4])
+        h.check(got == want and g["regPALGRP"] == group,
+                f"OUT (0{port:02X}h): palette {got}, group {g['regPALGRP']}, expected {want}, {group}")
+    for event, value in (("palette_change", 0x05), ("palgrp_change", 0x40)):
+        bp = emu.call("bp_create_with_init", {"fields": ["type", "event_name"], "type": "HW_EVENT", "event_name": event})
+        emu.call("mem_write", {"addr": _CODE, "data_hex": "ed79" + "18fe"})
+        emu.call("set_register", {"reg": "BC", "value": 0x00F1})
+        emu.call("set_register", {"reg": "AF", "value": value << 8})
+        emu.call("set_register", {"reg": "PC", "value": _CODE})
+        stop = emu.call("run", {"frames": 2}).get("stopped_by")
+        emu.call("bp_remove", {"id": bp["id"]})
+        emu.call("set_register", {"reg": "PC", "value": h._LOOP})
+        h.check(stop == "breakpoint", f"breakpoint on {event} stops at OUT (0F1h) ({stop})")
+    emu.call("io_write", {"port": 0xF0, "value": 0x00})
+
+
 def _step_palette_after_dmd0c(emu):
     """Krok 17: paleta po návratu z DMD 0Ch nese bajt čtvrtého čtení, z DMD 08h atribut."""
     emu.call("io_write", {"port": 0xCE, "value": 0x08})
@@ -1163,6 +1191,7 @@ def run(exe):
         _step_vram_write_fetch(emu)
         _step_dmd0c(emu)
         _step_palette_after_dmd0c(emu)
+        _step_palette_port_f1(emu)
         _step_iorqlog_pulse(emu)
         _step_snapshot_row_counter(emu, tmp)
         _step_mode700_edges(emu)

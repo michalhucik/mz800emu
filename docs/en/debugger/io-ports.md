@@ -236,6 +236,7 @@ have a different meaning, the catalog has two separate entries:
 |------|-----------|----------|
 | 0xCE | `GDG - DMD (W)` | `GDG - Status (R)` |
 | 0xF0 | `GDG - Palette (W)` | `JOY0 (R)` |
+| 0xF1 | `GDG - Palette (W)` | `JOY1 (R)` |
 
 The UI shows them as two rows with separate bit descriptions and
 direction tags.

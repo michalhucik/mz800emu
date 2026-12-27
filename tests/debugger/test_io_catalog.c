@@ -4,8 +4,8 @@
  * Testuje:
  *  - Naming konvence (= "<chip> - <function> (<dir>)" formát) per UX
  *    spec ux-io-ports.md.
- *  - Multi-entry: 0xCE má 2 entries (DMD W + Status R), 0xF0 má 2 entries
- *    (Palette W + JOY0 R).
+ *  - Multi-entry: 0xCE má 2 entries (DMD W + Status R), 0xF0 a 0xF1 mají
+ *    2 entries (Palette W + JOY0 / JOY1 R).
  *  - Žádný entry nemá zastaralé "GDG status" jako 0xCF (= chyba V1).
  *  - available_for_mzarch je vždy non-zero pro každý entry.
  *  - Sentinel zakončení.
@@ -248,7 +248,7 @@ void test_io_catalog_0xCE_dmd_decode_all_values ( void )
 
 
 /**
- * 0xF0 musí mít 2 entries: Palette (W) + JOY0 (R).
+ * 0xF0 a 0xF1 musí mít 2 entries: Palette (W) + JOY0 / JOY1 (R).
  */
 void test_io_catalog_0xF0_multi_entry ( void )
 {
@@ -258,6 +258,11 @@ void test_io_catalog_0xF0_multi_entry ( void )
                                        "0xF0 musí mít 1 entry s direction=R (JOY0)" );
     TEST_ASSERT_EQUAL_size_t_MESSAGE ( 0, count_entries ( 0x00F0, IO_PORT_DIR_RW ),
                                        "0xF0 NESMÍ mít kombinovaný R/W entry (V1.5 split)" );
+    /* 0xF1: zápis je táž paleta (GDG nedekóduje A0), čtení JOY1. */
+    TEST_ASSERT_EQUAL_size_t_MESSAGE ( 1, count_entries ( 0x00F1, IO_PORT_DIR_W ),
+                                       "0xF1 musí mít 1 entry s direction=W (Palette)" );
+    TEST_ASSERT_EQUAL_size_t_MESSAGE ( 1, count_entries ( 0x00F1, IO_PORT_DIR_R ),
+                                       "0xF1 musí mít 1 entry s direction=R (JOY1)" );
 }
 
 #endif /* MZARCH == 800 || 1500 */

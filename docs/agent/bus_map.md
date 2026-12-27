@@ -30,14 +30,15 @@ Platform notes:
   `native`); in MZ-700 mode they decode at 0E000h-0E007h instead (MMIO
   owners carry `connected` false in MZ-800 mode). `joy0` / `joy1` own the
   reads of 0F0h / 0F1h with `drive: partial`, `drive_mask: 63` (74LS365
-  drives DT0-DT5 only); the write of 0F0h is the GDG palette, hence
-  `dir_split`. The `gdg` owns 0CCh-0CFh writes and the 0CEh read (status,
-  `drive: unknown`: custom LSI without a datasheet). `mapper` decodes IN
-  0E0h / 0E1h (VRAM / CG-ROM selection) with `drive: none`: nothing drives
-  the bus, the read is a ghost. `psg_stereo` (0F3h, 0F9h) is present only
-  with the HW compatibility option allow_psg1. `pezik_e8` and `ramdisk`
-  both own 0E9h-0EBh (the emulator gives the Pezik priority), so the port
-  shows `potential_conflict`.
+  drives DT0-DT5 only); a write to either port sets the GDG palette (0F1h
+  is the same as 0F0h, A0 is not decoded), hence `dir_split`. The `gdg`
+  owns 0CCh-0CFh writes and the 0CEh read (status, `drive: unknown`: custom
+  LSI without a datasheet). `mapper` decodes IN 0E0h / 0E1h (VRAM / CG-ROM
+  selection) with `drive: none`: nothing drives the bus, the read is a
+  ghost. `psg_stereo` (0F3h, 0F9h) is present only with the HW
+  compatibility option allow_psg1. `pezik_e8` and `ramdisk` both own
+  0E9h-0EBh (the emulator gives the Pezik priority), so the port shows
+  `potential_conflict`.
 - MZ-1500: `psg` owns 0E9h (both chips), 0F2h (left) and 0F3h (right),
   `gdg` owns 0F0h-0F1h writes; 0CEh and 0D0h-0D7h have no owner (the 8255,
   8253 and status are reachable only at 0E000h-0E008h). The emulator
