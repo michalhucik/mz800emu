@@ -504,7 +504,7 @@ void rom_init ( void ) {
 
     CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, "ROM" );
 
-    /* Najdeme první platný ROM řádek pro výchozí keyword */
+    /* Najdeme první platný ROM řádek pro první keyword; výchozí hodnotu nastaví až default_index níž */
     st_ROM_CONFIG_ROW *first_row = NULL;
     st_ROM_CONFIG_ROW *row;
     for ( row = g_rom_config->roms; row->type != ROM_CONFIG_TYPE_NONE; row++ ) {
@@ -532,6 +532,10 @@ void rom_init ( void ) {
      * save_handler zůstává — rom_save_cb nastaví s_rom_type_cfg_index, handler
      * ho zkopíruje do elementu před zápisem do INI. */
     s_rom_type_elm = elm_rom_type;
+    /* Výchozí hodnota = default_rom stroje (u MZ-700 NTSC to není první řádek seznamu) */
+    int default_index = rom_keyword_index_of_row ( g_rom_config->default_rom );
+    cfgelement_set_keyword_default_value ( elm_rom_type, default_index );
+    cfgelement_set_keyword_value ( elm_rom_type, default_index );
     cfgelement_set_handlers ( elm_rom_type, NULL, (void*) &s_rom_type_cfg_index );
     cfgelement_set_propagate_cb ( elm_rom_type, rom_propagate_cb, NULL );
     cfgelement_set_save_cb ( elm_rom_type, rom_save_cb, NULL );

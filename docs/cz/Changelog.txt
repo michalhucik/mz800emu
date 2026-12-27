@@ -1,3 +1,5 @@
+	- BUGFIX: MZ-700 NTSC - při prvním spuštění bez uloženého nastavení startovala evropská ROM místo japonské. Uložené nastavení se nemění. Japonská monitorová ROM je 1Z-009A jako v japonském MZ-700; dřív to byla upravená 1Z-009B z MZ-1500, i ve verzi 2.0.8. Obraz je sestavený z 1Z-009B podle zveřejněného výčtu rozdílů, není to výpis ze skutečného počítače.
+	
 	- BUGFIX: MZ-800 - zápis na port 0F1h mění paletu stejně jako zápis na 0F0h (ověřeno na skutečném stroji), i ve verzi 2.0.8 se ignoroval.
 	
 	- BUGFIX: Kurzor bliká na všech strojích stejně rychle jako skutečný: signál (bit 6 portu C obvodu 8255) se překlápí asi po 360 ms místo 500 ms, i ve verzi 2.0.8.

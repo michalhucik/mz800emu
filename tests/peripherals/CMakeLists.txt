@@ -251,7 +251,7 @@ mz_add_test(cmthack_save
     TYPE     EMU
     SOURCES  test_cmthack_save.c
              ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz700/memory/ROM/ROM_MZ700_13A_0000.c
-             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz700/memory/ROM/ROM_MZ700_9B_0000.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz700/memory/ROM/ROM_MZ700_9A_0000.c
              ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/memory/ROM/ROM_MZ1500_0000.c
              ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/memory/ROM/ROM_MZNEWMON_0000.c
     LABELS   "emu;peripherals;cmt"

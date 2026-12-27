@@ -60,7 +60,7 @@ extern uint8_t c_ROM_JSS106A_0000[];
 extern uint8_t c_ROM_JSS108C_0000[];
 extern uint8_t c_ROM_WILLY_0000[];
 extern uint8_t c_ROM_MZ700_13A_0000[];
-extern uint8_t c_ROM_MZ700_9B_0000[];
+extern uint8_t c_ROM_MZ700_9A_0000[];
 extern uint8_t c_ROM_MZ1500_0000[];
 extern uint8_t c_ROM_MZNEWMON_0000[];
 
@@ -87,7 +87,7 @@ static const st_ROM_CASE s_roms[] = {
     /* INCOMP v konfiguraci ROM (hack jiný kód); signatura zápisových rutin přesto sedí */
     {"Willy", c_ROM_WILLY_0000, PARTS_ALL},
     {"MZ-700 13A", c_ROM_MZ700_13A_0000, PARTS_ALL},
-    {"MZ-700 9B", c_ROM_MZ700_9B_0000, PARTS_ALL},
+    {"MZ-700 9A", c_ROM_MZ700_9A_0000, PARTS_ALL},
     {"MZ-1500", c_ROM_MZ1500_0000, PARTS_ALL},
     /* INCOMP: jiné rutiny kazety */
     {"MZ-NEWMON", c_ROM_MZNEWMON_0000, 0},

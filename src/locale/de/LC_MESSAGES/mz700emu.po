@@ -372,8 +372,8 @@ msgid "Standard Sharp MZ-700 EU ROM (13A)"
 msgstr "Standard Sharp MZ-700 EU ROM (13A)"
 
 #: src/emulator/mzarch/mz700/memory/mz700_rom.c:20
-msgid "Standard Sharp MZ-700 JP ROM (9B)"
-msgstr "Standard Sharp MZ-700 JP ROM (9B)"
+msgid "Standard Sharp MZ-700 JP ROM (9A)"
+msgstr "Standard Sharp MZ-700 JP ROM (9A)"
 
 #: src/emulator/mzarch/mz700/memory/mz700_rom.c:21
 #: src/ui-imgui/overlay/overlay_view.cpp:838

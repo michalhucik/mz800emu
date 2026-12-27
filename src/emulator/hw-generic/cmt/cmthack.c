@@ -177,7 +177,7 @@ void cmthack_load_rom_patch(unsigned enabled)
  * 1Z-013B (komentovaný výpis v bázi, ROM/komentovany-vypis/
  * dolni_monitor_0000-0FFF.txt: WHEAD 0436h, J0444, J045E, CMTEND 0554h,
  * VERIF 0588h), ověřené v obrazech ROM tohoto repa (MZ-800 1Z-013B a JSS
- * 1.03 / 1.05C / 1.06A / 1.08C, MZ-700 13A a 9B, MZ-1500).
+ * 1.03 / 1.05C / 1.06A / 1.08C, MZ-700 13A a 9A, MZ-1500).
  */
 
 /** @brief Rozsah A patche zápisu: 0447h-044Bh (CALL @MGON, JR C - 5 bajtů; CALL @CHECK na 0444h zůstává). */

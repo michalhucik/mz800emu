@@ -1117,6 +1117,22 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
                    "(Python ${Python3_VERSION})")
 
+    # Vestavěné monitory MZ-700: PAL 1Z-013A, NTSC 1Z-009A.
+    # Pipe, bez TCP. Bez binárek 77 (SKIP).
+    add_test(
+        NAME    mcp_mz700_rom_versions
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz700_rom_versions.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz700_rom_versions PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 90
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz700_rom_versions "
+                   "(Python ${Python3_VERSION})")
+
     # Perioda blikání kurzoru (PC6 obvodu 8255) na všech strojích.
     # Pipe, bez TCP. Bez binárek 77 (SKIP).
     add_test(

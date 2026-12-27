@@ -134,7 +134,7 @@ extern "C" {
      *   (`CD ?? ?? CD ?? ?? C3 ?? ??`), přesně 0475h-0489h;
      * - ověření (CMTHACK_SAVE_PART_VERIFY): přesně 0588h-059Ah a 059Eh-05ACh.
      * Bajty jsou ve všech ROM, které hack podporují, stejné (MZ-800 1Z-013B
-     * a JSS, MZ-700 13A a 9B, MZ-1500); maskované jsou cíle CALL, které se
+     * a JSS, MZ-700 13A a 9A, MZ-1500); maskované jsou cíle CALL, které se
      * mezi ROM liší, a cíl JR C (JSS 1.x ho má jiný).
      *
      * @param rom Obraz dolní ROM, aspoň 4096 bajtů.

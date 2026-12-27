@@ -87,8 +87,9 @@
  *
  * Na MZ-1500 změřeno (894 945 Hz, čtvrtina hodin CPU; báze mz800-knowledge,
  * hw-measurement/vysledky.md, oddíl 24). Pro japonský MZ-700 to plyne nepřímo:
- * ROM 1Z-009B má tabulku not shodnou s ROM MZ-1500; na stroji samotném změřeno
- * není. Dřívější dělič 13 (1,101398 MHz) neměl zdroj.
+ * výčet rozdílů jeho ROM 1Z-009A proti 1Z-009B z MZ-1500 (ROM_MZ700_9A_0000.c)
+ * tabulku not neuvádí, takže ji má nejspíš stejnou (hypotéza); na stroji
+ * samotném změřeno není. Dřívější dělič 13 (1,101398 MHz) neměl zdroj.
  */
 #define GDGCLK_CTC0_DIVIDER 16
 
