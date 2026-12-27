@@ -10279,52 +10279,59 @@ static const char *_gide_media_error(int rc, const char *detail) {
 
 
 /**
- * @brief Dekódovat base64 do dočasného souboru a vrátit path.
+ * @brief Dekódovat base64 do dočasného souboru a vrátit path; při chybě sestaví odpověď.
  *
  * Pro buffer variantu MCP load - media subsystém nemá in-memory load API,
  * proto base64 dekódujeme do tmp souboru a předáme cestu dbgapi
  * handleru. Caller volat `g_unlink + g_free` po use (u `media_insert`
  * jen tehdy, když soubor nepřevzal slot - out_temp_taken).
  *
+ * Chybu dat klienta odlišuje od chyby počítače: neplatná nebo prázdná data
+ * jsou INVALID_PARAMS "Invalid base64 payload", nezaložený nebo nedopsaný
+ * dočasný soubor je EMU_ERROR se složkou dočasných souborů ve zprávě.
+ *
+ * @param req_id id requestu pro chybovou odpověď.
  * @param b64 Base64-encoded data.
- * @param[out] out_path Heap-alokovaná cesta (g_strdup); NULL při chybě.
- * @return TRUE = OK, FALSE = decode nebo I/O chyba.
+ * @param[out] out_path Heap-alokovaná cesta (g_free volá caller); NULL při chybě.
+ * @param[out] out_response Chybová odpověď (caller free); při úspěchu beze změny.
+ * @return MCP_DISPATCH_OK, jinak výsledek _err_response(); po chybě žádný
+ *         dočasný soubor nezůstane.
  */
-static bool _b64_to_tempfile(const char *b64, char **out_path) {
+static en_MCP_DISPATCH_RESULT _b64_to_tempfile(int64_t req_id, const char *b64,
+                                               char **out_path, char **out_response) {
     *out_path = NULL;
-    if (!b64 || b64[0] == '\0') return false;
     gsize decoded_len = 0;
-    guchar *decoded = g_base64_decode(b64, &decoded_len);
+    guchar *decoded = (b64 && b64[0] != '\0') ? g_base64_decode(b64, &decoded_len) : NULL;
     if (!decoded || decoded_len == 0) {
-        if (decoded) g_free(decoded);
-        return false;
+        g_free(decoded);
+        return _err_response(req_id, "Invalid base64 payload",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
-    GError *err = NULL;
+    const char *failed = "create";
     gchar *tmp_path = NULL;
-    gint   fd = g_file_open_tmp(MCP_DISPATCH_TEMP_PREFIX "XXXXXX", &tmp_path, &err);
-    if (fd < 0 || !tmp_path) {
-        if (err) g_error_free(err);
-        g_free(decoded);
-        return false;
+    gint   fd = g_file_open_tmp(MCP_DISPATCH_TEMP_PREFIX "XXXXXX", &tmp_path, NULL);
+    if (fd >= 0) {
+        FILE *fp = fdopen(fd, "wb");
+        if (fp) {
+            size_t written = fwrite(decoded, 1, decoded_len, fp);
+            const bool closed = (fclose(fp) == 0); /* data z vyrovnávací paměti CRT jdou na disk až tady */
+            failed = (written == decoded_len && closed) ? NULL : "write";
+        } else {
+            close(fd);
+        }
     }
-    FILE *fp = fdopen(fd, "wb");
-    if (!fp) {
-        close(fd);
-        g_unlink(tmp_path);
-        g_free(tmp_path);
-        g_free(decoded);
-        return false;
-    }
-    size_t written = fwrite(decoded, 1, decoded_len, fp);
-    const bool closed = (fclose(fp) == 0); /* data z vyrovnávací paměti CRT jdou na disk až tady */
     g_free(decoded);
-    if (written != decoded_len || !closed) {
-        g_unlink(tmp_path);
+    if (failed) {
+        if (fd >= 0) g_unlink(tmp_path);
         g_free(tmp_path);
-        return false;
+        char *msg = g_strdup_printf("Cannot %s a temporary file for bytes_b64 in '%s'",
+                                    failed, g_get_tmp_dir());
+        en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(msg);
+        return rc;
     }
     *out_path = tmp_path; /* vlastnictví předáno callerovi */
-    return true;
+    return MCP_DISPATCH_OK;
 }
 
 
@@ -10380,10 +10387,10 @@ static en_MCP_DISPATCH_RESULT _media_mzf_common(const st_JSONL_MESSAGE *req,
     }
     char *tmp_path = NULL;
     if (has_b64) {
-        if (!_b64_to_tempfile(b64, &tmp_path)) {
+        en_MCP_DISPATCH_RESULT tmp_rc = _b64_to_tempfile(req_id, b64, &tmp_path, out_response);
+        if (tmp_rc != MCP_DISPATCH_OK) {
             g_free(path); g_free(b64);
-            return _err_response(req_id, "Invalid base64 payload",
-                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+            return tmp_rc;
         }
     }
     const char *target = has_path ? path : tmp_path;
@@ -10740,10 +10747,10 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     }
     char *tmp_path = NULL;
     if (has_b64) {
-        if (!_b64_to_tempfile(b64, &tmp_path)) {
+        en_MCP_DISPATCH_RESULT tmp_rc = _b64_to_tempfile(req_id, b64, &tmp_path, out_response);
+        if (tmp_rc != MCP_DISPATCH_OK) {
             g_free(path); g_free(b64);
-            return _err_response(req_id, "Invalid base64 payload",
-                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+            return tmp_rc;
         }
     }
     const char *target = has_path ? path : tmp_path;

@@ -611,6 +611,12 @@ static void ui_teardown(void)
 
 /** @brief Výsledek ov_frame(): pravidlo klávesnice hlavního okna v posledním snímku. */
 static bool s_main_keyboard = false;
+/** @brief Výsledek ov_frame(): klávesy zadržuje popup hlavního okna (main_window_popup_blocks_keyboard()). */
+static bool s_popup_blocks = false;
+/** @brief ov_frame() v příštím snímku otevře náhradu klasického menu (popup hlavního okna). */
+static bool s_menu_request = false;
+/** @brief Kurzor navigace v náhradě klasického menu stojí na podnabídce (nastavuje ov_frame()). */
+static bool s_menu_on_submenu = false;
 /** @brief ov_frame() kreslí i okno nástroje (jiné okno, které může dostat fokus). */
 static bool s_tool_window = false;
 /** @brief Velikost hlavního viewportu vnucená ov_frame() (x <= 0 = podle okna SDL); kreslí se jen do paměti ImGui. */
@@ -662,6 +668,7 @@ static void ov_frame(void)
     ImGui::Begin("##MainEmulatorWindow", NULL, MAIN_WINDOW_FLAGS);
     const bool overlay_open = imgui_overlay_is_open();
     s_main_keyboard = main_window_keyboard_enabled(false, imgui_overlay_blocks_keyboard());
+    s_popup_blocks = main_window_popup_blocks_keyboard();
     /* jako ShowFullScreenImageEmulatorWindow(): uvolnění zadrženého joysticku po zavření overlaye */
     (void)imgui_overlay_blocks_joystick();
     /* jako ShowFullScreenImageEmulatorWindow(): Ctrl+Tab přepíná okna ImGui jen mimo obraz a overlay */
@@ -679,6 +686,19 @@ static void ov_frame(void)
     if (s_main_keyboard) {
         /* jako ShowFullScreenImageEmulatorWindow(): F10 bez modifikátorů jen při fokusu obrazu */
         if (main_window_overlay_open_key()) imgui_overlay_open();
+    }
+    /* náhrada klasického menu: popup otevřený uvnitř hlavního okna, s podnabídkou */
+    if (s_menu_request) ImGui::OpenPopup("ov_test_menu");
+    s_menu_request = false;
+    if (ImGui::BeginPopup("ov_test_menu")) {
+        ImGui::MenuItem("Item");
+        const bool submenu_open = ImGui::BeginMenu("Submenu");
+        s_menu_on_submenu = !submenu_open && ImGui::IsItemFocused();
+        if (submenu_open) {
+            ImGui::MenuItem("Subitem");
+            ImGui::EndMenu();
+        }
+        ImGui::EndPopup();
     }
     ImGui::End();
     if (s_tool_window) {
@@ -1463,6 +1483,77 @@ void test_nav_keyboard_probe(void)
     ov_ctrl_key(ImGuiKey_Tab, false);
     ov_frame();
     TEST_ASSERT_TRUE_MESSAGE(s_main_keyboard, "Ctrl+Tab over the picture does not go back to the tool window");
+}
+
+/**
+ * Klávesy, kterými se ovládá klasické menu, nejdou do stroje.
+ *
+ * Popup hlavního okna patří do jeho hierarchie, main_window_keyboard_enabled()
+ * proto zůstává true (F10 a globální zkratky); matici stroje zadrží
+ * main_window_popup_blocks_keyboard(). Ověřuje se otevření, šipky, vstup do
+ * podnabídky, zavření klávesou Esc i Enter (držená klávesa zadržuje až do
+ * puštění, i když je menu zavřené) a zavření myší (bez kláves uvolní hned).
+ * Fokus okna nástroje popup není a funkce při něm klávesy nezadržuje.
+ */
+void test_classic_menu_keys_stay_out_of_machine(void)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    s_tool_window = true;
+    for (int i = 0; i < 3; i++) ov_frame();
+    ov_click(ImVec2(100.0f, 100.0f));
+    TEST_ASSERT_FALSE(s_main_keyboard);
+    TEST_ASSERT_FALSE_MESSAGE(s_popup_blocks, "a focused tool window is not a menu of the picture");
+    ov_click(ImVec2(900.0f, 500.0f));
+    TEST_ASSERT_TRUE(s_main_keyboard);
+    TEST_ASSERT_FALSE_MESSAGE(s_popup_blocks, "the picture itself passes the keys to the machine");
+
+    const ImGuiKey close_keys[] = {ImGuiKey_Escape, ImGuiKey_Enter};
+    for (ImGuiKey close_key : close_keys) {
+        s_menu_request = true;
+        ov_frame();
+        ov_frame();
+        TEST_ASSERT_TRUE_MESSAGE(s_main_keyboard, "F10 and the global shortcuts keep working in the menu");
+        TEST_ASSERT_TRUE_MESSAGE(s_popup_blocks, "an open menu holds the keys");
+        /* šipkou na podnabídku (kde kurzor začíná, určuje ImGui), dovnitř, ven a zpět na položku, kterou Enter zavře menu */
+        for (int i = 0; i < 3 && !s_menu_on_submenu; i++) {
+            ov_key(ImGuiKey_DownArrow);
+            TEST_ASSERT_TRUE_MESSAGE(s_popup_blocks, "an arrow in the menu does not reach the machine");
+        }
+        TEST_ASSERT_TRUE_MESSAGE(s_menu_on_submenu, "the arrows reached the submenu entry");
+        const ImGuiKey keys[] = {ImGuiKey_RightArrow, ImGuiKey_LeftArrow, ImGuiKey_UpArrow};
+        for (ImGuiKey k : keys) {
+            io.AddKeyEvent(k, true);
+            ov_frame();
+            TEST_ASSERT_TRUE_MESSAGE(s_popup_blocks, "a navigation key in the menu does not reach the machine");
+            if (k == ImGuiKey_RightArrow) {
+                ov_frame();
+                TEST_ASSERT_EQUAL_INT_MESSAGE(2, GImGui->OpenPopupStack.Size, "the submenu is open");
+                TEST_ASSERT_TRUE_MESSAGE(s_popup_blocks, "a submenu holds the keys too");
+            }
+            io.AddKeyEvent(k, false);
+            ov_frame();
+            TEST_ASSERT_TRUE(s_popup_blocks);
+        }
+        TEST_ASSERT_FALSE(s_menu_on_submenu);
+        io.AddKeyEvent(close_key, true);
+        for (int i = 0; i < 4; i++) ov_frame();
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, GImGui->OpenPopupStack.Size, "the key closed the menu");
+        TEST_ASSERT_TRUE_MESSAGE(s_popup_blocks, "the held key that closed the menu does not reach the machine");
+        io.AddKeyEvent(close_key, false);
+        ov_frame();
+        TEST_ASSERT_TRUE(s_main_keyboard);
+        TEST_ASSERT_FALSE_MESSAGE(s_popup_blocks, "after the release the machine gets the keys again");
+    }
+
+    /* zavření myší: žádná klávesa nedrží, stroj dostává klávesy hned */
+    s_menu_request = true;
+    ov_frame();
+    ov_frame();
+    TEST_ASSERT_TRUE(s_popup_blocks);
+    ov_click(ImVec2(900.0f, 500.0f));
+    TEST_ASSERT_EQUAL_INT(0, GImGui->OpenPopupStack.Size);
+    TEST_ASSERT_TRUE(s_main_keyboard);
+    TEST_ASSERT_FALSE(s_popup_blocks);
 }
 
 /* ================================================================
@@ -8241,6 +8332,7 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_mouse);
     if (s_ui_ok) RUN_TEST(test_emulated_keyboard);
     if (s_ui_ok) RUN_TEST(test_nav_keyboard_probe);
+    if (s_ui_ok) RUN_TEST(test_classic_menu_keys_stay_out_of_machine);
     RUN_TEST(test_style_unit);
     RUN_TEST(test_style_contrast);
     if (s_ui_ok) RUN_TEST(test_style_fonts);

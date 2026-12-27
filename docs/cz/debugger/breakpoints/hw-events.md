@@ -130,12 +130,14 @@ DI, INT_ACK, NMI_ACK, RETI, RETN). Fire matrix:
 
 - **RESET** firuje vše (CPU reset clearne oba IFF).
 - **EI / DI**: oba IFF1+IFF2 -> 1 / 0; fire všech tří paralelně.
-- **INT_ACK** (= IM 0/1/2 dispatch): IFF1 -> 0, IFF2 zachován; firuje
-  IFF1_CHANGE + IFF_CHANGE + IFF2_CHANGE (na originálním Z80 zachován,
-  ale event se posílá pro UI symetrii).
+- **INT_ACK** (= IM 0/1/2 dispatch): IFF1 -> 0 i IFF2 -> 0; fire všech
+  tří.
 - **NMI_ACK**: IFF1 cleared, IFF2 zachován; IFF2_CHANGE fíruje
   forward-compat pro alternativní Z80 architektury.
-- **RETI**: signal pro Z80 PIO, IFF beze změny; nefíruje žádný event.
+- **RETI**: signal pro Z80 PIO; IFF1 obnoveno z IFF2 stejně jako u RETN,
+  ale nefíruje žádný event. IFF1 se přitom změní jen tehdy, když RETI
+  ukončí obsluhu NMI (IFF2 zůstalo 1); po obsluze INT jsou oba IFF
+  nulové, dokud je nenastaví EI.
 - **RETN**: IFF1 obnoveno z IFF2; firuje IFF_CHANGE + IFF1_CHANGE
   (vždy, bez ohledu na to zda IFF1==IFF2 před).
 

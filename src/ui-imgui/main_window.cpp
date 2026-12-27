@@ -200,6 +200,10 @@ static void main_window_global_shortcuts(void)
  * platí od příštího snímku). Při fokusu okna nástroje, popupu otevřeného
  * z obrazu nebo overlay menu je navigace zapnutá jako dřív.
  *
+ * Dokud je otevřené klasické menu a po jeho zavření do puštění kláves
+ * (main_window_popup_blocks_keyboard()), klávesy do matice stroje nejdou;
+ * F10 a globální zkratky při něm fungují.
+ *
  * @param texture Textura obrazu emulátoru.
  * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render().
  */
@@ -277,18 +281,23 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
 
     // obsluha klávesnice pro PIO8255 podle zaznamenanych klavesovych udalosti
     static gboolean pvevious_MainWindowHasFocus = FALSE;
-    if (!g_gui->MainWindowHasFocus && pvevious_MainWindowHasFocus)
+    /* klasické menu s fokusem (a po zavření do puštění kláves) klávesy stroji nepouští; volat každý snímek */
+    static bool previous_popup_blocks = false;
+    const bool popup_blocks = main_window_popup_blocks_keyboard();
+    const bool popup_opened = popup_blocks && !previous_popup_blocks;
+    previous_popup_blocks = popup_blocks;
+    if ((!g_gui->MainWindowHasFocus && pvevious_MainWindowHasFocus) || popup_opened)
     {
         g_gui->haveKeyboardEvents = FALSE;
-        /* Ztráta fokusu = žádná klávesa; přes záznam vstupů (replay.h),
+        /* Ztráta fokusu nebo otevření menu = žádná klávesa; přes záznam vstupů (replay.h),
          * při záznamu se klidová matice převezme na hranici snímku. */
         main_window_keyboard_release();
     };
     pvevious_MainWindowHasFocus = g_gui->MainWindowHasFocus;
-    /* Dokud overlay klávesy zadržuje, do matice se neskenují, ani když má
+    /* Dokud overlay nebo klasické menu klávesy zadržuje, do matice se neskenují, ani když má
      * fokus okno virtuální klávesnice (obsluha událostí SDL by příznak
      * nastavila). */
-    if (overlay_blocks)
+    if (overlay_blocks || popup_blocks)
     {
         g_gui->haveKeyboardEvents = FALSE;
     };

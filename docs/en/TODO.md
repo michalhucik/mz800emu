@@ -36,8 +36,3 @@ These differences from the real computers are known. Either nobody has measured 
 - **Output filter.** On a real MZ-800 the filter depends on the position of the volume knob, and the sound is further changed by the amplifier and the speaker. The emulator has (option Hardware output filter) a fixed first-order filter with a corner at 346 Hz, measured with the volume at maximum; it does not model the amplifier and the speaker.
 - **Sound of the MZ-1500 and MZ-700.** On the MZ-1500 the output filter and the AC couplings are taken from the MZ-800 and are not measured. The sound of the standalone MZ-700 is not measured at all: that the output has no filter comes from the schematic, and the AC coupling that prevents clicks on a constant level is an aid of the emulator, not a property of the computer.
 - **Tape: length of pulses written from ROM.** The lengths of the pulses that the ROM routines of the MZ-700 and MZ-1500 write to tape are not measured on the real computers. In the emulator they result from running the ROM with the wait state on reads from the monitor ROM, which is measured.
-
-
-# Bugs awaiting a fix
-
-- **topmenu**: When the user uses arrow keys for navigation, they are picked up as keyboard input to the emulation (consider whether this behavior can be suppressed)

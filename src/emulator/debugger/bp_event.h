@@ -287,7 +287,7 @@ typedef enum en_BP_FIRE_REASON {
     BP_REASON_IFF_DI      = 2,  /**< IFF cleared v důsledku DI instrukce. */
     BP_REASON_IFF_INT_ACK = 3,  /**< IFF cleared v důsledku INT acknowledgement (IM 0/1/2). */
     BP_REASON_IFF_NMI_ACK = 4,  /**< IFF1 cleared v důsledku NMI acknowledgement (IFF2 zachováno). */
-    BP_REASON_IFF_RETI    = 5,  /**< IFF beze změny - RETI je signal pro Z80 PIO (no-op pro IFF). */
+    BP_REASON_IFF_RETI    = 5,  /**< RETI: IFF1 obnovené z IFF2 a signal pro Z80 PIO; eventy IFF*_CHANGE při něm nefírují. */
     BP_REASON_IFF_RETN    = 6,  /**< IFF1 obnovené z IFF2 (RETN). */
     BP_REASON_NONE        = 0xFF /**< Default pro non-IFF eventy (= reason nemá smysl). */
 } en_BP_FIRE_REASON;

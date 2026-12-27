@@ -1,3 +1,7 @@
+	- BUGFIX: MCP - when the emulator could not create or write a temporary file (for example on a full disk), inserting an image or a program with bytes_b64 reported Invalid base64 payload, as if the data were damaged (in version 2.0.8 too). The error now names the temporary file and the folder where it should have been created.
+	
+	- BUGFIX: Keyboard - the keys used to control the menu opened with the right mouse button over the picture (arrows, Enter, Esc and others) reached the emulated computer at the same time (in version 2.0.8 too). The computer no longer gets them while the menu is open and until all keys are released after it closes. The emulator's keyboard shortcuts keep working with the menu open.
+	
 	- BUGFIX: FDC - write-protected disk: when a program read the last sector of a track, checked the controller status and ended the read with Force Interrupt, the status had the write protect bit set as well. Disk BASIC MZ-2Z046 therefore ended RUN and DIR with FD1:Hardware error. Version 2.0.8 does not have this defect. See devices/fdc.md.
 	
 	- BUGFIX: GDG - a switch between the DMD modes 08h and 0Ch (MZ-700 mode and its undocumented variant) inside a line shows from the place of the switch, as on the MZ-800; it used to show only from the next line (in version 2.0.8 too).

@@ -41,6 +41,8 @@ a dočasný soubor ji nemá, takže vložení dřív vždy selhalo obecnou chybo
 ``media_insert failed``, i ve 2.0.7), a INI dočasný soubor nezná (páska
 v INI není nikdy). Případ ``6-ide8-temp`` (``_ide8_temp_case()``): dočasný
 soubor IDE8 zmizí po vysunutí, po vložení jiného obrazu a po ukončení.
+Případ ``7-temp-error`` (``_temp_error_case()``): chyba dočasného souboru
+se nehlásí jako neplatná data.
 
 Zabíjí se jen vlastní PID. Výstup anglicky.
 
@@ -49,6 +51,7 @@ Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (binárka nenalezena).
 
 import base64
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -148,6 +151,55 @@ def _ide8_temp_case(exe, tmp):
     print(f"  {name}: image inserted with path exists after exit: {'ok' if good else 'FAIL'}")
     if not good:
         failed.append(f"{name}: {str(user_img)!r} was deleted")
+    return failed
+
+
+def _temp_error_case(exe, tmp):
+    """Chybějící složka pro dočasné soubory má vlastní chybu, ne "Invalid base64 payload".
+
+    Emulátor běží s TEMP a TMP ve složce případu; ta se za běhu smaže a
+    ``media_insert`` i ``media_load_mzf`` s platným ``bytes_b64`` musí
+    ohlásit dočasný soubor. Neplatná data dál hlásí neplatná data.
+    Vrací seznam selhání.
+    """
+    name = "7-temp-error"
+    cfg = tmp / name
+    cfg.mkdir()
+    tmpdir = cfg / "tmp"
+    tmpdir.mkdir()
+    ini = cfg / "emu.ini"
+    ini.write_text(_INI_HEAD, encoding="utf-8")
+    dsk, mzf = cfg / "a.dsk", cfg / "a.mzf"
+    make_dsk(dsk)
+    make_mzf(mzf)
+    good_dsk = base64.b64encode(dsk.read_bytes()).decode("ascii")
+    good_mzf = base64.b64encode(mzf.read_bytes()).decode("ascii")
+    failed = []
+
+    def expect(emu, cmd, args, want):
+        """Příkaz ``cmd`` musí selhat s textem ``want``."""
+        try:
+            emu.call(cmd, args)
+            err = "(no error)"
+        except TestFailure as e:
+            err = str(e)
+        good = want in err
+        print(f"  {name}: {cmd}: {err!r}: {'ok' if good else 'FAIL'}")
+        if not good:
+            failed.append(f"{name}: {cmd}: {err!r} does not contain {want!r}")
+
+    def run():
+        emu = PipeEmu(exe, cfg, ini)
+        try:
+            emu.call("pause")
+            expect(emu, "media_insert", {"slot": "fdc0_fd0", "bytes_b64": "!!!!"}, "Invalid base64 payload")
+            shutil.rmtree(tmpdir)
+            want = "Cannot create a temporary file for bytes_b64"
+            expect(emu, "media_insert", {"slot": "fdc0_fd0", "bytes_b64": good_dsk}, want)
+            expect(emu, "media_load_mzf", {"bytes_b64": good_mzf}, want)
+        finally:
+            emu.close()
+    _with_temp(tmpdir, run)
     return failed
 
 
@@ -336,6 +388,7 @@ def run(exe, tmp):
                     [], b64_ok=False, check_restart=False,
                     b64_err=_CMT_B64_ERROR)
     failed += _ide8_temp_case(exe, tmp)
+    failed += _temp_error_case(exe, tmp)
     if failed:
         raise TestFailure(f"{len(failed)} check(s) failed: {'; '.join(failed)}")
 

@@ -81,7 +81,7 @@ extern "C" {
         MCP_DISPATCH_UNKNOWN_CMD,
         /** @brief Neplatné parametry. `*out_response` obsahuje error response. */
         MCP_DISPATCH_INVALID_PARAMS,
-        /** @brief dbgapi vrátil chybu (timeout, queue full, atd.). */
+        /** @brief dbgapi vrátil chybu (timeout, queue full, atd.) nebo selhal počítač (dočasný soubor). */
         MCP_DISPATCH_EMU_ERROR,
         /** @brief Selhání alokace paměti - `*out_response` může být NULL. */
         MCP_DISPATCH_ALLOC_ERROR,

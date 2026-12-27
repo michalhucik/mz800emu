@@ -1,3 +1,7 @@
+	- BUGFIX: MCP - když emulátor nemohl založit nebo zapsat dočasný soubor (například plný disk), vložení obrazu nebo programu přes bytes_b64 hlásilo Invalid base64 payload, jako by byla vadná data (i ve verzi 2.0.8). Nově chyba jmenuje dočasný soubor a složku, ve které měl vzniknout.
+	
+	- BUGFIX: Klávesnice - klávesy, kterými se ovládá menu otevřené pravým tlačítkem myši nad obrazem (šipky, Enter, Esc a další), docházely zároveň do emulovaného počítače (i ve verzi 2.0.8). Nově je počítač nedostane, dokud je menu otevřené a dokud se po jeho zavření všechny klávesy nepustí. Klávesové zkratky emulátoru fungují i při otevřeném menu.
+	
 	- BUGFIX: FDC - disketa chráněná proti zápisu: když program přečetl poslední sektor stopy, zjistil si stav řadiče a čtení ukončil příkazem Force Interrupt, dostal ve stavu navíc bit ochrany proti zápisu. Disk BASIC MZ-2Z046 proto při RUN i DIR skončil hlášením FD1:Hardware error. Verze 2.0.8 tuto vadu nemá. Viz devices/fdc.md.
 	
 	- BUGFIX: GDG - přepnutí mezi režimy DMD 08h a 0Ch (režim MZ-700 a jeho nedokumentovaná podoba) uprostřed řádku se ukáže hned od místa přepnutí, jako na MZ-800; dřív až od dalšího řádku (i ve verzi 2.0.8).

@@ -36,8 +36,3 @@ Tyto rozdíly proti skutečným počítačům jsou známé. Buď je zatím nikdo
 - **Výstupní propust.** Na skutečném MZ-800 závisí propust na poloze knoflíku hlasitosti a zvuk dál mění zesilovač a reproduktor. Emulátor má (volba Hardware output filter) pevnou propust prvního řádu se zlomem 346 Hz, změřenou při hlasitosti na maximu; zesilovač a reproduktor nemodeluje.
 - **Zvuk MZ-1500 a MZ-700.** Na MZ-1500 jsou výstupní propust a střídavé vazby převzaté z MZ-800, změřené nejsou. Zvuk samostatného MZ-700 změřený není vůbec: že výstup nemá propust, vychází ze schématu, a střídavá vazba, která brání lupání při stálé úrovni, je pomůcka emulátoru, ne vlastnost počítače.
 - **Kazeta: délky pulzů zapisovaných z ROM.** Délky pulzů, které na pásku zapisují rutiny ROM MZ-700 a MZ-1500, na skutečných počítačích změřené nejsou. V emulátoru vycházejí z běhu ROM s čekacím taktem při čtení z monitorové ROM, který změřený je.
-
-
-# Chyby čekající na bugfix
-
-- **topmenu**: Když uživatel použije k navigaci kurzory, jsou načítány jako vstup z klávesnice do emulace (zvážit, zda toto chování půjde potlačit)

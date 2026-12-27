@@ -113,7 +113,7 @@ pole irelevantní (= zůstanou 0).
 | `di` | 2 | IFF cleared v důsledku `DI` instrukce |
 | `int_ack` | 3 | IFF cleared v důsledku INT acknowledgement (IM 0/1/2) |
 | `nmi_ack` | 4 | IFF1 cleared v důsledku NMI acknowledgement (IFF2 zachováno) |
-| `reti` | 5 | RETI - signal pro Z80 PIO, IFF beze změny |
+| `reti` | 5 | RETI - signal pro Z80 PIO, IFF1 obnovené z IFF2; eventy IFF*_CHANGE při RETI nefírují |
 | `retn` | 6 | IFF1 obnovené z IFF2 (RETN) |
 | `none` | 0xFF | sentinel: mimo aktivní IFF fire |
 

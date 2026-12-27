@@ -132,12 +132,14 @@ change (RESET, EI, DI, INT_ACK, NMI_ACK, RETI, RETN). Fire matrix:
 
 - **RESET** fires everything (CPU reset clears both IFFs).
 - **EI / DI**: both IFF1+IFF2 -> 1 / 0; all three fire in parallel.
-- **INT_ACK** (= IM 0/1/2 dispatch): IFF1 -> 0, IFF2 preserved; fires
-  IFF1_CHANGE + IFF_CHANGE + IFF2_CHANGE (on the original Z80 it is
-  preserved, but the event is emitted for UI symmetry).
+- **INT_ACK** (= IM 0/1/2 dispatch): both IFF1 -> 0 and IFF2 -> 0; all
+  three fire.
 - **NMI_ACK**: IFF1 cleared, IFF2 preserved; IFF2_CHANGE fires
   forward-compat for alternative Z80 architectures.
-- **RETI**: a signal for the Z80 PIO, IFFs unchanged; emits no event.
+- **RETI**: a signal for the Z80 PIO; IFF1 is restored from IFF2 as with
+  RETN, but no event is emitted. IFF1 changes only when RETI ends an NMI
+  handler (IFF2 stayed 1); after an INT both IFFs are zero until EI sets
+  them.
 - **RETN**: IFF1 restored from IFF2; fires IFF_CHANGE + IFF1_CHANGE
   (always, regardless of whether IFF1==IFF2 before).
 

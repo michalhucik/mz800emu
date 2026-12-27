@@ -268,11 +268,13 @@ void mzarch_nmi_cb ( z80_t *cpu, void *user_data ) {
  * RETN). Pro každý důvod určuje matice (viz `iff_fire_matrix` níže),
  * které ze tří BP eventů se mají vyvolat:
  *
- *  - EI / DI / INT_ACK / RESET / NMI_ACK: oba IFF se mění (nebo se
- *    chovají jako by se měnily kvůli forward-compat pro alternativní
- *    Z80 architektury), fíruje všechny 3 eventy.
- *  - RETI: na originálním Z80 IFF beze změny (= signal pro PIO),
- *    nefíruje nic.
+ *  - EI / DI / INT_ACK / RESET: zapisují se oba IFF, fíruje všechny
+ *    3 eventy.
+ *  - NMI_ACK: IFF1 -> 0, IFF2 zachován; IFF2_CHANGE fíruje také
+ *    (forward-compat pro alternativní Z80 architektury).
+ *  - RETI: IFF1 obnoven z IFF2 stejně jako u RETN, ale nefíruje nic.
+ *    Změna IFF1 0 -> 1 nastane jen u RETI, před kterým nebylo EI, a se
+ *    zachovaným IFF2 = 1 (obsluha NMI ukončená RETI místo RETN).
  *  - RETN: IFF1 obnoven z IFF2 (mění se vždy, i kdy by IFF1==IFF2
  *    před, kvůli jednoduché sémantice - vnořená ISR detekce přes
  *    BP condition expression).
@@ -301,7 +303,7 @@ void mzarch_iff_change_cb ( z80_t *cpu, uint8_t new_iff1, uint8_t new_iff2,
         /* DI      */ 0x1 | 0x2 | 0x4,
         /* INT_ACK */ 0x1 | 0x2 | 0x4,
         /* NMI_ACK */ 0x1 | 0x2 | 0x4,  /* IFF2 forward-compat pro alt Z80 arch */
-        /* RETI    */ 0,                /* IFF beze změny, nefíruje nic */
+        /* RETI    */ 0,                /* IFF1 <- IFF2, ale nefíruje nic */
         /* RETN    */ 0x1 | 0x2         /* jen IFF1 + agregovany (IFF2 zachováno) */
     };
 
@@ -309,7 +311,7 @@ void mzarch_iff_change_cb ( z80_t *cpu, uint8_t new_iff1, uint8_t new_iff2,
     uint8_t flags = iff_fire_matrix [ reason ];
 
     /* BP dispatch jen pokud má matrix non-zero flags. RETI má flags=0
-     * (= IFF se nemění, žádný BP event); přesto musíme dál pokračovat
+     * (= žádný BP event, i když se IFF1 obnoví z IFF2); přesto musíme dál pokračovat
      * do callstack fan-outu, který RETI/RETN potřebuje pro pop top
      * frame. */
     if ( flags != 0 ) {

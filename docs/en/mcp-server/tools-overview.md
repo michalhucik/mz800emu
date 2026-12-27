@@ -2564,7 +2564,10 @@ either `path` OR `bytes_b64`. For `bytes_b64` the server decodes the
 content to a temporary file and passes its path to the media
 subsystem. The temp file is best-effort unlinked after the call
 (on Windows where the drive holds an open handle it persists until
-unmount).
+unmount). Invalid data reports `Invalid base64 payload`; when the
+temporary file cannot be created or written (full disk, missing folder),
+the error is `Cannot create a temporary file for bytes_b64 in '<folder>'`
+(or `Cannot write ...`).
 
 ### `emu_media_load_mzf`
 

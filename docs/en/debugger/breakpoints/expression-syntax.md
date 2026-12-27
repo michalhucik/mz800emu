@@ -120,7 +120,7 @@ active fire it returns `none` (0xFF).
 | `di` | 2 | IFF cleared due to the `DI` instruction |
 | `int_ack` | 3 | IFF cleared due to INT acknowledgement (IM 0/1/2) |
 | `nmi_ack` | 4 | IFF1 cleared due to NMI acknowledgement (IFF2 preserved) |
-| `reti` | 5 | RETI - signal for Z80 PIO, IFFs unchanged |
+| `reti` | 5 | RETI - signal for Z80 PIO, IFF1 restored from IFF2; IFF*_CHANGE events do not fire on RETI |
 | `retn` | 6 | IFF1 restored from IFF2 (RETN) |
 | `none` | 0xFF | sentinel: outside an active IFF fire |
 

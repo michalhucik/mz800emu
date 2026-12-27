@@ -27,8 +27,10 @@
  * (Alt+..., F10, F12, ...) obsluhuje hlavní okno. Při fokusu okna nástroje
  * nebo overlay menu klávesy patří ImGui (navigace zapnutá) a emulovaná
  * klávesnice nedostane nic. Popup otevřený z hlavního okna (klasické menu)
- * má navigaci zapnutou; zda klávesy dostává i emulovaná klávesnice, určuje
- * main_window_keyboard_enabled() beze změny.
+ * má navigaci zapnutou a emulovaná klávesnice nedostane nic, ani po zavření
+ * popupu, dokud se nepustí všechny klávesy
+ * (main_window_popup_blocks_keyboard()); globální zkratky a F10 při něm
+ * fungují dál (main_window_keyboard_enabled() popup počítá k obrazu).
  */
 
 #ifndef MAIN_WINDOW_FOCUS_H
@@ -90,6 +92,54 @@ static inline bool main_window_keyboard_focus(bool vkbd_has_focus)
 static inline bool main_window_keyboard_enabled(bool vkbd_has_focus, bool overlay_blocks)
 {
     return !overlay_blocks && main_window_keyboard_focus(vkbd_has_focus);
+}
+
+/**
+ * @brief Je na hostitelské klávesnici stisknutá některá klávesa (podle ImGui)?
+ *
+ * Myš a gamepad se nepočítají.
+ *
+ * @return true = aspoň jedna klávesa je stisknutá; bez kontextu ImGui false.
+ * @pre UI vlákno.
+ */
+static inline bool main_window_any_key_down(void)
+{
+    if (!ImGui::GetCurrentContext()) return false;
+    for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; k++)
+        if (ImGui::IsKeyDown((ImGuiKey)k)) return true;
+    return false;
+}
+
+/**
+ * @brief Popup hlavního okna držel klávesy a emulovaná klávesnice čeká na jejich puštění.
+ *
+ * Mění ho jen main_window_popup_blocks_keyboard(). Jen vlákno UI, bez zámku.
+ */
+inline bool g_main_window_popup_wait_release = false;
+
+/**
+ * @brief Zadržuje klávesy popup otevřený z hlavního okna (klasické menu)?
+ *
+ * Ano, když má fokus popup z hierarchie hlavního okna (i jeho podnabídka),
+ * a po jeho zavření ještě do puštění všech kláves: Enter nebo Esc, který
+ * menu zavřel, by jinak došel do stroje opakováním při držení. Klávesy menu
+ * (šipky, Enter, Esc, písmena) tak do matice stroje neprojdou.
+ *
+ * main_window_keyboard_enabled() popup počítá k hlavnímu oknu a zůstává
+ * podmínkou pro F10 a globální zkratky, které při otevřeném menu fungují;
+ * tahle funkce rozhoduje jen o matici stroje.
+ *
+ * @return true = klávesy do matice stroje nepředávat.
+ * @pre UI vlákno, uvnitř Begin() / End() hlavního okna emulátoru; volat
+ *      každý snímek (jinak se otevření menu nezaznamená).
+ * @post g_main_window_popup_wait_release je true, právě když funkce vrátila true.
+ */
+static inline bool main_window_popup_blocks_keyboard(void)
+{
+    const bool popup_focused = main_window_keyboard_focus(false)
+                               && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy);
+    g_main_window_popup_wait_release = popup_focused || (g_main_window_popup_wait_release && main_window_any_key_down());
+    return g_main_window_popup_wait_release;
 }
 
 /**
@@ -321,7 +371,8 @@ static inline bool main_window_overlay_open_click(void)
 /**
  * @brief Pošle emulované klávesnici klidovou matici (žádná klávesa není stisknutá).
  *
- * Volá hlavní okno při ztrátě fokusu a overlay menu při otevření, aby
+ * Volá hlavní okno při ztrátě fokusu a při otevření klasického menu
+ * a overlay menu při otevření, aby
  * v emulovaném stroji nezůstala "držená" klávesa. Do klidu uvede i joystick
  * emulovaný na numerické klávesnici (joy_num_keypad_dev()): jeho stav jde
  * stejným skenem a bez toho by směr držený při otevření overlaye nebo při

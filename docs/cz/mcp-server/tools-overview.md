@@ -2475,7 +2475,10 @@ takovém případě `emu_media_state` zařadí slot do response s
 buď `path` NEBO `bytes_b64`. Pro `bytes_b64` server dekóduje obsah do
 dočasného souboru a předá jeho cestu media subsystému. Tmp soubor se
 po návratu pokouší smazat (best-effort - na Windows kde má drive open
-handle zůstane do unmount).
+handle zůstane do unmount). Neplatná data hlásí `Invalid base64 payload`;
+když dočasný soubor nejde založit nebo zapsat (plný disk, chybějící
+složka), chyba zní `Cannot create a temporary file for bytes_b64 in
+'<složka>'` (nebo `Cannot write ...`).
 
 ### `emu_media_load_mzf`
 

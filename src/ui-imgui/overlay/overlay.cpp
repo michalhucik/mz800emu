@@ -426,10 +426,7 @@ bool imgui_overlay_blocks_keyboard(void)
 {
     if (s_open) return true;
     if (!s_wait_keys_released) return false;
-    if (ImGui::GetCurrentContext()) {
-        for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; k++)
-            if (ImGui::IsKeyDown((ImGuiKey)k)) return true;
-    }
+    if (main_window_any_key_down()) return true;
     s_wait_keys_released = false;
     return false;
 }
