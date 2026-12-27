@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test doplnění licencí do balíku ``tools/package_licenses.py``.
 
-``make dist`` a ``tools/macos_app.py`` skriptem přidávají do balíku licence
+``make dist-licenses`` a ``tools/macos_app.py`` skriptem přidávají do balíku licence
 kódu přeloženého přímo do programů a soupis ``licenses/README.txt``. Test
 skript pouští nad dočasnou kopií ``ui_resources`` a ověřuje:
 
@@ -14,7 +14,7 @@ skript pouští nad dočasnou kopií ``ui_resources`` a ověřuje:
   5. Každé písmo ve složkách písem repozitáře má řádek v RESOURCES a každý
      soubor s licencí z EMBEDDED, DATA a RESOURCES v repozitáři je.
   6. Příkazová řádka: kód 0, 1 při chybějící licenci, 2 při špatném použití.
-  7. Recept ``dist`` v Makefile skript volá až po sběru licencí knihoven
+  7. Recept ``dist-licenses`` v Makefile skript volá až po sběru licencí knihoven
      a ``tools/macos_app.py`` až po licencích knihoven.
 
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL.
@@ -149,11 +149,11 @@ class CommandLine(unittest.TestCase):
 class Callers(unittest.TestCase):
     def test_makefile_order(self):
         text = (ROOT / "Makefile").read_text(encoding="utf-8")
-        collect = text.index('bash tools/collect-licenses.sh "$(DIST_DIR)"')
-        package = text.index('python3 tools/package_licenses.py "$(DIST_DIR)"')
-        check = text.index("bash tools/check_dist.sh package")
+        recipe = text[text.index("\ndist-licenses:\n"):text.index("\ndist-release:\n")]
+        collect = recipe.index('bash tools/collect-licenses.sh "$(DIST_DIR)"')
+        package = recipe.index('python3 tools/package_licenses.py "$(DIST_DIR)"')
         self.assertLess(collect, package)
-        self.assertLess(package, check)
+        self.assertNotIn("package_licenses.py", text[text.index("\ndist: "):text.index("\ndist-licenses:\n")])
 
     def test_macos_app_order(self):
         text = (ROOT / "tools" / "macos_app.py").read_text(encoding="utf-8")

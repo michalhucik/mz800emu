@@ -55,4 +55,4 @@ Vlajky jazyků v `../images/flags/` jsou z flagcdn.com (commit `ddaf532b2`), viz
 
 Dřívější nenačítaná písma (Cousine, Karla, Roboto-Medium, ProggyClean, ProggyTiny) byla 2026-12-26 odstraněna.
 Každé písmo v tomto adresáři a v `../symbols/` musí mít řádek v seznamu `RESOURCES` skriptu
-`tools/package_licenses.py`, jinak `make dist` skončí chybou; soupis licencí v balíku je `licenses/README.txt`.
+`tools/package_licenses.py`, jinak `make dist-licenses` skončí chybou; soupis licencí v balíku je `licenses/README.txt`.

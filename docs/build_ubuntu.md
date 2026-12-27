@@ -178,4 +178,6 @@ If you want to prepare a directory with all necessary files for distribution:
 make dist
 ```
 
-All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. The licenses of the code built into the programs and the list `dist/licenses/README.txt` are added by `tools/package_licenses.py`; a font in `ui_resources` without a recorded license stops `make dist`. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.
+All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.
+
+`make dist` does not add the licenses of third-party parts. Before publishing the package run `make dist-licenses`: it adds the licenses of the code built into the programs and writes the list `dist/licenses/README.txt`; it fails when a font in `ui_resources` has no recorded license. `make dist-release` runs `make dist` and `make dist-licenses` in one go.

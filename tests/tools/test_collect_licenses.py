@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test sběru licencí přibalených knihoven ``tools/collect-licenses.sh``.
 
-``make dist`` ve Windows přikládá k balíku licence knihoven DLL z balíků
+``make dist-licenses`` ve Windows přikládá k balíku licence knihoven DLL z balíků
 MSYS2, které je nainstalovaly. Test skript pouští nad dočasným stromem
 s náhradním pacmanem (skript bash, proměnná ``PACMAN``) a ověřuje:
 
@@ -16,7 +16,8 @@ s náhradním pacmanem (skript bash, proměnná ``PACMAN``) a ověřuje:
   4. Balík bez souborů licencí je chyba se jménem balíku i knihovny.
   5. Balík bez knihoven DLL projde a složku licencí nezaloží.
   6. Chybějící složka balíku a špatný počet argumentů vrací kód 2.
-  7. Recept ``dist`` v Makefile skript volá až po sběru knihoven.
+  7. Skript volá recept ``dist-licenses`` v Makefile, recept ``dist`` ne
+     (sběr licencí trvá); ``dist-release`` pouští oba za sebou.
 
 Skript se spouští v bash z MSYS2 (ve Windows) nebo systémovém; bash
 z System32 (WSL) se nepoužije. Bez bash test skončí kódem 77 (SKIP).
@@ -176,12 +177,18 @@ def test_empty_and_usage(tmp):
 
 
 def test_makefile():
-    print("Makefile: the dist recipe")
+    print("Makefile: the dist-licenses recipe")
     text = (_REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    dlls = text.find("tools/collect-dlls.sh")
-    licenses = text.find('bash tools/collect-licenses.sh "$(DIST_DIR)" "$(MZ_TOOLCHAIN_DIR)"')
-    check(licenses > dlls > 0, "collect-licenses.sh runs after collect-dlls.sh")
-    check(text.find("tools/check_dist.sh package") > licenses, "the package check runs after the licenses")
+    start = text.find("\ndist-licenses:\n")
+    recipe = text[start:text.find("\ndist-release:\n")]
+    check(start > 0 and 'bash tools/collect-licenses.sh "$(DIST_DIR)" "$(MZ_TOOLCHAIN_DIR)"' in recipe,
+          "dist-licenses calls collect-licenses.sh")
+    dist = text[text.find("\ndist: "):start]
+    check("tools/collect-dlls.sh" in dist and "collect-licenses.sh" not in dist,
+          "the dist recipe collects the DLLs but not their licenses")
+    release = text[text.find("\ndist-release:\n"):]
+    check(0 < release.find("$(MAKE) dist\n") < release.find("$(MAKE) dist-licenses\n"),
+          "dist-release runs dist and then dist-licenses")
 
 
 def main():

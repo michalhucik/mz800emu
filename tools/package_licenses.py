@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Doplní do balíku licence vloženého cizího kódu a soupis licencí.
 
-Volá ho ``make dist`` (po sběru licencí knihoven DLL) a ``tools/macos_app.py``
+Volá ho ``make dist-licenses`` (po sběru licencí knihoven DLL) a ``tools/macos_app.py``
 (pro složku Resources každé aplikace). Do kořene balíku přidá:
 
     licenses/<část>/...     texty licencí kódu přeloženého přímo do programů
@@ -13,7 +13,7 @@ Volá ho ``make dist`` (po sběru licencí knihoven DLL) a ``tools/macos_app.py`
 Licence písem a obrázků leží v ui_resources/ a balík tu složku kopíruje celou;
 soupis na ně jen odkazuje (RESOURCES). Skript kontroluje, že každý takový
 soubor s licencí v balíku je a že ve složce písem není písmo bez řádku
-v RESOURCES: nové písmo bez zapsané licence balík nesestaví.
+v RESOURCES: nové písmo bez zapsané licence cíl dist-licenses zastaví.
 
 Použití:
 

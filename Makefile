@@ -747,6 +747,23 @@ ifeq ($(MZ_PLATFORM),Windows)
 	        echo "  $$bin"; \
 	        bash tools/collect-dlls.sh "$$bin" "$(DIST_DIR)"; \
 	    done
+endif
+	@echo "Checking distribution contents (tools/check_dist.sh)"
+	$(QUIET)bash tools/check_dist.sh package $(DIST_DIR) $(I18N_LOCALE_DIR) \
+	    "$(I18N_DOMAINS)" "$(I18N_LANGS)" "$(MZ_EMU_TARGETS)" LICENSE
+	@echo ""
+	@echo "Distribution created in $(DIST_DIR)/"
+	@echo "Third-party licenses are not included: run 'make dist-licenses' before publishing the package."
+
+# Licence cizích částí balíku: samostatný cíl, protože sběr licencí knihoven
+# DLL (dotazy pacmanu na každou knihovnu) trvá a k vyzkoušení balíku není
+# potřeba. dist-licenses doplní licence do hotového $(DIST_DIR)/ a jde pustit
+# opakovaně; dist-release je dist a dist-licenses za sebou, tedy balík ke
+# zveřejnění. Aplikace pro macOS (portable-mac) si licence přikládají samy.
+.PHONY: dist-licenses dist-release
+dist-licenses:
+	$(QUIET)[ -d "$(DIST_DIR)" ] || { echo "ERROR: $(DIST_DIR)/ not found, run 'make dist' first"; exit 1; }
+ifeq ($(MZ_PLATFORM),Windows)
 	@echo "Collecting licenses of the bundled DLLs (tools/collect-licenses.sh)"
 	$(QUIET)bash tools/collect-licenses.sh "$(DIST_DIR)" "$(MZ_TOOLCHAIN_DIR)"
 endif
@@ -754,11 +771,11 @@ endif
 	@# a soupis vypisuje složky, které v ní najde.
 	@echo "Adding licenses of the built-in code and the list of licenses (tools/package_licenses.py)"
 	$(QUIET)python3 tools/package_licenses.py "$(DIST_DIR)"
-	@echo "Checking distribution contents (tools/check_dist.sh)"
-	$(QUIET)bash tools/check_dist.sh package $(DIST_DIR) $(I18N_LOCALE_DIR) \
-	    "$(I18N_DOMAINS)" "$(I18N_LANGS)" "$(MZ_EMU_TARGETS)" LICENSE
-	@echo ""
-	@echo "Distribution created in $(DIST_DIR)/"
+	@echo "Licenses added to $(DIST_DIR)/licenses/"
+
+dist-release:
+	$(QUIET)$(MAKE) dist
+	$(QUIET)$(MAKE) dist-licenses
 
 # Aplikace pro macOS: čtyři <program>.app s přibalenými knihovnami, dokumentace
 # a obal MCP ve složce portable/mz800emu-X.Y.Z-macos-<arch>/ a tatáž složka jako
@@ -853,7 +870,11 @@ help:
 	@echo ""
 	@echo "DISTRIBUTION"
 	@echo "  make dist                    Clean release build in $(DIST_BUILD_DIR) + DLL + locale + docs into dist/;"
-	@echo "                               the regular build in $(BUILD_DIR) and the binaries in the root stay untouched"
+	@echo "                               the regular build in $(BUILD_DIR) and the binaries in the root stay untouched;"
+	@echo "                               without third-party licenses"
+	@echo "  make dist-licenses           Add the licenses of the bundled libraries, built-in code, fonts and images"
+	@echo "                               to an existing dist/ (dist/licenses/ with README.txt)"
+	@echo "  make dist-release            dist + dist-licenses: the package to publish"
 	@echo ""
 	@echo "LOCALIZATION (i18n)"
 	@echo "  make i18n-mo-auto                  Compile .po -> .mo (auto-called from 'make all')"
