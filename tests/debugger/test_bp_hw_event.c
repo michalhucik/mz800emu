@@ -810,7 +810,7 @@ void test_cmt_in_no_duplicate_on_stable_level ( void ) {
 
 /**
  * V1.5 fáze 2.2: BP_EVENT_CURSOR edge fire pri změně cursor blink state.
- * Cursor state = (g_mzarch_main.cursor_timer / 25) & 1, fire nyní z
+ * Cursor state = (g_mzarch_main.cursor_timer / MZARCH_CURSOR_HALF_PERIOD_FRAMES) & 1, fire nyní z
  * mz800_gdg_event.c po každém screen_done.
  *
  * Tento test ověřuje že edge detection v enforce vrstvě správně rozliší
@@ -828,13 +828,13 @@ void test_cursor_edge_detection ( void ) {
     bp_event_fire ( BP_EVENT_CURSOR, 1 );  /* change 0->1 */
     TEST_ASSERT_EQUAL_INT32 ( 1, bp_var_get ( "cnt" ) );
 
-    /* Simulace 24 frames se stable cursor = 0 (= před edge na frame 25). */
+    /* Simulace 24 snímků beze změny signálu (počet je libovolný). */
     for ( int i = 0; i < 24; i++ ) {
         bp_event_fire ( BP_EVENT_CURSOR, 1 );
     }
     TEST_ASSERT_EQUAL_INT32 ( 1, bp_var_get ( "cnt" ) );
 
-    /* Frame 25 - cursor flip 1->0 = další change. */
+    /* Překlopení 1->0 = další změna. */
     bp_event_fire ( BP_EVENT_CURSOR, 0 );
     TEST_ASSERT_EQUAL_INT32 ( 2, bp_var_get ( "cnt" ) );
 

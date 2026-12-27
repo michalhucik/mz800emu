@@ -1117,6 +1117,22 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
                    "(Python ${Python3_VERSION})")
 
+    # Perioda blikání kurzoru (PC6 obvodu 8255) na MZ-800 a MZ-1500.
+    # Pipe, bez TCP. Bez binárek 77 (SKIP).
+    add_test(
+        NAME    mcp_cursor_blink_period
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cursor_blink_period.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cursor_blink_period PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cursor_blink_period "
+                   "(Python ${Python3_VERSION})")
+
     # Write Gate mechaniky Quick Disku = RTS kanálu A: bez něj se do obrazu
     # MZQ ani QDF nezapíše nic. Pipe, bez TCP. Bez binárky 77 (SKIP).
     add_test(

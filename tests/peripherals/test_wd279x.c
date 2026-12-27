@@ -637,6 +637,33 @@ void test_wd279x_force_int_after_track_end_readonly ( void ) {
     s_drives[0].readonly = 0;
 }
 
+/**
+ * @brief Konec stopy při multi-blokovém čtení bez odebírání dat: registr
+ *        sektoru zůstane o 1 za posledním sektorem (17) a Force Interrupt
+ *        pak vrátí status 00h.
+ *
+ * Postup kontroly zápisu v Disk BASICu MZ-2Z046 (3A65h až 3A8Eh): čte status,
+ * a dokud je BUSY, porovnává registr sektoru s posledním zapsaným sektorem + 1.
+ */
+void test_wd279x_sector_register_past_track_end ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    int first;
+    for ( first = 14; first <= 16; first++ ) {
+        s_chip.regSECTOR = (uint8_t) first;
+        wm_command ( 0x90 );
+        uint8_t sector = 0;
+        int i;
+        for ( i = 0; i < 200; i++ ) {
+            if ( !( wm_status ( ) & WDST_BUSY ) ) break;
+            wd279x_read_byte ( &s_chip, FDCPORT_SECTOR, &sector );
+            if ( sector == 17 ) break;
+        }
+        TEST_ASSERT_EQUAL_UINT8 ( 17, sector );
+        wm_command ( 0xD0 );
+        TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+    }
+}
+
 
 /* ================================================================
  * READ ADDRESS
@@ -982,6 +1009,7 @@ int main ( int argc, char *argv[] )
     RUN_TEST ( test_wd279x_write_protect_status );
     RUN_TEST ( test_wd279x_type1_write_protect );
     RUN_TEST ( test_wd279x_force_int_after_track_end_readonly );
+    RUN_TEST ( test_wd279x_sector_register_past_track_end );
     RUN_TEST ( test_wd279x_read_address_sequence );
     RUN_TEST ( test_wd279x_read_address_id_field );
     RUN_TEST ( test_wd279x_read_address_errors );

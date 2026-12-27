@@ -1,3 +1,7 @@
+	- BUGFIX: MZ-800 - signál blikání kurzoru (bit 6 portu C obvodu 8255) se překlápí po 18 snímcích (360 ms) místo 25 (500 ms), i ve verzi 2.0.8. Na šesti strojích MZ-800 bylo změřeno 330 až 368 ms. MZ-700 a MZ-1500 změřené nejsou a zůstávají beze změny.
+	
+	- BUGFIX: FDC - když program čte sektory za sebou, data neodebírá a jen sleduje stav (kontrola po zápisu v Disk BASICu), zůstane po posledním sektoru stopy v registru sektoru číslo o 1 vyšší (17), jako ve starších verzích; po přepisu řadiče vracel 16.
+	
 	- BUGFIX: Quick Disk - program zapíše na disk jen se zapnutým signálem RTS kanálu A (WR5 bit 1), jako skutečná mechanika; dřív emulátoru stačil zapnutý vysílač (hodnoty 08h a 18h), i ve verzi 2.0.8. Ukládání z monitoru ROM se nemění. Quick Disk karty Unicard RTS dál nekontroluje, stejně jako firmware karty.
 	
 	- BUGFIX: Debugger - popis portu 0DEh (hustota) řadiče disket v okně I/O portů: 0 = DD (250 kbit/s), 1 = HD (500 kbit/s); dřív uváděl jednoduchou a dvojitou hustotu, i ve verzi 2.0.8.

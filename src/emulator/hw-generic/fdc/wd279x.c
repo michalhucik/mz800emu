@@ -951,8 +951,10 @@ int wd279x_read_byte(st_WD279X *chip, int i_addroffset, uint8_t *io_data)
                     {
                         /* Konec stopy - přechodný RNF (1x BUSY+RNF, pak 0x00).
                          * Symetrie s _old_ STATUS_SCRIPT case 4. Viz též
-                         * stejná cesta v DATA handleru a pole pending_rnf_end. */
-                        chip->regSECTOR--;
+                         * stejná cesta v DATA handleru a pole pending_rnf_end.
+                         * Registr sektoru tu zůstává o 1 za posledním sektorem:
+                         * MZ-800 disk BASIC (MZ-2Z046, 3A65h) po zápisu do
+                         * posledního sektoru stopy čeká jeho číslo + 1 (17). */
                         chip->regSTATUS = WDST_BUSY | WDST_T2_RNF;
                         chip->pending_rnf_end = 1;
                         chip->intrq_active = 1;
