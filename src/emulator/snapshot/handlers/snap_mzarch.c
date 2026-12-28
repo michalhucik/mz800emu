@@ -150,6 +150,7 @@ static en_SNAPSHOT_RESULT snap_mzarch_load(st_SNAPSHOT_CONTEXT *ctx)
     /* Přerušení */
     snapshot_xml_read_uint(r, "interrupt", &g_mzarch_main.interrupt);
     /* od úpravy příjmu přerušení (2026-11); starší snapshot = 0, tedy žádost dávno platná */
+    g_mzarch_main.interrupt_fall_check = false;
     g_mzarch_main.interrupt_rise_total_ticks = 0;
     snapshot_xml_read_uint64(r, "interrupt_rise_total_ticks", &g_mzarch_main.interrupt_rise_total_ticks);
 

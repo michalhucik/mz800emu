@@ -20,6 +20,11 @@ extern "C"
  * OUT2 tedy musí předcházet konec instrukce o víc než 1,2 T (6 tiků)
  * a stačí 2,0 T (10 tiků); 8 tiků je střed. Platí pro všechny zdroje
  * přerušení (pro jiné než CTC2 neměřeno [neověřeno]).
+ *
+ * Týž okamžik rozhoduje o konci žádosti od CTC2: zruší-li ji až OUT na konci
+ * instrukce, procesor ji už navzorkoval a přijme (změřeno na MZ-800
+ * 2026-12-28, emu-experiments/im2test, pulz 12 T mezi dvěma OUT (C),r
+ * přijat 1024x z 1024). Pro PIO a FDC se to neuplatňuje [neověřeno].
  */
 #define MZARCH_INTERRUPT_SETUP_TICKS 8
 

@@ -2325,6 +2325,25 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-800: krátký pulz INT z CTC2 vyvolaný zápisem na port (pipe)
+    # -----------------------------------------------------------
+    # Měřicí program tests/data/ctc2_int_pulse/ctc2_pulse.mzf dal na
+    # skutečném MZ-800 (2026-12-28) u všech pulzů stejné místo přijetí.
+    add_test(
+        NAME    mcp_ctc2_int_pulse
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_ctc2_int_pulse.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_ctc2_int_pulse PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_ctc2_int_pulse "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-800: poloha čtení v instrukci Z80 podle délek M-cyklů (pipe)
     # -----------------------------------------------------------
     # Měřicí program tests/data/z80_mcycle/zt_mcycle.mzf dal na skutečném

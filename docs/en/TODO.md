@@ -12,6 +12,11 @@
 
 ## Emulation
 
+- Floppy disk controller (FDC): the plan is to bring the emulation as close as possible to a real controller with a drive:
+  - port 0DEh according to the controller type: on the original MZ-1E05 bit 0 selects the recording (0 = MFM, 1 = FM), on controllers modified for HD the speed (0 = DD, 1 = HD); today the emulator only stores the value
+  - READY derived from the index pulses: the disk must be spinning, otherwise the controller reports NOT READY
+  - timing: motor spin-up, head stepping, disk rotation
+  - INDEX and CRC matching the real hardware (today the CRC bytes of the READ ADDRESS command are always 0)
 - MZ-700 NTSC (Japanese version): the position of the picture in the line, the wait on VRAM access and the CTC0 counter input are taken from the MZ-1500, which has the same crystal, and the wait state on reads from the monitor ROM from the European MZ-700; they are not measured on a Japanese MZ-700. The monitor ROM 1Z-009A is put together from the version 1Z-009B (MZ-1500) by a published list of differences, it is not a dump from a real computer.
 - Exact clock: the emulation pace, live audio, audio capture, the readouts and the tape follow the crystal of the real computer (PAL 50.036 frames per second, NTSC 59.923). The AVI file deliberately keeps the header with 50 or 60 frames per second (pitch in the file 1.3 cents lower on PAL and 2.2 cents higher on NTSC); the export option --clock crystal gives the tempo and pitch of the real computer.
 - Video export without --clock crystal: a crossfade whose length is not a whole number of frames (for example 15 ms or 175 ms at 50 frames per second) overlaps the sound by exactly the given length but the picture by whole frames, so the ends of picture and sound may differ by up to about half a frame. A length of whole frames (for example the default 500 ms) is exact, and with --clock crystal picture and sound overlap by the same whole number of frames.

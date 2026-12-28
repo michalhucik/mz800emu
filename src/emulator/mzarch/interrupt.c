@@ -87,6 +87,23 @@ static inline void mzarch_interrupt_check_fdc(void)
 #endif
 
 /**
+ * @brief Zpracovává se právě událost plánovače?
+ *
+ * Událost ve zpracování má čas nejvýš rovný aktuálnímu. Mimo zpracování
+ * (přístup CPU na port nebo do paměti, zásah debuggeru) je další událost
+ * v budoucnosti, nebo jde o vynucenou kontrolu MZEVENT_BREAK* s takty 0,
+ * která žádný čas nenese.
+ *
+ * @return true = g_mzarch_main.event.ticks je čas zpracovávané události.
+ * @pre Emu vlákno.
+ */
+static inline bool mzarch_interrupt_in_event(void)
+{
+    return (g_mzarch_main.event.event_name < MZEVENT_BREAK)
+           && (g_mzarch_main.event.ticks <= g_gdg.total_elapsed.ticks);
+}
+
+/**
  * @brief Zkontroluje všechna zařízení, která umí vyvolat přerušení, a nastaví linku INT.
  *
  * Při přechodu linky z klidu do žádosti zapíše čas do
@@ -95,8 +112,20 @@ static inline void mzarch_interrupt_check_fdc(void)
  * od CTC2 má čas o MZARCH_INTERRUPT_CTC2_DELAY_TICKS pozdější (zpoždění
  * výstupu 8253), může tedy ležet několik tiků v budoucnosti.
  *
+ * Stejně zapíše čas zániku žádosti, kterou držel jen CTC2
+ * (interrupt_fall_total_ticks, interrupt_fall_check): zanikne-li až po
+ * okamžiku, kdy Z80 linku vzorkuje, procesor přerušení ještě přijme.
+ *
+ * Změnu, kterou způsobil přístup CPU (OUT, zápis do paměti), nikdo jiný
+ * nenaplánuje ke kontrole: čas se srovnává před přístupem. Funkce proto
+ * naplánuje kontrolu na konec probíhající instrukce; jinak by žádost
+ * čekala na nejbližší událost a krátký pulz by se ztratil (změřeno na
+ * MZ-800 2026-12-28, emu-experiments/im2test).
+ *
  * @note Vedlejší efekty: g_mzarch_main.interrupt, interrupt_rise_total_ticks,
- *       záznam do intlog a háčky breakpointů (debugger).
+ *       interrupt_fall_total_ticks, interrupt_fall_check, mimo zpracování
+ *       události i g_mzarch_main.event, záznam do intlog a háčky
+ *       breakpointů (debugger).
  * @pre Emu vlákno.
  */
 void mzarch_interrupt_manager(void)
@@ -111,19 +140,27 @@ void mzarch_interrupt_manager(void)
     mzarch_interrupt_check_pioz80();
 #endif
 
-    if ((interrupt_before == 0) && (g_mzarch_main.interrupt != 0))
+    if ((interrupt_before == 0) != (g_mzarch_main.interrupt == 0))
     {
-        /* během zpracování události je event.ticks její čas (<= aktuální čas) */
-        unsigned rise_ticks = g_gdg.total_elapsed.ticks;
-        if (g_mzarch_main.event.ticks < rise_ticks)
+        const bool in_event = mzarch_interrupt_in_event();
+        unsigned edge_ticks = in_event ? g_mzarch_main.event.ticks : g_gdg.total_elapsed.ticks;
+        if ((interrupt_before | g_mzarch_main.interrupt) & MZARCH_INTERRUPT_CTC2)
         {
-            rise_ticks = g_mzarch_main.event.ticks;
+            edge_ticks += MZARCH_INTERRUPT_CTC2_DELAY_TICKS;
         };
-        if (g_mzarch_main.interrupt & MZARCH_INTERRUPT_CTC2)
+        if (g_mzarch_main.interrupt)
         {
-            rise_ticks += MZARCH_INTERRUPT_CTC2_DELAY_TICKS;
+            g_mzarch_main.interrupt_rise_total_ticks = gdg_compute_total_ticks(edge_ticks);
+        }
+        else if (interrupt_before == MZARCH_INTERRUPT_CTC2)
+        {
+            g_mzarch_main.interrupt_fall_total_ticks = gdg_compute_total_ticks(edge_ticks);
+            g_mzarch_main.interrupt_fall_check = true;
         };
-        g_mzarch_main.interrupt_rise_total_ticks = gdg_compute_total_ticks(rise_ticks);
+        if (!in_event && (g_mzarch_main.interrupt || g_mzarch_main.interrupt_fall_check))
+        {
+            MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_MZARCH_INTERRUPT, 0);
+        };
     };
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED

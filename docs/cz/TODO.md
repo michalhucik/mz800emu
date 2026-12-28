@@ -12,6 +12,11 @@
 
 ## Emulace
 
+- Řadič disket (FDC): v plánu je přiblížit emulaci co nejvíc skutečnému řadiči s mechanikou:
+  - port 0DEh podle typu řadiče: na původním MZ-1E05 bit 0 přepíná záznam (0 = MFM, 1 = FM), na řadičích upravených na HD rychlost (0 = DD, 1 = HD); dnes emulátor hodnotu jen uloží
+  - READY odvozené z indexových impulzů: disketa se musí točit, jinak řadič hlásí NOT READY
+  - časování: roztočení motoru, krokování hlavy, otáčky diskety
+  - INDEX a CRC tak, aby odpovídaly skutečnosti (dnes jsou bajty CRC v povelu READ ADDRESS vždy 0)
 - MZ-700 NTSC (japonská verze): poloha obrazu v řádku, čekání při přístupu do VRAM a vstup čítače CTC0 jsou převzaté z MZ-1500, který má stejný krystal, čekací takt při čtení z monitorové ROM z evropského MZ-700; na japonském MZ-700 změřené nejsou. Monitorová ROM 1Z-009A je sestavená z verze 1Z-009B (MZ-1500) podle zveřejněného výčtu rozdílů, není to výpis ze skutečného počítače.
 - Přesný takt: tempo emulace, živý zvuk, zachycení zvuku, výpisy a kazeta odpovídají krystalu skutečného počítače (PAL 50,036 snímku za sekundu, NTSC 59,923). Soubor AVI má záměrně dál hlavičku 50 nebo 60 snímků za sekundu (výška tónů v souboru o 1,3 centu níž u PAL a o 2,2 centu výš u NTSC); tempo a výšku skutečného počítače dává export volbou --clock crystal.
 - Export videa bez --clock crystal: prolínačka, jejíž délka není celý počet snímků (například 15 ms nebo 175 ms při 50 snímcích za sekundu), překryje zvuk přesně o zadanou délku, ale obraz o celé snímky; konec obrazu a zvuku se tak může lišit nejvýš asi o půl snímku. Délka v celých snímcích (například výchozích 500 ms) je přesná a s --clock crystal se obraz i zvuk překrývají o stejný celý počet snímků.

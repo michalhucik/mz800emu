@@ -1112,6 +1112,11 @@ void mzarch_main_report_screen_done_underflow(unsigned ticks)
  * INT, která přišla méně než MZARCH_INTERRUPT_SETUP_TICKS před koncem
  * instrukce (změřeno na MZ-800, viz interrupt.h).
  *
+ * Žádost od CTC2, která zanikla méně než MZARCH_INTERRUPT_SETUP_TICKS před
+ * koncem instrukce (typicky ji zrušil OUT, který právě skončil), procesor
+ * už navzorkoval: přijme se, jako by linka ještě trvala. Posuzuje se jen
+ * jednou, na konci instrukce, ve které žádost zanikla.
+ *
  * Přijetí INT v HALT: procesor během HALT na sběrnici opakovaně čte bajt za
  * instrukcí HALT (změřeno na MZ-800 2026-11-26, emu-experiments
  * im2-vector/hwtest/VYSLEDKY1.md: vektor IM 2 bez PIO = bajt za HALT).
@@ -1127,7 +1132,25 @@ static inline void mzarch_main_process_interrupt(void)
 {
     z80_t *cpu = g_mzarch_main.cpu;
 
-    if (!g_mzarch_main.interrupt && !cpu->nmi_pending && !cpu->int_pending)
+    /* Maska zdrojů linky INT v okamžiku, kdy ji Z80 vzorkuje: zdroje, které
+     * žádají teď, nebo CTC2, jehož žádost zanikla až po vzorkování. */
+    unsigned int_line = g_mzarch_main.interrupt;
+    if (g_mzarch_main.interrupt_fall_check)
+    {
+        g_mzarch_main.interrupt_fall_check = false;
+        if (!int_line)
+        {
+            const int64_t sample = (int64_t)gdg_get_total_ticks() - MZARCH_INTERRUPT_SETUP_TICKS;
+            if (((int64_t)g_mzarch_main.interrupt_rise_total_ticks <= sample)
+                && ((int64_t)g_mzarch_main.interrupt_fall_total_ticks > sample)
+                && cpu->iff1 && !cpu->ei_delay)
+            {
+                int_line = MZARCH_INTERRUPT_CTC2;
+            };
+        };
+    };
+
+    if (!int_line && !cpu->nmi_pending && !cpu->int_pending)
         return;
 
     /* Uprostřed rozdělené instrukce nelze INT ani NMI přijmout.
@@ -1160,7 +1183,7 @@ static inline void mzarch_main_process_interrupt(void)
     {
         /* Při přednostním NMI by z80_int zapamatovalo úroveň HW linky
          * až do návratu z obsluhy, i kdyby mezitím zanikla. */
-        if (!is_nmi && g_mzarch_main.interrupt && int_enabled && !cpu->int_pending)
+        if (!is_nmi && int_line && int_enabled && !cpu->int_pending)
             z80_int(cpu);
 
         /* HALT: duch sběrnice je bajt za HALT (cpu->pc = adresa HALT). */
@@ -1179,7 +1202,7 @@ static inline void mzarch_main_process_interrupt(void)
          * sběrnice (g_mzarch_main.regDBUS_latch), CPU vezme záznam tabulky
          * (I:duch) a zdroj identifikujeme z g_mzarch_main.interrupt masky. */
         int was_pioz80_pending = (g_pioz80.interrupt == PIOZ80_INTERRUPT_PENDING);
-        uint8_t mzarch_irq_mask_before = g_mzarch_main.interrupt;
+        uint8_t mzarch_irq_mask_before = (uint8_t)int_line;
         /* Callstack: snapshot PC PŘED z80_process_interrupt(). Po
          * accept se cpu->pc změní na ISR adresu; pc_before_int je místo
          * přerušení (při HALT adresa instrukce HALT), ret_before_int
@@ -1856,6 +1879,8 @@ static void mzarch_main_reset(void)
     // TODO: tohle se nedeje
     g_mzarch_main.interrupt = 0;
     g_mzarch_main.interrupt_rise_total_ticks = 0;
+    g_mzarch_main.interrupt_fall_total_ticks = 0;
+    g_mzarch_main.interrupt_fall_check = false;
 
     g_mzarch_main.instruction_addr = 0x0000;
 

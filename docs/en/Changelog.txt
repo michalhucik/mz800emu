@@ -1,3 +1,5 @@
+	- BUGFIX: An interrupt caused by the port write itself (for example a control word of the 8253 counter) could be accepted late and a short one was lost, depending on the moment within the picture; a program stopped in the debugger behaved differently than without it, also in version 2.0.8. It is now accepted right after the following instruction as on a real MZ-800.
+	
 	- BUGFIX: MZ-1500 - the VOICE command of BASIC MZ-5Z001 without a voice card stopped the program forever, also in version 2.0.8. Reading port 0E8h now returns zero in bit 4 like the main board without a card (according to the schematics, not measured on a real computer). The emulator does not emulate the MZ-1M08 voice card.
 	
 	- Dialogs - the red button of a question before an irreversible action (deleting, replacing, discarding changes) is no longer pressed by the Enter key, so that data is not lost by mistake. Click it with the mouse, or move to it with Tab and press Enter or Space. Esc still cancels.

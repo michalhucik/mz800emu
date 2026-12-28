@@ -74,6 +74,20 @@ typedef struct st_mzarch_main
     uint64_t interrupt_rise_total_ticks;
 
     /**
+     * Čas (gdg_get_total_ticks()), kdy zanikla žádost o přerušení od CTC2;
+     * platí jen při interrupt_fall_check. Nastavuje mzarch_interrupt_manager().
+     */
+    uint64_t interrupt_fall_total_ticks;
+
+    /**
+     * Žádost od CTC2 zanikla a na konci této instrukce je třeba posoudit,
+     * zda ji procesor ještě navzorkoval. Nastavuje mzarch_interrupt_manager(),
+     * ruší mzarch_main_process_interrupt() na konci téže instrukce, takže
+     * na hranici instrukcí je false a do snapshotu nepatří.
+     */
+    bool interrupt_fall_check;
+
+    /**
      * Číslo kroku: počet průchodů hlavní smyčkou s provedeným z80_step()
      * (instrukce, iterace blokové instrukce, 4 T v HALT; případné přijetí
      * přerušení v témže průchodu je součástí kroku). Hranice před krokem k
