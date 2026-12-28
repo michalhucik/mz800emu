@@ -7,7 +7,8 @@ description: MZ-800 only - emu_vram_view_png draws the VRAM planes as a PNG with
 `emu_vram_view_png` draws the contents of the MZ-800 graphics memory. It
 is read-only, works without the emulator window (`--headless`,
 `--mcp-pipe`) and does not depend on the VRAM Viewer window of the
-debugger, which shows the same views. On the MZ-700 and MZ-1500 it fails
+debugger, which shows the same views (drawing and the `.mzvram` picture
+files of that window have no MCP tool). On the MZ-700 and MZ-1500 it fails
 with `VRAM view tools are not available on this platform (MZ-800 only)`
 before any check of the arguments.
 

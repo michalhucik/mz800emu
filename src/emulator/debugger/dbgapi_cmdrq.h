@@ -5792,7 +5792,9 @@ typedef struct st_DBGAPI_REGIONS_WRITE_ITEM
  * @ref DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS, součet délek nejvýš
  * @ref DBGAPI_REGIONS_WRITE_MULTI_MAX_BYTES, u každé položky `data != NULL`, `len > 0`,
  * region existuje, je zapisovatelný a připojený a `offset + len` nepřesáhne jeho velikost;
- * při `layout_gen != 0` musí generace rozložení odpovídat dbgapi_regions_layout_gen().
+ * při `layout_gen != 0` obsluha nejdřív obnoví výčet regionů (dbgapi_regions_refresh()) a generace
+ * rozložení musí odpovídat dbgapi_regions_layout_gen(); změna sestavy HW, kterou zatím nikdo
+ * nevyčetl, se tak pozná hned a volající dostane DBGAPI_REGIONS_ERR_STALE.
  * Při jakékoli chybě se **nezapíše nic** (vše nebo nic). Pak zapíše všechny položky
  * v pořadí dávky stejnou cestou jako DBGAPI_CMD_REGIONS_WRITE (dbgapi_regions_write_gen(),
  * včetně RAM Write Logu, bez breakpointů zápisu), takže program nevidí rozpracovanou dávku.

@@ -36,6 +36,8 @@ extern "C" {
 #include "emulator/debugger/dbgapi_regions.h"
 #include "emulator/debugger/vram_view/vram_view_regs.h"
 #include "emulator/display.h"
+#include "emulator/emulator.h"
+#include "emulator/mzarch/mz800/gdg/mz800_gdg.h"
 #include "emulator/mzarch/mz800/gdg/mz800_gdg_mirror.h"
 #include "emulator/mzarch/mz800/memory/mz800_memory.h"
 #include "emulator/replay.h"
@@ -46,6 +48,7 @@ extern "C" {
 #endif
 }
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/debugger/eventview/event_viewer_window.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_view.h"
 
 /** @brief Časový limit jednoho příkazu zápisu do stroje v ms. */
@@ -113,6 +116,13 @@ static void vw_fill_snapshot(void)
     st_GDG_MIRROR_MZ800 m;
     gdg_mirror_snapshot(&m);
     vram_view_snap_set_regs(s, &m);
+
+    /* za běhu by poloha jen blikala; při pauze se nemění */
+    s->beam_known = EMULATOR_TEST_PAUSED ? 1 : 0;
+    unsigned beam_row = 0;
+    const unsigned beam_col = gdg_get_beam_pos(g_gdg.total_elapsed.ticks, &beam_row);
+    s->beam_x = (int)beam_col - VIDEO_BEAM_CANVAS_FIRST_COLUMN;
+    s->beam_y = (int)beam_row - VIDEO_BEAM_CANVAS_FIRST_ROW;
 
     const uint32_t *table = display_get_default_color_schema();
     if (table) memcpy(s->color_rgb, table, sizeof(s->color_rgb));
@@ -204,6 +214,31 @@ extern "C" en_VRAM_VIEWER_WRITE vram_viewer_window_write_palette(const st_VRAM_S
     }
     if (sent) (void)vw_submit(DBGAPI_CMD_SCREEN_REFRESH, NULL);
     return res;
+}
+
+extern "C" en_VRAM_VIEWER_WRITE vram_viewer_window_write_mode(int dmd)
+{
+#ifdef MZTEST_HEADLESS
+    if (s_test_write_result != VRAM_VIEWER_WRITE_OK) return s_test_write_result;
+#endif
+    if (replay_hist_in_past()) return VRAM_VIEWER_WRITE_HISTORY_PAST;
+    st_VRAM_VIEWER_REGS live;
+    vram_viewer_window_read_regs(&live);
+    if (live.dmd == (dmd & 0x0F)) return VRAM_VIEWER_WRITE_OK;
+    const en_VRAM_VIEWER_WRITE res = vw_out(0x00CE, (uint8_t)(dmd & 0x0F));
+    if (res != VRAM_VIEWER_WRITE_OK) return res;
+    (void)vw_submit(DBGAPI_CMD_SCREEN_REFRESH, NULL);
+    vram_viewer_window_read_regs(&live);
+    return live.dmd == (dmd & 0x0F) ? VRAM_VIEWER_WRITE_OK : VRAM_VIEWER_WRITE_FAILED;
+}
+
+extern "C" void vram_viewer_window_show_events(void)
+{
+    if (!g_gui) return;
+    g_gui->showEventViewerWindow = true;
+#ifndef MZTEST_HEADLESS
+    event_viewer_window_request_focus();
+#endif
 }
 
 extern "C" bool vram_viewer_window_live_exvram(void)

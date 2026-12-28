@@ -588,15 +588,7 @@ const char *cv_color_name(unsigned color)
     return _(k_names[color & 7u]);
 }
 
-/**
- * @brief Nabídka barvy stroje (Ink nebo Paper): políčko barvy a jméno.
- * @param id    ID prvku.
- * @param fmt   Přeložený formát náhledu s jedním %s.
- * @param snap  Snímek (tabulka barev).
- * @param value Barva 0 až 7.
- * @return true = barva se změnila.
- */
-static bool cv_color_combo(const char *id, const char *fmt, const st_CG_SNAPSHOT *snap, int *value)
+bool cv_color_combo(const char *id, const char *fmt, const st_CG_SNAPSHOT *snap, int *value)
 {
     const char *names[8];
     for (unsigned i = 0; i < 8u; i++) names[i] = cv_color_name(i);
@@ -818,7 +810,8 @@ static void cv_toolbar_row2_canvas(const st_CG_SNAPSHOT *snap, float x_end, floa
  * @brief Řada 2 lišty v pohledu Screen (za přepínačem pohledu): Zoom mapy + Grid a Highlight: Selected characters.
  *
  * Volby Ink a Paper se mapy netýkají (barvy jsou z atributů), proto tu nejsou; úpravy znaků
- * v pohledu Screen nejsou (výběr archu není vidět).
+ * v pohledu Screen nejsou (výběr archu není vidět). Tlačítko Edit text zapíná úpravy textu
+ * obrazovky s vlastní řadou lišty (cv_text_toolbar()).
  *
  * @param x_end    Pravý okraj obsahu.
  * @param prev_max Pravý okraj předchozí skupiny.
@@ -859,6 +852,15 @@ static void cv_toolbar_row2_screen(float x_end, float prev_max, float max_x)
     ui_tooltip(_("Outline the cells that show a character selected on the sheet"));
     ImGui::EndGroup();
     s_cv.group_w[14] = ImGui::GetItemRectSize().x;
+    prev_max = ImGui::GetItemRectMax().x;
+    if (prev_max > max_x) max_x = prev_max;
+
+    /* skupina 16: Edit text */
+    cv_group_place(s_cv.group_w[16], ui_px(32.0f), x_end, prev_max);
+    ImGui::BeginGroup();
+    cv_text_toggle_button();
+    ImGui::EndGroup();
+    s_cv.group_w[16] = ImGui::GetItemRectSize().x;
     prev_max = ImGui::GetItemRectMax().x;
     if (prev_max > max_x) max_x = prev_max;
     cv_toolbar_row2_end(max_x, x_end);
@@ -1114,7 +1116,8 @@ static void cv_statusline(const st_CG_SNAPSHOT *snap)
         snprintf(counts, sizeof(counts), _("Blank: %u    Differs: %u    Changed: %u    Used: %u"), s_cv.n_blank, s_cv.n_differs, s_cv.n_changed,
                  s_cv.n_used);
     else snprintf(counts, sizeof(counts), _("Blank: %u    Differs: %u    Changed: %u"), s_cv.n_blank, s_cv.n_differs, s_cv.n_changed);
-    const char *right = s_cv.frozen ? _("Frozen") : _("Live");
+    const bool editing = s_cv.opts.view == CG_VIEW_SCREEN && cv_text_on() && cv_screen_has_map(snap);
+    const char *right = s_cv.frozen ? _("Frozen") : (editing ? _("Editing the machine") : _("Live"));
     /* upravená CG-ROM mění stroj, i když se okno dívá na jiný zdroj: kontrolka a text u každého zdroje */
     const bool modified = snap->valid && snap->cgrom_modified;
     if (modified) {
@@ -1211,7 +1214,7 @@ extern "C" void cg_view_ui_render(const st_CG_SNAPSHOT *snap, bool *p_open)
                                     false};
     int notice = 0;
     /* tažení na plátně před vyhodnocením myši: Esc ho zruší a okno při tom nezavře */
-    const bool drag_busy = cv_canvas_busy();
+    const bool drag_busy = cv_canvas_busy() || cv_text_busy();
     /* požadavek na popředí (nástroj MCP): SetNextWindowFocus() musí být před Begin */
     if (s_cv.win_focus_req) {
         ImGui::SetNextWindowFocus();
@@ -1222,6 +1225,7 @@ extern "C" void cg_view_ui_render(const st_CG_SNAPSHOT *snap, bool *p_open)
         cv_toolbar_row1(snap);
         cv_opts_sanitize(&s_cv.opts, snap);
         cv_toolbar_row2(snap);
+        if (s_cv.opts.view == CG_VIEW_SCREEN && cv_text_on()) cv_text_toolbar(snap);
         /* zdroj a volby se mohly na liště změnit: opravit volby a srovnat příznaky ještě v tomto snímku.
          * Při zmrazení se příznaky nového zdroje spočítají ze zmrazeného snímku (nese všechny zdroje
          * z téhož okamžiku): Blank a Differs platí, předchozí kopie se zahodí, takže Changed nic
@@ -1312,6 +1316,7 @@ extern "C" void cg_view_ui_render(const st_CG_SNAPSHOT *snap, bool *p_open)
     ui_window_end();
     /* rozpracovaný tah do stroje jednou za snímek (i když se plátno v tomto snímku nekreslilo) */
     cv_edit_flush();
+    cv_text_flush();
 
 #ifdef MZTEST_HEADLESS
     cv_canvas_test_state();
@@ -1359,6 +1364,7 @@ extern "C" void cg_view_ui_release(void)
     cv_history_reset();
     /* tažení na plátně skončí: rozpracovaný tah se zapíše a vznikne krok undo */
     cv_edit_end_drag();
+    cv_text_finish();
     /* obsah načítaného souboru a textura náhledu se uvolní */
     cv_files_reset();
     /* potvrzení nabídky CG-ROM se zavřením okna ruší */
@@ -1381,6 +1387,7 @@ extern "C" void cg_view_ui_test_reset(void)
     memset(&s_cv, 0, sizeof(s_cv));
     memset(&s_test, 0, sizeof(s_test));
     cv_edit_reset();
+    cv_text_reset();
     cv_files_reset();
     cv_rom_reset();
     cv_screen_reset();

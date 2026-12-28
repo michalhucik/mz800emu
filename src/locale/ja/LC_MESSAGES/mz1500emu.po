@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 20:08+0100\n"
+"POT-Creation-Date: 2026-12-27 23:11+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -102,7 +102,7 @@ msgstr ""
 "ファイルを参照しています。続けるにはイメージを挿入し直してください。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1243
-#: src/emulator/hw-generic/qdisk/qdisk.c:3934
+#: src/emulator/hw-generic/qdisk/qdisk.c:3956
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -120,7 +120,7 @@ msgstr ""
 "そちらが書き込める状態です。"
 
 #: src/emulator/hw-generic/fdc/fdc.c:1265
-#: src/emulator/hw-generic/qdisk/qdisk.c:3944
+#: src/emulator/hw-generic/qdisk/qdisk.c:3966
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "イメージは保存されませんでした: 別のメディアがそのファイルに書き込んでいま"
@@ -267,7 +267,7 @@ msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQD�
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3744
+#: src/emulator/hw-generic/qdisk/qdisk.c:3766
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -1190,6 +1190,7 @@ msgstr "名前"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:664
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:449
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2374
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2380
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
@@ -2768,6 +2769,7 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:351
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1194
 #: src/ui-imgui/devices/media_exit_dialog.cpp:813
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
@@ -2867,7 +2869,7 @@ msgid "Import file..."
 msgstr "ファイルをインポート..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4772
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:467
 #: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
@@ -2993,7 +2995,7 @@ msgstr "ブックマークを変更できませんでした。"
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:153
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:212
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
 #, c-format
@@ -3463,10 +3465,10 @@ msgstr "アドレスの扱い"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:684
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:676
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
 #: src/ui-imgui/debugger/ramdisk_window.cpp:201
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "オフセット"
@@ -3608,10 +3610,10 @@ msgstr "ログのみ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:913
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4637,6 +4639,7 @@ msgid "Memory"
 msgstr "メモリ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:334
 #: src/ui-imgui/topmenu/menu_debugger.cpp:549
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
@@ -5323,9 +5326,9 @@ msgstr "オン"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1051
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:456
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:507
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1162
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr "オフ"
@@ -5405,6 +5408,7 @@ msgstr "このソースはメモリリージョンではありません。"
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:317
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 msgid "Character"
@@ -5522,7 +5526,7 @@ msgstr "比較"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:993
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
 msgid "This source has no CG-ROM counterpart."
 msgstr "このソースには CG-ROM の対応するものがありません。"
 
@@ -5543,7 +5547,7 @@ msgstr[0] "%u ドット異なる"
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:644
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1233
 msgid "Cell"
 msgstr "セル"
 
@@ -5556,8 +5560,11 @@ msgid "Attribute"
 msgstr "属性"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:317
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:199
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1207
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "色"
@@ -5572,7 +5579,8 @@ msgstr "描画元"
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1031
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:212
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1142
 msgid "Palette"
 msgstr "パレット"
 
@@ -5595,7 +5603,7 @@ msgstr "セルの文字バイトを Memory Browser で表示"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1041
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1043
 msgid "Character data is not available."
 msgstr "文字データを取得できません。"
 
@@ -5604,6 +5612,7 @@ msgid "This source is read-only."
 msgstr "このソースは読み取り専用です。"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:235
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:112
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
@@ -5612,7 +5621,7 @@ msgid "Unfreeze the view to edit."
 msgstr "編集するには表示の凍結を解除してください。"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:246
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:253
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5621,7 +5630,7 @@ msgstr ""
 "ライブで再開」を使ってください。"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:249
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:256
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5631,7 +5640,7 @@ msgstr ""
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:253
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:260
 msgid "Writing to the machine failed."
 msgstr "マシンへの書き込みに失敗しました。"
 
@@ -5641,6 +5650,9 @@ msgstr "マシンへの書き込みに失敗しました。"
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:1616
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:323
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:326
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:383
 msgid "Clear"
 msgstr "クリア"
 
@@ -5715,34 +5727,46 @@ msgid "Restore##cg_restore_ok"
 msgstr "復元##cg_restore_ok"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:335
 #, c-format
 msgid "Redo: %s (Ctrl+Y)"
 msgstr "やり直し: %s (Ctrl+Y)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:330
 #, c-format
 msgid "Undo: %s (Ctrl+Z)"
 msgstr "元に戻す: %s (Ctrl+Z)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:342
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:336
 msgid "Redo (Ctrl+Y)"
 msgstr "やり直し (Ctrl+Y)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:342
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:331
 msgid "Undo (Ctrl+Z)"
 msgstr "元に戻す (Ctrl+Z)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:344
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:337
 msgid "Redo"
 msgstr "やり直し"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:344
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:332
 msgid "Undo"
 msgstr "元に戻す"
 
@@ -5834,6 +5858,8 @@ msgstr "コピーした文字はここからではシートに収まりません
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:912
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:186
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:313
 msgid "Paste"
 msgstr "貼り付け"
 
@@ -5916,6 +5942,7 @@ msgstr "選択した 2 つの文字を入れ替え"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:902
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:310
 msgid "Copy"
 msgstr "コピー"
 
@@ -5936,8 +5963,10 @@ msgstr "コピーした文字を選択の左上隅から貼り付け (Ctrl+V)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:104
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:96
 msgid "Draw"
 msgstr "描画"
 
@@ -5949,11 +5978,13 @@ msgstr "鉛筆 (B)。右ボタンは背景を描きます"
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:97
 msgid "Erase"
 msgstr "消去"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:97
 msgid "Eraser (E)"
 msgstr "消しゴム (E)"
 
@@ -5961,18 +5992,22 @@ msgstr "消しゴム (E)"
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1138
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:100
 msgid "Draw line"
 msgstr "直線の描画"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:100
 msgid "Line (L)"
 msgstr "直線 (L)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1135
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:105
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:99
 msgid "Draw rectangle"
 msgstr "長方形の描画"
 
@@ -5983,8 +6018,12 @@ msgstr "長方形 (U); 離すときに Shift を押すと塗りつぶし"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1160
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:106
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:98
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:318
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:320
 msgid "Fill"
 msgstr "塗りつぶし"
 
@@ -6004,7 +6043,7 @@ msgstr "キャンバス"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Screen"
 msgstr "スクリーン"
 
@@ -6027,7 +6066,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:684
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2790
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:121
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:180
 #: src/ui-imgui/plotter/plotter_window.cpp:494
 #, c-format
 msgid "File: %s"
@@ -6037,7 +6076,7 @@ msgstr "ファイル: %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:686
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2792
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:125
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:184
 #: src/ui-imgui/plotter/plotter_window.cpp:496
 #, c-format
 msgid "System error: %s"
@@ -6046,7 +6085,7 @@ msgstr "システムエラー: %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2788
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:139
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:198
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "ファイルを書き込み用に開けません。"
@@ -6054,7 +6093,7 @@ msgstr "ファイルを書き込み用に開けません。"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2785
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:147
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:206
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr ""
@@ -6063,7 +6102,7 @@ msgstr ""
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:149
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:208
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr ""
@@ -6083,7 +6122,7 @@ msgstr "エクスポートに失敗しました"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:977
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2249
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:211
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:385
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "PNG 画像を作成できませんでした。"
@@ -6106,14 +6145,14 @@ msgstr "すべて"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:699
 msgid "Bit 0 left"
 msgstr "ビット 0 が左"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:699
 msgid "Bit 7 left"
 msgstr "ビット 7 が左"
 
@@ -6388,7 +6427,7 @@ msgid "Read as"
 msgstr "読み取り形式"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1082
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1230
 msgid "Position"
 msgstr "位置"
 
@@ -6473,7 +6512,7 @@ msgstr "ファイルを読み込めません。"
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:607
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "保存に失敗しました"
@@ -6485,7 +6524,7 @@ msgstr "文字セットを作成できませんでした。"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1380
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:607
 msgid "Load Failed"
 msgstr "読み込みに失敗しました"
 
@@ -6640,28 +6679,28 @@ msgstr "ユーザー定義ROMとして使用"
 msgid "The CG-ROM is not available."
 msgstr "CG-ROM を利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:234
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:241
 msgid "The displayed source does not hold this character."
 msgstr "表示中のソースにはこの文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:393
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:408
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
 #, c-format
 msgid "Cell %u, %u (%u)"
 msgstr "セル %u, %u (%u)"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:394
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
 #, c-format
 msgid "Character 0x%02X, set %u"
 msgstr "文字 0x%02X、セット %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:395
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:410
 #, c-format
 msgid "Attribute 0x%02X"
 msgstr "属性 0x%02X"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:602
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:675
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6669,7 +6708,7 @@ msgstr ""
 "表示モード 0x0C～0x0F: マシンはセルを別の方法で描画します。マップは文字だけを"
 "表示します。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:414
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:429
 msgid ""
 "The text layout changes during the frame; the map shows the row start of "
 "each text row."
@@ -6677,7 +6716,7 @@ msgstr ""
 "テキストの配置がフレームの途中で変わります。マップは各テキスト行の行頭を表示"
 "します。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:419
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:434
 msgid ""
 "An expansion device draws the screen; the map shows the 40 x 25 text of the "
 "machine."
@@ -6685,23 +6724,23 @@ msgstr ""
 "拡張デバイスが画面を描画しています。マップはマシンの 40 x 25 テキストを表示し"
 "ます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:439
 msgid ""
 "The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
 msgstr ""
 "PCG レイヤーがオンです。マップはテキストレイヤーだけを表示します (PCG Editor "
 "を参照)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:621
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr "画面は MZ-800 モードです: 画面にテキストはありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1006
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:621
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
 msgid "Screen text is not available."
 msgstr "画面のテキストは利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:650
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:668
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6742,6 +6781,76 @@ msgstr "画面上: %d"
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
 
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:104
+msgid ""
+"Pencil; the right mouse button takes the character and the colors of a cell"
+msgstr "鉛筆。マウスの右ボタンでセルの文字と色を取得します"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:105
+msgid "Rectangle; hold Shift for a filled one"
+msgstr "長方形。Shift を押すと塗りつぶし"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:106
+msgid "Fill the area of equal cells"
+msgstr "同じセルの領域を塗りつぶす"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:148
+msgid ""
+"The displayed source has no screen codes; choose another source to write "
+"characters."
+msgstr ""
+"表示中のソースには画面コードがありません。文字を書き込むには別のソースを選ん"
+"でください。"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:152
+msgid "Nothing to write: turn on Character or Colors."
+msgstr "書き込むものがありません。「文字」または「色」をオンにしてください。"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:216
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:300
+msgid "There is no text on the screen."
+msgstr "画面にテキストがありません。"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:235
+msgid "The program changed some of these cells meanwhile."
+msgstr "その間にプログラムがこれらのセルの一部を変更しました。"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:245
+msgid "Edit text##cg_text_edit"
+msgstr "テキストを編集##cg_text_edit"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:246
+msgid ""
+"Edit the characters and colors of the screen directly in the machine: draw "
+"with the mouse or type on the keyboard"
+msgstr "マシンの画面の文字と色を直接編集します。マウスで描くか、キーボードで入力してください"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:292
+msgid ""
+"What is written. Choose the character on the Characters card, or take it "
+"from a cell with the right mouse button."
+msgstr ""
+"書き込む内容です。「文字」カードで文字を選ぶか、マウスの右ボタンでセルから取"
+"得します。"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:328
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:972
+#, c-format
+msgid "Ink: %s"
+msgstr "インク: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:331
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:799
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#, c-format
+msgid "Paper: %s"
+msgstr "ペーパー: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:495
+msgid "The character set of the machine does not have this character."
+msgstr "マシンの文字セットにこの文字はありません。"
+
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
 msgid "CG-RAM"
@@ -6778,10 +6887,10 @@ msgid "Source: %s"
 msgstr "ソース: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
 msgid "Frozen"
 msgstr "凍結中"
 
@@ -6793,7 +6902,7 @@ msgstr "フリーズ"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:356
 msgid "Freeze the view (F)"
 msgstr "表示を凍結 (F)"
 
@@ -6854,151 +6963,139 @@ msgstr "黄"
 msgid "White"
 msgstr "白"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:660
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:652
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "リージョン: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "1 バイト移動 (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:696
 msgid "Move by one character"
 msgstr "1 文字移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:712
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "バイトのどのビットが文字の左のドットか"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:796
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:438
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:502
 msgid "Fit"
 msgstr "全体表示"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:836
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:789
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:829
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:955
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1163
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:439
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:503
 #, c-format
 msgid "Zoom: %s"
 msgstr "ズーム: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:801
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
 msgid "Grid##cg_cnv_grid"
 msgstr "グリッド##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:794
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "ドット間の線 (ドットあたり 6 px 以上)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:804
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:970
-#, c-format
-msgid "Ink: %s"
-msgstr "インク: %s"
-
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:807
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:974
-#, c-format
-msgid "Paper: %s"
-msgstr "ペーパー: %s"
-
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "幅に合わせる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:842
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
 msgid "Grid##cg_scr_grid"
 msgstr "グリッド##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:844
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
 msgid "Lines between cells (from zoom 2x)"
 msgstr "セルの間の線 (ズーム 2x から)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:854
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:847
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:987
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "強調:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:857
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "選択した文字##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:859
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:852
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "シートで選択した文字を表示しているセルを枠で囲む"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:915
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:917
 #, c-format
 msgid "Width: %s"
 msgstr "幅: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:936
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
 msgid "Sets"
 msgstr "セット"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:940
 msgid "Stacked"
 msgstr "縦に並べる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:940
 msgid "Side by side"
 msgstr "横に並べる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:959
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
 msgid "Grid##cg_grid"
 msgstr "グリッド##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:962
 msgid "Lines between characters (from zoom 2x)"
 msgstr "文字の間の線 (ズーム 2x から)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:992
 msgid "Differs from reference##cg_hl_differs"
 msgstr "比較対象と異なる##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:996
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
 msgstr "比較カードで選んだ比較対象と同じ文字を暗く表示します"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:999
 msgid "Changed##cg_hl_changed"
 msgstr "変更##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:999
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1001
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "直近のフレームで変更された文字に印を付ける"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1005
 msgid "Used on screen##cg_hl_used"
 msgstr "画面上##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1009
 msgid "Dim characters that are not on the screen"
 msgstr "画面にない文字を暗くする"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1049
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1051
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
@@ -7006,11 +7103,11 @@ msgstr ""
 "画面は MZ-800 モードです。このメモリは画像データを保持しており、編集すると画"
 "像が変わります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1056
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr "PCG-700 の表示はオフです。画面は CG-ROM から描画されます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1061
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1063
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -7020,11 +7117,11 @@ msgstr ""
 "画面に表示されます (コールドスタート、または CG-RAM にコピー)。プログラムは "
 "CG-ROM をデータとして読みます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1063
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1065
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "CG-RAM にコピー##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1068
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1070
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -7032,25 +7129,29 @@ msgstr ""
 "PCG-700 の表示はオンです。コード 0x80 から 0xFF は CG-ROM ではなく PCG-700 "
 "の RAM から描画されます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1116
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "空: %u    相違: %u    変更: %u    使用: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1116
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "空: %u    相違: %u    変更: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
+msgid "Editing the machine"
+msgstr "マシンを編集中"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
 msgid "Live"
 msgstr "ライブ"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1123
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1126
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -7060,11 +7161,11 @@ msgstr ""
 "ミュレータを終了すると変更は失われます。CG-ROM > ROM として保存 で保存してく"
 "ださい。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1134
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1137
 msgid "CG-ROM modified"
 msgstr "CG-ROM 変更あり"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1202
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1205
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -9433,7 +9534,7 @@ msgstr "パレットエントリ"
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1091
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1239
 msgid "Color"
 msgstr "色"
 
@@ -9454,77 +9555,77 @@ msgid "See common Raster section below for live timing info."
 msgstr "ライブタイミング情報については下の共通ラスタセクションを参照。"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:76
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 4-color VBANK A"
 msgstr "320x200 4色 VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:77
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 4-color VBANK B"
 msgstr "320x200 4色 VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:78
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 16-color"
 msgstr "320x200 16色"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:79
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 16-color undoc"
 msgstr "320x200 16色 (未文書化)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:80
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 2-color VBANK A"
 msgstr "640x200 2色 VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:81
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 2-color VBANK B"
 msgstr "640x200 2色 VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:82
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 4-color"
 msgstr "640x200 4色"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:83
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 4-color undoc"
 msgstr "640x200 4色 (未文書化)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:92
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "SINGLE"
 msgstr "SINGLE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:93
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "EXOR"
 msgstr "EXOR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:94
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "OR"
 msgstr "OR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:95
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "RESET"
 msgstr "RESET"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:96
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "REPLACE"
 msgstr "REPLACE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:97
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "???"
 msgstr "???"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:98
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "PSET"
 msgstr "PSET"
 
@@ -9605,7 +9706,7 @@ msgid "clear"
 msgstr "クリア"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:278
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1043
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1154
 msgid "HW scroll"
 msgstr "HW スクロール"
 
@@ -9656,10 +9757,11 @@ msgid "Palette group: which four codes of the 16-color mode go through PAL0-3."
 msgstr "パレットグループ: 16 色モードのどの 4 コードが PAL0-3 を通るか。"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:390
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1040
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1164
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1268
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1428
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:220
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1151
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1312
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1441
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1618
 msgid "Border"
 msgstr "ボーダー"
 
@@ -11963,7 +12065,7 @@ msgstr "ビット"
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 #: src/ui-imgui/debugger/vars/vars_window.cpp:672
 #: src/ui-imgui/debugger/vars/vars_window.cpp:868
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1148
 msgid "Value"
 msgstr "値"
@@ -12575,7 +12677,7 @@ msgid "Memory Diff"
 msgstr "メモリ差分"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_encoding.cpp:50
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Raw"
 msgstr "Raw"
 
@@ -14920,18 +15022,22 @@ msgid "Show all characters, or edit the selected characters on a canvas"
 msgstr "すべての文字を表示するか、選択した文字をキャンバスで編集します"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:96
 msgid "Pencil (B)"
 msgstr "鉛筆 (B)"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:98
 msgid "Fill (G)"
 msgstr "塗りつぶし (G)"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:101
 msgid "Pick color"
 msgstr "色の取得"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:101
 msgid "Color picker (I); Ctrl + click with another tool also picks"
 msgstr "スポイト (I); 他のツールでも Ctrl + クリックで取得"
 
@@ -14977,7 +15083,7 @@ msgstr "マシン"
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 msgid "Identity"
 msgstr "恒等"
 
@@ -14985,7 +15091,7 @@ msgstr "恒等"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:303
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:255
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1177
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:391
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:446
 #, c-format
 msgid "Palette: %s"
 msgstr "パレット: %s"
@@ -15887,7 +15993,7 @@ msgid "%u of %u, %s"
 msgstr "%u / %u、%s"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1099
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1247
 msgid "Plane"
 msgstr "プレーン"
 
@@ -17217,13 +17323,13 @@ msgid "Tape (CMT hack)"
 msgstr "テープ (CMT hack)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:171
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:451
 #: src/ui-imgui/memext/memext_load_dialog.cpp:207
 msgid "Load"
 msgstr "読み込み"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:191
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1174
 msgid "plane"
 msgstr "プレーン"
 
@@ -20965,15 +21071,162 @@ msgstr "変数をマージ?"
 msgid "Variables###bpt_vars_panel"
 msgstr "変数###bpt_vars_panel"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:167
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:190
+msgid "Display mode"
+msgstr "表示モード"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:94
+msgid "Point"
+msgstr "ポイント"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:94
+msgid "Select a pixel (P)"
+msgstr "ピクセルを選択 (P)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:95
+#: src/ui-imgui/overlay/overlay.cpp:1109
+msgid "Select"
+msgstr "選択"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:95
+msgid "Select a rectangle to copy, fill or clear (M); a click cancels it"
+msgstr "コピー、塗りつぶし、消去する長方形を選択 (M)。クリックで解除します"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:99
+msgid "Rectangle (U); hold Shift for a filled one"
+msgstr "長方形 (U)。Shift を押すと塗りつぶし"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:125
+msgid "All planes of this mode are off, nothing can be drawn."
+msgstr "このモードのプレーンがすべてオフのため、描画できません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:174
+#, c-format
+msgid "Copied %d x %d"
+msgstr "%d x %d をコピーしました"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:277
+#, c-format
+msgid ""
+"Code %d, color 0x%X. Left click: color A (left mouse button). Right click: "
+"color B (right button)."
+msgstr ""
+"コード %d、色 0x%X。左クリック: 色 A (マウスの左ボタン)。右クリック: 色 B (右"
+"ボタン)。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:304
+#, c-format
+msgid "Draw: %s"
+msgstr "描画: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:306
+msgid ""
+"How the color is written, as in the write modes of the machine: PSET sets "
+"the code, EXOR and OR combine it with the dot, RESET clears its bits. Only "
+"the planes that are on are written."
+msgstr ""
+"色の書き込み方法で、マシンの書き込みモードと同じです。PSET はコードを設定し、"
+"EXOR と OR はドットと合成し、RESET はそのビットを消します。オンのプレーンにだ"
+"け書き込みます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:310
+msgid "Copy the selected rectangle (Ctrl+C)"
+msgstr "選択した長方形をコピー (Ctrl+C)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:314
+msgid "Paste at the top left corner of the selection (Ctrl+V)"
+msgstr "選択範囲の左上隅に貼り付け (Ctrl+V)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:319
+msgid "Fill the selection with color A"
+msgstr "選択範囲を色 A で塗りつぶす"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:319
+msgid "Fill the whole picture with color A"
+msgstr "画像全体を色 A で塗りつぶす"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:324
+msgid "Clear the selection in the planes that are on (Delete)"
+msgstr "オンのプレーンで選択範囲を消去 (Delete)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:325
+msgid "Clear the whole picture in the planes that are on"
+msgstr "オンのプレーンで画像全体を消去"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:507
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1698
+msgid "Point at the picture, or click to select a pixel."
+msgstr "画像にマウスを合わせるか、クリックしてピクセルを選択します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:508
+msgid "Drag to select a rectangle, click to cancel it."
+msgstr "ドラッグで長方形を選択、クリックで解除します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:509
+msgid "Drag to erase."
+msgstr "ドラッグで消去します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:510
+msgid "Left click picks color A, right click color B."
+msgstr "左クリックで色 A、右クリックで色 B を取得します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:511
+msgid "Left button draws with color A, right with color B."
+msgstr "左ボタンは色 A、右ボタンは色 B で描画します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:69
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:70
+msgid "Save picture"
+msgstr "画像を保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:71
+msgid "Save as ASM source"
+msgstr "ASM ソースとして保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:72
+msgid "Save as hex"
+msgstr "16 進テキストとして保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:259
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:330
 msgid "Cannot open the file for reading."
 msgstr "ファイルを読み込み用に開けません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:176
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:275
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:339
 msgid "Reading the file failed."
 msgstr "ファイルの読み込みに失敗しました。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:181
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:277
+msgid "The file is too large."
+msgstr "ファイルが大きすぎます。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:283
+msgid "The picture is larger than 4096 x 4096 pixels."
+msgstr "画像が 4096 x 4096 ピクセルを超えています。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:285
+msgid "The PNG picture cannot be read."
+msgstr "PNG 画像を読み込めません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:299
+msgid "The file is from a newer version of the emulator."
+msgstr "このファイルは新しいバージョンのエミュレータのものです。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+msgid "The picture file is damaged or incomplete."
+msgstr "画像ファイルが壊れているか不完全です。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:305
+msgid "The file is not a VRAM picture (.mzvram) or a PNG picture."
+msgstr "このファイルは VRAM 画像 (.mzvram) でも PNG 画像でもありません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:313
+#, c-format
+msgid "Opened %s"
+msgstr "%s を開きました"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:344
 msgid ""
 "The file must have 32768 bytes (planes I to IV) or 16384 bytes (planes I and "
 "II)."
@@ -20981,103 +21234,215 @@ msgstr ""
 "ファイルは 32768 バイト (プレーン I から IV) または 16384 バイト (プレーン I "
 "と II) である必要があります。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:182
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:345
 msgid "The file of one plane must have 8192 bytes."
 msgstr "1 プレーンのファイルは 8192 バイトである必要があります。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:187
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:350
 msgid ""
 "The file has planes III and IV, but the VRAM extension is not installed."
 msgstr ""
 "ファイルにはプレーン III と IV がありますが、VRAM 拡張が装着されていません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:195
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:358
 #, c-format
 msgid "The file %s replaces planes %s in the machine. There is no undo."
 msgstr ""
 "ファイル %s がマシンのプレーン %s を置き換えます。元に戻すことはできません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:197
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:360
 #, c-format
 msgid "The file %s replaces plane %s in the machine. There is no undo."
 msgstr ""
 "ファイル %s がマシンのプレーン %s を置き換えます。元に戻すことはできません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:239
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:420
 msgid "All planes...##vv_all"
 msgstr "すべてのプレーン...##vv_all"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:243
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:424
 #, c-format
 msgid "Plane %s..."
 msgstr "プレーン %s..."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:245
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:426
 msgid "The VRAM extension is not installed."
 msgstr "VRAM 拡張が装着されていません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
-msgid "Load planes from a file into the machine"
-msgstr "ファイルからマシンにプレーンを読み込む"
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:436
+msgid "Write to machine...##vv_doc_write"
+msgstr "マシンに書き込む...##vv_doc_write"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:437
+msgid ""
+"The picture uses planes III and IV, but the VRAM extension is not installed."
+msgstr "画像はプレーン III と IV を使いますが、VRAM 拡張が装着されていません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:438
+msgid "Write the picture into the VRAM of the machine"
+msgstr "画像をマシンの VRAM に書き込む"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:441
+msgid "Back to Live##vv_doc_live"
+msgstr "ライブに戻る##vv_doc_live"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:441
+msgid "Show the machine again instead of the picture"
+msgstr "画像の代わりに再びマシンを表示"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:452
+msgid ""
+"Open a picture in the window, or load planes from a file into the machine"
+msgstr "ウィンドウで画像を開く、またはファイルからマシンにプレーンを読み込む"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:456
+msgid "Picture (.mzvram, PNG)...##vv_open_picture"
+msgstr "画像 (.mzvram, PNG)...##vv_open_picture"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:460
+msgid "Into the machine:"
+msgstr "マシンへ:"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:467
 msgid "Save the picture or the planes to a file"
 msgstr "画像またはプレーンをファイルに保存"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:266
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:472
 msgid "Picture as PNG...##vv_png"
 msgstr "画像を PNG で...##vv_png"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
-msgid "Save picture"
-msgstr "画像を保存"
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:474
+msgid "Picture with mode and palette (.mzvram)...##vv_mzvram"
+msgstr "モードとパレット付きの画像 (.mzvram)...##vv_mzvram"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:476
+msgid "Only the graphics display modes can be exported."
+msgstr "エクスポートできるのはグラフィック表示モードだけです。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:477
+msgid "ASM source (DB)...##vv_asm"
+msgstr "ASM ソース (DB)...##vv_asm"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:479
+msgid "Hex text...##vv_hex"
+msgstr "16 進テキスト...##vv_hex"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:528
+msgid "The picture is in the machine."
+msgstr "画像をマシンに書き込みました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:543
+#, c-format
+msgid ""
+"The picture %s replaces planes %s in the machine. There is no undo.\n"
+"\n"
+"Write all also sets the display mode, the palette and the border, as the "
+"program would (ports 0xCE, 0xF0 and 0x06CF)."
+msgstr ""
+"画像 %s がマシンのプレーン %s を置き換えます。元に戻すことはできません。\n"
+"\n"
+"「すべて書き込む」では、プログラムが行うのと同じように表示モード、パレット、"
+"ボーダーも設定します (ポート 0xCE、0xF0、0x06CF)。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:546
+msgid "Planes only##vv_write_planes"
+msgstr "プレーンのみ##vv_write_planes"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:546
+msgid "Write all##vv_write_all"
+msgstr "すべて書き込む##vv_write_all"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:547
+msgid "Write the picture to the machine?"
+msgstr "画像をマシンに書き込みますか?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:550
+#, c-format
+msgid "The changes of the picture %s are not saved. Discard them?"
+msgstr "画像 %s の変更は保存されていません。破棄しますか?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:551
+msgid "Discard the changes?"
+msgstr "変更を破棄しますか?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:551
+msgid "Discard##vv_doc_discard_ok"
+msgstr "破棄##vv_doc_discard_ok"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:573
 msgid "Save planes"
 msgstr "プレーンを保存"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:310
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:584
+msgid "Open picture"
+msgstr "画像を開く"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:585
 msgid "Load planes"
 msgstr "プレーンを読み込む"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:602
 msgid "Load planes into the machine?"
 msgstr "マシンにプレーンを読み込みますか?"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:602
 msgid "Load##vv_load_ok"
 msgstr "読み込む##vv_load_ok"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:604
 msgid "Loaded into the machine."
 msgstr "マシンに読み込みました。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:106
 msgid "320x200 4-color"
 msgstr "320x200 4 色"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:106
 msgid "640x200 2-color"
 msgstr "640x200 2 色"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:198
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:200
 msgid "MZ-700 text"
 msgstr "MZ-700 テキスト"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Frames A, B"
 msgstr "フレーム A, B"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:409
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:466
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1200
 msgid "Planes"
 msgstr "プレーン"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:315
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:324
+msgid "Edit"
+msgstr "編集"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:325
+msgid "Only pictures of the graphics display modes can be drawn into."
+msgstr "描画できるのはグラフィック表示モードの画像だけです。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:326
+msgid ""
+"Draw into a copy of this picture. The machine changes only by Write to "
+"machine."
+msgstr ""
+"この画像のコピーに描画します。マシンは「マシンに書き込む」でのみ変わります。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:335
+msgid ""
+"Open the Events window: it shows at which raster line the program wrote the "
+"palette, mode, border and scroll."
+msgstr ""
+"「イベント」ウィンドウを開きます。プログラムがパレット、モード、ボーダー、ス"
+"クロールをどのラスター行で書き込んだかを表示します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:342
 msgid "Follow machine##vv_follow"
 msgstr "実機に追従##vv_follow"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:325
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:352
 msgid ""
 "Use the display mode, palette, scroll and planes of the machine. Off: the "
 "view keeps the current mode."
@@ -21085,46 +21450,80 @@ msgstr ""
 "マシンの表示モード、パレット、スクロール、プレーンを使います。オフ: 現在の"
 "モードを保持します。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:326
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:353
 msgid "Planes and Raw always show the VRAM as it is."
 msgstr "プレーンと Raw は常に VRAM をそのまま表示します。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:356
 msgid "Freeze##vv_freeze"
 msgstr "フリーズ##vv_freeze"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:379
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:408
 #, c-format
 msgid "as the machine (%s)"
 msgstr "マシンと同じ (%s)"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:383
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:413
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:426
 #, c-format
 msgid "Mode: %s"
 msgstr "モード: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:385
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:429
 msgid "Display mode of the view. The machine does not change."
 msgstr "ビューの表示モードです。マシンは変わりません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:430
+msgid "Display mode the PNG picture is converted to."
+msgstr "PNG 画像の変換先の表示モードです。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:431
+msgid "Display mode of the picture. The bytes of the planes do not change."
+msgstr "画像の表示モードです。プレーンのバイトは変わりません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:435
+msgid "best for the picture"
+msgstr "画像に最適"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:435
+msgid "palette below"
+msgstr "下のパレット"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:437
+#, c-format
+msgid "Colors: %s"
+msgstr "色: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:439
+msgid ""
+"How the PNG picture is converted: choose the colors by the picture, or use "
+"the nearest colors of the palette below the picture."
+msgstr ""
+"PNG 画像の変換方法です。画像に合わせて色を選ぶか、画像の下のパレットの最も近"
+"い色を使います。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+msgid "of the picture"
+msgstr "画像のもの"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:456
 msgid "as the machine"
 msgstr "マシンと同じ"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 msgid "Gray by code"
 msgstr "コード順のグレー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:394
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1393
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:449
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:461
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:482
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1577
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1639
 msgid "The MZ-700 text mode does not use it."
 msgstr "MZ-700 テキストモードでは使われません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:395
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:450
 msgid ""
 "Palette of the view. Identity: color = code of the dot. BASIC: the default "
 "palette of BASIC 1Z-016."
@@ -21132,57 +21531,69 @@ msgstr ""
 "ビューのパレットです。恒等: 色 = ドットのコード。BASIC: BASIC 1Z-016 の既定の"
 "パレット。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:401
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:458
 #, c-format
 msgid "Scroll: %s"
 msgstr "スクロール: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:461
 msgid "HW scroll of the machine, or the VRAM from offset 0."
 msgstr "マシンの HW スクロール、またはオフセット 0 からの VRAM。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:483
+msgid ""
+"Planes the picture is made of and that drawing writes. A plane that is off "
+"reads as 0 and does not change."
+msgstr ""
+"画像を構成し、描画の書き込み先になるプレーンです。オフのプレーンは 0 として読"
+"まれ、変わりません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:484
 msgid "Planes the picture is made of. A plane that is off reads as 0."
 msgstr "画像を構成するプレーンです。オフのプレーンは 0 として読まれます。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:425
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:660
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:485
+msgid "The display mode does not use the dimmed planes."
+msgstr "淡色のプレーンはこの表示モードでは使われません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:489
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:736
 #, c-format
 msgid "Plane: %s"
 msgstr "プレーン: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:427
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:491
 msgid "Plane to show, 8192 bytes."
 msgstr "表示するプレーン、8192 バイト。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:429
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:493
 msgid "Bytes per row"
 msgstr "1 行のバイト数"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:433
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:497
 msgid "Bytes in one row of the picture."
 msgstr "画像 1 行のバイト数。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:441
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:505
 msgid "Fit: the largest zoom that shows the whole picture."
 msgstr "合わせる: 画像全体が見える最大の倍率。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:507
 msgid "pixels"
 msgstr "ピクセル"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:508
 #, c-format
 msgid "Grid: %s"
 msgstr "グリッド: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:446
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:510
 msgid "Grid of 8 x 8 dots, or also single dots (from 4 screen pixels per dot)."
 msgstr ""
 "8 x 8 ドットのグリッド、または 1 ドットごと (1 ドットが画面 4 ピクセル以上の"
 "場合)。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:565
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:629
 msgid ""
 "The machine is in the MZ-700 mode: this is the last palette set, leaving the "
 "mode overwrites it."
@@ -21190,12 +21601,12 @@ msgstr ""
 "マシンは MZ-700 モードです: これは最後に設定されたパレットで、モードを抜ける"
 "と上書きされます。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:566
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:630
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:642
 msgid "Use Identity##vv_use_identity"
 msgstr "恒等を使用##vv_use_identity"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:573
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:637
 msgid ""
 "Display mode 0x07 of the machine: writing PLT0 also changes PLT1, writing "
 "PLT3 also changes PLT2."
@@ -21203,87 +21614,92 @@ msgstr ""
 "マシンの表示モード 0x07: PLT0 への書き込みは PLT1 も、PLT3 への書き込みは "
 "PLT2 も変えます。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:642
 msgid "All used palette entries have the same color."
 msgstr "使用中のパレット項目がすべて同じ色です。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:594
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:662
+#, c-format
+msgid "Showing the picture %s, not the machine."
+msgstr "マシンではなく画像 %s を表示しています。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:667
 msgid "The VRAM extension is not installed: planes III and IV read as 0xFF."
 msgstr ""
 "VRAM 拡張が装着されていません: プレーン III と IV は 0xFF として読まれます。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:598
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:671
 msgid "This display mode has no frames A and B."
 msgstr "この表示モードにはフレーム A と B がありません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:661
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:737
 #, c-format
 msgid "Frame %s"
 msgstr "フレーム %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:784
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:884
 #, c-format
 msgid "Copied %s"
 msgstr "%s をコピーしました"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:903
 #, c-format
 msgid "Show the attribute, offset 0x%04X in Memory Browser"
 msgstr "Memory Browser で属性、オフセット 0x%04X を表示"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:903
 #, c-format
 msgid "Show the character, offset 0x%04X in Memory Browser"
 msgstr "Memory Browser で文字、オフセット 0x%04X を表示"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:805
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:905
 #, c-format
 msgid "Show plane %s, offset 0x%04X in Memory Browser"
 msgstr "Memory Browser でプレーン %s、オフセット 0x%04X を表示"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:919
 #, c-format
 msgid "Copy plane offset 0x%04X"
 msgstr "プレーン内オフセット 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:919
 #, c-format
 msgid "Copy CPU address 0x%04X"
 msgstr "CPU アドレス 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:920
 #, c-format
 msgid "Copy plane offset of the attribute 0x%04X"
 msgstr "属性のプレーン内オフセット 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:920
 #, c-format
 msgid "Copy CPU address of the attribute 0x%04X"
 msgstr "属性の CPU アドレス 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:921
 #, c-format
 msgid "Copy plane offset of the character 0x%04X"
 msgstr "文字のプレーン内オフセット 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:921
 #, c-format
 msgid "Copy CPU address of the character 0x%04X"
 msgstr "文字の CPU アドレス 0x%04X をコピー"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1025
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1136
 msgid "Machine state"
 msgstr "マシンの状態"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1037
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1148
 msgid "Palette group: which four codes of the 16-color mode go through PLT0-3."
 msgstr "パレットグループ: 16 色モードのどの 4 コードが PLT0-3 を通るか。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1055
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1166
 msgid "CPU write"
 msgstr "CPU 書き込み"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1056
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1167
 msgid ""
 "Write format (WF): mode, planes (\"-\" = none) and the frame A or B in "
 "parentheses."
@@ -21291,11 +21707,11 @@ msgstr ""
 "書き込みフォーマット (WF): モード、プレーン (\"-\" = なし)、括弧内はフレーム "
 "A または B。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1060
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1171
 msgid "CPU read"
 msgstr "CPU 読み出し"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1061
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1172
 msgid ""
 "Read format (RF): kind, planes (\"-\" = none) and the frame A or B in "
 "parentheses."
@@ -21303,85 +21719,148 @@ msgstr ""
 "読み出しフォーマット (RF): 種類、プレーン (\"-\" = なし)、括弧内はフレーム A "
 "または B。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1174
 msgid "search"
 msgstr "検索"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1077
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1176
+msgid "Beam"
+msgstr "ビーム"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1177
+msgid ""
+"Where the machine draws right now: row and dot of the 640 x 200 picture. "
+"Shown while the emulation is paused; the green line marks it in the Screen "
+"view."
+msgstr ""
+"マシンが今描画している位置です (640 x 200 の画像の行とドット)。エミュレーショ"
+"ンの一時停止中に表示され、「画面」ビューでは緑の線で示します。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1181
+msgid "outside the picture"
+msgstr "画像の外"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1192
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
+msgid "Picture"
+msgstr "画像"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1208
+msgid "exact"
+msgstr "正確"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1208
+msgid "nearest"
+msgstr "近似"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1209
+msgid "The conversion did not change any color."
+msgstr "変換による色の変化はありません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1209
+msgid "Some colors were replaced by the nearest color of the machine."
+msgstr "一部の色はマシンの最も近い色に置き換えられました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1211
+msgid "Changes"
+msgstr "変更"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1212
+msgid "not saved"
+msgstr "未保存"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1212
+msgctxt "changes of the picture"
+msgid "none"
+msgstr "なし"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1225
 msgid "Pixel"
 msgstr "ピクセル"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1233
 msgid "Code"
 msgstr "コード"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:609
 msgid "Bit"
 msgstr "Bit"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1445
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1313
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1636
 msgid "Read##vv_pal_read"
 msgstr "読み込み##vv_pal_read"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1452
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1314
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1647
 msgid "Write##vv_pal_write"
 msgstr "書き込み##vv_pal_write"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1191
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1342
+msgid "The picture took over the colors shown."
+msgstr "表示中の色を画像に取り込みました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1349
 msgid "Custom palette started from the colors shown."
 msgstr "カスタムパレットは表示中の色から始まりました。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1272
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1445
 #, c-format
 msgid "PLT%d (code %s)"
 msgstr "PLT%d (コード %s)"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1322
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1497
+msgid "Palette of the machine copied to the picture."
+msgstr "マシンのパレットを画像にコピーしました。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1503
 msgid "Palette of the machine copied to Custom."
 msgstr "マシンのパレットをカスタムにコピーしました。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1330
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1511
 msgid "Written to the machine."
 msgstr "マシンに書き込みました。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1394
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1578
 #, c-format
 msgid "PLT%d is not used in this display mode."
 msgstr "PLT%d はこの表示モードでは使われません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1395
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1457
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1579
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1614
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1652
 msgid "Shades of gray are not colors of the machine."
 msgstr "グレーの階調はマシンの色ではありません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1397
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1581
 #, c-format
 msgid "PLT%d, code %s, color 0x%X"
 msgstr "PLT%d、コード %s、色 0x%X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1399
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1421
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1437
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1583
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1611
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1628
 msgid "Differs from the machine"
 msgstr "マシンの値と異なります"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1419
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1609
 msgid ""
 "Codes whose color comes from PLT0-3; the other codes show their own number "
 "as the color."
 msgstr ""
 "PLT0-3 で色が決まるコードです。他のコードは番号がそのまま色になります。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1614
 msgid "Only the 320x200 16-color mode uses PALGRP."
 msgstr "PALGRP を使うのは 320x200 16 色モードだけです。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1435
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1625
+msgid "Border of the picture. The view does not draw it."
+msgstr "画像のボーダーです。ビューには描かれません。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1626
 msgid ""
 "Border of the machine. The view does not draw it; Write sends the chosen "
 "color to the machine."
@@ -21389,11 +21868,15 @@ msgstr ""
 "マシンのボーダーです。ビューには描かれません。「書き込み」で選んだ色をマシン"
 "に送ります。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1640
+msgid "Copy the palette of the machine to the picture."
+msgstr "マシンのパレットを画像にコピーします。"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1640
 msgid "Copy the palette of the machine to Custom."
 msgstr "マシンのパレットをカスタムにコピーします。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1455
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1650
 msgid ""
 "Write the values marked with a dot to the machine, as the program would "
 "(ports 0xF0 and 0x06CF). There is no undo."
@@ -21401,7 +21884,7 @@ msgstr ""
 "点の付いた値を、プログラムと同じようにマシンへ書き込みます (ポート 0xF0 と "
 "0x06CF)。元に戻せません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1456
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1651
 msgid ""
 "The machine is in the MZ-700 mode. Leaving it overwrites the palette "
 "registers, so the palette cannot be written now."
@@ -21409,24 +21892,20 @@ msgstr ""
 "マシンは MZ-700 モードです。モードを抜けるとパレットレジスタが上書きされるた"
 "め、今はパレットを書き込めません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1458
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1653
 msgid "The view already uses the palette of the machine."
 msgstr "ビューはすでにマシンのパレットを使っています。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1459
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1654
 msgid "Nothing differs from the machine."
 msgstr "マシンとの違いはありません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1478
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1490
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1674
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1687
 msgid "VRAM is not available."
 msgstr "VRAM は利用できません。"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1501
-msgid "Point at the picture, or click to select a pixel."
-msgstr "画像にマウスを合わせるか、クリックしてピクセルを選択します。"
-
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1541
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1750
 msgid "VRAM Viewer"
 msgstr "VRAM ビューア"
 
@@ -23154,10 +23633,6 @@ msgstr "矢印キー"
 #: src/ui-imgui/overlay/overlay.cpp:1108
 msgid "Move"
 msgstr "移動"
-
-#: src/ui-imgui/overlay/overlay.cpp:1109
-msgid "Select"
-msgstr "選択"
 
 #: src/ui-imgui/overlay/overlay.cpp:1122
 msgid "Right-click: classic menu"
@@ -27549,6 +28024,19 @@ msgstr "MZ-1500仮想キーボード"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
+
+#~ msgid "Edit text"
+#~ msgstr "テキストを編集"
+
+#~ msgid "Edit the characters and colors of the screen in the machine"
+#~ msgstr "マシンの画面の文字と色を編集"
+
+#, c-format
+#~ msgid "Write: %s"
+#~ msgstr "書き込み: %s"
+
+#~ msgid "Load planes from a file into the machine"
+#~ msgstr "ファイルからマシンにプレーンを読み込む"
 
 #~ msgid "Fit: the largest zoom that shows the whole picture, at least 0.5x."
 #~ msgstr "合わせる: 画像全体が見える最大の倍率、最小 0.5x。"

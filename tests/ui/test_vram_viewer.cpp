@@ -24,7 +24,10 @@ extern "C" {
 #include "mztest.h"
 #include "unity.h"
 #include "emulator/debugger/dbgapi_regions.h"
+#include "emulator/debugger/png_encode.h"
+#include "emulator/debugger/vram_view/vram_draw.h"
 #include "emulator/display.h"
+#include "emulator/emulator.h"
 #include "emulator/hw-generic/memory/memory.h"
 #include "emulator/mzarch/mzarch.h"
 #include "emulator/mzarch/mz800/gdg/mz800_gdg.h"
@@ -33,6 +36,8 @@ extern "C" {
 
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_doc.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_edit.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_files.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_view.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
@@ -1033,6 +1038,662 @@ static void test_exvram_toggle(void)
     TEST_ASSERT_EQUAL_UINT8(4, vram_viewer_view_test_image()[0]);
 }
 
+/** @brief Volba nabídky Save s danou značkou. */
+static void save_menu(const char *mark)
+{
+    click_mark("vv.save");
+    click_mark(mark);
+}
+
+/** @brief Uložení do .mzvram, otevření v okně (stroj beze změny) a zápis celého obrázku do stroje. */
+static void test_picture_round_trip(void)
+{
+    for (int i = 0; i < 0x2000; i++) {
+        g_memoryVRAM_I[i] = (uint8_t)(i * 7);
+        g_memoryVRAM_IV_WR[i] = (uint8_t)(i * 5 + 1);
+    }
+    g_gdg.regDMD = 2;
+    g_gdg.regPAL1 = 9;
+    g_gdg.regPALGRP = 3;
+    g_gdg.regBOR = 6;
+    frames(3);
+    save_menu("vv.save_picture");
+    vv_files_test_save(tmp_path());
+
+    memset(g_memoryVRAM_I, 0, 0x2000);
+    memset(g_memoryVRAM_IV_WR, 0, 0x2000);
+    g_gdg.regDMD = 8;
+    g_gdg.regPAL1 = 1;
+    g_gdg.regPALGRP = 0;
+    g_gdg.regBOR = 0;
+    vram_viewer_view_opts()->view.kind = VRAM_VIEW_RAW;
+    click_mark("vv.freeze");
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+    TEST_ASSERT_FALSE(vram_viewer_view_frozen());
+    TEST_ASSERT_EQUAL_INT(0, st()->notice); /* kreslení: pruh by ubral místo */
+    vram_viewer_view_opts()->view.kind = VRAM_VIEW_PLANES;
+    frames(2);
+    TEST_ASSERT_EQUAL_INT(7, st()->notice);
+    vram_viewer_view_opts()->view.kind = VRAM_VIEW_SCREEN;
+    frames(2);
+    TEST_ASSERT_EQUAL_INT(2, st()->layout.tile[0].dmd);
+    TEST_ASSERT_EQUAL_UINT8(0, g_memoryVRAM_I[1]);
+    TEST_ASSERT_EQUAL_HEX8(8, g_gdg.regDMD);
+
+    /* zavření okna obrázek nezahodí, F ho nezmrazí */
+    key(ImGuiKey_F);
+    TEST_ASSERT_FALSE(vram_viewer_view_frozen());
+    vram_viewer_window_toggle();
+    frames(2);
+    vram_viewer_window_toggle();
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+
+    click_mark("vv.doc_write");
+    TEST_ASSERT_EQUAL_INT(3, vv_files_test_modal());
+    frames(12);
+    key(ImGuiKey_Enter); /* hlavní volba je Write all */
+    frames(3);
+    TEST_ASSERT_EQUAL_INT(0, vv_files_test_modal());
+    TEST_ASSERT_EQUAL_HEX8(2, g_gdg.regDMD);
+    TEST_ASSERT_EQUAL_INT(9, g_gdg.regPAL1);
+    TEST_ASSERT_EQUAL_INT(3, g_gdg.regPALGRP);
+    TEST_ASSERT_EQUAL_INT(6, g_gdg.regBOR);
+    for (int i = 0; i < 0x2000; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(i * 7), g_memoryVRAM_I[i]);
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(i * 5 + 1), g_memoryVRAM_IV_WR[i]);
+    }
+    click_mark("vv.doc_live");
+    frames(2);
+    TEST_ASSERT_FALSE(vv_doc_open());
+    TEST_ASSERT_EQUAL_INT(0, st()->notice);
+}
+
+/** @brief Obrázek nese to, co je vidět: posun HW scrollu je v rovinách. */
+static void test_picture_bakes_scroll(void)
+{
+    static st_VRAM_VIEW_SNAP s;
+    static st_VRAM_PIC pic;
+    st_VRAM_VIEW_OPTS o;
+    vram_view_opts_default(&o);
+    memset(&s, 0, sizeof(s));
+    s.valid = true;
+    s.has_exvram = 0;
+    for (int i = 0; i < 0x2000; i++) {
+        s.plane[0][i] = (uint8_t)(i / 40);
+        s.plane[2][i] = s.plane[3][i] = 0xFF;
+    }
+    s.scroll_sof = 8 * 40;
+    s.scroll_sw = 200 * 40;
+    s.scroll_sea = 200 * 40;
+    s.scroll_enabled = 1;
+    vv_files_picture(&s, &o, &pic);
+    TEST_ASSERT_EQUAL_HEX8(0x03, pic.plane_mask);
+    TEST_ASSERT_EQUAL_HEX8(8, pic.plane[0][0]);
+    TEST_ASSERT_EQUAL_HEX8(0, pic.plane[0][192 * 40]);
+    TEST_ASSERT_EQUAL_HEX8(204, pic.plane[0][0x1FFF]); /* bajty za obrazem zůstanou */
+    o.scroll = VRAM_VIEW_SCROLL_OFF;
+    vv_files_picture(&s, &o, &pic);
+    TEST_ASSERT_EQUAL_HEX8(0, pic.plane[0][0]);
+    o.dmd = 2; /* režim potřebuje roviny III a IV */
+    vv_files_picture(&s, &o, &pic);
+    TEST_ASSERT_EQUAL_HEX8(0x0F, pic.plane_mask);
+}
+
+/** @brief Zapíše do dočasného souboru PNG 320x200: vlevo barva @p a, vpravo @p b (IGRB). */
+static void make_png(int a, int b)
+{
+    uint8_t *px = (uint8_t *)g_malloc(320 * 200 * 4);
+    for (int i = 0; i < 320 * 200; i++) {
+        const uint32_t c = g_display_predef_colors[(i % 320) < 160 ? a : b];
+        px[i * 4] = (uint8_t)(c >> 16);
+        px[i * 4 + 1] = (uint8_t)(c >> 8);
+        px[i * 4 + 2] = (uint8_t)c;
+        px[i * 4 + 3] = 255;
+    }
+    size_t len = 0;
+    uint8_t *png = png_encode_rgba(px, 320, 200, &len);
+    TEST_ASSERT_TRUE(g_file_set_contents(tmp_path(), (const char *)png, (gssize)len, NULL));
+    g_free(png);
+    g_free(px);
+}
+
+/** @brief PNG se převede do režimu stroje; jiný režim a pevná paleta ho převedou znovu ze zdroje. */
+static void test_picture_png_import(void)
+{
+    make_png(10, 6);
+    frames(2);
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+    TEST_ASSERT_TRUE(vv_doc_info()->png);
+    TEST_ASSERT_TRUE(vv_doc_info()->exact);
+    TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+    TEST_ASSERT_EQUAL_INT(0, st()->layout.tile[0].dmd);
+    const uint8_t *img = vram_viewer_view_test_image();
+    TEST_ASSERT_EQUAL_UINT8(10, img[0]);
+    TEST_ASSERT_EQUAL_UINT8(6, img[639]);
+    TEST_ASSERT_TRUE(ui_test_rect("vv.colors").z > 0.0f);
+
+    vv_doc_set_mode(4);
+    frames(2);
+    TEST_ASSERT_EQUAL_UINT8(10, img[0]);
+    TEST_ASSERT_EQUAL_UINT8(6, img[639]);
+    vv_doc_set_mode(2);
+    frames(2);
+    TEST_ASSERT_EQUAL_UINT8(10, img[0]);
+
+    /* pevná paleta: po změně barvy se bere nejbližší, zdroj se neztrácí */
+    vv_doc_set_mode(0);
+    vv_doc_set_best_palette(false);
+    st_VRAM_SIM_PALETTE p = {{0, 1, 2, 15}, 0};
+    vv_doc_set_palette(&p);
+    frames(2);
+    TEST_ASSERT_FALSE(vv_doc_info()->exact);
+    TEST_ASSERT_EQUAL_UINT8(2, img[0]);
+    vv_doc_set_best_palette(true);
+    frames(2);
+    TEST_ASSERT_TRUE(vv_doc_info()->exact);
+    TEST_ASSERT_EQUAL_UINT8(10, img[0]);
+}
+
+/** @brief Fit: u šířky 320 i zvětšení 1,5x (bod má 3 body obrazovky), u šířky 640 jen celé. */
+static void test_fit_half_steps(void)
+{
+    g_gdg.regDMD = 0;
+    frames(2);
+    ImGui::SetWindowSize(child("VRAM Viewer###vram_viewer"), ImVec2(1500.0f, 900.0f));
+    frames(3);
+    TEST_ASSERT_EQUAL_FLOAT(1.5f, st()->zoom);
+    g_gdg.regDMD = 4;
+    frames(3);
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, st()->zoom);
+}
+
+/** @brief Pruh palety upravuje obrázek, ne vlastní paletu okna; do stroje z něj nejde zapsat. */
+static void test_picture_palette_edit(void)
+{
+    make_png(10, 6);
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(3);
+    const int custom = vram_viewer_view_opts()->view.custom_plt[0];
+    const int plt0 = vv_doc_snap(NULL)->palette.plt[0];
+    click_mark("vv.plt0");
+    click_mark("vv.color9");
+    TEST_ASSERT_NOT_EQUAL(9, plt0);
+    TEST_ASSERT_EQUAL_INT(9, vv_doc_snap(NULL)->palette.plt[0]);
+    TEST_ASSERT_EQUAL_INT(custom, vram_viewer_view_opts()->view.custom_plt[0]);
+    TEST_ASSERT_TRUE(vv_doc_info()->dirty);
+    click_mark("vv.border");
+    click_mark("vv.color5");
+    TEST_ASSERT_EQUAL_INT(5, vv_doc_snap(NULL)->border);
+    TEST_ASSERT_NOT_EQUAL(9, g_gdg.regPAL0);
+    TEST_ASSERT_NOT_EQUAL(5, g_gdg.regBOR);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0, g_memoryVRAM_I, 0x2000);
+    g_gdg.regPAL0 = 3;
+    frames(2);
+    click_mark("vv.read");
+    TEST_ASSERT_EQUAL_INT(3, vv_doc_snap(NULL)->palette.plt[0]);
+}
+
+/** @brief Barva vybraná v paletě Identity je jeden krok undo; uložení paletu pohledu do obrázku nepřenese. */
+static void test_picture_view_palette(void)
+{
+    g_gdg.regDMD = 0;
+    g_gdg.regPAL0 = 4;
+    frames(2);
+    click_mark("vv.edit_copy");
+    frames(2);
+    TEST_ASSERT_EQUAL_INT(4, vv_doc_snap(NULL)->palette.plt[0]);
+    vram_viewer_view_opts()->view.palette = VRAM_VIEW_PAL_IDENTITY;
+    frames(2);
+    save_menu("vv.save_picture");
+    vv_files_test_save(tmp_path());
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(3);
+    TEST_ASSERT_EQUAL_INT(4, vv_doc_snap(NULL)->palette.plt[0]);
+    vram_viewer_view_opts()->view.palette = VRAM_VIEW_PAL_IDENTITY;
+    frames(2);
+    click_mark("vv.plt1");
+    click_mark("vv.color9");
+    TEST_ASSERT_EQUAL_INT(VRAM_VIEW_PAL_MACHINE, vram_viewer_view_opts()->view.palette);
+    TEST_ASSERT_EQUAL_INT(0, vv_doc_snap(NULL)->palette.plt[0]);
+    TEST_ASSERT_EQUAL_INT(9, vv_doc_snap(NULL)->palette.plt[1]);
+    click_mark("vv.ed_undo");
+    TEST_ASSERT_EQUAL_INT(4, vv_doc_snap(NULL)->palette.plt[0]);
+    TEST_ASSERT_NULL(vv_doc_undo_label(false));
+}
+
+/** @brief Neuložené změny: Back to Live i otevření dalšího obrázku se zeptá; uložení změny potvrdí. */
+static void test_picture_leave_dirty(void)
+{
+    make_png(1, 2);
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    vv_doc_set_border(9);
+    frames(3);
+    click_mark("vv.doc_live");
+    TEST_ASSERT_EQUAL_INT(4, vv_files_test_modal());
+    frames(12);
+    key(ImGuiKey_Escape);
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+    click_mark("vv.load");
+    click_mark("vv.open_picture");
+    TEST_ASSERT_EQUAL_INT(4, vv_files_test_modal());
+    frames(12);
+    key(ImGuiKey_Escape);
+    frames(3);
+    save_menu("vv.save_picture");
+    vv_files_test_save(tmp_path());
+    TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+    frames(2);
+    click_mark("vv.doc_live");
+    TEST_ASSERT_FALSE(vv_doc_open());
+    /* zahození po potvrzení */
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    vv_doc_set_border(1);
+    frames(3);
+    click_mark("vv.doc_live");
+    frames(12);
+    key(ImGuiKey_Enter);
+    frames(3);
+    TEST_ASSERT_FALSE(vv_doc_open());
+}
+
+/** @brief Vadný soubor nechá otevřený obrázek být; bez rozšíření VRAM nejde zapsat 4 roviny; odmítnutý zápis nic nezmění. */
+static void test_picture_checks(void)
+{
+    make_png(1, 2);
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(2);
+    TEST_ASSERT_TRUE(g_file_set_contents(tmp_path(), "{ \"format\" : 1 }", -1, NULL));
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    TEST_ASSERT_EQUAL_INT(2, vv_files_test_modal());
+    frames(12);
+    key(ImGuiKey_Enter);
+    frames(2);
+    TEST_ASSERT_TRUE(g_file_set_contents(tmp_path(), "\x89PNG\r\n\x1a\n....IHDR\xff\xff\xff\xff\xff\xff\xff\xff", 24, NULL));
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    TEST_ASSERT_EQUAL_INT(2, vv_files_test_modal());
+    frames(12);
+    key(ImGuiKey_Enter);
+    frames(2);
+    TEST_ASSERT_TRUE(vv_doc_open());
+
+    vram_viewer_window_test_write_result(VRAM_VIEWER_WRITE_HISTORY_PAST);
+    click_mark("vv.doc_write");
+    frames(12);
+    key(ImGuiKey_Enter);
+    frames(2);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0, g_memoryVRAM_I, 0x2000);
+    TEST_ASSERT_TRUE(strstr(st()->status_msg, "past") != NULL);
+    vram_viewer_window_test_write_result(VRAM_VIEWER_WRITE_OK);
+
+    vv_doc_set_mode(2);
+    mz800_memory_set_exvram(0);
+    frames(2);
+    click_mark("vv.doc_write");
+    TEST_ASSERT_EQUAL_INT(0, vv_files_test_modal());
+}
+
+/** @brief Text ASM a hex z nabídky Save; v textu MZ-700 jsou položky zakázané. */
+static void test_picture_text_export(void)
+{
+    g_memoryVRAM_I[0] = 0xA5;
+    frames(3);
+    size_t len = 0;
+    save_menu("vv.save_asm");
+    const uint8_t *d = vv_files_test_pending(&len);
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_NOT_NULL(strstr((const char *)d, "picture_I:\n        DB 0A5h,"));
+    TEST_ASSERT_EQUAL_size_t(strlen((const char *)d), len);
+    save_menu("vv.save_hex");
+    d = vv_files_test_pending(&len);
+    TEST_ASSERT_NOT_NULL(strstr((const char *)d, "0000: A5 00"));
+    vv_files_reset();
+    g_gdg.regDMD = 8;
+    frames(2);
+    save_menu("vv.save_asm");
+    TEST_ASSERT_NULL(vv_files_test_pending(&len));
+}
+
+/** @brief Střed bodu dat (x, y) obrázku na obrazovce. */
+static ImVec2 dot(int x, int y)
+{
+    const ImVec4 r = st()->tile_rect[0];
+    const int w = st()->layout.tile[0].w;
+    return ImVec2(r.x + ((float)x + 0.5f) * (r.z - r.x) / (float)w, r.y + ((float)y + 0.5f) * (r.w - r.y) / 200.0f);
+}
+
+/** @brief Přesun myši na bod dat a jeden snímek. */
+static void mouse_to(int x, int y)
+{
+    const ImVec2 p = dot(x, y);
+    ImGui::GetIO().AddMousePosEvent(p.x, p.y);
+    frames(2);
+}
+
+/** @brief Tah tlačítkem @p button mezi dvěma body; s @p release se tlačítko pustí. */
+static void stroke(int button, int x0, int y0, int x1, int y1, bool release)
+{
+    mouse_to(x0, y0);
+    ImGui::GetIO().AddMouseButtonEvent(button, true);
+    frames(2);
+    mouse_to(x1, y1);
+    if (!release) return;
+    ImGui::GetIO().AddMouseButtonEvent(button, false);
+    frames(2);
+}
+
+/** @brief Klávesa s Ctrl. */
+static void ctrl(ImGuiKey k)
+{
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    key(k);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    frames(1);
+}
+
+/** @brief Kód bodu otevřeného obrázku. */
+static int code_at(int x, int y)
+{
+    static st_VRAM_PIC pic;
+    vv_doc_get(&pic);
+    return vram_draw_code(&pic, x, y);
+}
+
+/** @brief Otevře kopii prázdné obrazovky v režimu @p dmd. */
+static void open_copy(int dmd)
+{
+    g_gdg.regDMD = (uint8_t)dmd;
+    frames(3);
+    click_mark("vv.edit_copy");
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+    TEST_ASSERT_EQUAL_INT(dmd, vv_doc_dmd());
+}
+
+/** @brief Tužka levým a pravým tlačítkem, tah = jeden krok undo, stroj beze změny. */
+static void test_draw_pencil_undo(void)
+{
+    static const int modes[3] = {0, 2, 6};
+    for (int m = 0; m < 3; m++) {
+        open_copy(modes[m]);
+        TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+        stroke(0, 20, 30, 60, 30, true);
+        for (int x = 20; x <= 60; x++) TEST_ASSERT_EQUAL_INT(1, code_at(x, 30));
+        TEST_ASSERT_EQUAL_INT(0, code_at(19, 30));
+        TEST_ASSERT_EQUAL_INT(0, code_at(61, 30));
+        TEST_ASSERT_TRUE(vv_doc_info()->dirty);
+        stroke(1, 40, 25, 40, 35, true); /* barva B je kód 0 */
+        TEST_ASSERT_EQUAL_INT(0, code_at(40, 30));
+        ctrl(ImGuiKey_Z);
+        TEST_ASSERT_EQUAL_INT(1, code_at(40, 30));
+        ctrl(ImGuiKey_Z);
+        TEST_ASSERT_EQUAL_INT(0, code_at(20, 30));
+        TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+        ctrl(ImGuiKey_Z);
+        ctrl(ImGuiKey_Y);
+        ctrl(ImGuiKey_Y);
+        TEST_ASSERT_EQUAL_INT(1, code_at(20, 30));
+        TEST_ASSERT_EQUAL_INT(0, code_at(40, 30));
+        TEST_ASSERT_EACH_EQUAL_HEX8(0, g_memoryVRAM_I, 0x2000);
+        vv_doc_close();
+        frames(2);
+    }
+}
+
+/** @brief EXOR: bod, přes který tah vede tam a zpět, se překlopí jednou; vypnutá rovina se nezmění. */
+static void test_draw_exor_and_planes(void)
+{
+    open_copy(2);
+    key(ImGuiKey_7);
+    stroke(0, 10, 10, 30, 10, true);
+    TEST_ASSERT_EQUAL_INT(7, code_at(15, 10));
+    click_mark("vv.op");
+    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_Enter);
+    frames(2);
+    mouse_to(10, 10);
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    frames(2);
+    mouse_to(30, 10);
+    mouse_to(10, 10);
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    frames(2);
+    TEST_ASSERT_EQUAL_INT(0, code_at(15, 10));
+    TEST_ASSERT_EQUAL_INT(0, code_at(10, 10));
+
+    vram_viewer_view_opts()->view.plane_mask = 0x02;
+    stroke(0, 10, 20, 30, 20, true);
+    TEST_ASSERT_EQUAL_INT(2, code_at(15, 20));
+    vram_viewer_view_opts()->view.plane_mask = 0;
+    const char *before = vv_doc_undo_label(false);
+    stroke(0, 10, 21, 30, 21, true);
+    TEST_ASSERT_EQUAL_INT(0, code_at(15, 21));
+    TEST_ASSERT_EQUAL_PTR(before, vv_doc_undo_label(false));
+    TEST_ASSERT_TRUE(strstr(st()->status_msg, "planes") != NULL);
+}
+
+/** @brief Čára, obdélník a vyplněný obdélník; Esc tah zruší a okno zůstane. */
+static void test_draw_shapes_and_cancel(void)
+{
+    open_copy(0);
+    key(ImGuiKey_L);
+    stroke(0, 10, 10, 20, 20, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(15, 15));
+    key(ImGuiKey_U);
+    stroke(0, 40, 40, 60, 50, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(40, 45));
+    TEST_ASSERT_EQUAL_INT(1, code_at(60, 50));
+    TEST_ASSERT_EQUAL_INT(0, code_at(50, 45));
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+    stroke(0, 80, 40, 90, 50, true);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+    frames(1);
+    TEST_ASSERT_EQUAL_INT(1, code_at(85, 45));
+
+    stroke(0, 100, 100, 150, 150, false);
+    TEST_ASSERT_EQUAL_INT(1, code_at(100, 120));
+    ctrl(ImGuiKey_Z); /* během tahu nic */
+    TEST_ASSERT_EQUAL_INT(1, code_at(85, 45));
+    key(ImGuiKey_Escape);
+    TEST_ASSERT_EQUAL_INT(0, code_at(100, 120));
+    mouse_to(170, 170);
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    frames(3);
+    TEST_ASSERT_EQUAL_INT(0, code_at(100, 120));
+    TEST_ASSERT_TRUE(ui_test_rect("vv.canvas").z > 0.0f);
+    TEST_ASSERT_EQUAL_INT(1, code_at(85, 45));
+}
+
+/** @brief Výplň, kapátko, guma, prohození barev, barvy číslicí a políčkem. */
+static void test_draw_fill_pick_colors(void)
+{
+    open_copy(2);
+    key(ImGuiKey_U);
+    stroke(0, 40, 40, 60, 50, true);
+    click_mark("vv.code9");
+    key(ImGuiKey_G);
+    stroke(0, 50, 45, 50, 45, true);
+    TEST_ASSERT_EQUAL_INT(9, code_at(41, 41));
+    TEST_ASSERT_EQUAL_INT(1, code_at(40, 40));
+    TEST_ASSERT_EQUAL_INT(0, code_at(39, 40));
+    key(ImGuiKey_I);
+    stroke(0, 40, 40, 40, 40, true);
+    key(ImGuiKey_B);
+    stroke(0, 5, 5, 5, 5, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(5, 5));
+    key(ImGuiKey_X);
+    stroke(1, 6, 5, 6, 5, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(6, 5));
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+    key(ImGuiKey_4);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+    frames(1);
+    stroke(1, 7, 5, 7, 5, true);
+    TEST_ASSERT_EQUAL_INT(4, code_at(7, 5));
+    key(ImGuiKey_E);
+    stroke(0, 5, 5, 7, 5, true);
+    TEST_ASSERT_EQUAL_INT(0, code_at(6, 5));
+}
+
+/** @brief Výběr, kopie, vložení a smazání výběru; Delete bez výběru nic nesmaže, tlačítko celý obrázek. */
+static void test_draw_select_copy_paste(void)
+{
+    open_copy(0);
+    stroke(0, 10, 10, 20, 20, true);
+    key(ImGuiKey_Delete);
+    TEST_ASSERT_EQUAL_INT(1, code_at(15, 15));
+    key(ImGuiKey_M);
+    stroke(0, 21, 21, 10, 10, true);
+    ctrl(ImGuiKey_C);
+    stroke(0, 100, 50, 110, 55, true);
+    ctrl(ImGuiKey_V);
+    TEST_ASSERT_EQUAL_INT(1, code_at(105, 55));
+    TEST_ASSERT_EQUAL_INT(1, code_at(110, 60));
+    TEST_ASSERT_EQUAL_INT(1, code_at(15, 15));
+    key(ImGuiKey_Delete); /* vložené zůstalo vybrané */
+    TEST_ASSERT_EQUAL_INT(0, code_at(105, 55));
+    TEST_ASSERT_EQUAL_INT(1, code_at(15, 15));
+    stroke(0, 200, 100, 200, 100, true); /* kliknutí výběr zruší */
+    ctrl(ImGuiKey_V);
+    TEST_ASSERT_EQUAL_INT(1, code_at(5, 5));
+    stroke(0, 200, 100, 200, 100, true);
+    click_mark("vv.ed_area");
+    TEST_ASSERT_EQUAL_INT(1, code_at(319, 199));
+    click_mark("vv.ed_clear");
+    TEST_ASSERT_EQUAL_INT(0, code_at(15, 15));
+    click_mark("vv.ed_undo");
+    click_mark("vv.ed_undo");
+    TEST_ASSERT_EQUAL_INT(1, code_at(15, 15));
+    TEST_ASSERT_EQUAL_INT(0, code_at(319, 199));
+    click_mark("vv.ed_redo");
+    TEST_ASSERT_EQUAL_INT(1, code_at(319, 199));
+}
+
+/** @brief Jiná šířka režimu zruší výběr; Ctrl+Z vrátí i přepnutí na režim MZ-700, kde lišta kreslení není. */
+static void test_draw_mode_change(void)
+{
+    open_copy(4);
+    key(ImGuiKey_M);
+    stroke(0, 400, 10, 500, 20, true);
+    vv_edit_set_mode(0);
+    frames(2);
+    key(ImGuiKey_B);
+    stroke(0, 319, 15, 319, 15, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(319, 15));
+    key(ImGuiKey_Delete); /* bez výběru nic */
+    TEST_ASSERT_EQUAL_INT(1, code_at(319, 15));
+    vv_edit_set_mode(8);
+    frames(2);
+    TEST_ASSERT_EQUAL_INT(8, vv_doc_dmd());
+    ctrl(ImGuiKey_Z);
+    TEST_ASSERT_EQUAL_INT(0, vv_doc_dmd());
+}
+
+/** @brief Po kreslení do obrázku z PNG se zdroj znovu nepřevádí; undo převod vrátí. */
+static void test_draw_drops_png_source(void)
+{
+    make_png(10, 6);
+    frames(2);
+    vv_files_test_load(tmp_path(), VV_LOAD_PICTURE);
+    frames(3);
+    key(ImGuiKey_B);
+    stroke(0, 10, 10, 100, 10, true);
+    TEST_ASSERT_FALSE(vv_doc_info()->png);
+    const int c = code_at(50, 10);
+    vv_doc_set_mode(1);
+    vv_doc_set_mode(0);
+    TEST_ASSERT_EQUAL_INT(c, code_at(50, 10));
+    for (int i = 0; i < 3; i++) TEST_ASSERT_TRUE(vv_doc_undo(false));
+    TEST_ASSERT_TRUE(vv_doc_info()->png);
+    TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+    vv_doc_set_mode(4);
+    frames(2);
+    TEST_ASSERT_TRUE(vv_doc_info()->exact);
+    TEST_ASSERT_EQUAL_UINT8(10, vram_viewer_view_test_image()[0]);
+}
+
+/** @brief Nejvýš VV_DOC_UNDO_MAX kroků; změna po undo zahodí redo; paleta a border jsou také kroky. */
+static void test_draw_undo_limits(void)
+{
+    open_copy(0);
+    for (int i = 0; i < VV_DOC_UNDO_MAX + 20; i++) vv_doc_set_border(i & 1 ? 3 : 4);
+    int n = 0;
+    while (vv_doc_undo(false)) n++;
+    TEST_ASSERT_EQUAL_INT(VV_DOC_UNDO_MAX, n);
+    TEST_ASSERT_TRUE(vv_doc_info()->dirty); /* nejstarší stav se už ztratil */
+    TEST_ASSERT_TRUE(vv_doc_undo(true));
+    vv_doc_set_border(9);
+    TEST_ASSERT_FALSE(vv_doc_undo(true));
+    vv_doc_saved("x.mzvram");
+    vv_doc_set_border(8);
+    TEST_ASSERT_TRUE(vv_doc_info()->dirty);
+    TEST_ASSERT_TRUE(vv_doc_undo(false));
+    TEST_ASSERT_FALSE(vv_doc_info()->dirty);
+}
+
+/** @brief Okno zavřené uprostřed tahu: tah zůstane jako jeden krok a další kreslení funguje. */
+static void test_draw_window_closed_in_stroke(void)
+{
+    open_copy(0);
+    stroke(0, 10, 10, 30, 10, false);
+    vram_viewer_window_toggle();
+    frames(2);
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    frames(2);
+    vram_viewer_window_toggle();
+    frames(3);
+    TEST_ASSERT_TRUE(vv_doc_open());
+    TEST_ASSERT_EQUAL_INT(1, code_at(20, 10));
+    stroke(0, 10, 12, 30, 12, true);
+    TEST_ASSERT_EQUAL_INT(1, code_at(20, 12));
+    ctrl(ImGuiKey_Z);
+    TEST_ASSERT_EQUAL_INT(0, code_at(20, 12));
+    TEST_ASSERT_EQUAL_INT(1, code_at(20, 10));
+    ctrl(ImGuiKey_Z);
+    TEST_ASSERT_EQUAL_INT(0, code_at(20, 10));
+}
+
+/* ================================================================
+ * Rastr
+ * ================================================================ */
+
+/** @brief Poloha paprsku je vidět jen při pauze, uvnitř obrazu a v pohledu Screen; tlačítko otevře okno Events. */
+static void test_beam_and_events(void)
+{
+    const unsigned saved = (unsigned)g_gdg.total_elapsed.ticks, row = g_gdg.beam_row;
+    g_gdg.beam_row = VIDEO_BEAM_CANVAS_FIRST_ROW + 100;
+    g_gdg.total_elapsed.ticks = g_gdg.beam_row * VIDEO_SCREEN_WIDTH + VIDEO_BEAM_CANVAS_FIRST_COLUMN + 320;
+    g_emulator.paused = 0;
+    frames(3);
+    TEST_ASSERT_EQUAL_FLOAT(-1.0f, st()->beam.x);
+    g_emulator.paused = 1;
+    frames(3);
+    const ImVec4 r = st()->tile_rect[0];
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, (r.x + r.z) * 0.5f, st()->beam.x);
+    TEST_ASSERT_FLOAT_WITHIN(3.0f, (r.y + r.w) * 0.5f, st()->beam.y);
+    vram_viewer_view_opts()->view.kind = VRAM_VIEW_PLANES;
+    frames(2);
+    TEST_ASSERT_EQUAL_FLOAT(-1.0f, st()->beam.x);
+    vram_viewer_view_opts()->view.kind = VRAM_VIEW_SCREEN;
+    g_gdg.beam_row = 0;
+    g_gdg.total_elapsed.ticks = 10;
+    frames(2);
+    TEST_ASSERT_EQUAL_FLOAT(-1.0f, st()->beam.x);
+    g_gui->showEventViewerWindow = false;
+    const ImVec4 b = ui_test_rect("vv.events");
+    click((b.x + b.z) * 0.5f, (b.y + b.w) * 0.5f);
+    TEST_ASSERT_TRUE(g_gui->showEventViewerWindow);
+    g_gui->showEventViewerWindow = false;
+    g_emulator.paused = 0;
+    g_gdg.total_elapsed.ticks = saved;
+    g_gdg.beam_row = row;
+}
+
 int main(void)
 {
     mztest_init();
@@ -1068,5 +1729,25 @@ int main(void)
     RUN_TEST(test_files_frozen);
     RUN_TEST(test_close_drops_files);
     RUN_TEST(test_exvram_toggle);
+    RUN_TEST(test_picture_round_trip);
+    RUN_TEST(test_picture_bakes_scroll);
+    RUN_TEST(test_picture_png_import);
+    RUN_TEST(test_picture_palette_edit);
+    RUN_TEST(test_picture_leave_dirty);
+    RUN_TEST(test_picture_checks);
+    RUN_TEST(test_picture_text_export);
+    RUN_TEST(test_draw_pencil_undo);
+    RUN_TEST(test_draw_exor_and_planes);
+    RUN_TEST(test_draw_shapes_and_cancel);
+    RUN_TEST(test_draw_fill_pick_colors);
+    RUN_TEST(test_draw_select_copy_paste);
+    RUN_TEST(test_draw_drops_png_source);
+    RUN_TEST(test_draw_undo_limits);
+    RUN_TEST(test_draw_window_closed_in_stroke);
+    RUN_TEST(test_draw_mode_change);
+    RUN_TEST(test_picture_view_palette);
+    RUN_TEST(test_beam_and_events);
+    RUN_TEST(test_fit_half_steps);
+    (void)g_remove(tmp_path());
     return UNITY_END();
 }

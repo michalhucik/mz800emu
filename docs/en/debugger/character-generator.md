@@ -295,7 +295,47 @@ cursor, Home and End to the start and end of the row (all of them also
 select the character of the cell), Enter switches to the Canvas view, F
 freezes. Undo and Redo (Ctrl+Z, Ctrl+Y) work; the edit keys (Delete,
 Ctrl+I, H, V, R, Ctrl+V) are not handled in the Screen view, because the
-sheet selection is not visible there.
+sheet selection is not visible there. While editing the text (below) the
+keys type.
+
+### Editing the text and colors
+
+The **Edit text** button (the T icon in the toolbar) turns on editing of
+the text screen. It writes **directly into the VRAM of the machine**, also
+while it is running; the program may overwrite the cells at once. Only the
+bytes that differ are written. The characters of the generator do not
+change.
+
+The status bar shows **Editing the machine** meanwhile. The **Selected
+characters** highlight is not drawn while editing, it would cover the
+character being written.
+
+A row of tools appears:
+
+- **Pencil** draws the character cell by cell, **Rectangle** a rectangle
+  (filled with Shift), **Fill** fills the connected area of cells with the
+  same character and colors.
+- The **preview** shows what will be written. The character is the one
+  selected in the sheet or on the CHARACTERS card. A **right click** on a
+  cell takes the character and the colors from it.
+- **Character** and **Colors** choose what is written: the character with
+  its set, the colors, or both.
+- **Ink** and **Paper** are the dot color and the background color. Bit 3
+  of the attribute, which does not give a color, is left as it is.
+- **Undo**, **Redo** - their own 256 steps, separate from the edits of
+  characters. When the program changed some of the cells meanwhile, Undo
+  still restores them and the status bar says so.
+
+**Typing on the keyboard** (with the map focused) writes characters from
+the cursor in the colors of the toolbar; with **Colors** off the cells keep
+their colors. Backspace clears the previous cell, Delete the cell at the
+cursor, Enter goes to the start of the next row. Arrows, Home and End only
+move the cursor. A character that the set of the machine does not have is
+not written and the status bar says so.
+
+Writing is not possible with the view frozen, in the MZ-800 modes, in the
+past of the step-back history and while a replay recording is paused in the
+middle of a frame.
 
 
 ## Editing
@@ -663,12 +703,13 @@ While the window has the focus (no text field being edited):
 | Shift + arrows | move the cell cursor, the same as the arrows | Screen |
 | Ctrl + arrows | shift the dots of the canvas by one dot | Canvas |
 | Enter | switch to the Canvas view | Sheet, Screen |
+| letters, digits, Backspace, Delete, Enter | typing on the screen, only with **Edit text** on; F then does not freeze the view | Screen |
 | Home / End | start / end of the row | Sheet, Screen |
 | PgUp / PgDn | by the height of the visible part | Sheet |
 | F | Freeze | all |
 | Ctrl+G | focus the Character field | Sheet |
 | Ctrl + arrows, Ctrl+PgUp / PgDn | move the memory region (Memory region source only) | Sheet |
-| Esc | while dragging a line or a rectangle cancels the preview, otherwise closes the window | all |
+| Esc | while dragging a line or a rectangle (also with Edit text) cancels the preview, otherwise closes the window | all |
 
 The keys of the Sheet view work with the sheet focused (click into the
 sheet), the keys of the Screen view with the map focused (click into the

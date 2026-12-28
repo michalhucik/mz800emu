@@ -10,7 +10,7 @@
  *
  * Pohled Screen: přepínač, klik na buňku (výběr znaku v archu podle zobrazeného zdroje), posun
  * začátku řádku, režimy DMD, výskyty vybraných znaků, klávesy mapy, zvětšení kolečkem,
- * dvojklik na plátno a rozvržení okna.
+ * dvojklik na plátno, rozvržení okna a úpravy textu (Edit text).
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -684,6 +684,226 @@ static void test_screen_layout(void)
     TEST_ASSERT_TRUE(t->scr_shown);
 }
 
+/* ================================================================
+ * Úpravy textu obrazovky
+ * ================================================================ */
+
+/** @brief Znak ve VRAM jádra. */
+static unsigned chr_at(unsigned col, unsigned row)
+{
+    return cg_window_test_fill()->scr.chr[row * 40u + col];
+}
+
+/** @brief Atribut ve VRAM jádra. */
+static unsigned attr_at(unsigned col, unsigned row)
+{
+    return cg_window_test_fill()->scr.attr[row * 40u + col];
+}
+
+/** @brief Klik pravým tlačítkem na buňku. */
+static void right_click_cell(unsigned col, unsigned row)
+{
+    const ImVec2 p = cw_scr_cell_center(col, row);
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(p.x, p.y);
+    cw_frame();
+    io.AddMouseButtonEvent(1, true);
+    cw_frame();
+    io.AddMouseButtonEvent(1, false);
+    cw_frame();
+    cw_mouse_away();
+}
+
+/** @brief Prázdná obrazovka, pohled Screen, zapnuté Edit text a štětec (sada 2, kód 41h, barvy 2 na 5) z buňky (39, 24). */
+static void text_setup(void)
+{
+    screen_clear();
+    cw_core_text_set(24 * 40 + 39, 0x41, 0xA5);
+    view_screen();
+    cw_click_mark("cg.text_edit");
+    cw_frames(3);
+    right_click_cell(39, 24);
+    TEST_ASSERT_EQUAL_INT(256 + 0x41, cg_view_ui_test_state()->sel_first);
+}
+
+/** @brief Tužka: tah je jeden krok undo, bez mezer; undo a redo z lišty i klávesami, znaky v archu se nemění. */
+static void test_text_pencil(void)
+{
+    text_setup();
+    const uint8_t gen = cg_window_test_fill()->src[CG_SOURCE_CGRAM].data[0x41 * 8];
+    cw_drag(cw_scr_cell_center(2, 3), cw_scr_cell_center(12, 3));
+    for (unsigned c = 2; c <= 12; c++) {
+        TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(c, 3));
+        TEST_ASSERT_EQUAL_HEX8(0xA5, attr_at(c, 3));
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(13, 3));
+    cw_click_mark("cg.text_undo");
+    for (unsigned c = 2; c <= 12; c++) {
+        TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(c, 3));
+        TEST_ASSERT_EQUAL_HEX8(0x70, attr_at(c, 3));
+    }
+    cw_key_mod(ImGuiKey_Y, true, false);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(12, 3));
+    cw_key_mod(ImGuiKey_Z, true, false);
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(2, 3));
+    TEST_ASSERT_EQUAL_HEX8(gen, cg_window_test_fill()->src[CG_SOURCE_CGRAM].data[0x41 * 8]);
+}
+
+/** @brief Jen barvy: znak a sada zůstanou; jen znak: barvy zůstanou. */
+static void test_text_parts(void)
+{
+    text_setup();
+    cw_core_text_set(40 + 1, 0x33, 0x9A);
+    const ImVec4 r = ui_test_rect("cg.text_what");
+    const ImVec2 chr(r.x + (r.z - r.x) * 0.25f, (r.y + r.w) * 0.5f), col(r.x + (r.z - r.x) * 0.75f, (r.y + r.w) * 0.5f);
+    cw_click_at(chr);
+    click_cell(1, 1);
+    TEST_ASSERT_EQUAL_HEX8(0x33, chr_at(1, 1));
+    TEST_ASSERT_EQUAL_HEX8(0xAD, attr_at(1, 1)); /* bity 7 a 3 zůstaly */
+    cw_click_at(col);
+    const unsigned sent = cg_window_test_write_calls();
+    click_cell(1, 1); /* nic není zapnuté */
+    TEST_ASSERT_EQUAL_UINT(sent, cg_window_test_write_calls());
+    cw_click_at(chr);
+    cw_core_text_set(40 + 1, 0x33, 0x1A);
+    click_cell(1, 1);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(1, 1));
+    TEST_ASSERT_EQUAL_HEX8(0x9A, attr_at(1, 1));
+}
+
+/** @brief Obdélník (obrys), Esc ho zruší a okno zůstane; výplň vyplní vnitřek. */
+static void test_text_rect_fill(void)
+{
+    text_setup();
+    cw_click_mark("cg.text_rect");
+    ImGuiIO &io = ImGui::GetIO();
+    const ImVec2 a = cw_scr_cell_center(5, 5), b = cw_scr_cell_center(10, 9);
+    io.AddMousePosEvent(a.x, a.y);
+    cw_frame();
+    io.AddMouseButtonEvent(0, true);
+    cw_frame();
+    io.AddMousePosEvent(b.x, b.y);
+    cw_frames(2);
+    cw_escape();
+    io.AddMouseButtonEvent(0, false);
+    cw_frames(2);
+    TEST_ASSERT_TRUE(s_cw_open);
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(5, 5));
+    cw_drag(b, a);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(5, 5));
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(10, 9));
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(6, 6));
+    cw_click_mark("cg.text_fill");
+    click_cell(7, 7);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(6, 6));
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(11, 9));
+}
+
+/** @brief Psaní: písmena ve znacích stroje a barvách lišty, přechod na další řádek, Backspace; F nezmrazí. */
+static void test_text_typing(void)
+{
+    text_setup();
+    cw_click_mark("cg.text_fill");
+    click_cell(39, 24); /* fokus mapy; stejná buňka se nezmění */
+    cw_key_mod(ImGuiKey_Home, false, false);
+    cw_key_mod(ImGuiKey_UpArrow, false, false);
+    cw_key_mod(ImGuiKey_End, false, false);
+    const st_CG_VIEW_UI_TEST *t = cg_view_ui_test_state();
+    TEST_ASSERT_EQUAL_INT(39, t->scr_cur_col);
+    TEST_ASSERT_EQUAL_INT(23, t->scr_cur_row);
+    TEST_ASSERT_EQUAL_INT(256 + 0x41, t->sel_first); /* šipky výběr na archu nemění */
+    ImGui::GetIO().AddInputCharacter('A');
+    cw_frame();
+    ImGui::GetIO().AddInputCharacter('1');
+    cw_key_mod(ImGuiKey_F, false, false);
+    TEST_ASSERT_FALSE(t->frozen);
+    TEST_ASSERT_EQUAL_HEX8(0x01, chr_at(39, 23)); /* A = 01h, 1 = 21h, sada 1 */
+    TEST_ASSERT_EQUAL_HEX8(0x25, attr_at(39, 23));
+    TEST_ASSERT_EQUAL_HEX8(0x21, chr_at(0, 24));
+    TEST_ASSERT_EQUAL_INT(1, t->scr_cur_col);
+    cw_key_mod(ImGuiKey_Backspace, false, false);
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(0, 24));
+    TEST_ASSERT_EQUAL_INT(0, t->scr_cur_col);
+    TEST_ASSERT_EQUAL_INT(CG_VIEW_SCREEN, t->view);
+}
+
+/** @brief Zmrazení, minulost historie a neúspěšný zápis: stroj ani undo se nezmění. */
+static void test_text_refused(void)
+{
+    text_setup();
+    cw_click_mark("cg.freeze");
+    click_cell(1, 1);
+    TEST_ASSERT_EQUAL_UINT(0, cg_window_test_write_calls());
+    cw_click_mark("cg.freeze");
+    cg_window_test_hist_past(1);
+    click_cell(1, 1);
+    TEST_ASSERT_EQUAL_INT(CG_WRITE_ERR_HISTORY_PAST, cg_window_write_error());
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(1, 1));
+    cg_window_test_hist_past(-1);
+    click_cell(1, 1);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(1, 1));
+    cw_core_text_set(40 + 1, 0x55, 0x70); /* program buňku přepsal: undo vrátí stav před krokem */
+    cw_click_mark("cg.text_undo");
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(1, 1));
+    cw_click_mark("cg.text_undo"); /* víc kroků není */
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(1, 1));
+}
+
+/** @brief V grafickém režimu MZ-800 Ctrl+Z do VRAM nezapíše a krok undo zůstane. */
+static void test_text_undo_in_graphics(void)
+{
+    text_setup();
+    click_cell(1, 1);
+    const unsigned calls = cg_window_test_write_calls();
+    cw_core_dmd(0x00);
+    cw_frames(3);
+    cw_key_mod(ImGuiKey_Z, true, false);
+    TEST_ASSERT_EQUAL_UINT(calls, cg_window_test_write_calls());
+    cw_core_dmd(0x08);
+    cw_frames(3);
+    cw_key_mod(ImGuiKey_Z, true, false);
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(1, 1));
+}
+
+/** @brief Klávesa F při tahu tužkou pohled nezmrazí. */
+static void test_text_keys_in_stroke(void)
+{
+    text_setup();
+    const ImVec2 p = cw_scr_cell_center(4, 4);
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(p.x, p.y);
+    cw_frame();
+    io.AddMouseButtonEvent(0, true);
+    cw_frames(2);
+    cw_key_mod(ImGuiKey_F, false, false);
+    cw_key_mod(ImGuiKey_Enter, false, false);
+    TEST_ASSERT_FALSE(cg_view_ui_test_state()->frozen);
+    TEST_ASSERT_EQUAL_INT(CG_VIEW_SCREEN, cg_view_ui_test_state()->view);
+    io.AddMouseButtonEvent(0, false);
+    cw_frames(2);
+}
+
+/** @brief Odchod z pohledu při tahu tužkou krok undo uloží. */
+static void test_text_leave(void)
+{
+    text_setup();
+    const ImVec2 p = cw_scr_cell_center(4, 4);
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(p.x, p.y);
+    cw_frame();
+    io.AddMouseButtonEvent(0, true);
+    cw_frames(2);
+    cg_view_ui_opts()->view = CG_VIEW_SHEET;
+    cw_frames(2);
+    io.AddMouseButtonEvent(0, false);
+    cw_frames(2);
+    TEST_ASSERT_EQUAL_HEX8(0x41, chr_at(4, 4));
+    cg_view_ui_opts()->view = CG_VIEW_SCREEN;
+    cw_frames(3);
+    cw_click_mark("cg.text_undo");
+    TEST_ASSERT_EQUAL_HEX8(0x00, chr_at(4, 4));
+}
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -716,6 +936,14 @@ int main(int argc, char *argv[])
     RUN_TEST(test_used_cgrom);
     RUN_TEST(test_used_mz700);
     RUN_TEST(test_used_frozen);
+    RUN_TEST(test_text_pencil);
+    RUN_TEST(test_text_parts);
+    RUN_TEST(test_text_rect_fill);
+    RUN_TEST(test_text_typing);
+    RUN_TEST(test_text_refused);
+    RUN_TEST(test_text_undo_in_graphics);
+    RUN_TEST(test_text_keys_in_stroke);
+    RUN_TEST(test_text_leave);
     int result = UNITY_END();
     mztest_teardown();
     return result;

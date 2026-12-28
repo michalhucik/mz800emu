@@ -35,6 +35,8 @@
 #include "i18n.h"
 #include "emulator/debugger/dbgapi_regions.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_doc.h"
+#include "ui-imgui/debugger/vram_viewer/vram_viewer_edit.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_files.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_view.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
@@ -71,7 +73,7 @@
 /** @brief Svislá mezera popisku dlaždice v logických px. */
 #define VV_LABEL_PAD 4.0f
 /** @brief Počet skupin druhé řady lišty. */
-#define VV_GROUPS 6
+#define VV_GROUPS 7
 
 /** @brief Strana políčka barvy v pruhu palety a ve výběru barvy. */
 #define VV_SWATCH 28.0f
@@ -236,6 +238,11 @@ void vv_ok_message(const char *text)
     vv_message(text, UI_STATUS_OK);
 }
 
+void vv_warn_message(const char *text)
+{
+    vv_message(text, UI_STATUS_WARN);
+}
+
 void vv_write_message(en_VRAM_VIEWER_WRITE res, const char *ok_text)
 {
     switch (res) {
@@ -266,11 +273,7 @@ static bool vv_has_palette(const st_VRAM_VIEW_SNAP *snap)
  * Lišta
  * ================================================================ */
 
-/**
- * @brief Rozbalovací pole s náhledem "Jméno: volba", široké podle nejdelší volby.
- * @return true = volba se změnila.
- */
-static bool vv_combo(const char *id, const char *fmt, const char *const *items, int count, int *value)
+bool vv_combo(const char *id, const char *fmt, const char *const *items, int count, int *value)
 {
     char previews[12][128];
     const char *pv[12];
@@ -296,7 +299,10 @@ static bool vv_combo(const char *id, const char *fmt, const char *const *items, 
     return changed;
 }
 
-/** @brief První řada: pohled vlevo, soubory, Follow machine a Freeze vpravo. */
+/**
+ * @brief První řada: pohled vlevo, vpravo soubory, Edit, Events, Follow machine a Freeze; s otevřeným obrázkem místo
+ *        posledních čtyř Write to machine... a Back to Live.
+ */
 static void vv_toolbar_row1(const st_VRAM_VIEW_SNAP *snap)
 {
     st_VRAM_VIEW_OPTS *o = &s_vv.opts.view;
@@ -308,6 +314,27 @@ static void vv_toolbar_row1(const st_VRAM_VIEW_SNAP *snap)
     ui_test_mark("vv.view");
     ui_toolbar_right();
     vv_files_buttons(snap);
+    if (vv_doc_open()) {
+        vv_files_doc_buttons();
+        ui_toolbar_end();
+        return;
+    }
+
+    /* kopie je z toho, co okno ukazuje; do stroje se nekreslí */
+    if (ui_toolbar_icon_button("##vv_edit_copy", ICON_LC_SQUARE_PEN, _("Edit"), snap->valid && !(vram_view_dmd(snap, o) & 0x08),
+                               (vram_view_dmd(snap, o) & 0x08) ? _("Only pictures of the graphics display modes can be drawn into.")
+                                                               : _("Draw into a copy of this picture. The machine changes only by Write to machine.")))
+        vv_files_edit_copy(snap, o);
+    ui_test_mark("vv.edit_copy");
+    if (vv_doc_open()) { /* snímek dál patří stroji, zbytek lišty počká na další snímek */
+        ui_toolbar_end();
+        return;
+    }
+
+    if (ui_toolbar_icon_button("##vv_events", ICON_LC_LOGS, _("Events"), true,
+                               _("Open the Events window: it shows at which raster line the program wrote the palette, mode, border and scroll.")))
+        vram_viewer_window_show_events();
+    ui_test_mark("vv.events");
 
     const bool modal_view = o->kind == VRAM_VIEW_SCREEN || o->kind == VRAM_VIEW_FRAMES;
     bool follow = vram_view_follows_machine(o);
@@ -373,6 +400,8 @@ static void vv_toolbar_row2(const st_VRAM_VIEW_SNAP *snap)
     s_row2_max = 0.0f;
 
     if (o->kind == VRAM_VIEW_SCREEN || o->kind == VRAM_VIEW_FRAMES) {
+        const bool doc = vv_doc_open();
+        const bool png = doc && vv_doc_info()->png;
         vv_group_begin(0, x_end);
         char names[10][96];
         const char *items[10];
@@ -380,13 +409,39 @@ static void vv_toolbar_row2(const st_VRAM_VIEW_SNAP *snap)
         for (int i = 0; i < 9; i++) snprintf(names[i + 1], sizeof(names[0]), "0x%02X  %s", (unsigned)i, vv_mode_name_in_view(o->kind, i));
         for (int i = 0; i < 10; i++) items[i] = names[i];
         int sel = (o->dmd == VRAM_VIEW_DMD_MACHINE) ? 0 : (o->dmd > 8 ? 8 : o->dmd) + 1;
-        if (vv_combo("##vv_mode", _("Mode: %s"), items, 10, &sel)) o->dmd = sel - 1;
+        if (!doc) {
+            if (vv_combo("##vv_mode", _("Mode: %s"), items, 10, &sel)) o->dmd = sel - 1;
+        } else {
+            /* obrázek má vlastní režim; převod z PNG jen do dokumentovaných grafických */
+            static const int k_png[6] = {0, 1, 2, 4, 5, 6};
+            static const int k_all[9] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+            const int *modes = png ? k_png : k_all;
+            const int n = png ? 6 : 9;
+            const char *doc_items[9];
+            sel = 0;
+            for (int i = 0; i < n; i++) {
+                doc_items[i] = names[modes[i] + 1];
+                if (modes[i] == (dmd > 8 ? 8 : dmd)) sel = i;
+            }
+            if (vv_combo("##vv_mode", _("Mode: %s"), doc_items, n, &sel)) vv_edit_set_mode(modes[sel]);
+        }
         ui_test_mark("vv.mode");
-        vv_tip(_("Display mode of the view. The machine does not change."));
+        vv_tip(!doc ? _("Display mode of the view. The machine does not change.")
+                    : (png ? _("Display mode the PNG picture is converted to.")
+                           : _("Display mode of the picture. The bytes of the planes do not change.")));
         vv_group_end(0);
+        if (png) {
+            vv_group_begin(6, x_end);
+            const char *colors[2] = {_("best for the picture"), _("palette below")};
+            int pick = vv_doc_info()->best_palette ? 0 : 1;
+            if (vv_combo("##vv_colors", _("Colors: %s"), colors, 2, &pick)) vv_doc_set_best_palette(pick == 0);
+            ui_test_mark("vv.colors");
+            vv_tip(_("How the PNG picture is converted: choose the colors by the picture, or use the nearest colors of the palette below the picture."));
+            vv_group_end(6);
+        }
 
         vv_group_begin(5, x_end);
-        const char *palettes[VRAM_VIEW_PAL_COUNT] = {_("as the machine"), _("Custom"), _("Identity"), "BASIC", _("Gray by code")};
+        const char *palettes[VRAM_VIEW_PAL_COUNT] = {doc ? _("of the picture") : _("as the machine"), _("Custom"), _("Identity"), "BASIC", _("Gray by code")};
         ImGui::BeginDisabled((dmd & 0x08) != 0);
         (void)vv_combo("##vv_palette", _("Palette: %s"), palettes, VRAM_VIEW_PAL_COUNT, &o->palette);
         ui_test_mark("vv.palette");
@@ -395,15 +450,17 @@ static void vv_toolbar_row2(const st_VRAM_VIEW_SNAP *snap)
                             : _("Palette of the view. Identity: color = code of the dot. BASIC: the default palette of BASIC 1Z-016."));
         vv_group_end(5);
 
-        vv_group_begin(1, x_end);
-        const char *scroll[2] = {_("as the machine"), _("off")};
-        ImGui::BeginDisabled((dmd & 0x08) != 0);
-        (void)vv_combo("##vv_scroll", _("Scroll: %s"), scroll, 2, &o->scroll);
-        ui_test_mark("vv.scroll");
-        ImGui::EndDisabled();
         const bool text = (dmd & 0x08) != 0;
-        vv_tip(text ? _("The MZ-700 text mode does not use it.") : _("HW scroll of the machine, or the VRAM from offset 0."));
-        vv_group_end(1);
+        if (!doc) { /* roviny obrázku leží bez scrollu */
+            vv_group_begin(1, x_end);
+            const char *scroll[2] = {_("as the machine"), _("off")};
+            ImGui::BeginDisabled(text);
+            (void)vv_combo("##vv_scroll", _("Scroll: %s"), scroll, 2, &o->scroll);
+            ui_test_mark("vv.scroll");
+            ImGui::EndDisabled();
+            vv_tip(text ? _("The MZ-700 text mode does not use it.") : _("HW scroll of the machine, or the VRAM from offset 0."));
+            vv_group_end(1);
+        }
 
         vv_group_begin(2, x_end);
         vv_label(_("Planes"));
@@ -412,14 +469,21 @@ static void vv_toolbar_row2(const st_VRAM_VIEW_SNAP *snap)
         for (int i = 0; i < 4; i++) on[i] = (o->plane_mask >> i) & 1;
         ImGui::BeginDisabled((dmd & 0x08) != 0);
         ImGui::SetNextItemWidth(ui_toggle_chips_fit_width(k_planes, 4));
-        if (ui_toggle_chips("##vv_planes", k_planes, on, 4)) {
+        const unsigned unused = text ? 0u : ~vram_pic_mode_planes(dmd) & 0x0Fu;
+        if (ui_toggle_chips_ex("##vv_planes", k_planes, on, 4, unused)) {
             o->plane_mask = 0;
             for (int i = 0; i < 4; i++) o->plane_mask |= on[i] ? 1 << i : 0;
         }
         ui_test_mark("vv.planes");
         ImGui::EndDisabled();
         vv_group_end(2);
-        vv_tip(text ? _("The MZ-700 text mode does not use it.") : _("Planes the picture is made of. A plane that is off reads as 0."));
+        char tip[512];
+        snprintf(tip, sizeof(tip), "%s%s%s",
+                 text ? _("The MZ-700 text mode does not use it.")
+                      : (doc ? _("Planes the picture is made of and that drawing writes. A plane that is off reads as 0 and does not change.")
+                             : _("Planes the picture is made of. A plane that is off reads as 0.")),
+                 unused ? "\n" : "", unused ? _("The display mode does not use the dimmed planes.") : "");
+        vv_tip(tip);
     } else if (o->kind == VRAM_VIEW_RAW) {
         vv_group_begin(3, x_end);
         (void)vv_combo("##vv_raw_plane", _("Plane: %s"), k_planes, 4, &o->raw_plane);
@@ -583,13 +647,22 @@ static int vv_notice_palette(const st_VRAM_VIEW_SNAP *snap, int dmd)
 }
 
 /**
- * @brief Pruh upozornění nad obrazem (nejvýš jeden).
+ * @brief Pruh upozornění nad obrazem (nejvýš jeden). Otevřený obrázek má přednost: okno neukazuje stroj.
  * @return Číslo pruhu (st_VRAM_VIEWER_TEST::notice).
  */
 static int vv_notice(const st_VRAM_VIEW_SNAP *snap)
 {
     const st_VRAM_VIEW_OPTS *o = &s_vv.opts.view;
     const int dmd = vram_view_dmd(snap, o);
+    if (vv_doc_open()) {
+        s_vv.single_since = -1.0;
+        /* při kreslení by pruh s další řadou lišty ubral obrazu zvětšení; obrázek hlásí rám, karta i stavový řádek */
+        if (vv_edit_active(o)) return 0;
+        char text[384];
+        snprintf(text, sizeof(text), _("Showing the picture %s, not the machine."), vv_doc_info()->name);
+        (void)ui_notice_bar("vv_notice", text, NULL, NULL);
+        return 7;
+    }
     if (!snap->has_exvram && (vram_view_planes_used(snap, o) & 0x0Cu)) {
         (void)ui_notice_bar("vv_notice", _("The VRAM extension is not installed: planes III and IV read as 0xFF."), NULL, NULL);
         return 1;
@@ -607,7 +680,8 @@ static int vv_notice(const st_VRAM_VIEW_SNAP *snap)
 }
 
 /**
- * @brief Zvětšení: pevné, nebo největší celé, se kterým se obraz vejde; nevejde-li se ani 1:1, poloviční,
+ * @brief Zvětšení: pevné, nebo největší, se kterým se obraz vejde a body dat mají celý počet bodů obrazovky
+ *        (celé, u dat šířky 320 i s krokem 0,5); nevejde-li se ani 1:1, poloviční,
  *        a když ani to ne, podle místa (nejméně VV_ZOOM_MIN).
  */
 static float vv_zoom(const st_VRAM_VIEW_LAYOUT *l, float avail_w, float avail_h)
@@ -617,6 +691,8 @@ static float vv_zoom(const st_VRAM_VIEW_LAYOUT *l, float avail_w, float avail_h)
     const float fy = avail_h / (float)(l->h * l->y_aspect);
     const float fit = fx < fy ? fx : fy, z = floorf(fit);
     if (z < 1.0f) return fit >= VV_ZOOM_HALF ? VV_ZOOM_HALF : ImMax(fit, VV_ZOOM_MIN);
+    /* bod režimu 320 x 200 je při 1x dvojnásobný, s krokem 0,5 má pořád celý počet bodů obrazovky */
+    if (l->tiles > 0 && l->tile[0].x_scale == 2 && z < (float)VV_FIT_MAX) return floorf(fit * 2.0f) * 0.5f;
     return z > (float)VV_FIT_MAX ? (float)VV_FIT_MAX : z;
 }
 
@@ -687,6 +763,7 @@ static void vv_move_sel(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT
 static void vv_key_freeze(void)
 {
     const ImGuiIO &io = ImGui::GetIO();
+    if (vv_doc_open()) return;
     if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput || ui_popup_was_open_last_frame()) return;
     if (io.KeyAlt || io.KeyCtrl || io.KeyShift || !ImGui::IsKeyPressed(ImGuiKey_F, false)) return;
     s_vv.frozen = !s_vv.frozen;
@@ -775,6 +852,29 @@ static void vv_draw_scroll(ImDrawList *dl, const st_VRAM_VIEW_SNAP *snap, const 
     }
 }
 
+/** @brief Leží paprsek v obrazu 640 x 200? */
+static bool vv_beam_in_picture(const st_VRAM_VIEW_SNAP *snap)
+{
+    return snap->beam_known && snap->beam_x >= 0 && snap->beam_x < 640 && snap->beam_y >= 0 && snap->beam_y < 200;
+}
+
+/** @brief Poloha paprsku při pauze: čára řádku a značka sloupce; jen v pohledu Screen stroje. */
+static void vv_draw_beam(ImDrawList *dl, const st_VRAM_VIEW_SNAP *snap, const ImVec4 &tr, float uy)
+{
+    if (s_vv.opts.view.kind != VRAM_VIEW_SCREEN || vv_doc_open() || !vv_beam_in_picture(snap)) return;
+    const float y = floorf(tr.y + ((float)snap->beam_y + 0.5f) * uy);
+    const float x = floorf(tr.x + ((float)snap->beam_x + 0.5f) * (tr.z - tr.x) / 640.0f);
+    const float d = ui_px(5.0f);
+    /* plné obdélníky: jednobodová čára by se vyhlazením mohla rozplynout */
+    dl->AddRectFilled(ImVec2(tr.x, y - 1.0f), ImVec2(tr.z, y + 2.0f), IM_COL32_BLACK);
+    dl->AddRectFilled(ImVec2(tr.x, y), ImVec2(tr.z, y + 1.0f), ui_col(UI_COL_GREEN_TEXT));
+    dl->AddCircleFilled(ImVec2(x, y), d + 1.0f, IM_COL32_BLACK);
+    dl->AddCircleFilled(ImVec2(x, y), d, ui_col(UI_COL_GREEN_TEXT));
+#ifdef MZTEST_HEADLESS
+    s_test.beam = ImVec2(x, y);
+#endif
+}
+
 /** @brief Zkopíruje hodnotu do schránky jako 0xNNNN a ohlásí to. */
 static void vv_copy(unsigned value)
 {
@@ -847,13 +947,17 @@ static void vv_canvas(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *
     s_vv.zoom = zoom;
     vv_update_image(snap, l);
 
+    const bool not_live = s_vv.frozen || vv_doc_open();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_col(UI_COL_CARD));
-    ImGui::PushStyleColor(ImGuiCol_Border, ui_col(s_vv.frozen ? UI_COL_AMBER : UI_COL_BORDER));
+    ImGui::PushStyleColor(ImGuiCol_Border, ui_col(not_live ? UI_COL_AMBER : UI_COL_BORDER));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, s_vv.frozen ? 2.0f : 1.0f); /* zmrazení: jantarově a tlustěji */
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, not_live ? 2.0f : 1.0f); /* zmrazení a obrázek: jantarově a tlustěji */
     const bool visible = ImGui::BeginChild("##vv_canvas", size, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(2);
+#ifdef MZTEST_HEADLESS
+    s_test.beam = ImVec2(-1.0f, -1.0f);
+#endif
     if (visible) {
         ImGuiWindow *win = ImGui::GetCurrentWindow();
         ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -867,7 +971,8 @@ static void vv_canvas(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *
         const ImVec2 e(map.o.x + isz.x, map.o.y + isz.y);
 
         ImGui::SetCursorScreenPos(map.o);
-        ImGui::InvisibleButton("##vv_hit", isz);
+        const bool edit = vv_edit_takes_mouse(&s_vv.opts.view);
+        ImGui::InvisibleButton("##vv_hit", isz, edit ? ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight : ImGuiButtonFlags_None);
         ui_test_mark("vv.canvas");
         const ImGuiID hit = ImGui::GetItemID();
         const bool hovered = ImGui::IsItemHovered() && ImGui::IsMousePosValid();
@@ -884,6 +989,7 @@ static void vv_canvas(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *
                 if (!vram_view_pixel(snap, &s_vv.opts.view, l, x, y, &px)) break;
                 s_vv.hover_x = x;
                 s_vv.hover_y = y;
+                if (edit) break; /* tlačítka patří nástroji */
                 menu = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
                 if (menu || (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))) {
                     s_vv.sel = true;
@@ -893,6 +999,9 @@ static void vv_canvas(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *
                 break;
             }
         }
+        const ImVec4 tr = vv_tile_rect(l, &map, 0);
+        const st_VV_EDIT_MAP em = {ImVec2(tr.x, tr.y), map.ux * (float)l->tile[0].x_scale, map.uy};
+        if (edit) vv_edit_mouse(&s_vv.opts.view, &em, hovered);
         vv_wheel(zoom, hovered, hit, &map, fixed);
         if (ImGui::GetFocusID() == hit && ImGui::IsWindowFocused()) {
             vv_keys(snap, l, hit);
@@ -924,7 +1033,9 @@ static void vv_canvas(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *
             }
             if (s_vv.opts.grid != VRAM_VIEWER_GRID_OFF) vv_draw_grid(dl, t, r, map.ux, map.uy);
             vv_draw_scroll(dl, snap, t, r, map.uy);
+            vv_draw_beam(dl, snap, r, map.uy);
         }
+        if (vv_edit_active(&s_vv.opts.view)) vv_edit_draw(dl, &em);
         const bool have_sel = s_vv.sel && vram_view_pixel(snap, &s_vv.opts.view, l, s_vv.sel_x, s_vv.sel_y, &px);
         if (have_sel) {
             const st_VRAM_VIEW_TILE *t = &l->tile[px.tile];
@@ -1019,7 +1130,7 @@ static void vv_plane_list(unsigned mask, char *buf, size_t size)
         if (mask & (1u << i)) n += (size_t)snprintf(buf + n, size - n, "%s%s", n ? ", " : "", k_planes[i]);
 }
 
-/** @brief Karta MACHINE: režim, paleta, border, scroll a formáty WF a RF stroje. */
+/** @brief Karta MACHINE: režim, paleta, border, scroll, formáty WF a RF a poloha paprsku. */
 static void vv_card_machine(const st_VRAM_VIEW_SNAP *snap)
 {
     if (vv_card_begin("##vv_card_machine", _("Machine state")) && ui_kv_table_begin("vv_machine")) {
@@ -1062,6 +1173,43 @@ static void vv_card_machine(const st_VRAM_VIEW_SNAP *snap)
         vv_plane_list(snap->rf_plane, planes, sizeof(planes));
         snprintf(buf, sizeof(buf), "%s  %s  (%s)", snap->rf_search ? _("search") : _("plane"), planes, bank);
         ui_kv_text(buf, false, NULL, 0);
+        ui_kv_row(_("Beam"));
+        vv_tip(_("Where the machine draws right now: row and dot of the 640 x 200 picture. Shown while the emulation is paused; the green line marks it "
+                 "in the Screen view."));
+        if (!snap->beam_known) snprintf(buf, sizeof(buf), "-");
+        else if (vv_beam_in_picture(snap)) snprintf(buf, sizeof(buf), "y %d  x %d", snap->beam_y, snap->beam_x);
+        else snprintf(buf, sizeof(buf), "%s", _("outside the picture"));
+        ui_kv_text(buf, !vv_beam_in_picture(snap), NULL, 0);
+        ui_kv_table_end();
+    }
+    vv_card_end();
+}
+
+/** @brief Karta PICTURE otevřeného obrázku místo karty stroje: soubor, režim, roviny, zdroj a shoda barev. */
+static void vv_card_picture(const st_VRAM_VIEW_SNAP *snap)
+{
+    const st_VV_DOC_INFO *d = vv_doc_info();
+    if (vv_card_begin("##vv_card_picture", _("Picture")) && ui_kv_table_begin("vv_picture")) {
+        char buf[96];
+        ui_kv_row(_("File"));
+        ui_kv_text(d->name, false, NULL, 0);
+        vv_tip(d->name);
+        ui_kv_row("DMD");
+        snprintf(buf, sizeof(buf), "0x%02X  %s", (unsigned)snap->dmd, vv_mode_name(snap->dmd));
+        ui_kv_text(buf, false, NULL, 0);
+        ui_kv_row(_("Planes"));
+        vv_plane_list(d->plane_mask, buf, sizeof(buf));
+        ui_kv_text(buf, false, NULL, 0);
+        if (d->png) {
+            ui_kv_row("PNG");
+            snprintf(buf, sizeof(buf), "%d x %d", d->src_w, d->src_h);
+            ui_kv_text(buf, false, NULL, 0);
+            ui_kv_row(_("Colors"));
+            ui_kv_text(d->exact ? _("exact") : _("nearest"), false, NULL, 0);
+            vv_tip(d->exact ? _("The conversion did not change any color.") : _("Some colors were replaced by the nearest color of the machine."));
+        }
+        ui_kv_row(_("Changes"));
+        ui_kv_text(d->dirty ? _("not saved") : C_("changes of the picture", "none"), !d->dirty, NULL, 0);
         ui_kv_table_end();
     }
     vv_card_end();
@@ -1139,7 +1287,7 @@ typedef struct st_VV_STRIP {
     float items_w;  /**< čtyři položky s mezerami */
     float combo_w;  /**< PALGRP: popisek a nabídka */
     float border_w; /**< popisek a políčko borderu */
-    float button_w; /**< tlačítka Read a Write */
+    float button_w; /**< tlačítko Read a u stroje i Write */
     float sep_w;    /**< oddělovač s mezerami */
     int rows;       /**< 1, nebo 2, když se všechno na šířku nevejde */
     float h;        /**< výška pruhu */
@@ -1162,7 +1310,8 @@ static void vv_strip_measure(float w, st_VV_STRIP *m)
     m->items_w = 4.0f * m->item_w + 3.0f * gap;
     m->combo_w = ceilf(ImGui::CalcTextSize("PALGRP").x) + row + ui_combo_fit_width(k_palgrp, 4);
     m->border_w = ceilf(ImGui::CalcTextSize(_("Border")).x) + row + m->item_w + ui_px(VV_DOT);
-    m->button_w = ui_button_icon_fit_width(_L("Read##vv_pal_read"), NULL) + row + ui_button_icon_fit_width(_L("Write##vv_pal_write"), NULL);
+    m->button_w = ui_button_icon_fit_width(_L("Read##vv_pal_read"), NULL)
+                  + (vv_doc_open() ? 0.0f : row + ui_button_icon_fit_width(_L("Write##vv_pal_write"), NULL));
     m->sep_w = 2.0f * row + 1.0f;
     const float one = m->items_w + m->combo_w + m->border_w + m->button_w + 3.0f * m->sep_w;
     m->rows = one + 2.0f * ui_px(VV_STRIP_PAD_X) + 2.0f <= w ? 1 : 2;
@@ -1178,17 +1327,41 @@ static void vv_entry_codes(int dmd, int palgrp, int entry, char *buf, size_t siz
 }
 
 /**
- * @brief Převezme zobrazenou paletu do vlastní a přepne na ni; je-li vlastní už zvolená, nic nedělá.
+ * @brief Před změnou zobrazené palety: převezme ji do vlastní a přepne na ni; je-li vlastní už zvolená, nic nedělá.
+ *
+ * S otevřeným obrázkem jen přepne na paletu obrázku; barvy mu zapíše až volající, aby vznikl jeden krok undo.
+ *
  * @param pal Zobrazená paleta.
  */
 static void vv_customize(const st_VRAM_SIM_PALETTE *pal)
 {
     st_VRAM_VIEW_OPTS *o = &s_vv.opts.view;
+    if (vv_doc_open()) {
+        if (o->palette == VRAM_VIEW_PAL_MACHINE) return;
+        o->palette = VRAM_VIEW_PAL_MACHINE;
+        vv_message(_("The picture took over the colors shown."), UI_STATUS_IDLE);
+        return;
+    }
     if (o->palette == VRAM_VIEW_PAL_CUSTOM) return;
     for (int i = 0; i < 4; i++) o->custom_plt[i] = pal->plt[i];
     o->custom_palgrp = pal->palgrp;
     o->palette = VRAM_VIEW_PAL_CUSTOM;
     vv_message(_("Custom palette started from the colors shown."), UI_STATUS_IDLE);
+}
+
+/**
+ * @brief Nastaví barvu položky palety, kterou okno právě upravuje: vlastní paleta, nebo paleta obrázku.
+ * @param pal   Zobrazená paleta. @param entry Položka 0..3. @param igrb Barva 0..15.
+ */
+static void vv_set_entry(const st_VRAM_SIM_PALETTE *pal, int entry, int igrb)
+{
+    if (!vv_doc_open()) {
+        s_vv.opts.view.custom_plt[entry] = igrb;
+        return;
+    }
+    st_VRAM_SIM_PALETTE p = *pal;
+    p.plt[entry] = (uint8_t)igrb;
+    vv_doc_set_palette(&p);
 }
 
 /** @brief Tečka "liší se od stroje". */
@@ -1300,11 +1473,13 @@ static void vv_picker(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_SIM_PALETTE *
         ui_test_mark(k_marks[c]);
 #endif
         if (!pressed) continue;
-        if (is_border) {
+        if (is_border && vv_doc_open()) {
+            vv_doc_set_border(c);
+        } else if (is_border) {
             s_vv.opts.border = c == s_vv.live.border ? -1 : c;
         } else {
             vv_customize(pal);
-            s_vv.opts.view.custom_plt[s_vv.pick & 3] = c;
+            vv_set_entry(pal, s_vv.pick & 3, c);
         }
         ImGui::CloseCurrentPopup();
     }
@@ -1312,20 +1487,26 @@ static void vv_picker(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_SIM_PALETTE *
     ImGui::EndPopup();
 }
 
-/** @brief Tlačítko Read: paleta stroje do vlastní palety. */
+/** @brief Tlačítko Read: paleta stroje do vlastní palety, s otevřeným obrázkem do jeho palety. */
 static void vv_read_machine(void)
 {
     st_VRAM_VIEW_OPTS *o = &s_vv.opts.view;
+    if (vv_doc_open()) {
+        vv_doc_set_palette(&s_vv.live.palette);
+        o->palette = VRAM_VIEW_PAL_MACHINE;
+        vv_message(_("Palette of the machine copied to the picture."), UI_STATUS_IDLE);
+        return;
+    }
     for (int i = 0; i < 4; i++) o->custom_plt[i] = s_vv.live.palette.plt[i];
     o->custom_palgrp = s_vv.live.palette.palgrp;
     o->palette = VRAM_VIEW_PAL_CUSTOM;
     vv_message(_("Palette of the machine copied to Custom."), UI_STATUS_IDLE);
 }
 
-/** @brief Tlačítko Write: odlišné hodnoty do stroje; výsledek řekne stavový řádek. */
-static void vv_write_machine(const st_VRAM_SIM_PALETTE *pal, int dmd)
+/** @brief Tlačítko Write: odlišné hodnoty do stroje (@p border -1 = nezapisovat); výsledek řekne stavový řádek. */
+static void vv_write_machine(const st_VRAM_SIM_PALETTE *pal, int dmd, int border)
 {
-    const en_VRAM_VIEWER_WRITE res = vram_viewer_window_write_palette(pal, dmd, s_vv.opts.border);
+    const en_VRAM_VIEWER_WRITE res = vram_viewer_window_write_palette(pal, dmd, border);
     if (res == VRAM_VIEWER_WRITE_OK) s_vv.opts.border = -1;
     vv_write_message(res, _("Written to the machine."));
     vram_viewer_window_read_regs(&s_vv.live);
@@ -1335,7 +1516,8 @@ static void vv_write_machine(const st_VRAM_SIM_PALETTE *pal, int dmd)
  * @brief Pruh palety pod obrazem: PLT0 až PLT3, PALGRP, border, Read a Write.
  *
  * Kreslí se v pohledech Screen a Frames vždy ve stejné výšce; v textu MZ-700 je paleta zakázaná.
- * Rozdíly (tečky) se počítají proti současným registrům stroje i při zmrazeném pohledu.
+ * Rozdíly (tečky) se počítají proti současným registrům stroje i při zmrazeném pohledu. S otevřeným obrázkem
+ * pruh upravuje jeho paletu a border.
  */
 static void vv_strip(const st_VRAM_VIEW_SNAP *snap, const st_VV_STRIP *m, float w)
 {
@@ -1343,14 +1525,16 @@ static void vv_strip(const st_VRAM_VIEW_SNAP *snap, const st_VV_STRIP *m, float 
     const int dmd = vram_view_dmd(snap, o);
     const bool text = (dmd & 0x08) != 0;
     const bool gray = o->palette == VRAM_VIEW_PAL_GRAY;
-    const bool own = !text && !gray && o->palette != VRAM_VIEW_PAL_MACHINE; /* paleta, která jde zapsat */
+    const bool doc = vv_doc_open();
+    const bool own = !text && !gray && (doc || o->palette != VRAM_VIEW_PAL_MACHINE); /* paleta, která jde zapsat */
     const bool live_text = (s_vv.live.dmd & 0x08) != 0;
     st_VRAM_SIM_PALETTE pal = snap->palette;
     if (!text) vram_view_palette(snap, o, dmd, &pal);
     const unsigned used = text ? 0u : vram_view_palette_used(dmd, pal.palgrp);
     const unsigned diff = own ? vram_view_palette_diff(&pal, dmd, &s_vv.live.palette, s_vv.live.dmd) : 0u;
-    const int border = s_vv.opts.border >= 0 ? s_vv.opts.border : (s_vv.frozen ? snap->border : s_vv.live.border);
-    const bool border_diff = s_vv.opts.border >= 0 && s_vv.opts.border != s_vv.live.border;
+    const int border_want = doc ? snap->border : s_vv.opts.border; /* border k zápisu, -1 = žádný */
+    const int border = border_want >= 0 ? border_want : (s_vv.frozen ? snap->border : s_vv.live.border);
+    const bool border_diff = border_want >= 0 && border_want != s_vv.live.border;
 #ifdef MZTEST_HEADLESS
     s_test.strip_rows = m->rows;
     s_test.pal_diff = diff;
@@ -1410,7 +1594,13 @@ static void vv_strip(const st_VRAM_VIEW_SNAP *snap, const st_VV_STRIP *m, float 
     ImGui::BeginDisabled(!group_on);
     if (vv_combo("##vv_palgrp", "%s", k_palgrp, 4, &grp)) {
         vv_customize(&pal);
-        o->custom_palgrp = grp;
+        if (doc) {
+            st_VRAM_SIM_PALETTE p = pal;
+            p.palgrp = (uint8_t)grp;
+            vv_doc_set_palette(&p);
+        } else {
+            o->custom_palgrp = grp;
+        }
     }
     ui_test_mark("vv.palgrp");
     ImGui::EndDisabled();
@@ -1432,7 +1622,8 @@ static void vv_strip(const st_VRAM_VIEW_SNAP *snap, const st_VV_STRIP *m, float 
     pick |= vv_strip_item(VV_PICK_BORDER, m, vv_color(snap, border), "", bv, border_diff);
     ui_test_mark("vv.border");
     {
-        const int n = snprintf(tip, sizeof(tip), "%s", _("Border of the machine. The view does not draw it; Write sends the chosen color to the machine."));
+        const int n = snprintf(tip, sizeof(tip), "%s", doc ? _("Border of the picture. The view does not draw it.")
+                                                                  : _("Border of the machine. The view does not draw it; Write sends the chosen color to the machine."));
         if (border_diff && n > 0 && (size_t)n < sizeof(tip) - 1)
             snprintf(tip + n, sizeof(tip) - (size_t)n, "\n%s: 0x%X", _("Differs from the machine"), (unsigned)s_vv.live.border);
         vv_tip(tip);
@@ -1445,23 +1636,28 @@ static void vv_strip(const st_VRAM_VIEW_SNAP *snap, const st_VV_STRIP *m, float 
     const bool read = ui_button(_L("Read##vv_pal_read"), UI_BUTTON_DEFAULT);
     ui_test_mark("vv.read");
     ImGui::EndDisabled();
-    vv_tip(text ? _("The MZ-700 text mode does not use it.") : _("Copy the palette of the machine to Custom."));
-    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
-    const bool can_write = diff != 0 || border_diff;
-    ImGui::BeginDisabled(!can_write);
-    const bool write = ui_button(_L("Write##vv_pal_write"), UI_BUTTON_PRIMARY);
-    ui_test_mark("vv.write");
-    ImGui::EndDisabled();
-    if (can_write) vv_tip(_("Write the values marked with a dot to the machine, as the program would (ports 0xF0 and 0x06CF). There is no undo."));
-    else if (own && live_text) vv_tip(_("The machine is in the MZ-700 mode. Leaving it overwrites the palette registers, so the palette cannot be written now."));
-    else if (gray && !text) vv_tip(_("Shades of gray are not colors of the machine."));
-    else if (!text && !own) vv_tip(_("The view already uses the palette of the machine."));
-    else vv_tip(_("Nothing differs from the machine."));
+    vv_tip(text ? _("The MZ-700 text mode does not use it.")
+                : (doc ? _("Copy the palette of the machine to the picture.") : _("Copy the palette of the machine to Custom.")));
+    /* obrázek zapisuje jen Write to machine..., které se nejdřív zeptá */
+    const bool can_write = !doc && (diff != 0 || border_diff);
+    bool write = false;
+    if (!doc) {
+        ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+        ImGui::BeginDisabled(!can_write);
+        write = ui_button(_L("Write##vv_pal_write"), UI_BUTTON_PRIMARY);
+        ui_test_mark("vv.write");
+        ImGui::EndDisabled();
+        if (can_write) vv_tip(_("Write the values marked with a dot to the machine, as the program would (ports 0xF0 and 0x06CF). There is no undo."));
+        else if (own && live_text) vv_tip(_("The machine is in the MZ-700 mode. Leaving it overwrites the palette registers, so the palette cannot be written now."));
+        else if (gray && !text) vv_tip(_("Shades of gray are not colors of the machine."));
+        else if (!text && !own) vv_tip(_("The view already uses the palette of the machine."));
+        else vv_tip(_("Nothing differs from the machine."));
+    }
 
     if (pick) ImGui::OpenPopup("##vv_picker");
     vv_picker(snap, &pal, dmd & 7, border);
     if (read) vv_read_machine();
-    if (write) vv_write_machine(own ? &pal : NULL, dmd);
+    if (write) vv_write_machine(own ? &pal : NULL, dmd, border_want);
     ImGui::EndChild();
 }
 
@@ -1484,6 +1680,7 @@ static void vv_empty(ImVec2 size)
 static void vv_statusline(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYOUT *l, const st_VRAM_VIEW_PIXEL *px)
 {
     char left[288], mid[128];
+    const bool doc = vv_doc_open();
     mid[0] = 0;
     const bool msg = s_vv.msg[0] && ImGui::GetTime() < s_vv.msg_until;
     /* rozměr v bodech dat (jedna rovina nebo rámec); režim je na liště */
@@ -1491,14 +1688,14 @@ static void vv_statusline(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYO
     else if (msg) snprintf(left, sizeof(left), "%s", s_vv.msg);
     else snprintf(left, sizeof(left), "%d x %d    %.2gx", l->tile[0].w, l->tile[0].h, (double)s_vv.zoom);
     /* stavový řádek nakreslí levý text; prostřední se vynechá, když by se s ním nebo s pravým překryl */
-    ui_statusline_tone(left, !snap->valid ? UI_STATUS_ERROR : (msg ? s_vv.msg_tone : UI_STATUS_IDLE), s_vv.frozen ? _("Frozen") : _("Live"));
+    ui_statusline_tone(left, !snap->valid ? UI_STATUS_ERROR : (msg ? s_vv.msg_tone : UI_STATUS_IDLE), doc ? _("Picture") : (s_vv.frozen ? _("Frozen") : _("Live")));
     const ImVec4 rr = ui_statusline_right_rect();
     if (rr.z > rr.x) {
         const float d = ui_px(8.0f);
         ui_led_draw(ImGui::GetWindowDrawList(), ImVec2(rr.x - ui_px(6.0f) - d, floorf((rr.y + rr.w - d) * 0.5f)), d,
-                    s_vv.frozen ? UI_STATUS_WARN : UI_STATUS_OK);
+                    doc || s_vv.frozen ? UI_STATUS_WARN : UI_STATUS_OK);
         if (px) snprintf(mid, sizeof(mid), "x %d  y %d  %s:0x%04X", px->x, px->y, k_planes[px->byte[0].plane], (unsigned)px->byte[0].offset);
-        else if (snap->valid) snprintf(mid, sizeof(mid), "%s", _("Point at the picture, or click to select a pixel."));
+        else if (snap->valid) snprintf(mid, sizeof(mid), "%s", vv_edit_active(&s_vv.opts.view) ? vv_edit_hint() : _("Point at the picture, or click to select a pixel."));
         if (mid[0]) {
             ImGui::PushFont(NULL, UI_FONT_SMALL);
             const ImVec2 ts = ImGui::CalcTextSize(mid);
@@ -1516,10 +1713,22 @@ static void vv_statusline(const st_VRAM_VIEW_SNAP *snap, const st_VRAM_VIEW_LAYO
 #endif
 }
 
-extern "C" void vram_viewer_view_render(const st_VRAM_VIEW_SNAP *snap, bool *p_open)
+void vv_doc_shown(void)
+{
+    vram_view_follow_machine(&s_vv.opts.view);
+    s_vv.opts.view.kind = VRAM_VIEW_SCREEN;
+    s_vv.opts.border = -1;
+    s_vv.frozen = false;
+    s_vv.sel = false;
+    vv_edit_reset();
+}
+
+extern "C" void vram_viewer_view_render(const st_VRAM_VIEW_SNAP *live, bool *p_open)
 {
     vv_init_once();
     if (vv_closed_since_last_draw()) vram_viewer_view_release();
+    if (!vv_edit_takes_mouse(&s_vv.opts.view)) vv_edit_finish();
+    const st_VRAM_VIEW_SNAP *snap = vv_doc_snap(live); /* otevřený obrázek místo stroje */
     s_vv.drawn = true;
     s_vv.last_frame = ImGui::GetFrameCount();
     vv_sanitize();
@@ -1551,7 +1760,10 @@ extern "C" void vram_viewer_view_render(const st_VRAM_VIEW_SNAP *snap, bool *p_o
     if (ui_window_begin(&spec, p_open)) {
         const bool do_close = ui_window_escape_pressed();
         vv_toolbar_row1(snap);
+        snap = vv_doc_snap(live); /* tlačítka mohla obrázek otevřít nebo zavřít */
         vv_toolbar_row2(snap);
+        if (vv_edit_active(&s_vv.opts.view)) vv_edit_toolbar(snap, &s_vv.opts.view);
+        if (vv_doc_open()) vv_edit_keys(&s_vv.opts.view);
         vv_key_freeze();
         vv_sanitize(); /* volby se mohly na liště změnit */
 
@@ -1585,10 +1797,12 @@ extern "C" void vram_viewer_view_render(const st_VRAM_VIEW_SNAP *snap, bool *p_o
         if (ImGui::BeginChild("##vv_right", ImVec2(right_w, body_h), ImGuiChildFlags_None, 0) && snap->valid) {
             /* bez bodu určí řádky karty bod 0, 0; na něm data leží vždy */
             if (have_px || vram_view_pixel(snap, &s_vv.opts.view, &l, 0, 0, &px)) vv_card_pixel(snap, &l, &px, !have_px);
-            vv_card_machine(snap);
+            if (vv_doc_open()) vv_card_picture(snap);
+            else vv_card_machine(snap);
         }
         ImGui::EndChild();
         vv_files_dialogs(snap, &s_vv.opts.view, &l, s_img);
+        if (snap->valid) snap = vv_doc_snap(live);
         vv_statusline(snap, &l, have_px ? &px : NULL);
         if (do_close) *p_open = false;
     }
@@ -1638,6 +1852,7 @@ extern "C" void vram_viewer_view_release(void)
     s_vv.drawn = false;
     s_vv.opts.border = -1;
     s_vv.msg[0] = 0;
+    vv_edit_finish();
     vv_files_reset();
     s_vv.single_since = -1.0;
     vram_view_follow_machine(&s_vv.opts.view);
@@ -1659,6 +1874,9 @@ extern "C" void vram_viewer_view_test_reset(void)
     memset(&s_vv, 0, sizeof(s_vv));
     memset(&s_test, 0, sizeof(s_test));
     vv_files_reset();
+    vv_edit_reset();
+    vv_edit_test_reset();
+    vv_doc_close();
     vv_init_once();
 }
 #endif

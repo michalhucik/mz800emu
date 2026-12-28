@@ -9,8 +9,8 @@
  * Funkce existují ve všech binárkách; mimo MZ-800 a v sestavě bez debuggeru mají prázdná těla.
  * Lepidlo (`vram_viewer_window.cpp`) jednou za snímek UI naplní snímek stavu stroje
  * (@ref st_VRAM_VIEW_SNAP) a předá ho tělu okna (`vram_viewer_view.cpp`). Stroj mění jen
- * vram_viewer_window_write_palette() (paleta a border na tlačítko Write) a vram_viewer_window_write_planes()
- * (načtení rovin ze souboru).
+ * vram_viewer_window_write_palette() (paleta a border), vram_viewer_window_write_planes() (roviny ze
+ * souboru nebo z otevřeného obrázku) a vram_viewer_window_write_mode() (režim otevřeného obrázku).
  *
  * Viditelnost okna drží `g_gui->showVramViewerWindow`; neukládá se. Volby okna se ukládají do
  * INI sekce [VRAM_VIEWER_UI]; přepsání hodnot stroje (režim, scroll, roviny) se neukládá.
@@ -89,6 +89,20 @@ void vram_viewer_window_read_regs(st_VRAM_VIEWER_REGS *regs);
  * @pre UI vlákno, bez device_state_lock(). Čeká na vlákno emulace.
  */
 en_VRAM_VIEWER_WRITE vram_viewer_window_write_palette(const st_VRAM_SIM_PALETTE *pal, int dmd, int border);
+
+/** @brief Otevře okno Events (nebo ho přenese dopředu), kde jsou zápisy do registrů po řádcích rastru. */
+void vram_viewer_window_show_events(void);
+
+/**
+ * @brief Přepne režim zobrazení stroje zápisem na port 0CEh, jako by ho zapsal program.
+ *
+ * Shodný režim se nezapisuje. Po zápisu se vyžádá překreslení obrazu stroje.
+ *
+ * @param dmd Režim DMD 0..15.
+ * @return Výsledek; VRAM_VIEWER_WRITE_FAILED i tehdy, když stroj režim po zápisu nemá.
+ * @pre UI vlákno, bez device_state_lock(). Čeká na vlákno emulace.
+ */
+en_VRAM_VIEWER_WRITE vram_viewer_window_write_mode(int dmd);
 
 /** @brief Je ve stroji právě osazené rozšíření VRAM (i když je pohled zmrazený)? */
 bool vram_viewer_window_live_exvram(void);

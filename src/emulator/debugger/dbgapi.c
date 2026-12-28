@@ -11168,10 +11168,17 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->out_count = -1;
             p->out_failed_item = -1;
             if ( !p->items || p->count == 0 || p->count > DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS ) break;
-            if ( p->layout_gen != 0 && p->layout_gen != dbgapi_regions_layout_gen ( ) )
+            /* Generace se zvýší až s novým výčtem. Po změně sestavy HW, kterou
+             * zatím nikdo nevyčetl, by stará generace prošla a položky by pak
+             * odmítl až zápis; volající by se nedozvěděl, že má pokus opakovat. */
+            if ( p->layout_gen != 0 )
             {
-                p->out_count = DBGAPI_REGIONS_ERR_STALE;
-                break;
+                dbgapi_regions_refresh ( );
+                if ( p->layout_gen != dbgapi_regions_layout_gen ( ) )
+                {
+                    p->out_count = DBGAPI_REGIONS_ERR_STALE;
+                    break;
+                };
             };
             uint64_t total = 0;
             bool valid = true;

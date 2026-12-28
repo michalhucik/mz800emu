@@ -97,6 +97,9 @@ typedef struct st_VRAM_VIEW_SNAP {
     uint8_t wfrf_vbank;                        /**< rámec přístupu CPU: 0 = A, 1 = B */
     uint16_t text_row_off[25];                 /**< offset první buňky řádků textu režimu MZ-700 (0 až 3FFh) */
     uint32_t color_rgb[16];                    /**< barvy displeje 0xRRGGBB podle IGRB */
+    uint8_t beam_known;                        /**< 1 = `beam_x` a `beam_y` platí; plní jen okno a jen při pauze emulace */
+    int beam_x;                                /**< sloupec paprsku od levého okraje obrazu v bodech režimu 640; mimo 0 až 639 border nebo zatemnění */
+    int beam_y;                                /**< řádek paprsku od horního okraje obrazu; mimo 0 až 199 border nebo zatemnění */
 } st_VRAM_VIEW_SNAP;
 
 /**

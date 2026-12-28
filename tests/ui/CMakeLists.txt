@@ -1043,6 +1043,7 @@ mz_add_test(ui-cg-window
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
@@ -1072,6 +1073,8 @@ mz_add_test(ui-vram-viewer
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
@@ -1110,6 +1113,7 @@ mz_add_test(ui-cg-edit
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
@@ -1148,6 +1152,7 @@ mz_add_test(ui-cg-files
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
@@ -1186,6 +1191,7 @@ mz_add_test(ui-cg-rom
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
@@ -1222,6 +1228,7 @@ mz_add_test(ui-cg-screen
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
@@ -1258,6 +1265,7 @@ mz_add_test(ui-cg-mcp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_text.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp

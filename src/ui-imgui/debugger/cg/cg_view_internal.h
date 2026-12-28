@@ -157,7 +157,7 @@ typedef struct st_CG_VIEW_UI {
     bool char_edit;                     /**< pole Character se právě upravuje (skok až po dokončení úpravy) */
     unsigned char_field_val;            /**< rozepsaná hodnota pole Character */
     bool width_custom;                  /**< volba šířky Custom (ukáže krokovač 4 až 64) */
-    float group_w[16];                  /**< naměřené šířky skupin řady 2 lišty z minulého snímku (zalamování; index = skupina) */
+    float group_w[17];                  /**< naměřené šířky skupin řady 2 lišty z minulého snímku (zalamování; index = skupina) */
     bool export_req;                    /**< otevřít dialog Export při příštím kreslení */
     bool export_open;                   /**< dialog Export je otevřený */
     int exp_format;                     /**< formát exportu (en_CV_EXPORT_FORMAT), výchozí PNG (neukládá se) */
@@ -616,6 +616,16 @@ void cv_wheel_zoom(int zoom, bool hovered, ImGuiID hit_id, ImVec2 origin, float 
 const st_CG_SOURCE_INFO *cv_source(const st_CG_SNAPSHOT *snap);
 
 /**
+ * @brief Nabídka barvy stroje: políčko barvy a jméno.
+ * @param id    ID prvku.
+ * @param fmt   Přeložený formát náhledu s jedním %s.
+ * @param snap  Snímek (tabulka barev).
+ * @param value Barva 0 až 7.
+ * @return true = barva se změnila.
+ */
+bool cv_color_combo(const char *id, const char *fmt, const st_CG_SNAPSHOT *snap, int *value);
+
+/**
  * @brief Ukáže zprávu ve stavovém řádku na @ref CG_STATUS_FRAMES snímků (místo počtů).
  * @param text Přeložený text; NULL = prázdná zpráva.
  * @param tone Tón (barva) zprávy.
@@ -681,12 +691,21 @@ int cv_edit_blocked_for(const st_CG_SNAPSHOT *snap, int source);
 const char *cv_edit_blocked_text(int reason);
 
 /**
+ * @brief Ohlásí neúspěšný zápis do stroje ve stavovém řádku podle důvodu z lepidla (cg_window_write_error()).
+ *
+ * V minulosti historie kroku zpět řekne, co udělat, při odmítnutí záznamem vstupů v pauze mezi
+ * hranicemi snímků také (obojí tónem varování); jinak obecná chyba.
+ */
+void cv_edit_write_failed(void);
+
+/**
  * @brief Klávesy editace: Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Delete (a další podle pohledu).
  *
  * Platí, když má fokus okno (kořen i vnořená okna), žádný prvek není aktivní, nad oknem nebyl
  * v minulém snímku popup a neprobíhá tah; klávesy s Alt nevyřizuje. Vyřízenou klávesu zamkne
  * (ui_window_key_consume()), takže ji nedostanou globální zkratky ani stroj. V pohledu Screen
- * vyřizuje jen undo a redo (výběr archu tam není vidět).
+ * vyřizuje jen undo a redo (výběr archu tam není vidět): znaků, při zapnutých úpravách textu
+ * obrazovky jejich vlastní (cv_text_undo()).
  *
  * @param snap Snímek.
  * @param s    Rozvržení zobrazeného zdroje; NULL = zdroj nemá znaky (jen undo / redo).
@@ -1100,6 +1119,20 @@ void cv_screen_cursor(unsigned *col, unsigned *row);
 void cv_screen_set_cursor(unsigned col, unsigned row);
 
 /**
+ * @brief Kreslí se mapa obrazovky (text na obrazovce je a jeho generátor je k dispozici)?
+ * @param snap Snímek.
+ */
+bool cv_screen_has_map(const st_CG_SNAPSHOT *snap);
+
+/**
+ * @brief Kurzor na buňku a výběr jejího znaku v archu; když ho zdroj nemá, stavový řádek to řekne.
+ * @param snap Snímek s mapou.
+ * @param col  Sloupec 0 až 39.
+ * @param row  Řádek 0 až 24.
+ */
+void cv_screen_pick(const st_CG_SNAPSHOT *snap, unsigned col, unsigned row);
+
+/**
  * @brief Uvolní texturu mapy obrazovky (v testech jen stav) a zneplatní její otisk.
  * @pre UI vlákno s platným kontextem GL.
  */
@@ -1165,6 +1198,68 @@ int cv_screen_char_use(const st_CG_SNAPSHOT *snap, const st_CG_SHEET *s, unsigne
  * @param[out] src Zdroj (ukazatele do snímku; platí, dokud snímek žije). Nesmí být NULL.
  */
 void cv_scr_src(const st_CG_SNAPSHOT *snap, st_CG_SCREEN_SRC *src);
+
+/* ----------------------------------------------------------------
+ * Úpravy textu obrazovky (cg_view_text.cpp)
+ * ---------------------------------------------------------------- */
+
+/** @brief Jsou úpravy textu obrazovky zapnuté? */
+bool cv_text_on(void);
+
+/** @brief Probíhá tah úprav textu? Esc pak okno nezavírá. */
+bool cv_text_busy(void);
+
+/** @brief Tlačítko Edit text lišty pohledu Screen. */
+void cv_text_toggle_button(void);
+
+/**
+ * @brief Řada 3 lišty: nástroje, znak a barvy, které se píšou, undo a redo.
+ * @param snap Snímek.
+ */
+void cv_text_toolbar(const st_CG_SNAPSHOT *snap);
+
+/**
+ * @brief Obsluha myši nad mapou při zapnutých úpravách; volá se v každém snímku, kdy se mapa kreslí.
+ * @param snap    Snímek s mapou.
+ * @param col     Sloupec pod myší oříznutý do mapy.
+ * @param row     Řádek pod myší oříznutý do mapy.
+ * @param hovered Myš je nad mapou.
+ */
+void cv_text_mouse(const st_CG_SNAPSHOT *snap, unsigned col, unsigned row, bool hovered);
+
+/**
+ * @brief Nakreslí obrys taženého obdélníku.
+ * @param dl   Kreslicí seznam mapy.
+ * @param o    Levý horní roh mapy.
+ * @param cell Strana buňky v bodech obrazovky.
+ */
+void cv_text_draw(ImDrawList *dl, ImVec2 o, float cell);
+
+/**
+ * @brief Psaní z klávesnice na kurzor (znaky, Backspace, Delete, Enter); jen při fokusu mapy. Při tahu myší nepíše.
+ * @param snap Snímek s mapou.
+ * @post Písmena, číslice, mezerník, Enter, Backspace a Delete jsou v tomto snímku zamčené pro zkratky.
+ */
+void cv_text_keys(const st_CG_SNAPSHOT *snap);
+
+/**
+ * @brief Vrátí (nebo zopakuje) poslední krok úprav textu; přepsání buněk programem ohlásí stavový řádek.
+ *
+ * Při zmrazení a bez textu na obrazovce (režim MZ-800) nezapíše nic, krok zůstane a stavový řádek řekne důvod.
+ *
+ * @param snap Snímek.
+ * @param redo true = zopakovat.
+ */
+void cv_text_undo(const st_CG_SNAPSHOT *snap, bool redo);
+
+/** @brief Ukončí tah (tužka uloží krok undo, obdélník se zahodí); bez tahu nedělá nic. */
+void cv_text_finish(void);
+
+/** @brief Konec snímku okna: když se mapa v tomto snímku nekreslila, ukončí tah. */
+void cv_text_flush(void);
+
+/** @brief Výchozí stav úprav textu včetně zahození undo. */
+void cv_text_reset(void);
 
 /**
  * @brief Karta CELL pohledu Screen: buňka, adresy znaku a atributu, znak, sada, atribut, barvy atributu,

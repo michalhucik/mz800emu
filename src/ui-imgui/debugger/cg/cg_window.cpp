@@ -854,7 +854,7 @@ extern "C" unsigned cg_window_raw_regions(const st_CG_RAW_REGION **out)
 #ifdef MZTEST_HEADLESS
 /** @brief [test] Počet odeslaných příkazů zápisu. */
 static unsigned s_test_write_sent = 0;
-/** @brief [test] Počet volání cg_window_write() s neprázdnou množinou. */
+/** @brief [test] Počet neprázdných zápisů (cg_window_write(), cg_window_write_text()). */
 static unsigned s_test_write_calls = 0;
 /** @brief [test] Od kolikátého volání zápis selže (0 = vypnuto). */
 static unsigned s_test_write_fail_from = 0;
@@ -866,7 +866,7 @@ static en_CG_WRITE_ERR s_test_write_fail_reason = CG_WRITE_ERR_FAILED;
 static int s_test_hist_past = -1;
 #endif
 
-/** @brief Výsledek posledního volání cg_window_write(). */
+/** @brief Výsledek posledního zápisu (cg_window_write(), cg_window_write_text()). */
 static en_CG_WRITE_ERR s_write_err = CG_WRITE_OK;
 
 /**
@@ -946,20 +946,32 @@ static bool cw_pcg700_connected(void)
 #endif
 }
 
-extern "C" bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned bytes, const st_CG_CHARSET *chars)
+/** @brief Souvislý úsek zápisu do regionu lepidla. */
+typedef struct st_CW_RUN {
+    const st_CW_REGION *region; /**< region; popis se po novém výčtu čte znovu */
+    uint32_t off;               /**< offset v regionu */
+    uint32_t len;               /**< počet bajtů, > 0 */
+    const uint8_t *data;        /**< zapisované bajty */
+} st_CW_RUN;
+
+/** @brief Nejvíc úseků jednoho zápisu: každá druhá buňka textu ve VRAM znaků i atributů. */
+#define CW_RUNS_MAX CG_SCREEN_VRAM
+G_STATIC_ASSERT(CW_RUNS_MAX >= CG_EDIT_RUNS_MAX && CW_RUNS_MAX <= DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS);
+
+/**
+ * @brief Smí se teď zapisovat? Nastaví důvod posledního zápisu na obecné selhání, nebo na minulost historie.
+ *
+ * V minulosti historie kroku zpět by jádro zápis provedlo a historii za tímto bodem tiše
+ * zahodilo; okno se chová jako MCP bez on_history_change: zápis odmítne a nic neodešle.
+ *
+ * @return false = zápis odmítnut, důvod je v `s_write_err`.
+ */
+static bool cw_write_begin(void)
 {
-    static st_CG_RUN runs[CG_EDIT_RUNS_MAX];
-    /* jedna položka na úsek: nejvýš 256 položek a 4096 bajtů, v mezích příkazu */
-    static st_DBGAPI_REGIONS_WRITE_ITEM items[CG_EDIT_RUNS_MAX];
-    s_write_err = CG_WRITE_OK;
-    const unsigned n = cg_charset_runs(chars, runs);
-    if (n == 0) return true;
     s_write_err = CG_WRITE_ERR_FAILED;
 #ifdef MZTEST_HEADLESS
     s_test_write_calls++;
 #endif
-    /* v minulosti historie kroku zpět by jádro zápis provedlo a historii za tímto bodem tiše
-     * zahodilo; okno se chová jako MCP bez on_history_change: zápis odmítne a nic neodešle */
     if (cw_hist_in_past()) {
         s_write_err = CG_WRITE_ERR_HISTORY_PAST;
         return false;
@@ -969,34 +981,41 @@ extern "C" bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned 
         s_write_err = s_test_write_fail_reason;
         return false;
     }
-    if (s_test_write_override) {
-        const bool ok = s_test_write_override(src, data, bytes, chars);
-        s_write_err = ok ? CG_WRITE_OK : CG_WRITE_ERR_FAILED;
-        return ok;
-    }
 #endif
-    if (!cw_write_region(src)) return false;
-    if (src == CG_SOURCE_PCG700_RAM && !cw_pcg700_connected()) return false;
-    for (unsigned i = 0; i < n; i++) {
-        if (((uint32_t)runs[i].first + runs[i].count) * CG_CHAR_BYTES > bytes) return false; /* znak mimo data zdroje */
-    }
+    return true;
+}
 
+/**
+ * @brief Zapíše úseky jedním příkazem (vše, nebo nic) s překreslením obrazu; výsledek je i v `s_write_err`.
+ *
+ * Při změně rozložení regionů jeden nový výčet a opakování.
+ *
+ * @param runs Úseky.
+ * @param n    Počet úseků 1 až CW_RUNS_MAX.
+ * @return true = zapsáno.
+ * @pre Prošlo cw_write_begin(); UI vlákno bez device_state_lock().
+ */
+static bool cw_write_runs(const st_CW_RUN *runs, unsigned n)
+{
+    static st_DBGAPI_REGIONS_WRITE_ITEM items[CW_RUNS_MAX];
     if (!s_cw.looked_up || dbgapi_regions_layout_gen() != s_cw.gen) cw_lookup_ids();
     /* region nenalezený (zařízení se mohlo připojit bez cizího výčtu): jeden nový výčet */
-    if (!cw_write_region(src)->found) cw_lookup_ids();
+    for (unsigned i = 0; i < n; i++) {
+        if (runs[i].region->found) continue;
+        cw_lookup_ids();
+        break;
+    }
     for (int attempt = 0; attempt < 2; attempt++) {
-        const st_CW_REGION *r = cw_write_region(src);
-        if (!r->found || !r->desc.writable || !r->desc.connected) return false;
         uint32_t total = 0;
         for (unsigned i = 0; i < n; i++) {
-            const uint32_t off = (uint32_t)runs[i].first * CG_CHAR_BYTES;
-            const uint32_t len = (uint32_t)runs[i].count * CG_CHAR_BYTES;
-            if (off + len > r->desc.size) return false; /* znak mimo region */
+            const st_CW_REGION *r = runs[i].region;
+            if (!r->found || !r->desc.writable || !r->desc.connected) return false;
+            if (runs[i].off + runs[i].len > r->desc.size) return false; /* úsek mimo region */
             items[i].region_id = r->desc.id;
-            items[i].offset = off;
-            items[i].data = data + off;
-            items[i].len = len;
-            total += len;
+            items[i].offset = runs[i].off;
+            items[i].data = runs[i].data;
+            items[i].len = runs[i].len;
+            total += runs[i].len;
         }
         st_DBGAPI_REGIONS_WRITE_MULTI_PARAM prm;
         memset(&prm, 0, sizeof(prm));
@@ -1030,6 +1049,61 @@ extern "C" bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned 
         cw_lookup_ids();
     }
     return false;
+}
+
+extern "C" bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned bytes, const st_CG_CHARSET *chars)
+{
+    static st_CG_RUN runs[CG_EDIT_RUNS_MAX];
+    static st_CW_RUN out[CG_EDIT_RUNS_MAX];
+    s_write_err = CG_WRITE_OK;
+    const unsigned n = cg_charset_runs(chars, runs);
+    if (n == 0) return true;
+    if (!cw_write_begin()) return false;
+#ifdef MZTEST_HEADLESS
+    if (s_test_write_override) {
+        const bool ok = s_test_write_override(src, data, bytes, chars);
+        s_write_err = ok ? CG_WRITE_OK : CG_WRITE_ERR_FAILED;
+        return ok;
+    }
+#endif
+    const st_CW_REGION *region = cw_write_region(src);
+    if (!region) return false;
+    if (src == CG_SOURCE_PCG700_RAM && !cw_pcg700_connected()) return false;
+    for (unsigned i = 0; i < n; i++) {
+        const uint32_t off = (uint32_t)runs[i].first * CG_CHAR_BYTES;
+        const uint32_t len = (uint32_t)runs[i].count * CG_CHAR_BYTES;
+        if (off + len > bytes) return false; /* znak mimo data zdroje */
+        out[i] = {region, off, len, data + off};
+    }
+    return cw_write_runs(out, n);
+}
+
+extern "C" bool cg_window_write_text(const st_CG_TEXT_CHANGE *c, unsigned n)
+{
+    static uint8_t data[2][CG_SCREEN_VRAM]; /* znaky, atributy */
+    static st_CW_RUN out[CW_RUNS_MAX];
+    bool changed[2][CG_SCREEN_VRAM];
+    memset(changed, 0, sizeof(changed));
+    s_write_err = CG_WRITE_OK;
+    for (unsigned i = 0; i < n; i++) {
+        const unsigned off = c[i].off % CG_SCREEN_VRAM;
+        data[0][off] = c[i].chr1;
+        data[1][off] = c[i].attr1;
+        changed[0][off] = c[i].chr0 != c[i].chr1;
+        changed[1][off] = c[i].attr0 != c[i].attr1;
+    }
+    unsigned runs = 0;
+    for (int k = 0; k < 2; k++) {
+        for (unsigned i = 0; i < CG_SCREEN_VRAM;) {
+            const unsigned first = i;
+            while (i < CG_SCREEN_VRAM && changed[k][i]) i++;
+            if (i > first) out[runs++] = {k ? &s_cw.vattr : &s_cw.vchr, first, i - first, data[k] + first};
+            else i++;
+        }
+    }
+    if (runs == 0) return true;
+    if (!cw_write_begin()) return false;
+    return cw_write_runs(out, runs);
 }
 
 extern "C" en_CG_WRITE_ERR cg_window_write_error(void)
@@ -1364,6 +1438,13 @@ extern "C" bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned 
     (void)data;
     (void)bytes;
     (void)chars;
+    return false;
+}
+
+extern "C" bool cg_window_write_text(const st_CG_TEXT_CHANGE *c, unsigned n)
+{
+    (void)c;
+    (void)n;
     return false;
 }
 

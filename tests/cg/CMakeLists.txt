@@ -40,6 +40,16 @@ mz_add_test(cg_screen
     LABELS   "standalone;debugger;cg"
 )
 
+# Úpravy textu obrazovky v buňkách
+mz_add_test(cg_text
+    TYPE     STANDALONE
+    SOURCES  test_cg_text.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_text.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_glyph.c
+    LABELS   "standalone;debugger;cg"
+)
+
 # Pohledy okna VRAM Viewer (čistý modul nad knihovnou vram_sim a mapou textu)
 mz_add_test(vram_view
     TYPE     STANDALONE
@@ -50,6 +60,30 @@ mz_add_test(vram_view
              ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
              ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
              ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+    LABELS   "standalone;debugger;vram_view"
+)
+
+# Obrázek VRAM mimo stroj: soubor JSON, převod z bodů RGBA, export ASM a hex
+mz_add_test(vram_pic
+    TYPE     STANDALONE
+    SOURCES  test_vram_pic.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_pic.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+    LIBS     mz::glib mz::json_glib
+    LABELS   "standalone;debugger;vram_view"
+)
+
+# Kreslení do obrázku VRAM v kódech bodů
+mz_add_test(vram_draw
+    TYPE     STANDALONE
+    SOURCES  test_vram_draw.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_draw.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
+             ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+    LIBS     mz::glib
     LABELS   "standalone;debugger;vram_view"
 )
 

@@ -1930,6 +1930,36 @@ void test_cmd_regions_write_multi ( void ) {
     TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
     TEST_ASSERT_EQUAL_INT ( 5, p.out_count );
 
+#if MZARCH == 800
+    /* sestava HW se změnila a nový výčet zatím nikdo neudělal: také STALE, nic se nezapíše
+     * a druhý pokus s čerstvou generací projde */
+    const unsigned saved_exvram = g_mz800_exvram_installed;
+    p.layout_gen = dbgapi_regions_layout_gen ( );
+    g_mz800_exvram_installed = saved_exvram ? 0 : 1;
+    uint8_t before, stale_ram, retry_ram;
+    region_read_bytes ( d.id, 0x8000, &before, 1 );
+    uint8_t other[ 1 ] = { (uint8_t) ~before };
+    st_DBGAPI_REGIONS_WRITE_ITEM one = { d.id, 0x8000, other, 1 };
+    p.items = &one;
+    p.count = 1;
+    const bool stale_ok = call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL );
+    const int stale_count = p.out_count;
+    region_read_bytes ( d.id, 0x8000, &stale_ram, 1 );
+    p.layout_gen = dbgapi_regions_layout_gen ( );
+    const bool retry_ok = call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL );
+    region_read_bytes ( d.id, 0x8000, &retry_ram, 1 );
+    other[ 0 ] = before;
+    p.layout_gen = 0;
+    call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL );
+    g_mz800_exvram_installed = saved_exvram;
+    dbgapi_regions_refresh ( );
+    TEST_ASSERT_FALSE ( stale_ok );
+    TEST_ASSERT_EQUAL_INT ( DBGAPI_REGIONS_ERR_STALE, stale_count );
+    TEST_ASSERT_EQUAL_HEX8 ( before, stale_ram );
+    TEST_ASSERT_TRUE ( retry_ok );
+    TEST_ASSERT_EQUAL_HEX8 ( (uint8_t) ~before, retry_ram );
+#endif
+
     /* záznam do JSON a přehrání zapíše totéž (i s překreslením obrazu) */
     const uint8_t e[ 3 ] = { 0xA1, 0xA2, 0xA3 };
     const uint8_t f[ 2 ] = { 0xB1, 0xB2 };

@@ -6,10 +6,15 @@ another display mode, both frames at once, the individual planes, or the
 raw bytes of a plane. For every pixel it tells which bytes and bits it
 comes from and at which address the CPU finds them.
 
-The window **only reads** the machine. A change of the mode, palette,
-scroll or planes in the window applies to the view. Only two things write
-to the machine: the **Write** button of the palette strip (palette and
-border) and **Load** in the toolbar (planes from a file).
+Viewing **does not change** the machine. A change of the mode, palette,
+scroll or planes in the window applies to the view. Only three things
+write to the machine: the **Write** button of the palette strip (palette
+and border), **Load** in the toolbar (planes from a file) and **Write to
+machine...** of an open picture.
+
+The window can also **draw**, but only into a picture: a copy of what the
+machine shows, or a picture from a `.mzvram` or PNG file, see
+[Picture and drawing](#picture-and-drawing).
 
 The window is in the MZ-800 emulator. Characters and the PCG are shown by
 the [Character Generator](character-generator.md) and the
@@ -44,14 +49,16 @@ says so.
 | Control | Meaning |
 |---------|---------|
 | **Follow machine** | Screen and Frames only. On = the mode, palette, scroll and planes of the machine. Switching it off keeps the current mode even when the program changes it; switching it on cancels all your own settings |
-| **Load**, **Save** (icons) | Load planes from a file into the machine; save the picture or the planes, see [Files](#files) |
+| **Load**, **Save** (icons) | Open a picture or load planes into the machine; save the picture or the planes, see [Files](#files) |
+| **Edit** (pencil icon) | Opens a copy of the picture shown and starts drawing, see [Picture and drawing](#picture-and-drawing). Graphics modes only |
+| **Events** (list icon) | Opens the [Events](event-viewer.md) window: at which raster line the program wrote the palette, mode, border and scroll |
 | **Freeze** (`F`) | Freezes the view, the emulation keeps running. The picture has an amber frame |
 | **Mode** | The mode of the machine, or one of the DMD modes 0x00 to 0x08 |
 | **Palette** | The palette of the view, see [Palette](#palette) |
 | **Scroll** | The HW scroll of the machine, or off (VRAM from offset 0) |
-| **Planes** | The planes the picture is composed of; a plane that is off reads as 0 |
+| **Planes** | The planes the picture is composed of; a plane that is off reads as 0. Planes the mode does not use are dimmed |
 | **Plane**, **Bytes per row** | Raw only: the plane and the row width, 8 to 128 bytes |
-| **Zoom** | Fit = the largest whole zoom that shows the whole picture, or 1x to 8x. When the picture does not fit even at 1x, Fit shows it at half size (0.5x) or smaller |
+| **Zoom** | Fit = the largest whole zoom that shows the whole picture (also 1.5x, 2.5x... for a picture 320 pixels wide), or 1x to 8x. When the picture does not fit even at 1x, Fit shows it at half size (0.5x) or smaller |
 | **Grid** | A grid of 8 x 8 pixels, or single pixels too (from a pixel size of 4 screen pixels) |
 
 The mode, the choice of the palette, the scroll and the planes are not
@@ -61,6 +68,12 @@ remembered.
 
 Amber lines across the picture are the limits of the HW scroll window
 (SSA and SEA).
+
+While the emulation is paused, a **green line** with a dot in the Screen
+view shows where the machine is drawing. The **Beam** row of the Machine
+state card gives the same place in numbers: row 0 to 199 and dot 0 to 639
+of the 640x200 picture. When the beam is in the border or in the blanking,
+there is no line and the row says **outside the picture**.
 
 ## Palette
 
@@ -138,6 +151,86 @@ A right click in the picture selects the pixel and opens a menu:
 - **Copy CPU address** and **Copy plane offset** - copy the address of
   the byte for the CPU, or its offset in the plane, to the clipboard.
 
+## Picture and drawing
+
+An open **picture** is in the window instead of the machine. It has an
+amber frame, the status line says **Picture**, and the Machine state card
+is replaced by the **Picture** card with the name, the mode and whether it
+is saved. The machine keeps running and the picture does not touch it until
+you write it.
+
+There are three ways to open a picture:
+
+- **Edit** in the toolbar - a copy of what the view shows (mode, palette,
+  border; a visible HW scroll is carried over to the copy).
+- **Load -> Picture** with a `.mzvram` file - planes, mode, palette and
+  border.
+- **Load -> Picture** with a PNG file - the picture is converted, see below.
+
+The toolbar then has these buttons instead of Edit, Events, Follow machine
+and Freeze:
+
+- **Write to machine...** - asks and writes the picture to the machine.
+  **Planes only** writes just the planes, **Write all** also the mode (port
+  0CEh), the palette (0F0h) and the border (06CFh). There is no undo, and it
+  is refused under the same conditions as writing the palette.
+- **Back to Live** - returns the window to the machine. It asks before
+  discarding unsaved changes. Closing the window does not discard the
+  picture.
+
+**Mode** changes the mode of the picture; the bytes of the planes stay. The
+palette strip edits the palette and the border of the picture and **Read**
+copies the palette of the machine to it. There is no **Write** button here,
+only **Write to machine...** writes the picture. The palette chosen in the toolbar
+(Identity, BASIC...) is for viewing only; it gets into the picture when you
+change a color in it.
+
+### PNG conversion
+
+A picture of 320 or 640 by 200 or 400 pixels fills the whole area. Another
+one is reduced or enlarged with its aspect ratio kept and the rest is
+black. The largest size is 4096 x 4096 pixels. Every pixel gets the nearest
+color, without dithering.
+
+- **Mode** - the mode to convert to. Another choice converts the PNG again.
+- **Colors: best for the picture** - the 2 or 4 colors are chosen by the
+  picture. **palette below** - the colors of the palette strip are used;
+  the PNG is converted again when you change them.
+
+The Picture card tells whether the colors match exactly (**exact**) or are
+the **nearest** ones. After the first drawing stroke the PNG is not
+converted again, so that the drawing does not get lost.
+
+### Tools
+
+Drawing works in the Screen view in the graphics modes.
+
+| Tool | Key | Function |
+|------|-----|----------|
+| Point | `P` | Selects a pixel for the Pixel card and the pixel menu |
+| Select | `M` | Selects a rectangle; a click cancels it |
+| Pencil | `B` | Pencil |
+| Eraser | `E` | Eraser, writes code 0 |
+| Fill | `G` | Fills the connected area of the same code |
+| Rectangle | `U` | Rectangle, filled with `Shift` |
+| Line | `L` | Line |
+| Pick | `I` | Color picker; `Ctrl` + click with another tool does the same |
+
+- **Colors** - the swatches are the pixel codes of the mode in the colors of
+  the palette. A left click selects color **A** for the left mouse button, a
+  right click color **B** for the right one.
+- **Draw** - how the color is written, as in the write modes of the
+  machine: PSET sets the code, EXOR and OR combine it with the dot, RESET
+  clears its bits.
+- **Planes** - only the planes that are on are drawn into.
+- **Copy**, **Paste** - the clipboard of the window. It is pasted at the top
+  left corner of the selection, without a selection at the corner of the
+  picture.
+- **Fill**, **Clear** (icons) - fill the selection with color A or clear it,
+  without a selection the whole picture.
+- **Undo**, **Redo** - 256 steps; they also cover changes of the mode,
+  palette and border.
+
 ## Files
 
 The **Save** icon offers:
@@ -147,6 +240,13 @@ The **Save** icon offers:
   The colors are those of the view, always in the Normal schema, even when
   the emulator display uses gray or green. The grid, the selection and the
   scroll lines are not in the file.
+- **Picture with mode and palette (.mzvram)** - the planes with the mode,
+  palette and border. The window can open the file again. The format is
+  described in [vram_picture.md](formats/vram_picture.md).
+- **ASM source (DB)** - a source for an assembler: the values for the ports
+  0CEh, 0F0h and 06CFh and the bytes of the picture from the address 8000h
+  as `DB` lines. Graphics modes only.
+- **Hex text** - the same bytes as a hex dump with offsets.
 - **All planes** - the raw bytes of the planes one after another: I to IV
   (32768 bytes), without the VRAM extension only I and II (16384 bytes).
 - **Plane I** to **Plane IV** - one plane (8192 bytes).
@@ -154,8 +254,10 @@ The **Save** icon offers:
 The file holds what the window showed at the moment of the choice, so for
 a frozen view the frozen contents.
 
-The **Load** icon loads all planes or one plane from a file. The file must
-have exactly the size given above. The window asks before writing, because
+The **Load** icon opens a picture in the window (**Picture**, see
+[Picture and drawing](#picture-and-drawing)), or loads all planes or one
+plane from a file into the machine. A file with planes must have exactly
+the size given above. The window asks before writing, because
 loading cannot be undone. The bytes go directly to the planes regardless
 of the WF register, and they are written even when the view is frozen; a
 frozen view shows the change only after it is released. Loading is refused
@@ -174,10 +276,24 @@ The Memory Browser saves and loads other ranges of the VRAM.
 | `Ctrl` + wheel | Zoom; the pixel under the mouse stays in place |
 | `Tab`, arrows, `Enter` | Go to the swatches and buttons of the palette strip; choose a color |
 | `F` | Freeze / unfreeze (anywhere in the window, not while typing in a field) |
-| `Esc` | Close the window |
+| `Esc` | Cancel a drawing stroke in progress, otherwise close the window |
+
+With a picture open there are also `Ctrl+Z` and `Ctrl+Y` or `Ctrl+Shift+Z`
+(undo, redo), and while drawing:
+
+| Control | Action |
+|---------|--------|
+| Left / right button | Draws with color A / B |
+| `P` `M` `B` `E` `G` `U` `L` `I` | Choose a tool |
+| `0` to `9` | Color A with this code, with `Shift` color B |
+| `X` | Swaps colors A and B |
+| `Ctrl+C`, `Ctrl+V` | Copy the selection and paste |
+| `Delete` | Clears the selection in the planes that are on |
 
 ## Notices
 
+- **Showing the picture, not the machine** - in the Frames, Planes and Raw
+  views of an open picture.
 - **The VRAM extension is not installed** - the view uses planes III and
   IV, which a machine without the extension does not have; they read
   as 0FFh.

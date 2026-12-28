@@ -114,6 +114,8 @@ typedef struct st_CV_SCREEN_USE {
     int source;                     /**< zobrazený zdroj při výpočtu */
 } st_CV_SCREEN_USE;
 
+static int cv_scr_text_reason(const st_CG_SNAPSHOT *snap);
+
 /** @brief Použití znaků obrazovky. */
 static st_CV_SCREEN_USE s_use = {{0}, false, -1, -1};
 
@@ -127,6 +129,11 @@ void cv_screen_set_cursor(unsigned col, unsigned row)
 {
     s_scr.cur_col = (col < CG_SCREEN_COLS) ? col : CG_SCREEN_COLS - 1u;
     s_scr.cur_row = (row < CG_SCREEN_ROWS) ? row : CG_SCREEN_ROWS - 1u;
+}
+
+bool cv_screen_has_map(const st_CG_SNAPSHOT *snap)
+{
+    return cv_scr_text_reason(snap) == 0;
 }
 
 void cv_screen_reset(void)
@@ -238,6 +245,11 @@ static int cv_scr_pick(const st_CG_SNAPSHOT *snap, unsigned col, unsigned row)
     return idx;
 }
 
+void cv_screen_pick(const st_CG_SNAPSHOT *snap, unsigned col, unsigned row)
+{
+    (void)cv_scr_pick(snap, col, row);
+}
+
 /**
  * @brief Složí mapu do textury, když se od minula změnil obsah (text, atributy, offsety řádků, generátor,
  *        paleta MZ-1500, barvy).
@@ -269,7 +281,7 @@ static void cv_scr_update(const st_CG_SNAPSHOT *snap)
  * @brief Spočítá buňky s obrysem výskytu: glyf buňky patří některému znaku výběru archu.
  *
  * Přepočítává se jen při změně výběru, zdroje, rozvržení, textu nebo volby (otisk). Při vypnuté
- * volbě `scr_hl_sel` a u surového zdroje nemá obrys žádná buňka.
+ * volbě `scr_hl_sel`, při úpravách textu a u surového zdroje nemá obrys žádná buňka.
  *
  * @param snap Snímek s platnou mapou.
  */
@@ -283,7 +295,7 @@ static void cv_scr_occurrences(const st_CG_SNAPSHOT *snap)
     cv_sel_rect(&c0, &r0, &c1, &r1);
     const unsigned first = cv_source(snap)->first_code;
     uint32_t h = 2166136261u;
-    const int hl = v->opts.scr_hl_sel;
+    const int hl = v->opts.scr_hl_sel && !cv_text_on(); /* psaný znak je vybraný, obrys by ho zakryl */
     const int source = v->opts.source;
     const unsigned rect[4] = {c0, r0, c1, r1};
     h = cv_fnv1a(h, &hl, sizeof(hl));
@@ -331,7 +343,8 @@ static void cv_scr_occurrences(const st_CG_SNAPSHOT *snap)
 
 /**
  * @brief Klávesy mapy: šipky posun kurzoru buňky, Home / End začátek a konec řádku (vše s výběrem znaku buňky),
- *        F Freeze, Enter pohled Canvas.
+ *        F Freeze, Enter pohled Canvas. Při úpravách textu šipky jen posouvají kurzor a ostatní klávesy píšou
+ *        (cv_text_keys()).
  *
  * Volá se jen při fokusu mapy. Navigační klávesy si mapa přivlastní (SetKeyOwner), aby jimi
  * navigace ImGui nepřesouvala fokus. Klávesy s Ctrl a Alt mapa nevyřizuje (undo a redo vyřizuje
@@ -346,6 +359,7 @@ static void cv_scr_keys(const st_CG_SNAPSHOT *snap, ImGuiID owner)
                                      ImGuiKey_Home,      ImGuiKey_End};
     for (ImGuiKey k : k_nav) ImGui::SetKeyOwner(k, owner);
     if (ui_popup_was_open_last_frame()) return;
+    if (cv_text_on()) cv_text_keys(snap); /* zamkne klávesy, které píšou (F, Enter) */
     const ImGuiIO &io = ImGui::GetIO();
     if (io.KeyAlt || io.KeyCtrl) return;
 
@@ -363,7 +377,8 @@ static void cv_scr_keys(const st_CG_SNAPSHOT *snap, ImGuiID owner)
         if (c > (int)CG_SCREEN_COLS - 1) c = (int)CG_SCREEN_COLS - 1;
         if (r < 0) r = 0;
         if (r > (int)CG_SCREEN_ROWS - 1) r = (int)CG_SCREEN_ROWS - 1;
-        (void)cv_scr_pick(snap, (unsigned)c, (unsigned)r);
+        if (cv_text_on()) cv_screen_set_cursor((unsigned)c, (unsigned)r);
+        else (void)cv_scr_pick(snap, (unsigned)c, (unsigned)r);
     }
     if (io.KeyShift) return;
     if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
@@ -503,7 +518,8 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
         const unsigned mc = (unsigned)fc, mr = (unsigned)fr;
         /* výběr buňky jen stiskem myši (aktivace z klávesnice by vybrala buňku pod náhodně stojící myší) */
         int picked = -2;
-        if (ImGui::IsItemActivated() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) picked = cv_scr_pick(snap, mc, mr);
+        if (cv_text_on()) cv_text_mouse(snap, mc, mr, hovered);
+        else if (ImGui::IsItemActivated() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) picked = cv_scr_pick(snap, mc, mr);
         s_scr.hover_cell = hovered ? (int)(mr * CG_SCREEN_COLS + mc) : -1;
         /* dvojklik na buňku: znak buňky na plátno (pohled Canvas); buňka, jejíž znak zdroj nemá, pohled nemění */
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && picked >= 0) o->view = CG_VIEW_CANVAS;
@@ -551,6 +567,8 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
             dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
             dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 1.0f);
         }
+
+        if (cv_text_on()) cv_text_draw(dl, smin, cell);
 
         /* hlavičky os: čísla sloupců a řádků dekadicky po 5 */
         ImGui::PushFont(ui_font_mono(), hdr_font);

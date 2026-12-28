@@ -6,10 +6,14 @@ zobrazení, oba rámce najednou, jednotlivé roviny, nebo surové bajty
 roviny. U každého bodu řekne, ze kterých bajtů a bitů vznikl a na jaké
 adrese je CPU najde.
 
-Okno stroj **jen čte**. Změna režimu, palety, scrollu nebo rovin v okně
-platí jen pro pohled. Do stroje zapisují jen dvě věci: tlačítko
-**Write** v pruhu palety (paleta a border) a **Load** na liště (roviny
-ze souboru).
+Prohlížení stroj **nemění**. Změna režimu, palety, scrollu nebo rovin
+v okně platí jen pro pohled. Do stroje zapisují jen tři věci: tlačítko
+**Write** v pruhu palety (paleta a border), **Load** na liště (roviny
+ze souboru) a **Write to machine...** u otevřeného obrázku.
+
+Okno umí i **kreslit**, ale jen do obrázku: do kopie toho, co stroj
+ukazuje, nebo do obrázku ze souboru `.mzvram` či PNG, viz
+[Obrázek a kreslení](#obrázek-a-kreslení).
 
 Okno je v emulátoru MZ-800. Znaky a PCG ukazují okna
 [Character Generator](character-generator.md) a
@@ -43,14 +47,16 @@ okno ukáže jen znaky a upozorní na to.
 | Prvek | Význam |
 |-------|--------|
 | **Follow machine** | Jen Screen a Frames. Zapnuto = režim, paleta, scroll a roviny podle stroje. Vypnutí podrží současný režim, i když ho program změní; zapnutí zruší všechna vlastní nastavení |
-| **Load**, **Save** (ikony) | Načtení rovin ze souboru do stroje; uložení obrazu nebo rovin, viz [Soubory](#soubory) |
+| **Load**, **Save** (ikony) | Otevření obrázku nebo načtení rovin do stroje; uložení obrazu nebo rovin, viz [Soubory](#soubory) |
+| **Edit** (ikona tužky) | Otevře kopii zobrazeného obrazu jako obrázek a začne kreslit, viz [Obrázek a kreslení](#obrázek-a-kreslení). Jen grafické režimy |
+| **Events** (ikona seznamu) | Otevře okno [Events](event-viewer.md): na kterém řádku rastru program zapsal paletu, režim, border a scroll |
 | **Freeze** (`F`) | Zmrazí pohled, emulace běží dál. Obraz má jantarový rámeček |
 | **Mode** | Režim stroje, nebo jeden z režimů DMD 0x00 až 0x08 |
 | **Palette** | Paleta pohledu, viz [Paleta](#paleta) |
 | **Scroll** | HW scroll podle stroje, nebo vypnutý (VRAM od offsetu 0) |
-| **Planes** | Roviny, ze kterých se obraz skládá; vypnutá rovina se čte jako 0 |
+| **Planes** | Roviny, ze kterých se obraz skládá; vypnutá rovina se čte jako 0. Roviny, které režim nepoužívá, jsou ztlumené |
 | **Plane**, **Bytes per row** | Jen Raw: rovina a šířka řádku 8 až 128 bajtů |
-| **Zoom** | Fit = největší celé zvětšení, se kterým se obraz vejde, nebo 1x až 8x. Nevejde-li se obraz ani při 1x, ukáže ho Fit v poloviční velikosti (0,5x) nebo ještě menší |
+| **Zoom** | Fit = největší celé zvětšení, se kterým se obraz vejde (u obrazu šířky 320 bodů i 1,5x, 2,5x...), nebo 1x až 8x. Nevejde-li se obraz ani při 1x, ukáže ho Fit v poloviční velikosti (0,5x) nebo ještě menší |
 | **Grid** | Mřížka 8 x 8 bodů, nebo i jednotlivé body (od velikosti bodu 4 body obrazovky) |
 
 Režim, volba palety, scroll a roviny se neukládají, okno se vždy otevře
@@ -58,6 +64,11 @@ podle stroje. Pohled, zvětšení, mřížka, volby Raw a barvy vlastní palety
 se pamatují.
 
 Jantarové čáry přes obraz jsou hranice okna HW scrollu (SSA a SEA).
+
+Při pauze emulace ukazuje **zelená čára** s kolečkem v pohledu Screen, kde
+stroj právě kreslí. Řádek **Beam** v kartě Machine state uvádí totéž místo
+čísly: řádek 0 až 199 a bod 0 až 639 obrazu 640x200. Je-li paprsek
+v borderu nebo zatemnění, čára chybí a řádek říká **outside the picture**.
 
 ## Paleta
 
@@ -130,6 +141,78 @@ Pravý klik do obrazu bod vybere a otevře nabídku:
 - **Copy CPU address** a **Copy plane offset** - zkopírují adresu bajtu
   pro CPU nebo offset v rovině do schránky.
 
+## Obrázek a kreslení
+
+Otevřený **obrázek** je v okně místo stroje. Obraz má jantarový rámeček,
+stavový řádek říká **Picture** a místo karty Machine state je karta
+**Picture** se jménem, režimem a stavem uložení. Stroj běží dál a obrázek
+se ho nedotkne, dokud ho nezapíšeš.
+
+Obrázek se otevře třemi způsoby:
+
+- **Edit** na liště - kopie toho, co pohled ukazuje (režim, paleta, border;
+  viditelný HW scroll se do kopie přenese).
+- **Load -> Picture** se souborem `.mzvram` - roviny, režim, paleta a border.
+- **Load -> Picture** se souborem PNG - obrázek se převede, viz níže.
+
+Na liště jsou pak místo Edit, Events, Follow machine a Freeze tlačítka:
+
+- **Write to machine...** - po dotazu zapíše obrázek do stroje. **Planes
+  only** zapíše jen roviny, **Write all** i režim (port 0CEh), paletu
+  (0F0h) a border (06CFh). Zápis nejde vrátit a odmítne se za stejných
+  okolností jako zápis palety.
+- **Back to Live** - vrátí okno ke stroji. Neuložené změny se zahodí až
+  po dotazu. Zavření okna obrázek nezahodí.
+
+**Mode** mění režim obrázku; bajty rovin zůstanou. Pruh palety upravuje
+paletu a border obrázku a **Read** do něj převezme paletu stroje. Tlačítko
+**Write** tu není, obrázek zapisuje jen **Write to machine...**. Paleta zvolená na liště (Identity,
+BASIC...) je jen pro prohlížení; do obrázku se dostane, až když v ní
+změníš barvu.
+
+### Převod PNG
+
+Obrázek 320 nebo 640 na 200 nebo 400 bodů vyplní celou plochu. Jiný se
+zmenší nebo zvětší se zachovaným poměrem stran a okolí bude černé.
+Největší rozměr je 4096 x 4096 bodů. Každý bod dostane nejbližší barvu,
+bez ditheringu.
+
+- **Mode** - režim, do kterého se převádí. Jiná volba převede PNG znovu.
+- **Colors: best for the picture** - 2 nebo 4 barvy se vyberou podle
+  obrázku. **palette below** - použijí se barvy pruhu palety; po jejich
+  změně se PNG převede znovu.
+
+Karta Picture řekne, jestli barvy sedí přesně (**exact**), nebo jsou
+nejbližší (**nearest**). Po prvním tahu kreslení se PNG znovu nepřevádí,
+aby kresba nezmizela.
+
+### Nástroje
+
+Kreslí se v pohledu Screen v grafických režimech.
+
+| Nástroj | Klávesa | Funkce |
+|---------|---------|--------|
+| Point | `P` | Výběr bodu pro kartu Pixel a nabídku bodu |
+| Select | `M` | Výběr obdélníku; klik výběr zruší |
+| Pencil | `B` | Tužka |
+| Eraser | `E` | Guma, píše kód 0 |
+| Fill | `G` | Vyplní souvislou plochu stejného kódu |
+| Rectangle | `U` | Obdélník, se `Shift` vyplněný |
+| Line | `L` | Čára |
+| Pick | `I` | Kapátko; stejně funguje `Ctrl` + klik s jiným nástrojem |
+
+- **Barvy** - políčka jsou kódy bodů režimu v barvách palety. Levý klik
+  vybere barvu **A** pro levé tlačítko myši, pravý klik barvu **B** pro
+  pravé.
+- **Draw** - jak se barva zapíše, stejně jako režimy zápisu stroje: PSET
+  nastaví kód, EXOR a OR ho zkombinují s bodem, RESET vynuluje jeho bity.
+- **Planes** - kreslí se jen do zapnutých rovin.
+- **Copy**, **Paste** - schránka okna. Vkládá se do levého horního rohu
+  výběru, bez výběru do rohu obrázku.
+- **Fill**, **Clear** (ikony) - vyplní barvou A nebo vymaže výběr, bez
+  výběru celý obrázek.
+- **Undo**, **Redo** - 256 kroků; vrací i změnu režimu, palety a borderu.
+
 ## Soubory
 
 Ikona **Save** nabízí:
@@ -138,6 +221,13 @@ Ikona **Save** nabízí:
   v poměru stran stroje (Screen má 640x400 bodů). Barvy jsou barvy
   pohledu, vždy ve schématu Normal, i když displej emulátoru používá
   šedou nebo zelenou. Mřížka, výběr a čáry scrollu v souboru nejsou.
+- **Picture with mode and palette (.mzvram)** - roviny s režimem, paletou
+  a borderem. Soubor jde znovu otevřít v okně. Formát popisuje
+  [vram_picture.md](formats/vram_picture.md).
+- **ASM source (DB)** - zdroj pro assembler: hodnoty pro porty 0CEh, 0F0h
+  a 06CFh a bajty obrazu od adresy 8000h v řádcích `DB`. Jen grafické
+  režimy.
+- **Hex text** - tytéž bajty jako hexadecimální výpis s offsety.
 - **All planes** - surové bajty rovin za sebou: I až IV (32768 bajtů),
   bez rozšíření VRAM jen I a II (16384 bajtů).
 - **Plane I** až **Plane IV** - jedna rovina (8192 bajtů).
@@ -145,8 +235,9 @@ Ikona **Save** nabízí:
 Uloží se to, co okno ukazovalo v okamžiku volby, u zmrazeného pohledu
 tedy zmrazený obsah.
 
-Ikona **Load** načte ze souboru všechny roviny, nebo jednu. Soubor musí
-mít přesně velikost uvedenou výše. Před zápisem se okno zeptá, protože
+Ikona **Load** otevře obrázek v okně (**Picture**, viz
+[Obrázek a kreslení](#obrázek-a-kreslení)), nebo načte ze souboru do stroje
+všechny roviny či jednu. Soubor s rovinami musí mít přesně velikost uvedenou výše. Před zápisem se okno zeptá, protože
 načtení nejde vrátit. Zápis jde přímo do rovin bez ohledu na registr WF
 a uplatní se i při zmrazeném pohledu; ten změnu ukáže až po uvolnění.
 Zápis se odmítne za stejných okolností jako zápis palety (minulost
@@ -164,10 +255,24 @@ Jiný rozsah VRAM uloží a načte Memory Browser.
 | `Ctrl` + kolečko | Zvětšení; bod pod myší zůstane na místě |
 | `Tab`, šipky, `Enter` | Přechod na políčka a tlačítka pruhu palety, ve výběru volba barvy |
 | `F` | Zmrazit / pustit (v celém okně, ne při psaní do pole) |
-| `Esc` | Zavřít okno |
+| `Esc` | Zrušit rozdělaný tah kreslení, jinak zavřít okno |
+
+S otevřeným obrázkem platí navíc `Ctrl+Z` a `Ctrl+Y` nebo `Ctrl+Shift+Z`
+(undo, redo) a při kreslení:
+
+| Ovládání | Akce |
+|----------|------|
+| Levé / pravé tlačítko | Kreslí barvou A / B |
+| `P` `M` `B` `E` `G` `U` `L` `I` | Volba nástroje |
+| `0` až `9` | Barva A s tímto kódem, se `Shift` barva B |
+| `X` | Prohodí barvy A a B |
+| `Ctrl+C`, `Ctrl+V` | Kopie výběru a vložení |
+| `Delete` | Vymaže výběr v zapnutých rovinách |
 
 ## Upozornění
 
+- **Okno ukazuje obrázek, ne stroj** - v pohledech Frames, Planes a Raw
+  otevřeného obrázku.
 - **Rozšíření VRAM není osazené** - pohled používá roviny III a IV,
   které stroj bez rozšíření nemá; čtou se jako 0FFh.
 - **Režim nemá rámce A a B** - pohled Frames ukazuje jediný obraz.

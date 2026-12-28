@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include "emulator/debugger/cg/cg_edit.h"
+#include "emulator/debugger/cg/cg_text.h"
 #include "ui-imgui/debugger/cg/cg_view_ui.h"
 #include "emulator/mcp/mcp_cg.h"
 
@@ -93,7 +94,7 @@ unsigned cg_window_raw_regions(const st_CG_RAW_REGION **out);
 #define CG_WINDOW_WRITE_TIMEOUT_MS 1000
 
 /**
- * @brief Výsledek posledního volání cg_window_write() (cg_window_write_error()).
+ * @brief Výsledek posledního zápisu do stroje (cg_window_write_error()).
  *
  * Tělo okna podle něj skládá text stavového řádku; hodnoty se nikam neukládají.
  */
@@ -145,7 +146,20 @@ typedef enum en_CG_WRITE_ERR {
 bool cg_window_write(en_CG_SOURCE src, const uint8_t *data, unsigned bytes, const st_CG_CHARSET *chars);
 
 /**
- * @brief Výsledek posledního volání cg_window_write().
+ * @brief Zapíše změny textu obrazovky do VRAM znaků a atributů jedním příkazem s překreslením obrazu.
+ *
+ * Zapisuje jen bajty, jejichž stav před a po se liší, a to na všech strojích. Vyřízení, odmítnutí
+ * v minulosti historie a při záznamu vstupů i vlákno jako cg_window_write().
+ *
+ * @param c Změny; `n == 0` smí být NULL.
+ * @param n Počet změn, nejvýš CG_SCREEN_VRAM.
+ * @return true = zapsáno, nebo nebylo co; false = stroj se nezměnil (důvod cg_window_write_error()).
+ *         V sestavě bez debuggeru false.
+ */
+bool cg_window_write_text(const st_CG_TEXT_CHANGE *c, unsigned n);
+
+/**
+ * @brief Výsledek posledního zápisu (cg_window_write(), cg_window_write_text()).
  * @return @ref CG_WRITE_OK po úspěchu (i prázdné množině), jinak důvod neúspěchu; před prvním
  *         zápisem @ref CG_WRITE_OK. V sestavě bez debuggeru @ref CG_WRITE_ERR_FAILED.
  * @pre UI vlákno.

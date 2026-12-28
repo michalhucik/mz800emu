@@ -309,7 +309,7 @@ static void cv_edit_op_begin(const st_CG_SNAPSHOT *snap, st_CG_DATA *d)
  * odmítnutí záznamem vstupů v pauze mezi hranicemi snímků také (spustit emulaci a znovu
  * pozastavit; tlačítko pauzy staví na konci snímku); obojí tónem varování. Jinak obecná chyba.
  */
-static void cv_edit_write_failed(void)
+void cv_edit_write_failed(void)
 {
     switch (cg_window_write_error()) {
         case CG_WRITE_ERR_HISTORY_PAST:
@@ -1504,6 +1504,15 @@ void cv_edit_keys(const st_CG_SNAPSHOT *snap, const st_CG_SHEET *s)
     const int reason = cv_edit_blocked(snap);
     if (s && cv_ui()->opts.view == CG_VIEW_CANVAS) cv_canvas_keys(s, reason);
 
+    if (cv_ui()->opts.view == CG_VIEW_SCREEN && cv_text_on()) {
+        const bool z = io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false);
+        const bool y = io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Y, false);
+        if (z || y) {
+            ui_window_key_consume(z ? ImGuiKey_Z : ImGuiKey_Y);
+            cv_text_undo(snap, y || io.KeyShift);
+        }
+        return;
+    }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
         ui_window_key_consume(ImGuiKey_Z);
         if (reason != CG_EDIT_OK) cv_edit_report_blocked(reason);

@@ -66,7 +66,7 @@ void vram_viewer_view_release(void);
 /** @brief Stav posledního kreslení pro testy. */
 typedef struct st_VRAM_VIEWER_TEST {
     int notice;               /**< pruh: 0 žádný, 1 bez rozšíření VRAM, 2 režim bez rámců, 3 DMD 0Ch až 0Fh,
-                               *   4 stroj v režimu MZ-700, 5 DMD 07h přepíše sousední položku, 6 jediná barva */
+                               *   4 stroj v režimu MZ-700, 5 DMD 07h přepíše sousední položku, 6 jediná barva, 7 otevřený obrázek (ne při kreslení) */
     float zoom;               /**< skutečné zvětšení (celé, 0,5 nebo menší), 0 = obraz se nekreslil */
     ImVec4 tile_rect[VRAM_VIEW_TILES_MAX]; /**< obdélníky dlaždic na obrazovce (x, y, x konce, y konce) */
     bool sel_visible;         /**< obrys vybraného bodu je celý ve výřezu */
@@ -79,6 +79,7 @@ typedef struct st_VRAM_VIEWER_TEST {
     int strip_rows;           /**< řady pruhu palety, 0 = pruh se nekreslil */
     unsigned pal_diff;        /**< rozdíly palety proti stroji (vram_view_palette_diff()) */
     char status_mid[96];      /**< prostřední text stavového řádku */
+    ImVec2 beam;              /**< značka paprsku na obrazovce, -1 = nekreslí se */
 } st_VRAM_VIEWER_TEST;
 
 /** @brief Stav posledního kreslení. */

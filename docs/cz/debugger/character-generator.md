@@ -265,7 +265,40 @@ Home a End na začátek a konec řádku (vše i s výběrem znaku buňky), Enter
 přepne na pohled Canvas, F zmrazí. Undo a Redo (Ctrl+Z, Ctrl+Y) platí;
 klávesy úprav
 (Delete, Ctrl+I, H, V, R, Ctrl+V) se v pohledu Screen nevyřizují, protože
-výběr archu tam není vidět.
+výběr archu tam není vidět. Při úpravách textu (níže) klávesy píšou.
+
+### Úpravy textu a barev
+
+Tlačítko **Edit text** (ikona T na liště) zapne úpravy textové obrazovky.
+Zapisuje se **přímo do VRAM stroje**, i za běhu; program může buňky hned
+přepsat. Zapíšou se jen bajty, které se liší. Znaky generátoru se nemění.
+
+Stavový řádek při tom ukazuje **Editing the machine**. Zvýraznění
+**Selected characters** se při úpravách nekreslí, zakrylo by psaný znak.
+
+Přibude řada nástrojů:
+
+- **Pencil** kreslí znak po buňkách, **Rectangle** obdélník (se Shift
+  vyplněný), **Fill** vyplní souvislou oblast buněk se stejným znakem
+  i barvami.
+- **Náhled** ukazuje, co se zapíše. Znak je ten, který je vybraný v archu
+  nebo v kartě CHARACTERS. **Pravý klik** na buňku vezme znak i barvy z ní.
+- **Character** a **Colors** určují, co se zapisuje: znak se sadou, barvy,
+  nebo obojí.
+- **Ink** a **Paper** jsou barva bodu a pozadí. Bit 3 atributu, který barvu
+  neurčuje, zůstává beze změny.
+- **Undo**, **Redo** - vlastních 256 kroků, oddělených od úprav znaků.
+  Když program některé buňky mezitím změnil, Undo je přesto vrátí
+  a stavový řádek to řekne.
+
+**Psaní z klávesnice** (při fokusu mapy) zapisuje znaky od kurzoru v barvách
+z lišty; bez zapnutého **Colors** barvy buněk zůstanou. Backspace vymaže
+předchozí buňku, Delete buňku na kurzoru, Enter přejde na začátek dalšího
+řádku. Šipky, Home a End kurzor jen posunou. Znak, který sada stroje nemá,
+se nenapíše a stavový řádek to řekne.
+
+Zapsat nejde při zmrazení pohledu, v režimech MZ-800, v minulosti
+historie kroku zpět a při pauze záznamu vstupů uprostřed snímku.
 
 
 ## Úpravy znaků
@@ -597,12 +630,13 @@ Při fokusu okna (žádné textové pole se neupravuje):
 | Shift + šipky | posun kurzoru buňky, stejně jako šipky | Screen |
 | Ctrl + šipky | posun bodů plátna o bod | Canvas |
 | Enter | přepnutí na pohled Canvas | Sheet, Screen |
+| písmena, číslice, Backspace, Delete, Enter | psaní na obrazovku, jen se zapnutým **Edit text**; F pak pohled nezmrazí | Screen |
 | Home / End | začátek / konec řádku | Sheet, Screen |
 | PgUp / PgDn | o výšku viditelné části | Sheet |
 | F | Freeze | všechny |
 | Ctrl+G | fokus do pole Character | Sheet |
 | Ctrl + šipky, Ctrl+PgUp / PgDn | posun regionu paměti (jen zdroj Memory region) | Sheet |
-| Esc | při tažení čáry nebo obdélníku zruší náhled, jinak zavře okno | všechny |
+| Esc | při tažení čáry nebo obdélníku (i při Edit text) zruší náhled, jinak zavře okno | všechny |
 
 Klávesy pohledu Sheet platí při fokusu archu (klik do archu), klávesy
 pohledu Screen při fokusu mapy (klik do mapy). Klávesy

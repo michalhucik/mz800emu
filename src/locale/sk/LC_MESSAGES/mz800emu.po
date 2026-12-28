@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 20:08+0100\n"
+"POT-Creation-Date: 2026-12-27 23:11+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Slovenčina\n"
@@ -101,7 +101,7 @@ msgstr ""
 "obrazu, než z ktorého bol načítaný. Na pokračovanie vložte obraz znova."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1243
-#: src/emulator/hw-generic/qdisk/qdisk.c:3934
+#: src/emulator/hw-generic/qdisk/qdisk.c:3956
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -119,7 +119,7 @@ msgstr ""
 "%d, ktorá doň môže zapisovať."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1265
-#: src/emulator/hw-generic/qdisk/qdisk.c:3944
+#: src/emulator/hw-generic/qdisk/qdisk.c:3966
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz sa neuložil: do jeho súboru zapisuje iné médium."
 
@@ -260,7 +260,7 @@ msgstr "Vyberte existujúci súbor .MZQ alebo .QDF alebo vytvorte nový obraz QD
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Vyberte adresár na pripojenie ako virtuálny Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:3744
+#: src/emulator/hw-generic/qdisk/qdisk.c:3766
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -1222,6 +1222,7 @@ msgstr "Názov"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:664
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:449
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2374
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2380
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
@@ -2802,6 +2803,7 @@ msgstr "Vlastnosti pásky"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:351
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1194
 #: src/ui-imgui/devices/media_exit_dialog.cpp:813
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:167
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
@@ -2901,7 +2903,7 @@ msgid "Import file..."
 msgstr "Importovať súbor..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4772
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:467
 #: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
@@ -3028,7 +3030,7 @@ msgstr "Záložku sa nepodarilo zmeniť."
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:153
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:212
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
 #, c-format
@@ -3502,10 +3504,10 @@ msgstr "Adresa ako"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:684
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:676
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
 #: src/ui-imgui/debugger/ramdisk_window.cpp:201
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "Offset"
@@ -3647,10 +3649,10 @@ msgstr "Iba log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:913
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4690,6 +4692,7 @@ msgid "Memory"
 msgstr "Pamäť"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:334
 #: src/ui-imgui/topmenu/menu_debugger.cpp:549
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
@@ -5378,9 +5381,9 @@ msgstr "zapnuté"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3110
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1051
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:456
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:507
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1162
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr "vypnuté"
@@ -5462,6 +5465,7 @@ msgstr "Tento zdroj nie je región pamäte."
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:317
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 msgid "Character"
@@ -5579,7 +5583,7 @@ msgstr "Porovnanie"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:993
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
 msgid "This source has no CG-ROM counterpart."
 msgstr "Tento zdroj nemá náprotivok v CG-ROM."
 
@@ -5602,7 +5606,7 @@ msgstr[2] "Líši sa %u bodov"
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:644
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1233
 msgid "Cell"
 msgstr "Bunka"
 
@@ -5615,8 +5619,11 @@ msgid "Attribute"
 msgstr "Atribút"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:317
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:199
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1207
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "Farby"
@@ -5631,7 +5638,8 @@ msgstr "Kreslí sa z"
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1031
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:212
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1142
 msgid "Palette"
 msgstr "Paleta"
 
@@ -5654,7 +5662,7 @@ msgstr "Zobraziť bajt znaku bunky v Memory Browseri"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1041
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1043
 msgid "Character data is not available."
 msgstr "Údaje znakov nie sú k dispozícii."
 
@@ -5663,6 +5671,7 @@ msgid "This source is read-only."
 msgstr "Tento zdroj je len na čítanie."
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:235
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:112
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
@@ -5671,7 +5680,7 @@ msgid "Unfreeze the view to edit."
 msgstr "Na úpravy zrušte zmrazenie pohľadu."
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:246
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:253
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5680,7 +5689,7 @@ msgstr ""
 "Pokračovať naživo odtiaľto."
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:249
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:256
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5690,7 +5699,7 @@ msgstr ""
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:253
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:260
 msgid "Writing to the machine failed."
 msgstr "Zápis do stroja zlyhal."
 
@@ -5700,6 +5709,9 @@ msgstr "Zápis do stroja zlyhal."
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:1616
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:323
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:326
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:383
 msgid "Clear"
 msgstr "Vymazať"
 
@@ -5776,34 +5788,46 @@ msgid "Restore##cg_restore_ok"
 msgstr "Obnoviť##cg_restore_ok"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:335
 #, c-format
 msgid "Redo: %s (Ctrl+Y)"
 msgstr "Znova: %s (Ctrl+Y)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:330
 #, c-format
 msgid "Undo: %s (Ctrl+Z)"
 msgstr "Späť: %s (Ctrl+Z)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:342
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:336
 msgid "Redo (Ctrl+Y)"
 msgstr "Znova (Ctrl+Y)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:342
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:331
 msgid "Undo (Ctrl+Z)"
 msgstr "Späť (Ctrl+Z)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:344
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:337
 msgid "Redo"
 msgstr "Znova"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:344
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:332
 msgid "Undo"
 msgstr "Späť"
 
@@ -5895,6 +5919,8 @@ msgstr "Skopírované znaky sa odtiaľto do hárku nezmestia."
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:912
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:186
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:313
 msgid "Paste"
 msgstr "Vloženie"
 
@@ -5981,6 +6007,7 @@ msgstr "Prehodiť dva vybrané znaky"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:902
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:310
 msgid "Copy"
 msgstr "Kopírovanie"
 
@@ -6000,8 +6027,10 @@ msgstr "Vložiť skopírované znaky od ľavého horného rohu výberu (Ctrl+V)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:104
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:96
 msgid "Draw"
 msgstr "Kreslenie"
 
@@ -6013,11 +6042,13 @@ msgstr "Ceruzka (B); pravé tlačidlo kreslí pozadie"
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:97
 msgid "Erase"
 msgstr "Mazanie"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:97
 msgid "Eraser (E)"
 msgstr "Guma (E)"
 
@@ -6025,18 +6056,22 @@ msgstr "Guma (E)"
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1138
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:100
 msgid "Draw line"
 msgstr "Kreslenie čiary"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:100
 msgid "Line (L)"
 msgstr "Čiara (L)"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1135
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:105
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:99
 msgid "Draw rectangle"
 msgstr "Kreslenie obdĺžnika"
 
@@ -6047,8 +6082,12 @@ msgstr "Obdĺžnik (U); so Shift pri pustení plný"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1160
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:106
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:98
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:318
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:320
 msgid "Fill"
 msgstr "Vyplniť"
 
@@ -6068,7 +6107,7 @@ msgstr "Plátno"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Screen"
 msgstr "Obrazovka"
 
@@ -6091,7 +6130,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:684
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2790
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:121
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:180
 #: src/ui-imgui/plotter/plotter_window.cpp:494
 #, c-format
 msgid "File: %s"
@@ -6101,7 +6140,7 @@ msgstr "Súbor: %s"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:686
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2792
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:125
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:184
 #: src/ui-imgui/plotter/plotter_window.cpp:496
 #, c-format
 msgid "System error: %s"
@@ -6110,7 +6149,7 @@ msgstr "Systémová chyba: %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2788
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:139
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:198
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Súbor nejde otvoriť na zápis."
@@ -6118,7 +6157,7 @@ msgstr "Súbor nejde otvoriť na zápis."
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2785
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:147
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:206
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Zápis do súboru zlyhal; súbor môže byť neúplný."
@@ -6126,7 +6165,7 @@ msgstr "Zápis do súboru zlyhal; súbor môže byť neúplný."
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:149
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:208
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr "Zatvorenie súboru zlyhalo; dáta nemusia byť na disku celé."
@@ -6144,7 +6183,7 @@ msgstr "Export zlyhal"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:977
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2249
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:211
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:385
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "Obrázok PNG sa nepodarilo vytvoriť."
@@ -6167,14 +6206,14 @@ msgstr "Všetko"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:699
 msgid "Bit 0 left"
 msgstr "Bit 0 vľavo"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:699
 msgid "Bit 7 left"
 msgstr "Bit 7 vľavo"
 
@@ -6449,7 +6488,7 @@ msgid "Read as"
 msgstr "Čítať ako"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1082
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1230
 msgid "Position"
 msgstr "Pozícia"
 
@@ -6537,7 +6576,7 @@ msgstr "Súbor nemožno prečítať."
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:607
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "Uloženie zlyhalo"
@@ -6549,7 +6588,7 @@ msgstr "Sadu znakov sa nepodarilo vytvoriť."
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1380
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:331
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:607
 msgid "Load Failed"
 msgstr "Načítanie zlyhalo"
 
@@ -6705,28 +6744,28 @@ msgstr "Použiť ako používateľsky definovaný ROM"
 msgid "The CG-ROM is not available."
 msgstr "CG-ROM nie je k dispozícii."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:234
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:241
 msgid "The displayed source does not hold this character."
 msgstr "Zobrazený zdroj tento znak nemá."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:393
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:408
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
 #, c-format
 msgid "Cell %u, %u (%u)"
 msgstr "Bunka %u, %u (%u)"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:394
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
 #, c-format
 msgid "Character 0x%02X, set %u"
 msgstr "Znak 0x%02X, sada %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:395
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:410
 #, c-format
 msgid "Attribute 0x%02X"
 msgstr "Atribút 0x%02X"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:602
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:675
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6734,7 +6773,7 @@ msgstr ""
 "Režim zobrazenia 0x0C až 0x0F: stroj kreslí bunky inak; mapa ukazuje len "
 "znaky."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:414
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:429
 msgid ""
 "The text layout changes during the frame; the map shows the row start of "
 "each text row."
@@ -6742,29 +6781,29 @@ msgstr ""
 "Rozloženie textu sa mení počas snímky; mapa ukazuje začiatok každého riadku "
 "textu."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:419
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:434
 msgid ""
 "An expansion device draws the screen; the map shows the 40 x 25 text of the "
 "machine."
 msgstr ""
 "Obrazovku kreslí rozširujúce zariadenie; mapa ukazuje text 40 x 25 stroja."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:439
 msgid ""
 "The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
 msgstr ""
 "Vrstva PCG je zapnutá; mapa ukazuje len vrstvu textu (pozri PCG Editor)."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:621
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr "Obrazovka je v režime MZ-800: na obrazovke nie je text."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1006
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:621
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
 msgid "Screen text is not available."
 msgstr "Text obrazovky nie je k dispozícii."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:650
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:668
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6805,6 +6844,75 @@ msgstr "Na obrazovke: %d"
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
 
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:104
+msgid ""
+"Pencil; the right mouse button takes the character and the colors of a cell"
+msgstr "Ceruzka; pravé tlačidlo myši vezme znak a farby z bunky"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:105
+msgid "Rectangle; hold Shift for a filled one"
+msgstr "Obdĺžnik; so Shift vyplnený"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:106
+msgid "Fill the area of equal cells"
+msgstr "Vyplniť oblasť rovnakých buniek"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:148
+msgid ""
+"The displayed source has no screen codes; choose another source to write "
+"characters."
+msgstr ""
+"Zobrazený zdroj nemá kódy obrazovky; na písanie znakov zvoľte iný zdroj."
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:152
+msgid "Nothing to write: turn on Character or Colors."
+msgstr "Nie je čo zapísať: zapnite Znak alebo Farby."
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:216
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:300
+msgid "There is no text on the screen."
+msgstr "Na obrazovke nie je text."
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:235
+msgid "The program changed some of these cells meanwhile."
+msgstr "Program medzitým niektoré z týchto buniek zmenil."
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:245
+msgid "Edit text##cg_text_edit"
+msgstr "Upraviť text##cg_text_edit"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:246
+msgid ""
+"Edit the characters and colors of the screen directly in the machine: draw "
+"with the mouse or type on the keyboard"
+msgstr "Upraviť znaky a farby obrazovky priamo v stroji: kreslite myšou alebo píšte na klávesnici"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:292
+msgid ""
+"What is written. Choose the character on the Characters card, or take it "
+"from a cell with the right mouse button."
+msgstr ""
+"Čo sa píše. Znak vyberte na karte Znaky, alebo ho pravým tlačidlom myši "
+"vezmite z bunky."
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:328
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:972
+#, c-format
+msgid "Ink: %s"
+msgstr "Farba bodu: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:331
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:799
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#, c-format
+msgid "Paper: %s"
+msgstr "Pozadie: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_text.cpp:495
+msgid "The character set of the machine does not have this character."
+msgstr "Znaková sada stroja tento znak nemá."
+
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
 msgid "CG-RAM"
@@ -6841,10 +6949,10 @@ msgid "Source: %s"
 msgstr "Zdroj: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
 msgid "Frozen"
 msgstr "Zmrazené"
 
@@ -6856,7 +6964,7 @@ msgstr "Zmrazenie"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:356
 msgid "Freeze the view (F)"
 msgstr "Zmraziť pohľad (F)"
 
@@ -6917,163 +7025,151 @@ msgstr "Žltá"
 msgid "White"
 msgstr "Biela"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:660
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:652
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "Región: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "Posun o jeden bajt (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:696
 msgid "Move by one character"
 msgstr "Posun o jeden znak"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:712
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "Ktorý bit bajtu je ľavý bod znaku"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:796
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:438
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:502
 msgid "Fit"
 msgstr "Prispôsobiť"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:836
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:789
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:829
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:955
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1163
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:439
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:503
 #, c-format
 msgid "Zoom: %s"
 msgstr "Zväčšenie: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:801
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
 msgid "Grid##cg_cnv_grid"
 msgstr "Mriežka##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:794
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "Čiary medzi bodmi (od 6 px na bod)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:804
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:970
-#, c-format
-msgid "Ink: %s"
-msgstr "Farba bodu: %s"
-
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:807
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:974
-#, c-format
-msgid "Paper: %s"
-msgstr "Pozadie: %s"
-
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "Prispôsobiť na šírku"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:842
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
 msgid "Grid##cg_scr_grid"
 msgstr "Mriežka##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:844
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
 msgid "Lines between cells (from zoom 2x)"
 msgstr "Čiary medzi bunkami (od zväčšenia 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:854
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:847
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:987
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "Zvýrazniť:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:857
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "Vybrané znaky##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:859
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:852
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "Orámovať bunky, ktoré ukazujú znak vybraný v hárku"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:915
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:917
 #, c-format
 msgid "Width: %s"
 msgstr "Šírka: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:936
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
 msgid "Sets"
 msgstr "Sady"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:940
 msgid "Stacked"
 msgstr "Pod sebou"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:940
 msgid "Side by side"
 msgstr "Vedľa seba"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:959
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
 msgid "Grid##cg_grid"
 msgstr "Mriežka##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:962
 msgid "Lines between characters (from zoom 2x)"
 msgstr "Čiary medzi znakmi (od zväčšenia 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:992
 msgid "Differs from reference##cg_hl_differs"
 msgstr "Líši sa od predlohy##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:996
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
 msgstr ""
 "Stlmiť znaky, ktoré sú rovnaké ako v predlohe zvolenej na karte Porovnanie"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:999
 msgid "Changed##cg_hl_changed"
 msgstr "Zmenené##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:999
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1001
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "Označiť znaky zmenené v posledných snímkach"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1005
 msgid "Used on screen##cg_hl_used"
 msgstr "Na obrazovke##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1009
 msgid "Dim characters that are not on the screen"
 msgstr "Stlmiť znaky, ktoré nie sú na obrazovke"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1049
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1051
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
 msgstr ""
 "Obrazovka je v režime MZ-800: táto pamäť nesie obraz; úprava mení obraz."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1056
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr "Zobrazenie z PCG-700 je vypnuté: obrazovka sa kreslí z CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1061
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1063
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -7083,11 +7179,11 @@ msgstr ""
 "ROM skopíruje do CG-RAM (studený štart, alebo Kopírovať do CG-RAM). Programy "
 "čítajú CG-ROM ako dáta."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1063
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1065
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "Kopírovať do CG-RAM##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1068
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1070
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -7095,25 +7191,29 @@ msgstr ""
 "Zobrazenie z PCG-700 je zapnuté: kódy 0x80 až 0xFF sa kreslia z RAM PCG-700, "
 "nie z CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1116
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "Prázdne: %u    Odlišné: %u    Zmenené: %u    Použité: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1116
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "Prázdne: %u    Odlišné: %u    Zmenené: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
+msgid "Editing the machine"
+msgstr "Úpravy v stroji"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1120
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:712
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1494
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
 msgid "Live"
 msgstr "Naživo"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1123
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1126
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -7122,11 +7222,11 @@ msgstr ""
 "CG-ROM sa líši od nainštalovaného ROM (%s). Úprava sa stratí, keď sa znova "
 "nainštaluje ROM alebo emulátor skončí; uložte ju cez CG-ROM > Uložiť ako ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1134
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1137
 msgid "CG-ROM modified"
 msgstr "Upravená CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1202
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1205
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -9493,7 +9593,7 @@ msgstr "Položka palety"
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1091
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1239
 msgid "Color"
 msgstr "Farba"
 
@@ -9514,77 +9614,77 @@ msgid "See common Raster section below for live timing info."
 msgstr "Live timing viď spoločnú sekciu Raster nižšie."
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:76
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 4-color VBANK A"
 msgstr "320x200 4 farby VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:77
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 4-color VBANK B"
 msgstr "320x200 4 farby VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:78
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 16-color"
 msgstr "320x200 16 farieb"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:79
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:99
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:101
 msgid "320x200 16-color undoc"
 msgstr "320x200 16 farieb (nedok.)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:80
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 2-color VBANK A"
 msgstr "640x200 2 farby VBANK A"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:81
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 2-color VBANK B"
 msgstr "640x200 2 farby VBANK B"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:82
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 4-color"
 msgstr "640x200 4 farby"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:83
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:102
 msgid "640x200 4-color undoc"
 msgstr "640x200 4 farby (nedok.)"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:92
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "SINGLE"
 msgstr "SINGLE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:93
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "EXOR"
 msgstr "EXOR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:94
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "OR"
 msgstr "OR"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:95
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "RESET"
 msgstr "RESET"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:96
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "REPLACE"
 msgstr "REPLACE"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:97
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "???"
 msgstr "???"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:98
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:107
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:109
 msgid "PSET"
 msgstr "PSET"
 
@@ -9663,7 +9763,7 @@ msgid "clear"
 msgstr "vynulované"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:278
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1043
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1154
 msgid "HW scroll"
 msgstr "HW scroll"
 
@@ -9715,10 +9815,11 @@ msgstr ""
 "Skupina palety: ktoré štyri kódy 16-farebného režimu prechádzajú cez PAL0-3."
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:390
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1040
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1164
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1268
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1428
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:220
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1151
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1312
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1441
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1618
 msgid "Border"
 msgstr "Border"
 
@@ -12009,7 +12110,7 @@ msgstr "Bity"
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 #: src/ui-imgui/debugger/vars/vars_window.cpp:672
 #: src/ui-imgui/debugger/vars/vars_window.cpp:868
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1148
 msgid "Value"
 msgstr "Hodnota"
@@ -12608,7 +12709,7 @@ msgid "Memory Diff"
 msgstr "Diff pamäte"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_encoding.cpp:50
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Raw"
 msgstr "Surové"
 
@@ -14944,18 +15045,22 @@ msgid "Show all characters, or edit the selected characters on a canvas"
 msgstr "Zobraziť všetky znaky alebo upraviť vybrané znaky na plátne"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:96
 msgid "Pencil (B)"
 msgstr "Ceruzka (B)"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:98
 msgid "Fill (G)"
 msgstr "Výplň (G)"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:101
 msgid "Pick color"
 msgstr "Výber farby"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:101
 msgid "Color picker (I); Ctrl + click with another tool also picks"
 msgstr "Kvapkadlo (I); aj Ctrl + klik s iným nástrojom"
 
@@ -15002,7 +15107,7 @@ msgstr "Počítač"
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 msgid "Identity"
 msgstr "Identita"
 
@@ -15010,7 +15115,7 @@ msgstr "Identita"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:303
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:255
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1177
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:391
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:446
 #, c-format
 msgid "Palette: %s"
 msgstr "Paleta: %s"
@@ -15927,7 +16032,7 @@ msgid "%u of %u, %s"
 msgstr "%u z %u, %s"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1099
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1247
 msgid "Plane"
 msgstr "Rovina"
 
@@ -17261,13 +17366,13 @@ msgid "Tape (CMT hack)"
 msgstr "Páska (CMT hack)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:171
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:451
 #: src/ui-imgui/memext/memext_load_dialog.cpp:207
 msgid "Load"
 msgstr "Načítať"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:191
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1174
 msgid "plane"
 msgstr "rovina"
 
@@ -21011,15 +21116,164 @@ msgstr "Zlúčiť premenné?"
 msgid "Variables###bpt_vars_panel"
 msgstr "Premenné###bpt_vars_panel"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:167
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:190
+msgid "Display mode"
+msgstr "Režim zobrazenia"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:94
+msgid "Point"
+msgstr "Bod"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:94
+msgid "Select a pixel (P)"
+msgstr "Vybrať bod (P)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:95
+#: src/ui-imgui/overlay/overlay.cpp:1109
+msgid "Select"
+msgstr "Vybrať"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:95
+msgid "Select a rectangle to copy, fill or clear (M); a click cancels it"
+msgstr ""
+"Vybrať obdĺžnik na kopírovanie, vyplnenie alebo vymazanie (M); klik výber "
+"zruší"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:99
+msgid "Rectangle (U); hold Shift for a filled one"
+msgstr "Obdĺžnik (U); so Shift vyplnený"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:125
+msgid "All planes of this mode are off, nothing can be drawn."
+msgstr "Všetky roviny tohto režimu sú vypnuté, nie je do čoho kresliť."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:174
+#, c-format
+msgid "Copied %d x %d"
+msgstr "Skopírované %d x %d"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:277
+#, c-format
+msgid ""
+"Code %d, color 0x%X. Left click: color A (left mouse button). Right click: "
+"color B (right button)."
+msgstr ""
+"Kód %d, farba 0x%X. Ľavý klik: farba A (ľavé tlačidlo myši). Pravý klik: "
+"farba B (pravé tlačidlo)."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:304
+#, c-format
+msgid "Draw: %s"
+msgstr "Kreslenie: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:306
+msgid ""
+"How the color is written, as in the write modes of the machine: PSET sets "
+"the code, EXOR and OR combine it with the dot, RESET clears its bits. Only "
+"the planes that are on are written."
+msgstr ""
+"Ako sa farba zapisuje, rovnako ako režimy zápisu stroja: PSET nastaví kód, "
+"EXOR a OR ho skombinujú s bodom, RESET vynuluje jeho bity. Zapisuje sa len "
+"do zapnutých rovín."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:310
+msgid "Copy the selected rectangle (Ctrl+C)"
+msgstr "Kopírovať vybraný obdĺžnik (Ctrl+C)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:314
+msgid "Paste at the top left corner of the selection (Ctrl+V)"
+msgstr "Vložiť do ľavého horného rohu výberu (Ctrl+V)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:319
+msgid "Fill the selection with color A"
+msgstr "Vyplniť výber farbou A"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:319
+msgid "Fill the whole picture with color A"
+msgstr "Vyplniť celý obrázok farbou A"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:324
+msgid "Clear the selection in the planes that are on (Delete)"
+msgstr "Vymazať výber v zapnutých rovinách (Delete)"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:325
+msgid "Clear the whole picture in the planes that are on"
+msgstr "Vymazať celý obrázok v zapnutých rovinách"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:507
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1698
+msgid "Point at the picture, or click to select a pixel."
+msgstr "Prejdite myšou na obraz alebo kliknutím vyberte bod."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:508
+msgid "Drag to select a rectangle, click to cancel it."
+msgstr "Ťahaním vyberte obdĺžnik, klik výber zruší."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:509
+msgid "Drag to erase."
+msgstr "Ťahaním mažete."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:510
+msgid "Left click picks color A, right click color B."
+msgstr "Ľavý klik naberie farbu A, pravý farbu B."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_edit.cpp:511
+msgid "Left button draws with color A, right with color B."
+msgstr "Ľavé tlačidlo kreslí farbou A, pravé farbou B."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:69
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:70
+msgid "Save picture"
+msgstr "Uložiť obraz"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:71
+msgid "Save as ASM source"
+msgstr "Uložiť ako zdroj ASM"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:72
+msgid "Save as hex"
+msgstr "Uložiť ako hexadecimálny text"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:259
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:330
 msgid "Cannot open the file for reading."
 msgstr "Súbor nejde otvoriť na čítanie."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:176
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:275
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:339
 msgid "Reading the file failed."
 msgstr "Čítanie súboru zlyhalo."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:181
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:277
+msgid "The file is too large."
+msgstr "Súbor je príliš veľký."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:283
+msgid "The picture is larger than 4096 x 4096 pixels."
+msgstr "Obrázok je väčší ako 4096 x 4096 bodov."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:285
+msgid "The PNG picture cannot be read."
+msgstr "Obrázok PNG sa nedá prečítať."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:299
+msgid "The file is from a newer version of the emulator."
+msgstr "Súbor je z novšej verzie emulátora."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+msgid "The picture file is damaged or incomplete."
+msgstr "Súbor obrázka je poškodený alebo neúplný."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:305
+msgid "The file is not a VRAM picture (.mzvram) or a PNG picture."
+msgstr "Súbor nie je obrázok VRAM (.mzvram) ani obrázok PNG."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:313
+#, c-format
+msgid "Opened %s"
+msgstr "Otvorené: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:344
 msgid ""
 "The file must have 32768 bytes (planes I to IV) or 16384 bytes (planes I and "
 "II)."
@@ -21027,100 +21281,211 @@ msgstr ""
 "Súbor musí mať 32768 bajtov (roviny I až IV) alebo 16384 bajtov (roviny I a "
 "II)."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:182
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:345
 msgid "The file of one plane must have 8192 bytes."
 msgstr "Súbor jednej roviny musí mať 8192 bajtov."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:187
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:350
 msgid ""
 "The file has planes III and IV, but the VRAM extension is not installed."
 msgstr "Súbor má aj roviny III a IV, ale rozšírenie VRAM nie je osadené."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:195
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:358
 #, c-format
 msgid "The file %s replaces planes %s in the machine. There is no undo."
 msgstr "Súbor %s nahradí v stroji roviny %s. Zápis nejde vrátiť."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:197
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:360
 #, c-format
 msgid "The file %s replaces plane %s in the machine. There is no undo."
 msgstr "Súbor %s nahradí v stroji rovinu %s. Zápis nejde vrátiť."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:239
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:420
 msgid "All planes...##vv_all"
 msgstr "Všetky roviny...##vv_all"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:243
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:424
 #, c-format
 msgid "Plane %s..."
 msgstr "Rovina %s..."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:245
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:426
 msgid "The VRAM extension is not installed."
 msgstr "Rozšírenie VRAM nie je osadené."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:254
-msgid "Load planes from a file into the machine"
-msgstr "Načítať roviny zo súboru do stroja"
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:436
+msgid "Write to machine...##vv_doc_write"
+msgstr "Zapísať do stroja...##vv_doc_write"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:262
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:437
+msgid ""
+"The picture uses planes III and IV, but the VRAM extension is not installed."
+msgstr "Obrázok používa roviny III a IV, ale rozšírenie VRAM nie je osadené."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:438
+msgid "Write the picture into the VRAM of the machine"
+msgstr "Zapísať obrázok do VRAM stroja"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:441
+msgid "Back to Live##vv_doc_live"
+msgstr "Späť na stroj##vv_doc_live"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:441
+msgid "Show the machine again instead of the picture"
+msgstr "Ukázať namiesto obrázka znova stroj"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:452
+msgid ""
+"Open a picture in the window, or load planes from a file into the machine"
+msgstr "Otvoriť obrázok v okne, alebo načítať roviny zo súboru do stroja"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:456
+msgid "Picture (.mzvram, PNG)...##vv_open_picture"
+msgstr "Obrázok (.mzvram, PNG)...##vv_open_picture"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:460
+msgid "Into the machine:"
+msgstr "Do stroja:"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:467
 msgid "Save the picture or the planes to a file"
 msgstr "Uložiť obraz alebo roviny do súboru"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:266
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:472
 msgid "Picture as PNG...##vv_png"
 msgstr "Obraz ako PNG...##vv_png"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
-msgid "Save picture"
-msgstr "Uložiť obraz"
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:474
+msgid "Picture with mode and palette (.mzvram)...##vv_mzvram"
+msgstr "Obrázok s režimom a paletou (.mzvram)...##vv_mzvram"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:302
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:476
+msgid "Only the graphics display modes can be exported."
+msgstr "Exportovať ide len grafické režimy zobrazenia."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:477
+msgid "ASM source (DB)...##vv_asm"
+msgstr "Zdroj ASM (DB)...##vv_asm"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:479
+msgid "Hex text...##vv_hex"
+msgstr "Hexadecimálny text...##vv_hex"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:528
+msgid "The picture is in the machine."
+msgstr "Obrázok je v stroji."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:543
+#, c-format
+msgid ""
+"The picture %s replaces planes %s in the machine. There is no undo.\n"
+"\n"
+"Write all also sets the display mode, the palette and the border, as the "
+"program would (ports 0xCE, 0xF0 and 0x06CF)."
+msgstr ""
+"Obrázok %s nahradí v stroji roviny %s. Zápis nejde vrátiť.\n"
+"\n"
+"Zapísať všetko nastaví aj režim zobrazenia, paletu a border, ako by ich "
+"zapísal program (porty 0xCE, 0xF0 a 0x06CF)."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:546
+msgid "Planes only##vv_write_planes"
+msgstr "Len roviny##vv_write_planes"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:546
+msgid "Write all##vv_write_all"
+msgstr "Zapísať všetko##vv_write_all"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:547
+msgid "Write the picture to the machine?"
+msgstr "Zapísať obrázok do stroja?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:550
+#, c-format
+msgid "The changes of the picture %s are not saved. Discard them?"
+msgstr "Zmeny obrázka %s nie sú uložené. Zahodiť ich?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:551
+msgid "Discard the changes?"
+msgstr "Zahodiť zmeny?"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:551
+msgid "Discard##vv_doc_discard_ok"
+msgstr "Zahodiť##vv_doc_discard_ok"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:573
 msgid "Save planes"
 msgstr "Uložiť roviny"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:310
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:584
+msgid "Open picture"
+msgstr "Otvoriť obrázok"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:585
 msgid "Load planes"
 msgstr "Načítať roviny"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:602
 msgid "Load planes into the machine?"
 msgstr "Načítať roviny do stroja?"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:327
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:602
 msgid "Load##vv_load_ok"
 msgstr "Načítať##vv_load_ok"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_files.cpp:604
 msgid "Loaded into the machine."
 msgstr "Načítané do stroja."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:106
 msgid "320x200 4-color"
 msgstr "320x200 4 farby"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:104
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:106
 msgid "640x200 2-color"
 msgstr "640x200 2 farby"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:198
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:200
 msgid "MZ-700 text"
 msgstr "text MZ-700"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
 msgid "Frames A, B"
 msgstr "Rámce A, B"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:304
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:409
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:310
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:466
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1200
 msgid "Planes"
 msgstr "Roviny"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:315
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:324
+msgid "Edit"
+msgstr "Upraviť"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:325
+msgid "Only pictures of the graphics display modes can be drawn into."
+msgstr "Kresliť ide len do obrazov grafických režimov zobrazenia."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:326
+msgid ""
+"Draw into a copy of this picture. The machine changes only by Write to "
+"machine."
+msgstr "Kresliť do kópie tohto obrazu. Stroj zmení až Zapísať do stroja."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:335
+msgid ""
+"Open the Events window: it shows at which raster line the program wrote the "
+"palette, mode, border and scroll."
+msgstr ""
+"Otvoriť okno Udalosti: ukazuje, na ktorom riadku rastra program zapísal "
+"paletu, režim, border a scroll."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:342
 msgid "Follow machine##vv_follow"
 msgstr "Podľa stroja##vv_follow"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:325
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:352
 msgid ""
 "Use the display mode, palette, scroll and planes of the machine. Off: the "
 "view keeps the current mode."
@@ -21128,46 +21493,80 @@ msgstr ""
 "Použiť režim zobrazenia, paletu, scroll a roviny stroja. Vypnuté: pohľad si "
 "ponechá súčasný režim."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:326
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:353
 msgid "Planes and Raw always show the VRAM as it is."
 msgstr "Pohľady Roviny a Surové ukazujú VRAM vždy tak, ako je."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:329
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:356
 msgid "Freeze##vv_freeze"
 msgstr "Zmrazenie##vv_freeze"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:379
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:408
 #, c-format
 msgid "as the machine (%s)"
 msgstr "podľa stroja (%s)"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:383
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:413
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:426
 #, c-format
 msgid "Mode: %s"
 msgstr "Režim: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:385
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:429
 msgid "Display mode of the view. The machine does not change."
 msgstr "Režim zobrazenia pohľadu. Stroj sa nemení."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:399
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:430
+msgid "Display mode the PNG picture is converted to."
+msgstr "Režim zobrazenia, do ktorého sa obrázok PNG prevádza."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:431
+msgid "Display mode of the picture. The bytes of the planes do not change."
+msgstr "Režim zobrazenia obrázka. Bajty rovín sa nemenia."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:435
+msgid "best for the picture"
+msgstr "podľa obrázka"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:435
+msgid "palette below"
+msgstr "paleta pod obrázkom"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:437
+#, c-format
+msgid "Colors: %s"
+msgstr "Farby: %s"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:439
+msgid ""
+"How the PNG picture is converted: choose the colors by the picture, or use "
+"the nearest colors of the palette below the picture."
+msgstr ""
+"Ako sa obrázok PNG prevedie: farby sa zvolia podľa obrázka, alebo sa použijú "
+"najbližšie farby palety pod obrázkom."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+msgid "of the picture"
+msgstr "z obrázka"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:456
 msgid "as the machine"
 msgstr "podľa stroja"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:389
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
 msgid "Gray by code"
 msgstr "Sivá podľa kódu"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:394
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1393
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:449
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:461
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:482
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1577
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1639
 msgid "The MZ-700 text mode does not use it."
 msgstr "Textový režim MZ-700 to nepoužíva."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:395
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:450
 msgid ""
 "Palette of the view. Identity: color = code of the dot. BASIC: the default "
 "palette of BASIC 1Z-016."
@@ -21175,56 +21574,68 @@ msgstr ""
 "Paleta pohľadu. Identita: farba = kód bodu. BASIC: predvolená paleta BASICu "
 "1Z-016."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:401
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:458
 #, c-format
 msgid "Scroll: %s"
 msgstr "Scroll: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:405
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:461
 msgid "HW scroll of the machine, or the VRAM from offset 0."
 msgstr "HW scroll stroja, alebo VRAM od offsetu 0."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:422
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:483
+msgid ""
+"Planes the picture is made of and that drawing writes. A plane that is off "
+"reads as 0 and does not change."
+msgstr ""
+"Roviny, z ktorých sa obrázok skladá a do ktorých kreslenie zapisuje. Vypnutá "
+"rovina sa číta ako 0 a nemení sa."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:484
 msgid "Planes the picture is made of. A plane that is off reads as 0."
 msgstr "Roviny, z ktorých sa obraz skladá. Vypnutá rovina sa číta ako 0."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:425
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:660
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:485
+msgid "The display mode does not use the dimmed planes."
+msgstr "Stlmené roviny režim zobrazenia nepoužíva."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:489
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:736
 #, c-format
 msgid "Plane: %s"
 msgstr "Rovina: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:427
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:491
 msgid "Plane to show, 8192 bytes."
 msgstr "Zobrazená rovina, 8192 bajtov."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:429
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:493
 msgid "Bytes per row"
 msgstr "Bajtov na riadok"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:433
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:497
 msgid "Bytes in one row of the picture."
 msgstr "Počet bajtov v jednom riadku obrazu."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:441
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:505
 msgid "Fit: the largest zoom that shows the whole picture."
 msgstr "Prispôsobiť: najväčšie zväčšenie, pri ktorom je vidieť celý obraz."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:443
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:507
 msgid "pixels"
 msgstr "body"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:508
 #, c-format
 msgid "Grid: %s"
 msgstr "Mriežka: %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:446
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:510
 msgid "Grid of 8 x 8 dots, or also single dots (from 4 screen pixels per dot)."
 msgstr ""
 "Mriežka 8 x 8 bodov, alebo aj jednotlivé body (od 4 bodov obrazovky na bod)."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:565
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:629
 msgid ""
 "The machine is in the MZ-700 mode: this is the last palette set, leaving the "
 "mode overwrites it."
@@ -21232,12 +21643,12 @@ msgstr ""
 "Stroj je v režime MZ-700: toto je naposledy nastavená paleta, odchod z "
 "režimu ju prepíše."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:566
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:630
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:642
 msgid "Use Identity##vv_use_identity"
 msgstr "Použiť identitu##vv_use_identity"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:573
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:637
 msgid ""
 "Display mode 0x07 of the machine: writing PLT0 also changes PLT1, writing "
 "PLT3 also changes PLT2."
@@ -21245,87 +21656,92 @@ msgstr ""
 "Režim zobrazenia stroja 0x07: zápis PLT0 zmení aj PLT1, zápis PLT3 zmení aj "
 "PLT2."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:578
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:642
 msgid "All used palette entries have the same color."
 msgstr "Všetky použité položky palety majú rovnakú farbu."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:594
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:662
+#, c-format
+msgid "Showing the picture %s, not the machine."
+msgstr "Okno ukazuje obrázok %s, nie stroj."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:667
 msgid "The VRAM extension is not installed: planes III and IV read as 0xFF."
 msgstr "Rozšírenie VRAM nie je osadené: roviny III a IV sa čítajú ako 0xFF."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:598
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:671
 msgid "This display mode has no frames A and B."
 msgstr "Tento režim zobrazenia nemá rámce A a B."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:661
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:737
 #, c-format
 msgid "Frame %s"
 msgstr "Rámec %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:784
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:884
 #, c-format
 msgid "Copied %s"
 msgstr "Skopírované %s"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:903
 #, c-format
 msgid "Show the attribute, offset 0x%04X in Memory Browser"
 msgstr "Ukázať atribút, offset 0x%04X v Memory Browseri"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:803
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:903
 #, c-format
 msgid "Show the character, offset 0x%04X in Memory Browser"
 msgstr "Ukázať znak, offset 0x%04X v Memory Browseri"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:805
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:905
 #, c-format
 msgid "Show plane %s, offset 0x%04X in Memory Browser"
 msgstr "Ukázať rovinu %s, offset 0x%04X v Memory Browseri"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:919
 #, c-format
 msgid "Copy plane offset 0x%04X"
 msgstr "Kopírovať offset v rovine 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:819
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:919
 #, c-format
 msgid "Copy CPU address 0x%04X"
 msgstr "Kopírovať adresu CPU 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:920
 #, c-format
 msgid "Copy plane offset of the attribute 0x%04X"
 msgstr "Kopírovať offset atribútu v rovine 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:820
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:920
 #, c-format
 msgid "Copy CPU address of the attribute 0x%04X"
 msgstr "Kopírovať adresu CPU atribútu 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:921
 #, c-format
 msgid "Copy plane offset of the character 0x%04X"
 msgstr "Kopírovať offset znaku v rovine 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:821
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:921
 #, c-format
 msgid "Copy CPU address of the character 0x%04X"
 msgstr "Kopírovať adresu CPU znaku 0x%04X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1025
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1136
 msgid "Machine state"
 msgstr "Stav stroja"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1037
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1148
 msgid "Palette group: which four codes of the 16-color mode go through PLT0-3."
 msgstr ""
 "Skupina palety: ktoré štyri kódy 16-farebného režimu prechádzajú cez PLT0-3."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1055
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1166
 msgid "CPU write"
 msgstr "Zápis CPU"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1056
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1167
 msgid ""
 "Write format (WF): mode, planes (\"-\" = none) and the frame A or B in "
 "parentheses."
@@ -21333,11 +21749,11 @@ msgstr ""
 "Formát zápisu (WF): režim, roviny (\"-\" = žiadna) a v zátvorke rámec A "
 "alebo B."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1060
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1171
 msgid "CPU read"
 msgstr "Čítanie CPU"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1061
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1172
 msgid ""
 "Read format (RF): kind, planes (\"-\" = none) and the frame A or B in "
 "parentheses."
@@ -21345,84 +21761,147 @@ msgstr ""
 "Formát čítania (RF): druh, roviny (\"-\" = žiadna) a v zátvorke rámec A "
 "alebo B."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1063
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1174
 msgid "search"
 msgstr "hľadanie"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1077
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1176
+msgid "Beam"
+msgstr "Lúč"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1177
+msgid ""
+"Where the machine draws right now: row and dot of the 640 x 200 picture. "
+"Shown while the emulation is paused; the green line marks it in the Screen "
+"view."
+msgstr ""
+"Kde stroj práve kreslí: riadok a bod obrazu 640 x 200. Ukazuje sa pri pauze "
+"emulácie; v pohľade Obrazovka miesto označuje zelená čiara."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1181
+msgid "outside the picture"
+msgstr "mimo obrazu"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1192
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1691
+msgid "Picture"
+msgstr "Obrázok"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1208
+msgid "exact"
+msgstr "presné"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1208
+msgid "nearest"
+msgstr "najbližšie"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1209
+msgid "The conversion did not change any color."
+msgstr "Prevod nezmenil žiadnu farbu."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1209
+msgid "Some colors were replaced by the nearest color of the machine."
+msgstr "Niektoré farby nahradila najbližšia farba stroja."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1211
+msgid "Changes"
+msgstr "Zmeny"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1212
+msgid "not saved"
+msgstr "neuložené"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1212
+msgctxt "changes of the picture"
+msgid "none"
+msgstr "žiadne"
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1225
 msgid "Pixel"
 msgstr "Bod"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1085
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1233
 msgid "Code"
 msgstr "Kód"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1100
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1248
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:609
 msgid "Bit"
 msgstr "Bit"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1445
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1313
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1636
 msgid "Read##vv_pal_read"
 msgstr "Prevziať##vv_pal_read"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1165
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1452
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1314
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1647
 msgid "Write##vv_pal_write"
 msgstr "Zapísať##vv_pal_write"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1191
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1342
+msgid "The picture took over the colors shown."
+msgstr "Obrázok prevzal zobrazené farby."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1349
 msgid "Custom palette started from the colors shown."
 msgstr "Vlastná paleta začína zo zobrazených farieb."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1272
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1445
 #, c-format
 msgid "PLT%d (code %s)"
 msgstr "PLT%d (kód %s)"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1322
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1497
+msgid "Palette of the machine copied to the picture."
+msgstr "Paleta stroja prevzatá do obrázka."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1503
 msgid "Palette of the machine copied to Custom."
 msgstr "Paleta stroja prevzatá do vlastnej."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1330
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1511
 msgid "Written to the machine."
 msgstr "Zapísané do stroja."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1394
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1578
 #, c-format
 msgid "PLT%d is not used in this display mode."
 msgstr "PLT%d sa v tomto režime zobrazenia nepoužíva."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1395
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1457
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1579
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1614
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1652
 msgid "Shades of gray are not colors of the machine."
 msgstr "Stupne sivej nie sú farby stroja."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1397
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1581
 #, c-format
 msgid "PLT%d, code %s, color 0x%X"
 msgstr "PLT%d, kód %s, farba 0x%X"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1399
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1421
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1437
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1583
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1611
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1628
 msgid "Differs from the machine"
 msgstr "V stroji je iná hodnota"
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1419
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1609
 msgid ""
 "Codes whose color comes from PLT0-3; the other codes show their own number "
 "as the color."
 msgstr "Kódy, ktorým dáva farbu PLT0-3; farbou ostatných kódov je ich číslo."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1424
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1614
 msgid "Only the 320x200 16-color mode uses PALGRP."
 msgstr "PALGRP používa len režim 320x200 so 16 farbami."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1435
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1625
+msgid "Border of the picture. The view does not draw it."
+msgstr "Border obrázka. Pohľad ho nekreslí."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1626
 msgid ""
 "Border of the machine. The view does not draw it; Write sends the chosen "
 "color to the machine."
@@ -21430,11 +21909,15 @@ msgstr ""
 "Border stroja. Pohľad ho nekreslí; tlačidlo Zapísať pošle zvolenú farbu do "
 "stroja."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1448
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1640
+msgid "Copy the palette of the machine to the picture."
+msgstr "Prevziať paletu stroja do obrázka."
+
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1640
 msgid "Copy the palette of the machine to Custom."
 msgstr "Prevziať paletu stroja do vlastnej."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1455
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1650
 msgid ""
 "Write the values marked with a dot to the machine, as the program would "
 "(ports 0xF0 and 0x06CF). There is no undo."
@@ -21442,7 +21925,7 @@ msgstr ""
 "Zapísať hodnoty označené bodkou do stroja, ako keby ich zapísal program "
 "(porty 0xF0 a 0x06CF). Nejde to vrátiť."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1456
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1651
 msgid ""
 "The machine is in the MZ-700 mode. Leaving it overwrites the palette "
 "registers, so the palette cannot be written now."
@@ -21450,24 +21933,20 @@ msgstr ""
 "Stroj je v režime MZ-700. Odchod z neho prepíše registre palety, preto teraz "
 "paletu nejde zapísať."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1458
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1653
 msgid "The view already uses the palette of the machine."
 msgstr "Pohľad už používa paletu stroja."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1459
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1654
 msgid "Nothing differs from the machine."
 msgstr "Nič sa od stroja nelíši."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1478
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1490
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1674
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1687
 msgid "VRAM is not available."
 msgstr "VRAM nie je k dispozícii."
 
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1501
-msgid "Point at the picture, or click to select a pixel."
-msgstr "Prejdite myšou na obraz alebo kliknutím vyberte bod."
-
-#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1541
+#: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1750
 msgid "VRAM Viewer"
 msgstr "Prehliadač VRAM"
 
@@ -23187,10 +23666,6 @@ msgstr "Šípky"
 #: src/ui-imgui/overlay/overlay.cpp:1108
 msgid "Move"
 msgstr "Pohyb"
-
-#: src/ui-imgui/overlay/overlay.cpp:1109
-msgid "Select"
-msgstr "Vybrať"
 
 #: src/ui-imgui/overlay/overlay.cpp:1122
 msgid "Right-click: classic menu"
@@ -27528,6 +28003,19 @@ msgstr "MZ-1500 Virtuálna klávesnica"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuálna klávesnica"
+
+#~ msgid "Edit text"
+#~ msgstr "Upraviť text"
+
+#~ msgid "Edit the characters and colors of the screen in the machine"
+#~ msgstr "Upraviť znaky a farby obrazovky priamo v stroji"
+
+#, c-format
+#~ msgid "Write: %s"
+#~ msgstr "Zápis: %s"
+
+#~ msgid "Load planes from a file into the machine"
+#~ msgstr "Načítať roviny zo súboru do stroja"
 
 #~ msgid "Fit: the largest zoom that shows the whole picture, at least 0.5x."
 #~ msgstr ""
