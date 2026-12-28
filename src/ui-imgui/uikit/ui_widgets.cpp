@@ -43,6 +43,7 @@
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
 #include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 
@@ -198,7 +199,8 @@ size_t ui_tooltip_reflow(const char *text, float wrap_w, char *out, size_t out_s
  *
  * Ruční konce řádků uvnitř vět (texty psané pro bublinu bez zalamování)
  * se před kreslením spojí (ui_tooltip_reflow()), jinak by se dlouhý řádek
- * zalomil a za ním zůstal krátký zbytek.
+ * zalomil a za ním zůstal krátký zbytek. Zkratky ukazuje podle platformy
+ * (ui_shortcut_text()).
  *
  * @param text Text.
  */
@@ -209,11 +211,12 @@ static void uw_tooltip_show(const char *text)
      * s písmem navíc (kontrola ImGui "Missing PopFont()") a po něm by se vyjmulo písmo volajícího */
     UiTooltipScope tip;
     if (!tip) return;
-    snprintf(s_test_tooltip, sizeof(s_test_tooltip), "%s", text);
+    const std::string shown = ui_shortcut_text(text);
+    snprintf(s_test_tooltip, sizeof(s_test_tooltip), "%s", shown.c_str());
     s_test_tooltip_frame = ImGui::GetFrameCount();
     static char s_flow[2048];
     const float wrap_w = ui_px(UI_TOOLTIP_WRAP) - ImGui::GetCursorPosX();
-    ui_tooltip_reflow(text, wrap_w, s_flow, sizeof(s_flow));
+    ui_tooltip_reflow(shown.c_str(), wrap_w, s_flow, sizeof(s_flow));
     ImGui::TextUnformatted(s_flow);
 }
 
@@ -1866,8 +1869,9 @@ void ui_keycap(const char *keys)
     const float line_h = ImGui::GetFontSize();
     const float line_off = window->DC.CurrLineTextBaseOffset;
 
+    const std::string shown = ui_shortcut_text(keys);
     ImGui::PushFont(NULL, UI_FONT_SMALL);
-    const ImVec2 ts = ImGui::CalcTextSize(keys, NULL, false);
+    const ImVec2 ts = ImGui::CalcTextSize(shown.c_str(), NULL, false);
     const float h = floorf(ImGui::GetFontSize() + 2.0f * ui_px(UI_KEYCAP_PAD_Y));
     float w = ceilf(ts.x) + 2.0f * ui_px(UI_KEYCAP_PAD_X);
     if (w < h) w = h;
@@ -1881,7 +1885,7 @@ void ui_keycap(const char *keys)
     if (ImGui::ItemAdd(bb, 0)) {
         ImDrawList *dl = window->DrawList;
         dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_STRONG), ui_px(UI_KEYCAP_RADIUS), ui_border_px());
-        dl->AddText(ImVec2(floorf(bb.Min.x + (w - ts.x) * 0.5f), floorf(bb.Min.y + (h - ts.y) * 0.5f)), ui_col(UI_COL_TEXT_SECONDARY), keys);
+        dl->AddText(ImVec2(floorf(bb.Min.x + (w - ts.x) * 0.5f), floorf(bb.Min.y + (h - ts.y) * 0.5f)), ui_col(UI_COL_TEXT_SECONDARY), shown.c_str());
     }
     ImGui::PopFont();
 }
@@ -2792,8 +2796,9 @@ static ImVec4 s_test_action_keycap(0.0f, 0.0f, 0.0f, 0.0f);
 float ui_keycap_width(const char *keys)
 {
     if (!keys || !*keys) return 0.0f;
+    const std::string shown = ui_shortcut_text(keys);
     ImGui::PushFont(NULL, UI_FONT_SMALL);
-    const ImVec2 ts = ImGui::CalcTextSize(keys, NULL, false);
+    const ImVec2 ts = ImGui::CalcTextSize(shown.c_str(), NULL, false);
     const float h = floorf(ImGui::GetFontSize() + 2.0f * ui_px(UI_KEYCAP_PAD_Y));
     float w = ceilf(ts.x) + 2.0f * ui_px(UI_KEYCAP_PAD_X);
     if (w < h) w = h;

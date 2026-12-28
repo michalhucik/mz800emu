@@ -56,6 +56,7 @@
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_window.h"
 
 #include <glib.h>
@@ -598,7 +599,7 @@ static void render_menubar(void)
 {
     if (!ui_tool_menubar_begin()) return;
     if (ImGui::BeginMenu(_L("File##dasm_menu_file"))) {
-        if (ImGui::MenuItem(_L("Save...##dasm_menu_save"), "Ctrl+S", false, s_state.listed)) dasm_request_save();
+        if (ImGui::MenuItem(_L("Save...##dasm_menu_save"), ui_shortcut_text("Ctrl+S").c_str(), false, s_state.listed)) dasm_request_save();
         if (ImGui::MenuItem(_L("Copy to Clipboard##dasm_menu_copy"), NULL, false, s_state.listed)) dasm_window_copy_clipboard();
         ImGui::EndMenu();
     }

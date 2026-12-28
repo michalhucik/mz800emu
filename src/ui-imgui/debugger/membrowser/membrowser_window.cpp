@@ -68,6 +68,7 @@
 #include "i18n.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -318,7 +319,8 @@ static void mb_frame_build ( MembrowserView *v, MbFrame *f )
  * @brief Bublina posledního prvku i u zakázaného prvku (položka nabídky), zalomená jako ui_tooltip().
  *
  * ui_tooltip() bublinu zakázaného prvku neukáže; zakázaná položka nabídky ale
- * má říct, proč je zakázaná.
+ * má říct, proč je zakázaná. Zkratky ukazuje podle platformy
+ * (ui_shortcut_text()).
  *
  * @param text Přeložený text; NULL nebo prázdný = nic.
  * @pre Uvnitř okna, hned po prvku.
@@ -329,7 +331,7 @@ static void mb_tooltip ( const char *text )
     if ( !ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) return;
     /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
     if ( UiTooltipScope tip{} ) {
-        ImGui::TextUnformatted ( text );
+        ImGui::TextUnformatted ( ui_shortcut_text ( text ).c_str ( ) );
     }
 }
 
@@ -772,14 +774,14 @@ static void render_menu_edit ( MembrowserView *v, MbFrame *f )
     char label[96];
     std::snprintf ( text, sizeof ( text ), _( "Undo (%d levels)" ), undo_n );
     std::snprintf ( label, sizeof ( label ), "%s###mb_edit_undo", text );
-    if ( ImGui::MenuItem ( label, "Ctrl+Z", false, f->can_edit && undo_n > 0 ) ) {
+    if ( ImGui::MenuItem ( label, ui_shortcut_text ( "Ctrl+Z" ).c_str ( ), false, f->can_edit && undo_n > 0 ) ) {
         membrowser_fill_dialog_do_undo ( &f->be, kind, sub, st->instance_idx );
     }
     ui_test_mark ( "mb.edit_undo" );
     if ( !f->can_edit ) mb_tooltip ( why_not );
     std::snprintf ( text, sizeof ( text ), _( "Redo (%d levels)" ), redo_n );
     std::snprintf ( label, sizeof ( label ), "%s###mb_edit_redo", text );
-    if ( ImGui::MenuItem ( label, "Ctrl+Y", false, f->can_edit && redo_n > 0 ) ) {
+    if ( ImGui::MenuItem ( label, ui_shortcut_text ( "Ctrl+Y" ).c_str ( ), false, f->can_edit && redo_n > 0 ) ) {
         membrowser_fill_dialog_do_redo ( &f->be, kind, sub, st->instance_idx );
     }
     ui_test_mark ( "mb.edit_redo" );
@@ -892,7 +894,7 @@ static void render_menu_view ( MembrowserView *v )
     mb_tooltip ( _( "Toggle Layers side panel (color overlays, snapshot, freeze)" ) );
     ImGui::Separator ( );
     bool search = st->search_panel_open;
-    if ( ImGui::MenuItem ( _L ( "Search##mb_view_search" ), "Ctrl+F", &search ) ) {
+    if ( ImGui::MenuItem ( _L ( "Search##mb_view_search" ), ui_shortcut_text ( "Ctrl+F" ).c_str ( ), &search ) ) {
         st->search_panel_open = search;
         if ( search ) st->search_focus_pending = true;
     }

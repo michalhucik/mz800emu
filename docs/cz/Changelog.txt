@@ -1,3 +1,5 @@
+	- BUGFIX: macOS - nabídky, bubliny a štítky kláves ukazují ve zkratkách ⌘ (Cmd) místo Ctrl, protože se tam mačká Cmd; verze 2.0.8 ukazuje Ctrl. Na skutečném Macu zatím nevyzkoušeno.
+	
 	- BUGFIX: Z80 PIO - brána A smí přerušit rozběhnutou obsluhu přerušení brány B; dřív čekala na její konec. Opuštění režimu 3 s funkcí OR vyvolá falešné přerušení jen na bráně A, ne i na bráně B. Obojí ověřeno na skutečném MZ-800, vady jsou i ve verzi 2.0.8.
 	
 	- BUGFIX: Debugger - breakpoint IRQ_SIG s filtrem na bránu A nebo B obvodu Z80 PIO nikdy nezastavil, žádost PIO se hlásila jako jiný zdroj, i ve verzi 2.0.8.

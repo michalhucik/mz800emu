@@ -30,6 +30,7 @@
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_scale.h"
 #include "ui-imgui/uikit/ui_scale_cfg.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_theme.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_window.h"
@@ -380,7 +381,8 @@ static void test_glyph_coverage(void)
         0x011A, 0x0160, 0x010C, 0x0158, 0x017D, 0x00DD, 0x00C1, 0x00CD, 0x00C9, 0x00DA, 0x016E, 0x010E, 0x0164, 0x0147, 0x00D3, /* verzálky */
         0x00DF, 0x0142, 0x00F1, 0x00E7, 0x0151, /* ß ł ñ ç ő */
         0x0457, 0x0454, 0x0491, /* ї є ґ */
-        0x2026 /* výpustka */};
+        0x2026, /* výpustka */
+        0x2318 /* znak Cmd v textech zkratek na macOS */};
     for (unsigned int c : text_chars) {
         char msg[32];
         snprintf(msg, sizeof(msg), "U+%04X", c);
@@ -1680,6 +1682,36 @@ static void test_window_clamped_to_work_area(void)
 }
 
 /**
+ * @brief Text zkratek: na macOS znak Cmd místo "Ctrl" a "Strg", jinde beze změny.
+ */
+static void test_shortcut_text(void)
+{
+#define CMD UI_SHORTCUT_CMD
+    static const struct { const char *in; const char *mac; } cases[] = {
+        { "Ctrl+Shift+B", CMD "+Shift+B" },
+        { "Alt+Ctrl+Enter", "Alt+" CMD "+Enter" },
+        { "Move by one byte (Ctrl+Left / Ctrl+Right)", "Move by one byte (" CMD "+Left / " CMD "+Right)" },
+        { "Rückgängig (Strg+Z)", "Rückgängig (" CMD "+Z)" },
+        { "Ctrl + click on - or +", CMD " + click on - or +" },
+        { "Hold Ctrl to move", "Hold Ctrl to move" },
+        { "XCtrl+A, Alt+B", "XCtrl+A, Alt+B" },
+        { "Ctrl", "Ctrl" },
+        { "", "" },
+    };
+    ImGuiContext *ctx = uk_context_create();
+    ImGuiIO &io = ImGui::GetIO();
+    for (const auto &c : cases) {
+        io.ConfigMacOSXBehaviors = true;
+        TEST_ASSERT_EQUAL_STRING(c.mac, ui_shortcut_text(c.in).c_str());
+        io.ConfigMacOSXBehaviors = false;
+        TEST_ASSERT_EQUAL_STRING(c.in, ui_shortcut_text(c.in).c_str());
+    }
+    TEST_ASSERT_EQUAL_STRING("", ui_shortcut_text_mac(NULL).c_str());
+    uk_context_destroy(ctx);
+#undef CMD
+}
+
+/**
  * @brief Vstupní bod testu.
  * @return Počet neúspěšných testů (0 = vše prošlo).
  */
@@ -1708,5 +1740,6 @@ int main(void)
     RUN_TEST(test_viewports_sync_order_rules);
     RUN_TEST(test_viewports_new_tool_window_stays_above_main);
     RUN_TEST(test_window_clamped_to_work_area);
+    RUN_TEST(test_shortcut_text);
     return UNITY_END();
 }

@@ -110,6 +110,23 @@ extern "C"
     char *baseui_fchooser_lastdir_get(baseui_fchooser_category_t category);
 
     /**
+     * @brief Náhradní adresář dialogu, když si program žádný nepamatuje.
+     *
+     * Program otevřený na macOS z Finderu má pracovní adresář "/"; dialog by
+     * začal v kořeni disku, proto se tam použijí Dokumenty, případně domovský
+     * adresář. Jiný pracovní adresář (i kořen jednotky ve Windows, kde může
+     * ležet přenosná instalace) zůstává.
+     *
+     * @param current Absolutní pracovní adresář, nebo NULL (= není "/").
+     * @param documents Adresář Dokumenty, nebo NULL.
+     * @param home Domovský adresář, nebo NULL.
+     * @return Nově alokovaná cesta (uvolnit g_free()): "." mimo kořen "/",
+     *         jinak první existující z @p documents a @p home bez koncového
+     *         oddělovače; neexistuje-li žádný, ".".
+     */
+    char *baseui_fchooser_lastdir_fallback(const char *current, const char *documents, const char *home);
+
+    /**
      * @brief Určí výchozí umístění dialogu z požadavku volajícího a paměti.
      *
      * Pravidla (první platné vyhrává):
@@ -119,7 +136,7 @@ extern "C"
      *     je-li to existující soubor, použije se jeho adresář a jeho jméno
      *     jako výchozí název souboru (není-li zadán jiný).
      *  3. zapamatovaný adresář (baseui_fchooser_lastdir_get()).
-     *  4. ".".
+     *  4. náhradní adresář (baseui_fchooser_lastdir_fallback()), obvykle ".".
      * Je-li @p filePathName jen jméno bez adresáře (např. "newfile.wav"),
      * nebo jeho adresář neexistuje, použije se jeho jméno jako výchozí název
      * souboru a adresář se určí podle bodů 2-4.

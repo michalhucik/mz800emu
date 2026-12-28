@@ -67,6 +67,7 @@
 #include "ui-imgui/uikit/ui_scale.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_window.h"
 
 /** @brief Roviny před operací (začátek tahu, jednorázová operace); 24 KB, proto statické. */
@@ -445,7 +446,7 @@ static void pv_edit_paste(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE
 {
     if (!pv_edit_ready(snap)) return;
     if (!s_clip.valid) {
-        pv_status_message(_("Nothing to paste: copy characters first (Ctrl+C)."), UI_STATUS_WARN);
+        pv_status_message(ui_shortcut_text(_("Nothing to paste: copy characters first (Ctrl+C).")).c_str(), UI_STATUS_WARN);
         return;
     }
     unsigned c0, r0, c1, r1;

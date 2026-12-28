@@ -20,6 +20,7 @@
 #include "ui-imgui/topmenu/topmenu.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/mywidgets/mywidgets.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "emulator/display.h"
 #include "iface/iface_video.h"
 #include "emulator/hw-generic/gdg/video.h"
@@ -46,7 +47,7 @@ void imgui_menu_display(void)
     {
         const bool can_fullscreen = g_iface_video_callbacks && g_iface_video_callbacks->switch_fullscreen;
         const bool is_fullscreen = g_iface_video_callbacks && g_iface_video_callbacks->is_fullscreen && g_iface_video_callbacks->is_fullscreen();
-        if (ImGui::MenuItem(_L("Fullscreen"), "Alt+Ctrl+Enter", is_fullscreen, can_fullscreen))
+        if (ImGui::MenuItem(_L("Fullscreen"), ui_shortcut_text("Alt+Ctrl+Enter").c_str(), is_fullscreen, can_fullscreen))
         {
             g_iface_video_callbacks->switch_fullscreen();
         };

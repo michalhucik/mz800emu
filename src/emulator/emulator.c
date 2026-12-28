@@ -241,7 +241,12 @@ static void emulator_print_hint(void)
     printf("   Alt + P                - switch Paused / Runnning\n");
     printf("   Alt + [1..4]           - mount FD image\n"); // Pokud je FDC odpojeno, tak se automaticky zapne WD279x
     printf("   Alt + Shift + [1..4]   - umount FD image\n");
+#ifdef __APPLE__
+    /* ImGui na macOS prohazuje Cmd a Ctrl (io.ConfigMacOSXBehaviors) */
+    printf("   Alt + Cmd + Enter      - switch fullscreen\n");
+#else
     printf("   Alt + Ctrl + Enter     - switch fullscreen\n");
+#endif
     printf("   F10                    - open / close the Overlay Menu\n");
 
 #ifdef WINDOWS

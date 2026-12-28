@@ -136,6 +136,7 @@
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 #include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/overlay/res/IconsLucide.h"
 #include "device_request.h"
@@ -1401,7 +1402,8 @@ static ImVec2 cw_default_window_size ( const st_CW_METRICS *m, en_CMT_WINDOW_LAY
 /* ------------------------------------------------------------------------- */
 
 /**
- * @brief Tooltip prvku: "Popisek (Zkratka)" a na dalším řádku důvod zákazu (UiTooltipScope, zalomení UI_TOOLTIP_WRAP).
+ * @brief Tooltip prvku: "Popisek (Zkratka)" a na dalším řádku důvod zákazu (UiTooltipScope, zalomení UI_TOOLTIP_WRAP);
+ *        zkratka podle platformy (ui_shortcut_text()).
  * @param label Popisek (přeložený), NULL = jen důvod. @param shortcut Zkratka (nepřekládá se), NULL = bez ní.
  * @param reason Důvod zákazu (přeložený), NULL = prvek je povolený.
  * @param anchor Levý horní roh bubliny (px obrazovky, ui_tooltip_next_at()); NULL = u ukazatele myši (výchozí poloha ImGui).
@@ -1415,7 +1417,7 @@ static void cw_tooltip_at ( const char *label, const char *shortcut, const char 
         t = label;
         if ( shortcut ) {
             t += " (";
-            t += shortcut;
+            t += ui_shortcut_text ( shortcut );
             t += ")";
         }
     }
@@ -3030,7 +3032,7 @@ static void cw_row_menu ( const st_CMT_VIEW *v, const st_CMT_VIEW_BLOCK *b )
 
     /* skok na blok (transport beze změny), zkratka Ctrl+Enter na řádku (D-G3-16) */
     const char *r_seek = cw_reason_jump_block ( v, b );
-    clicked = ImGui::MenuItem ( _L ( "Go to this block" ), "Ctrl+Enter", false, r_seek == NULL );
+    clicked = ImGui::MenuItem ( _L ( "Go to this block" ), ui_shortcut_text ( "Ctrl+Enter" ).c_str ( ), false, r_seek == NULL );
     cw_tooltip ( r_seek ? NULL : _ ( "Move the tape to the start of this block; playback state does not change" ), NULL, r_seek );
     cw_record ( "ctx_seek", NULL, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, r_seek != NULL );
     cw_record_reason ( r_seek );
@@ -4728,14 +4730,14 @@ static void cw_apply_cfg ( void )
 }
 
 /**
- * @brief Položka menu s důvodem zákazu v tooltipu a záznamem pro testy.
+ * @brief Položka menu s důvodem zákazu v tooltipu a záznamem pro testy; zkratka podle platformy (ui_shortcut_text()).
  * @param label Popisek s ID (_L()). @param name Jméno prvku pro testy. @param shortcut Zkratka (nepřekládá se), NULL = žádná.
  * @param reason Důvod zákazu, NULL = povolená. @return true = vybrána.
  * @pre Uvnitř otevřeného menu.
  */
 static bool cw_menu_item ( const char *label, const char *name, const char *shortcut, const char *reason )
 {
-    bool clicked = ImGui::MenuItem ( label, shortcut, false, reason == NULL );
+    bool clicked = ImGui::MenuItem ( label, shortcut ? ui_shortcut_text ( shortcut ).c_str ( ) : NULL, false, reason == NULL );
     if ( reason ) cw_tooltip ( NULL, NULL, reason );
     std::string shown ( label, ImGui::FindRenderedTextEnd ( label ) );
     cw_record ( name, shown.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, reason != NULL );

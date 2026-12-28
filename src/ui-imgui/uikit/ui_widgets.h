@@ -205,6 +205,8 @@ bool ui_path_field(const char *id, char *buf, int buf_size, const char *placehol
  * začne psát, bublina zmizí, i když nad polem stojí myš (po kliknutí do
  * pole), a vrátí se, až se myš nad polem pohne nebo pole fokus ztratí;
  * platí i pro pole uzavřené ve skupině ImGui::BeginGroup().
+ * Zkratky v textu ukazuje na macOS se znakem ⌘ místo "Ctrl"
+ * (ui_shortcut_text()); platí pro všechny bubliny této hlavičky.
  *
  * @param text Přeložený text; NULL nebo prázdný = nic.
  * @pre Uvnitř okna, hned po prvku, ke kterému tooltip patří.
@@ -751,7 +753,8 @@ ImVec4 ui_link_test_underlined_rect(void);
  * @brief Klávesový štítek: text zkratky v rámečku (UI_FONT_SMALL, vedlejší barva).
  *
  * Štítek je svisle vystředěný na řádek textu základního písma, takže jde
- * klást za text i za prvek přes ImGui::SameLine().
+ * klást za text i za prvek přes ImGui::SameLine(). Na macOS ukáže místo
+ * "Ctrl" znak ⌘ (ui_shortcut_text()).
  *
  * @param keys Text zkratky, např. "Alt+F"; NULL nebo prázdný = nic.
  * @pre Uvnitř okna.

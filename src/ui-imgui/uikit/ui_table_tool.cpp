@@ -35,6 +35,7 @@
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
 #include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_widgets.h"
@@ -114,7 +115,7 @@ static const char *s_test_header_tips[UT_TEST_HEADER_TIPS];
 static float s_table_row_h = 0.0f;
 
 /**
- * @brief Bublina se zalomeným textem pro poslední položku, i když je zakázaná.
+ * @brief Bublina se zalomeným textem pro poslední položku, i když je zakázaná; zkratky podle platformy (ui_shortcut_text()).
  * @param text Text; NULL nebo prázdný = nic.
  */
 static void ut_tooltip(const char *text)
@@ -123,7 +124,7 @@ static void ut_tooltip(const char *text)
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
     if (UiTooltipScope tip{}) {
-        ImGui::TextUnformatted(text);
+        ImGui::TextUnformatted(ui_shortcut_text(text).c_str());
     }
 }
 

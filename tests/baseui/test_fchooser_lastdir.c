@@ -7,6 +7,7 @@
  *   - přeskočení neexistujících adresářů a ignorování prázdných vstupů,
  *   - seznam posledních adresářů (pořadí, bez duplicit, limit, normalizace),
  *   - pravidla baseui_fchooser_lastdir_resolve() pro výchozí umístění dialogu,
+ *   - náhradní adresář při pracovním adresáři "/" (macOS),
  *   - záložky a přenos celé paměti přes INI (uložení a nové načtení).
  *
  * Adresáře se vytvářejí v dočasném adresáři (g_dir_make_tmp) a po testu mažou.
@@ -273,6 +274,29 @@ void test_resolve_nothing_gives_cwd(void)
     resolved_free(&r);
 }
 
+/** @brief Ověří výsledek baseui_fchooser_lastdir_fallback() a uvolní ho. */
+static void assert_fallback(const char *expected, const char *current, const char *documents, const char *home)
+{
+    char *got = baseui_fchooser_lastdir_fallback(current, documents, home);
+    TEST_ASSERT_EQUAL_STRING(expected, got);
+    g_free(got);
+}
+
+/* Z kořene "/" (macOS, spuštění z Finderu) Dokumenty, pak domov; jiný pracovní adresář zůstává. */
+void test_fallback_from_root(void)
+{
+    char *missing = g_build_filename(s_dir[0], "no_such_dir", NULL);
+
+    assert_fallback(s_dir[1], "/", s_dir[1], s_dir[2]);
+    assert_fallback(s_dir[2], "/", missing, s_dir[2]);
+    assert_fallback(s_dir[2], "/", NULL, s_dir[2]);
+    assert_fallback(".", "/", NULL, missing);
+    assert_fallback(".", s_dir[0], s_dir[1], s_dir[2]);
+    assert_fallback(".", "E:\\", s_dir[1], s_dir[2]);
+    assert_fallback(".", NULL, s_dir[1], s_dir[2]);
+    g_free(missing);
+}
+
 /* Záložky se uloží a vrátí beze změny; NULL = prázdné. */
 void test_bookmarks_roundtrip(void)
 {
@@ -355,6 +379,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_resolve_path_is_file);
     RUN_TEST(test_resolve_missing_dir_in_filepathname);
     RUN_TEST(test_resolve_nothing_gives_cwd);
+    RUN_TEST(test_fallback_from_root);
     RUN_TEST(test_bookmarks_roundtrip);
     RUN_TEST(test_ini_roundtrip);
 

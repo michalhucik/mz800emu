@@ -37,6 +37,7 @@
 #include "ui-imgui/overlay/overlay_style.h"
 #include "ui-imgui/overlay/overlay_widgets.h"
 #include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 
 /* ================================================================
  * Rozměry widgetů v návrhových bodech
@@ -221,7 +222,7 @@ void ovl_draw_focus_ring(ImVec2 min, ImVec2 max, float rounding)
 }
 
 /**
- * @brief Tooltip s textem zalomeným na OVL_TOOLTIP_WRAP (bez testu ukazatele myši).
+ * @brief Tooltip s textem zalomeným na OVL_TOOLTIP_WRAP (bez testu ukazatele myši); zkratky podle platformy (ui_shortcut_text()).
  * @param text Text.
  */
 static void ovl_tooltip_show(const char *text)
@@ -231,7 +232,7 @@ static void ovl_tooltip_show(const char *text)
     if (!ImGui::BeginTooltip()) return;
     ImGui::PushTextWrapPos(overlay_px(OVL_TOOLTIP_WRAP));
     ImGui::PushStyleColor(ImGuiCol_Text, OVL_COL_TEXT);
-    ImGui::TextUnformatted(text);
+    ImGui::TextUnformatted(ui_shortcut_text(text).c_str());
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
@@ -363,8 +364,9 @@ static bool ovl_icon_available(const char *icon)
 ImVec2 ovl_keycap_size(const char *text)
 {
     if (!text || !*text) return ImVec2(0.0f, 0.0f);
+    const std::string shown = ui_shortcut_text(text);
     OvlFontScope font(overlay_font_ui(), OVL_FONT_HINT);
-    const ImVec2 ts = ImGui::CalcTextSize(text, NULL, false);
+    const ImVec2 ts = ImGui::CalcTextSize(shown.c_str(), NULL, false);
     const float h = floorf(ts.y + 2.0f * overlay_px(OVL_KEYCAP_PAD_Y));
     float w = floorf(ts.x + 2.0f * overlay_px(OVL_KEYCAP_PAD_X) + 0.5f);
     if (w < h) w = h;
@@ -376,11 +378,12 @@ void ovl_draw_keycap(ImDrawList *dl, ImVec2 pos, const char *text, bool disabled
     /* u zakázaného prvku se štítek nekreslí vůbec (místo mu zůstává, rozvržení se nemění) */
     if (!dl || !text || !*text || disabled) return;
     const ImVec2 size = ovl_keycap_size(text);
+    const std::string shown = ui_shortcut_text(text);
     OvlFontScope font(overlay_font_ui(), OVL_FONT_HINT);
-    const ImVec2 ts = ImGui::CalcTextSize(text, NULL, false);
+    const ImVec2 ts = ImGui::CalcTextSize(shown.c_str(), NULL, false);
     dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), disabled ? OVL_COL_BORDER : OVL_COL_BORDER_STRONG, overlay_px(OVL_RADIUS_CHIP), overlay_border_px());
     dl->AddText(ImVec2(floorf(pos.x + (size.x - ts.x) * 0.5f), floorf(pos.y + (size.y - ts.y) * 0.5f)), disabled ? OVL_COL_TEXT_DISABLED : OVL_COL_TEXT_SECONDARY,
-                text);
+                shown.c_str());
 }
 
 /* ================================================================

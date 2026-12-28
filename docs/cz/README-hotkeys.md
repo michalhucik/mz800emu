@@ -14,6 +14,10 @@ okno zavře (a znovu ho neotevře) a `Alt + Up` / `Alt + Down` v jeho tabulce
 bloků přesunou vybraný blok (rychlost emulace se nezmění). Zatím neplatí
 v okně Memory Map a v oknech nastavení zařízení MZ-700.
 
+Na macOS mačkejte `Cmd` všude, kde tyto tabulky uvádějí `Ctrl`; nabídky,
+bubliny a štítky kláves v programu ho tam ukazují jako `⌘`. `Alt` je klávesa
+Option. Ctrl+C v terminálu zůstává Ctrl+C.
+
 ## Reset a obecné
 
 | Klávesa                    | Akce                                                                        |

@@ -70,6 +70,7 @@
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 #include "ui-imgui/uikit/ui_window.h"
 
@@ -1025,6 +1026,7 @@ static void evw_copy_event ( const st_EVENTLOG_EVENT *e )
 
 /**
  * @brief Bublina se zalomeným textem u ukazatele myši (pro místa, kde poslední položka ImGui není ta, ke které text patří).
+ *        Zkratky ukazuje podle platformy (ui_shortcut_text()).
  * @param text Přeložený text; NULL nebo prázdný = nic.
  */
 static void evw_tooltip_text ( const char *text )
@@ -1032,7 +1034,7 @@ static void evw_tooltip_text ( const char *text )
     if ( !text || !*text ) return;
     /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
     if ( UiTooltipScope tip{} ) {
-        ImGui::TextUnformatted ( text );
+        ImGui::TextUnformatted ( ui_shortcut_text ( text ).c_str ( ) );
     }
 }
 

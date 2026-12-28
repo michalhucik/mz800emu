@@ -235,6 +235,18 @@ char *baseui_fchooser_lastdir_get(baseui_fchooser_category_t category)
     return result;
 }
 
+char *baseui_fchooser_lastdir_fallback(const char *current, const char *documents, const char *home)
+{
+    if (current != NULL && strcmp(current, "/") == 0)
+    {
+        if (lastdir_dir_exists(documents))
+            return lastdir_normalize(documents);
+        if (lastdir_dir_exists(home))
+            return lastdir_normalize(home);
+    }
+    return g_strdup(".");
+}
+
 void baseui_fchooser_lastdir_resolve(baseui_fchooser_category_t category,
                                      const char *path, const char *fileName, const char *filePathName,
                                      char **out_path, char **out_fileName, char **out_filePathName)
@@ -285,10 +297,15 @@ void baseui_fchooser_lastdir_resolve(baseui_fchooser_category_t category,
     }
     else
     {
-        /* 3. Paměť, 4. pracovní adresář. */
+        /* 3. Paměť, 4. pracovní adresář, z kořene "/" Dokumenty nebo domovský adresář. */
         *out_path = baseui_fchooser_lastdir_get(category);
         if (*out_path == NULL)
-            *out_path = g_strdup(".");
+        {
+            char *current = g_get_current_dir();
+            *out_path = baseui_fchooser_lastdir_fallback(current, g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS),
+                                                         g_get_home_dir());
+            g_free(current);
+        }
     }
 
     if (use_fileName != NULL && use_fileName[0] != '\0')

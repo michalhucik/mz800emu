@@ -96,6 +96,7 @@ extern "C" {
 /* ui-thread-writes T6a: přidání / odebrání freeze záznamu vykoná emu vlákno
  * (dbg_ui_freeze_add / dbg_ui_freeze_remove). */
 #include "ui-imgui/debugger/dbgapi_helpers.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "emulator/emulator.h" /* EMULATOR_TEST_PAUSED: poslední zápis v historii jen v pauze */
 
 
@@ -1887,12 +1888,12 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
         std::snprintf ( redo_text, sizeof ( redo_text ), _( "Redo (%d levels)" ), redo_n );
         std::snprintf ( undo_label, sizeof ( undo_label ), "%s###mb_row_undo", undo_text );
         std::snprintf ( redo_label, sizeof ( redo_label ), "%s###mb_row_redo", redo_text );
-        if ( ImGui::MenuItem ( undo_label, "Ctrl+Z", false, can_write && undo_n > 0 ) ) {
+        if ( ImGui::MenuItem ( undo_label, ui_shortcut_text ( "Ctrl+Z" ).c_str ( ), false, can_write && undo_n > 0 ) ) {
             membrowser_fill_dialog_do_undo ( be, extras->region_kind,
                                                extras->sub_id,
                                                st->instance_idx );
         }
-        if ( ImGui::MenuItem ( redo_label, "Ctrl+Y", false, can_write && redo_n > 0 ) ) {
+        if ( ImGui::MenuItem ( redo_label, ui_shortcut_text ( "Ctrl+Y" ).c_str ( ), false, can_write && redo_n > 0 ) ) {
             membrowser_fill_dialog_do_redo ( be, extras->region_kind,
                                                extras->sub_id,
                                                st->instance_idx );

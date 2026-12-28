@@ -26,6 +26,7 @@
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
 #include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 
@@ -3286,6 +3287,30 @@ static void test_tooltip_reflow(void)
 }
 
 /**
+ * @brief Na macOS ukáže sdílená bublina i klávesový štítek znak Cmd místo "Ctrl"; volající text nepřevádí.
+ */
+static void test_shortcut_in_tooltip_and_keycap(void)
+{
+    ImGuiContext *ctx = uf_context_create();
+    ImGuiIO &io = ImGui::GetIO();
+    float width[2] = { 0.0f, 0.0f };
+    float drawn[2] = { 0.0f, 0.0f };
+    for (int mac = 0; mac < 2; mac++) {
+        io.ConfigMacOSXBehaviors = (mac != 0);
+        uf_frame([&]() {
+            width[mac] = ui_keycap_width("Alt+Ctrl+Enter");
+            ui_keycap("Alt+Ctrl+Enter");
+            drawn[mac] = ImGui::GetItemRectSize().x;
+            ui_tooltip_show("Save (Ctrl+S)");
+        });
+        TEST_ASSERT_EQUAL_STRING(mac ? "Save (" UI_SHORTCUT_CMD "+S)" : "Save (Ctrl+S)", ui_widgets_test_tooltip_text());
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(width[mac], drawn[mac], "the measured keycap width is the drawn one");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(width[1] < width[0], "the Cmd sign is narrower than Ctrl");
+    uf_context_destroy(ctx);
+}
+
+/**
  * @brief Vstupní bod testu.
  * @return Počet neúspěšných testů (0 = vše prošlo).
  */
@@ -3336,5 +3361,6 @@ int main(void)
     RUN_TEST(test_footer_messages_above_buttons);
     RUN_TEST(test_footer_fit_width);
     RUN_TEST(test_tooltip_reflow);
+    RUN_TEST(test_shortcut_in_tooltip_and_keycap);
     return UNITY_END();
 }

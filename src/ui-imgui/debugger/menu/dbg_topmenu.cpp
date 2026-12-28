@@ -76,6 +76,7 @@
 #include "ui-imgui/debugger/heatmap/mhmap_window.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/topmenu/topmenu.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 
 #include "dbg_topmenu.h"
 #include "dbg_load_mzf.h"
@@ -173,7 +174,7 @@ static void dbg_menu_emulation(void)
          * emulátoru (při krokování se jinak neaktualizuje). Framebuffer
          * plní emu vlákno, refresh proto vykoná ono
          * (DBGAPI_CMD_SCREEN_REFRESH, ui-thread-writes T6d). */
-        if (ImGui::MenuItem(_L("Forced Full Screen Refresh"), "Ctrl+R"))
+        if (ImGui::MenuItem(_L("Forced Full Screen Refresh"), ui_shortcut_text("Ctrl+R").c_str()))
         {
             (void)dbg_ui_screen_refresh();
         };

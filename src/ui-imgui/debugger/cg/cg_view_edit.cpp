@@ -71,6 +71,7 @@
 #include "ui-imgui/uikit/ui_tokens.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 #include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_shortcut.h"
 
 /** @brief Data zdroje před úpravou (začátek tahu, jednorázová operace). */
 static uint8_t s_before[CG_SRC_BYTES_MAX];
@@ -813,7 +814,7 @@ static void cv_edit_paste(const st_CG_SNAPSHOT *snap, const st_CG_SHEET *s)
 {
     if (!cv_edit_ready(snap)) return;
     if (!s_clip.valid) {
-        cv_status_message(_("Nothing to paste: copy characters first (Ctrl+C)."), UI_STATUS_WARN);
+        cv_status_message(ui_shortcut_text(_("Nothing to paste: copy characters first (Ctrl+C).")).c_str(), UI_STATUS_WARN);
         return;
     }
     unsigned c0, r0, c1, r1;

@@ -15,6 +15,10 @@ and `Alt + Up` / `Alt + Down` in its block table move the selected block
 (the emulation speed does not change). They do not work yet in the Memory
 Map window and the MZ-700 device settings windows.
 
+On macOS press `Cmd` wherever these tables say `Ctrl`; menus, tooltips and
+key labels in the program show it as `⌘` there. `Alt` is the Option key.
+Ctrl+C in the terminal stays Ctrl+C.
+
 ## Reset and general
 
 | Key                        | Action                                                                      |

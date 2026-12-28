@@ -434,7 +434,7 @@ bool ovl_test_dropdown_item_rect(int index, ImVec2 *min, ImVec2 *max);
  * ================================================================ */
 
 /**
- * @brief Klávesový štítek: název klávesy nebo zkratky v rámečku.
+ * @brief Klávesový štítek: název klávesy nebo zkratky v rámečku; na macOS se znakem ⌘ místo "Ctrl" (ui_shortcut_text()).
  * @param text Text štítku (názvy kláves se nepřekládají); NULL nebo prázdný = nic.
  */
 void ovl_keycap(const char *text);
