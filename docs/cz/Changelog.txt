@@ -1,3 +1,5 @@
+	- BUGFIX: macOS - záložky overlay menu (F10) přepíná Ctrl+Tab a Ctrl+Shift+Tab s klávesou Control; do verze 2.0.8 menu čekalo na Cmd+Tab, kterým macOS přepíná aplikace. Na skutečném Macu zatím nevyzkoušeno.
+	
 	- BUGFIX: macOS - nabídky, bubliny a štítky kláves ukazují ve zkratkách ⌘ (Cmd) místo Ctrl, protože se tam mačká Cmd; verze 2.0.8 ukazuje Ctrl. Na skutečném Macu zatím nevyzkoušeno.
 	
 	- BUGFIX: Z80 PIO - brána A smí přerušit rozběhnutou obsluhu přerušení brány B; dřív čekala na její konec. Opuštění režimu 3 s funkcí OR vyvolá falešné přerušení jen na bráně A, ne i na bráně B. Obojí ověřeno na skutečném MZ-800, vady jsou i ve verzi 2.0.8.

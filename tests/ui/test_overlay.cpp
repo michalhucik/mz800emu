@@ -1202,6 +1202,68 @@ void test_keys(void)
     TEST_ASSERT_EQUAL_INT(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Tab, GImGui->ConfigNavWindowingKeyPrev);
 }
 
+/**
+ * macOS: taby přepíná skutečný Ctrl+Tab (ImGui ho tam hlásí jako Super) a fokus prvku při tom nezmění; Cmd+Tab
+ * patří systému a nedělá nic. ov_ctrl_key() posílá klávesu, kterou uživatel mačká, prohození dělá ImGui samo.
+ */
+void test_keys_macos(void)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    const bool mac_saved = io.ConfigMacOSXBehaviors;
+    io.ConfigMacOSXBehaviors = true;
+    for (int i = 0; i < 3; i++) ov_frame();
+    ov_key(ImGuiKey_F10);
+    for (int i = 0; i < 3; i++) ov_frame();
+    const bool opened = imgui_overlay_is_open();
+    ov_key(ImGuiKey_1);
+    const en_OVERLAY_TAB first = imgui_overlay_get_tab();
+    for (int i = 0; i < 3; i++) ov_frame();
+
+    ov_ctrl_key(ImGuiKey_Tab, false);
+    const en_OVERLAY_TAB next = imgui_overlay_get_tab();
+    ov_ctrl_key(ImGuiKey_Tab, true);
+    const en_OVERLAY_TAB prev = imgui_overlay_get_tab();
+    ov_ctrl_key(ImGuiKey_Tab, true);
+    const en_OVERLAY_TAB wrapped = imgui_overlay_get_tab();
+    ov_ctrl_key(ImGuiKey_Tab, false);
+
+    /* Ctrl a Tab: v žádném snímku nesmí vzniknout požadavek na posun fokusu mezi prvky */
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    ov_frame();
+    const bool super_down = io.KeySuper && !io.KeyCtrl;
+    io.AddKeyEvent(ImGuiKey_Tab, true);
+    ov_frame();
+    const bool nav_moved = GImGui->NavMoveSubmitted;
+    io.AddKeyEvent(ImGuiKey_Tab, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    ov_frame();
+    const en_OVERLAY_TAB before_cmd = imgui_overlay_get_tab();
+
+    io.AddKeyEvent(ImGuiMod_Super, true);
+    ov_frame();
+    io.AddKeyEvent(ImGuiKey_Tab, true);
+    ov_frame();
+    io.AddKeyEvent(ImGuiKey_Tab, false);
+    io.AddKeyEvent(ImGuiMod_Super, false);
+    ov_frame();
+    const en_OVERLAY_TAB after_cmd = imgui_overlay_get_tab();
+    const bool focused = ov_overlay_focused();
+    ov_key(ImGuiKey_F10);
+    ov_frame();
+    io.ConfigMacOSXBehaviors = mac_saved;
+
+    TEST_ASSERT_TRUE(opened);
+    TEST_ASSERT_EQUAL_INT(OVERLAY_TAB_MEDIA, first);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OVERLAY_TAB_MACHINE, next, "Control+Tab selects the next tab");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OVERLAY_TAB_MEDIA, prev, "Control+Shift+Tab selects the previous tab");
+    TEST_ASSERT_EQUAL_INT(OVERLAY_TAB_CAPTURE, wrapped);
+    TEST_ASSERT_TRUE_MESSAGE(super_down, "ImGui reports the Control key as Super");
+    TEST_ASSERT_FALSE_MESSAGE(nav_moved, "Control+Tab does not move the focus to another control");
+    TEST_ASSERT_EQUAL_INT(OVERLAY_TAB_MACHINE, before_cmd);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before_cmd, after_cmd, "Cmd+Tab belongs to the system");
+    TEST_ASSERT_TRUE(focused);
+}
+
 /** Myš: klik na tab ho zvolí, klik na Close zavře. */
 void test_mouse(void)
 {
@@ -8328,6 +8390,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_pause_restore);
     if (s_ui_ok) RUN_TEST(test_draw_three_frames);
     if (s_ui_ok) RUN_TEST(test_keys);
+    if (s_ui_ok) RUN_TEST(test_keys_macos);
     if (s_ui_ok) RUN_TEST(test_open_rules);
     if (s_ui_ok) RUN_TEST(test_mouse);
     if (s_ui_ok) RUN_TEST(test_emulated_keyboard);

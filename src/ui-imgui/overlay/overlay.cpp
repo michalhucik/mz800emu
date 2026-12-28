@@ -1154,6 +1154,9 @@ static void overlay_draw_footer(ImVec2 size)
  * rozbalovacího výběru, neobslouží nic: Esc, které seznam zavřelo, nesmí
  * zavřít i overlay.
  *
+ * Taby přepíná na všech systémech skutečná klávesa Ctrl s Tab, i na macOS,
+ * kde ostatní zkratky používají Cmd.
+ *
  * @param v          Kopie stavu (dostupnost akcí).
  * @param[out] close Nastaví na true při F10 nebo Esc (jinak nemění).
  * @pre Uvnitř okna overlaye, které má fokus; ne ve snímku otevření.
@@ -1179,7 +1182,9 @@ static void overlay_handle_keys(const st_OVERLAY_VIEW *v, bool *close)
                 overlay_select_tab(s_tabs[i].tab);
         }
     }
-    if (io.KeyCtrl && !io.KeyAlt && !io.KeySuper && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) {
+    /* skutečný Ctrl: na macOS ho ImGui hlásí jako KeySuper (prohazuje Cmd a Ctrl) a Cmd+Tab patří systému */
+    const bool ctrl = io.ConfigMacOSXBehaviors ? (io.KeySuper && !io.KeyCtrl) : (io.KeyCtrl && !io.KeySuper);
+    if (ctrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) {
         const int n = (int)OVERLAY_TAB_COUNT;
         overlay_select_tab((en_OVERLAY_TAB)(((int)s_tab + (io.KeyShift ? n - 1 : 1)) % n));
     }

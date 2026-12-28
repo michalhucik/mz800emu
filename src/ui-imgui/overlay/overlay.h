@@ -391,7 +391,8 @@ en_OVERLAY_TAB imgui_overlay_get_tab(void);
  * Vytvoří okno OVERLAY_WINDOW_ID na dané ploše, vykreslí horní lištu,
  * obsah zvoleného tabu a patičku a obslouží vstup overlaye: klik na tab
  * a na Close, při fokusu okna klávesy F10 a Esc (zavřít), číslice 1 až 6
- * (tab), Ctrl+Tab a Ctrl+Shift+Tab (další a předchozí tab) a zkratky akcí
+ * (tab), Ctrl+Tab a Ctrl+Shift+Tab (další a předchozí tab, i na macOS
+ * skutečný Ctrl) a zkratky akcí
  * (overlay_actions_handle_shortcuts()). Je-li rozbalený seznam
  * rozbalovacího výběru (ovl_dropdown()), má fokus jeho popup a klávesy
  * rámce se neobsluhují (Esc zavře jen seznam). Pohyb fokusu mezi prvky dělá

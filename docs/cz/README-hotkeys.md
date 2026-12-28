@@ -16,7 +16,8 @@ v okně Memory Map a v oknech nastavení zařízení MZ-700.
 
 Na macOS mačkejte `Cmd` všude, kde tyto tabulky uvádějí `Ctrl`; nabídky,
 bubliny a štítky kláves v programu ho tam ukazují jako `⌘`. `Alt` je klávesa
-Option. Ctrl+C v terminálu zůstává Ctrl+C.
+Option. `Ctrl + Tab` a `Ctrl + Shift + Tab` zůstávají na klávese Control,
+protože `Cmd + Tab` patří systému. Ctrl+C v terminálu zůstává Ctrl+C.
 
 ## Reset a obecné
 

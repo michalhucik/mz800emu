@@ -1,3 +1,5 @@
+	- BUGFIX: macOS - Ctrl+Tab and Ctrl+Shift+Tab switch the tabs of the overlay menu (F10) with the Control key; up to version 2.0.8 the menu waited for Cmd+Tab, which macOS uses to switch applications. Not tried on a real Mac yet.
+	
 	- BUGFIX: macOS - menus, tooltips and key labels show ⌘ (Cmd) instead of Ctrl in shortcuts, because Cmd is the key to press there; version 2.0.8 shows Ctrl. Not tried on a real Mac yet.
 	
 	- BUGFIX: Z80 PIO - port A can interrupt a running interrupt routine of port B; it used to wait for its end. Leaving mode 3 with the OR function causes a false interrupt on port A only, not on port B. Both verified on a real MZ-800, version 2.0.8 has these bugs too.
