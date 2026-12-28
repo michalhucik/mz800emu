@@ -436,7 +436,7 @@ use the Char Inserter.
 | **F2** | Toggle Edit mode |
 | **Tab** | Switch HEX <-> ASCII sub-mode |
 | **Esc** | One step per press: cancels a running search, else closes the search panel, else turns Edit off, else closes the window; in a dialog it cancels the dialog |
-| **Enter** | Confirms a dialog |
+| **Enter** | Confirms a dialog; it does not press the red **Load** of the Load BIN dialog |
 | **Ctrl+Z** | Undo (per region) |
 | **Ctrl+Y** | Redo (per region) |
 

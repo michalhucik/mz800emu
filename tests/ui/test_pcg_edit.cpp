@@ -286,7 +286,8 @@ static void test_project_discard_confirmed(void)
     pw_click_mark("pcg.live");
     pw_frames(2);
     TEST_ASSERT_TRUE(pcg_view_ui_test_state()->proj_discard_open);
-    pw_key_mod(ImGuiKey_Enter, false, false);
+    pw_frames(3);
+    pw_click_mark("ui.modal_ok");
     pw_frames(3);
     const st_PCG_VIEW_UI_TEST *t = pcg_view_ui_test_state();
     TEST_ASSERT_EQUAL_INT(PCG_VIEW_MODE_LIVE, t->mode);
@@ -1376,7 +1377,8 @@ static void test_chars_load_project_and_freeze(void)
     /* zpět do Live (potvrzení Discard), zmrazit: načtení nejde */
     pw_click_mark("pcg.live");
     pw_frames(2);
-    pw_key_mod(ImGuiKey_Enter, false, false);
+    pw_frames(3);
+    pw_click_mark("ui.modal_ok");
     pw_frames(3);
     TEST_ASSERT_EQUAL_INT(PCG_VIEW_MODE_LIVE, pcg_view_ui_test_state()->mode);
     pw_click_mark("pcg.freeze");

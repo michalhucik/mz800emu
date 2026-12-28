@@ -843,9 +843,10 @@ static void test_view_capacity_confirm(void)
     io_click_mark("io.cap_first");
     io_mouse_away();
     io_frames(2);
-    io_key(ImGuiKey_Enter);
+    io_frames(3);
+    io_click_mark("ui.modal_ok");
     io_frames(2);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_capacity_calls, "Enter must change the capacity");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_capacity_calls, "the red button must change the capacity");
     TEST_ASSERT_EQUAL_UINT(1000, s_capacity_last);
     TEST_ASSERT_EQUAL_UINT(1000, g_io_history.capacity);
     TEST_ASSERT_EQUAL_UINT(0, g_io_history.count);
@@ -1110,9 +1111,10 @@ static void test_history_clear_and_empty_states(void)
     io_click_mark("io.clear");
     io_mouse_away();
     io_frames(2);
-    io_key(ImGuiKey_Enter);
     io_frames(3);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_clear_calls, "Enter must clear the history");
+    io_click_mark("ui.modal_ok");
+    io_frames(3);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_clear_calls, "the red button must clear the history");
     TEST_ASSERT_EQUAL_UINT(0, io_window_test_history_shown());
     TEST_ASSERT_EQUAL_INT64_MESSAGE(-1, io_window_test_selected_cycle(), "clearing the history must clear the selection");
 

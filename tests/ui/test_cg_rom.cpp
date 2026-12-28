@@ -478,7 +478,8 @@ static void test_rom_revert(void)
     TEST_ASSERT_TRUE(s_cw_open);
     TEST_ASSERT_FALSE(cgrom_is_orig(0x43));
     rom_menu("cg.rom_revert_all");
-    cw_key_mod(ImGuiKey_Enter, false, false);
+    cw_frames(3);
+    cw_click_mark("ui.modal_ok");
     cw_frames(2);
     TEST_ASSERT_TRUE(cgrom_is_orig(0x43));
     TEST_ASSERT_FALSE(rom_cgrom_is_modified());
@@ -551,7 +552,8 @@ static void test_rom_copy_everything_and_notice(void)
     TEST_ASSERT_EQUAL_INT(0, t->rom_confirm_open);
     TEST_ASSERT_TRUE(memcmp(&g_memory.ROM[0x1000], g_memory.VRAM, 4096) != 0);
     rom_copy_menu("cg.rom_copy_all");
-    cw_key_mod(ImGuiKey_Enter, false, false);
+    cw_frames(3);
+    cw_click_mark("ui.modal_ok");
     cw_frames(2);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(&g_memory.ROM[0x1000], g_memory.VRAM, 4096);
     TEST_ASSERT_EQUAL_UINT(1, t->undo_count);
@@ -563,7 +565,8 @@ static void test_rom_copy_everything_and_notice(void)
     TEST_ASSERT_EQUAL_INT(5, t->notice);
     cw_click_mark("ui.notice_action");
     TEST_ASSERT_EQUAL_INT(2, t->rom_confirm_open);
-    cw_key_mod(ImGuiKey_Enter, false, false);
+    cw_frames(3);
+    cw_click_mark("ui.modal_ok");
     cw_frames(2);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(&g_memory.ROM[0x1000u + CH41], &g_memory.VRAM[CH41], 8);
 }

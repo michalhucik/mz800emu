@@ -653,8 +653,9 @@ void ui_group_panel_end(void);
  * @brief Potvrzovací modál se dvěma tlačítky: Cancel a potvrzení.
  *
  * Volá se každý snímek. Když je *open true, modál se otevře a drží, dokud
- * uživatel nerozhodne; pak se *open nastaví na false. Enter potvrzuje, Esc
- * a Cancel ruší. Modál se otevírá uprostřed okna, ze kterého je volán. Text se zalamuje na UI_CONFIRM_WRAP, a to jen
+ * uživatel nerozhodne; pak se *open nastaví na false. Esc a Cancel ruší.
+ * Enter potvrzuje jen s @p destructive false; nevratnou akci potvrdí myš, nebo
+ * mezerník a Enter s viditelným fokusem klávesnice na tlačítku. Modál se otevírá uprostřed okna, ze kterého je volán. Text se zalamuje na UI_CONFIRM_WRAP, a to jen
  * na mezerách (jméno souboru se za tečkou nerozdělí; slovo delší než řádek se zlomí uvnitř); řádky dělí "\n".
  *
  * @param id            Stabilní ID modálu bez "###".
@@ -664,6 +665,7 @@ void ui_group_panel_end(void);
  * @param confirm_label Popisek potvrzovacího tlačítka (tvar z _L()).
  * @param destructive   true = potvrzení něco nevratně maže nebo nahrazuje (červené tlačítko), false = hlavní tlačítko.
  * @return 1 = potvrzeno, 0 = zrušeno, -1 = čeká (nebo modál není otevřený).
+ * @note [test] Tlačítko poslední volby nese značku ui_test_mark() "ui.modal_ok".
  * @pre Uvnitř okna, na stejné úrovni zásobníku ID každý snímek.
  */
 int ui_confirm_modal(const char *id, bool *open, const char *title, const char *text, const char *confirm_label,
@@ -673,7 +675,7 @@ int ui_confirm_modal(const char *id, bool *open, const char *title, const char *
  * @brief Modál s volbou z několika akcí a s tlačítkem Cancel.
  *
  * Jako ui_confirm_modal(), tlačítka jsou zleva Cancel a pak @p labels;
- * poslední z nich je hlavní (Enter).
+ * poslední z nich je hlavní (Enter ji zvolí jen s @p destructive false).
  *
  * @param id          Stabilní ID modálu bez "###".
  * @param open        Řídí viditelnost; nesmí být NULL.

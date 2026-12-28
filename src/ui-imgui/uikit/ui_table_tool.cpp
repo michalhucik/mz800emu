@@ -1924,6 +1924,7 @@ static int ut_choice_modal(const char *id, bool *open, const char *title, const 
             /* poslední volba je hlavní; nevratná akce má červenou výplň */
             const en_UI_BUTTON kind = !last ? UI_BUTTON_DEFAULT : (destructive ? UI_BUTTON_DANGER : UI_BUTTON_PRIMARY);
             if (ui_dialog_footer_button(labels[i], kind)) result = i;
+            if (last) ui_test_mark("ui.modal_ok");
         }
         ui_dialog_footer_end();
         /* Esc ruší; modál bez Cancel (zpráva) zavře jako jeho jediné tlačítko */
@@ -1933,6 +1934,9 @@ static int ut_choice_modal(const char *id, bool *open, const char *title, const 
             /* Enter nebo Esc, které dotaz vyřídily, nesmí v tomto snímku dostat okno pod ním */
             ui_modal_consume_keys();
             ImGui::CloseCurrentPopup();
+        } else if (destructive) {
+            /* Enter nevratnou akci nepotvrzuje a dotaz zůstává: nesmí ho dostat ani okno pod ním */
+            ui_modal_consume_keys();
         }
         ImGui::EndPopup();
     }

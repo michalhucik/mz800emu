@@ -253,7 +253,8 @@ Další položky nabídky `File` (`Auto Load on Start`, `Auto Save on
 Exit`, `Default File...`, `Load Default Now`, `Save Default Now`)
 popisuje oddíl "Persistence".
 
-V potvrzovacích dialozích Enter potvrzuje, Esc a `Cancel` ruší.
+V potvrzovacích dialozích Esc a `Cancel` ruší. Červené tlačítko (smazání,
+nahrazení) Enter nestiskne, je potřeba na něj kliknout.
 
 Stavový řádek dole zobrazí výsledek poslední operace
 (`Loaded N symbols from path` / `Saved N LBL symbols to path` / chyba).

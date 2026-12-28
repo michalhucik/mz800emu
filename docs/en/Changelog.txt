@@ -1,3 +1,5 @@
+	- Dialogs - the red button of a question before an irreversible action (deleting, replacing, discarding changes) is no longer pressed by the Enter key, so that data is not lost by mistake. Click it with the mouse, or move to it with Tab and press Enter or Space. Esc still cancels.
+	
 	- Debugger - the VRAM Viewer can draw (pencil, eraser, fill, line, rectangle, selection, clipboard, undo) into a copy of the machine picture or into a picture from a file; the machine changes only with the Write to machine button. A picture can be saved with its mode and palette to a .mzvram file and opened again, a PNG picture is converted to the chosen mode, and the picture can be exported as ASM source or hex. While paused, a green line shows where the machine is drawing. See debugger/vram-viewer.md and debugger/formats/vram_picture.md.
 	
 	- Debugger - Character Generator: in the Screen view the Edit text button edits the text screen directly in the machine: draw characters and colors with a pencil, rectangle and fill, type on the keyboard and undo the changes. See debugger/character-generator.md.

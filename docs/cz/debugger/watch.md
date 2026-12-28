@@ -276,7 +276,8 @@ loadu nahradí defaulty.
 | **Load...** | Otevře file dialog, pak se zeptá ("Replace Watches?", tlačítko `Replace`) a současné řádky nahradí obsahem souboru |
 | **Clear All...** | Zeptá se ("Clear All Watches?", tlačítko `Clear`) a smaže všechny řádky; dostupné, jen když nějaké řádky jsou |
 
-V potvrzovacích dialozích Enter potvrzuje, Esc a `Cancel` ruší.
+V potvrzovacích dialozích Esc a `Cancel` ruší. Červené tlačítko (smazání,
+nahrazení) Enter nestiskne, je potřeba na něj kliknout.
 
 Výsledek akce (např. "Saved to ..." nebo "Load failed (parse/I/O
 error)") se zobrazuje ve stavovém řádku a zůstává až do další akce;

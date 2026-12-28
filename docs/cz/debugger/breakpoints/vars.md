@@ -209,7 +209,8 @@ Souborové akce jsou v nabídce `File`, vynulování hodnot v nabídce `Edit`:
 aspoň jedna proměnná. Výsledek uložení, načtení a sloučení se vypíše do
 stavového řádku.
 
-Potvrzovací dialogy (Enter potvrzuje, Esc a `Cancel` ruší):
+Potvrzovací dialogy (Esc a `Cancel` ruší, červené tlačítko Enter
+nestiskne):
 
 | Akce                    | Titulek dialogu              | Potvrzení            |
 |-------------------------|------------------------------|----------------------|

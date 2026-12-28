@@ -220,7 +220,8 @@ menu:
 one variable exists. The result of a save, load or merge is written to
 the status line.
 
-Confirmation dialogs (Enter confirms, Esc and `Cancel` cancel):
+Confirmation dialogs (Esc and `Cancel` cancel, Enter does not press a red
+button):
 
 | Action                  | Dialog title                 | Confirm button       |
 |-------------------------|------------------------------|----------------------|

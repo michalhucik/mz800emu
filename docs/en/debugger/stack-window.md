@@ -348,7 +348,7 @@ summary card and the row in the Stack Regions window).
   removes the region entirely. It asks first with **Delete Region?**
   ("Delete the stack region irq? Its Min and the Push and Pop counters
   are lost.") with the buttons **Cancel** and **Delete** (red). Esc
-  deletes nothing, Enter deletes the region.
+  deletes nothing and neither does Enter, **Delete** has to be clicked.
 
 ## Breakpoint at SP-256
 
@@ -567,7 +567,7 @@ sections are created on the next exit. No crash, no error message.
 
 In the Add Region / Edit Region modal: Enter confirms, Esc closes. When
 editing a word: Enter writes, Esc cancels. In the Delete Region?
-question: Enter deletes, Esc deletes nothing.
+question: Esc deletes nothing, Enter does not press the red **Delete**.
 
 ## Typical workflows
 

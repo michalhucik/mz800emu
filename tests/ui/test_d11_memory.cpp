@@ -1592,14 +1592,16 @@ static void test_heatmap_reset_asks(void)
     TEST_ASSERT_EQUAL_INT(0, s_mh_calls.reset_region);
     TEST_ASSERT_TRUE_MESSAGE(s_gui.showMemoryHeatmapWindow, "Esc in the question keeps the window open");
     mt_click_mark("hm.reset_region");
-    mt_key(ImGuiKey_Enter, false);
+    mt_frames(3);
+    mt_click_mark("ui.modal_ok");
     TEST_ASSERT_EQUAL_INT(1, s_mh_calls.reset_region);
     TEST_ASSERT_EQUAL_INT(ram, s_mh_calls.last_region);
 
     mhmap_window_test_request(MHMAP_WINDOW_TEST_CONFIRM_RESET_ALL);
     mt_frames(2);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_mh_calls.reset, "Reset All must ask first");
-    mt_key(ImGuiKey_Enter, false);
+    mt_frames(3);
+    mt_click_mark("ui.modal_ok");
     TEST_ASSERT_EQUAL_INT(1, s_mh_calls.reset);
 }
 

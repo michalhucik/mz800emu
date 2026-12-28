@@ -321,8 +321,8 @@ Monitoru i řádek v okně Stack Regions).
 - **Ikona koše (Delete)** v řádku okna Stack Regions - region úplně
   odebere. Nejdřív se zeptá dotazem **Delete Region?** ("Delete the
   stack region irq? Its Min and the Push and Pop counters are lost.")
-  s tlačítky **Cancel** a **Delete** (červeně). Esc nic nesmaže, Enter
-  region smaže.
+  s tlačítky **Cancel** a **Delete** (červeně). Esc nic nesmaže
+  a Enter také ne, na **Delete** je potřeba kliknout.
 
 ## Breakpoint at SP-256
 
@@ -530,8 +530,8 @@ při následujícím ukončení. Žádný pád, žádné chybové hlášení.
 | Alt+Shift+H | Přepne viditelnost okna Stack History |
 
 V modálu Add Region / Edit Region: Enter potvrdí, Esc zavře. V úpravě
-slova: Enter zapíše, Esc zruší. V dotazu Delete Region?: Enter smaže,
-Esc nic nesmaže.
+slova: Enter zapíše, Esc zruší. V dotazu Delete Region?: Esc nic
+nesmaže, červené **Delete** Enter nestiskne.
 
 ## Typické postupy
 

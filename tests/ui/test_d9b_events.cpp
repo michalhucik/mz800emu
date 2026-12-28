@@ -759,9 +759,10 @@ static void test_bookmark_star_and_jump(void)
     ev_click_mark("evw.bm_clear");
     ev_mouse_away();
     ev_frames(2);
-    ev_key(ImGuiKey_Enter);
+    ev_frames(3);
+    ev_click_mark("ui.modal_ok");
     ev_frame();
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, event_viewer_window_test_bookmarks(), "Enter must remove the bookmarks");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, event_viewer_window_test_bookmarks(), "the red button must remove the bookmarks");
     ev_window_end(ctx);
 }
 
@@ -965,11 +966,12 @@ static void test_clear_removes_bookmarks(void)
     ev_mouse_away();
     ev_frames(2);
     TEST_ASSERT_TRUE_MESSAGE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId), "Clear must ask first");
-    ev_key(ImGuiKey_Enter);
+    ev_frames(3);
+    ev_click_mark("ui.modal_ok");
     ev_frames(2);
     g_atomic_int_set(&fe.stop, 1);
     g_thread_join(t);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_atomic_int_get(&fe.clear), "Enter must send the clear command");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_atomic_int_get(&fe.clear), "the red button must send the clear command");
     TEST_ASSERT_EQUAL_UINT(0, eventlog_get_count());
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0, event_viewer_window_test_bookmarks(), "clearing the ring must remove the bookmarks of its events");
     ev_window_end(ctx);
@@ -1072,7 +1074,8 @@ static void test_export_import(void)
     ev_frames(2);
     TEST_ASSERT_TRUE_MESSAGE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId), "a valid file must ask before it replaces the ring");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_import_calls, "the import must wait for the confirmation");
-    ev_key(ImGuiKey_Enter); /* Replace */
+    ev_frames(3);
+    ev_click_mark("ui.modal_ok"); /* Replace */
     ev_frames(3);
     TEST_ASSERT_EQUAL_INT(1, s_import_calls);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(700, eventlog_get_count(), "the ring must hold the imported events");

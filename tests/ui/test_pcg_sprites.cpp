@@ -291,14 +291,15 @@ static void test_duplicate_move_delete(void)
     TEST_ASSERT_EQUAL_STRING("sprite_1", ps_sprite(1)->name);
     TEST_ASSERT_EQUAL_INT(0, t->spr_active);
 
-    /* Delete: potvrzení, Esc zruší, Enter potvrdí */
+    /* Delete: potvrzení, Esc zruší, tlačítko potvrdí */
     pw_click_mark("pcg.spr_del");
     pw_frames(2);
     pw_escape();
     TEST_ASSERT_EQUAL_INT(2, t->spr_count);
     pw_click_mark("pcg.spr_del");
     pw_frames(2);
-    pw_key_mod(ImGuiKey_Enter, false, false);
+    pw_frames(3);
+    pw_click_mark("ui.modal_ok");
     pw_frames(2);
     TEST_ASSERT_EQUAL_INT(1, t->spr_count);
     TEST_ASSERT_EQUAL_STRING("sprite_1", ps_sprite(0)->name);
@@ -497,11 +498,12 @@ static void test_project_save_load_and_back_to_live(void)
     ps_new_sprite_2x2();
     TEST_ASSERT_EQUAL_INT(2, pcg_view_ui_test_state()->spr_count);
 
-    /* neuložené sprity: nejdřív potvrzení, Enter ho přijme */
+    /* neuložené sprity: nejdřív potvrzení, přijme ho tlačítko */
     TEST_ASSERT_EQUAL_INT(-1, pcg_view_ui_test_project_load(json));
     pw_frames(2);
     TEST_ASSERT_TRUE(pcg_view_ui_test_state()->proj_confirm_open);
-    pw_key_mod(ImGuiKey_Enter, false, false);
+    pw_frames(3);
+    pw_click_mark("ui.modal_ok");
     pw_frames(3);
     g_free(json);
     const st_PCG_VIEW_UI_TEST *t = pcg_view_ui_test_state();
@@ -649,7 +651,8 @@ static void test_project_load_invalid_keeps_state(void)
     ps_new_sprite_2x2();
     TEST_ASSERT_EQUAL_INT(-1, pcg_view_ui_test_project_load("not json"));
     pw_frames(2);
-    pw_key_mod(ImGuiKey_Enter, false, false);
+    pw_frames(3);
+    pw_click_mark("ui.modal_ok");
     pw_frames(2);
     const st_PCG_VIEW_UI_TEST *t = pcg_view_ui_test_state();
     TEST_ASSERT_TRUE(t->proj_error_open);

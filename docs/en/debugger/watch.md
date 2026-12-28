@@ -288,7 +288,8 @@ replaced with defaults on load.
 | **Load...** | Opens a file dialog, then asks ("Replace Watches?", button `Replace`) and replaces the current rows with the file contents |
 | **Clear All...** | Asks ("Clear All Watches?", button `Clear`) and deletes all rows; enabled only when there are rows |
 
-In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+In the confirmation dialogs Esc and `Cancel` cancel. Enter does not press
+a red button (deleting, replacing), it has to be clicked.
 
 The result of an action (e.g. "Saved to ..." or "Load failed
 (parse/I/O error)") is shown in the status line and stays until the

@@ -842,7 +842,8 @@ static void test_planes_round_trip(void)
 
     vv_files_test_load(tmp_path(), VV_PLANES_ALL);
     frames(3);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(2);
     for (int p = 0; p < 4; p++) TEST_ASSERT_EQUAL_MEMORY(want[p], pl[p], 0x2000);
 }
@@ -856,7 +857,8 @@ static void test_plane_load_checks(void)
     TEST_ASSERT_TRUE(g_file_set_contents(tmp_path(), (const char *)data, 0x2000, NULL));
     vv_files_test_load(tmp_path(), 2);
     frames(3);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(2);
     TEST_ASSERT_EQUAL_HEX8(0xA5, g_memoryVRAM_III_WR[0x1FFF]);
     TEST_ASSERT_EQUAL_HEX8(0, g_memoryVRAM_I[0]);
@@ -873,7 +875,8 @@ static void test_plane_load_checks(void)
         vram_viewer_window_test_write_result(r.res);
         vv_files_test_load(tmp_path(), 0);
         frames(3);
-        key(ImGuiKey_Enter);
+        frames(3);
+        click_mark("ui.modal_ok");
         frames(2);
         TEST_ASSERT_EQUAL_HEX8(0, g_memoryVRAM_I[0]);
         TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st()->status_msg, r.msg), r.msg);
@@ -908,7 +911,8 @@ static void test_plane_load_checks(void)
     TEST_ASSERT_TRUE(g_file_set_contents(tmp_path(), (const char *)data, 0x4000, NULL));
     vv_files_test_load(tmp_path(), VV_PLANES_ALL);
     frames(3);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(2);
     TEST_ASSERT_EQUAL_HEX8(0xA5, g_memoryVRAM_I[0]);
     TEST_ASSERT_EQUAL_HEX8(0xA5, g_memoryVRAM_II[0x1FFF]);
@@ -989,7 +993,8 @@ static void test_files_frozen(void)
     mz800_memory_set_exvram(1);
     vv_files_test_load(tmp_path(), VV_PLANES_ALL);
     frames(3);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(2);
     TEST_ASSERT_EQUAL_HEX8(0x3C, g_memoryVRAM_I[0x1FFF]);
     (void)g_remove(tmp_path());
@@ -1094,7 +1099,8 @@ static void test_picture_round_trip(void)
     click_mark("vv.doc_write");
     TEST_ASSERT_EQUAL_INT(3, vv_files_test_modal());
     frames(12);
-    key(ImGuiKey_Enter); /* hlavní volba je Write all */
+    frames(3);
+    click_mark("ui.modal_ok"); /* hlavní volba je Write all */
     frames(3);
     TEST_ASSERT_EQUAL_INT(0, vv_files_test_modal());
     TEST_ASSERT_EQUAL_HEX8(2, g_gdg.regDMD);
@@ -1297,7 +1303,8 @@ static void test_picture_leave_dirty(void)
     frames(3);
     click_mark("vv.doc_live");
     frames(12);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(3);
     TEST_ASSERT_FALSE(vv_doc_open());
 }
@@ -1325,7 +1332,8 @@ static void test_picture_checks(void)
     vram_viewer_window_test_write_result(VRAM_VIEWER_WRITE_HISTORY_PAST);
     click_mark("vv.doc_write");
     frames(12);
-    key(ImGuiKey_Enter);
+    frames(3);
+    click_mark("ui.modal_ok");
     frames(2);
     TEST_ASSERT_EACH_EQUAL_HEX8(0, g_memoryVRAM_I, 0x2000);
     TEST_ASSERT_TRUE(strstr(st()->status_msg, "past") != NULL);

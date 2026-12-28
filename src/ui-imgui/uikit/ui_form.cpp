@@ -940,7 +940,7 @@ void ui_dialog_footer_begin_error(const char *error, const char *const *labels, 
 
 bool ui_dialog_footer_button(const char *label, en_UI_BUTTON kind)
 {
-    return ui_dialog_footer_button_ex(label, kind, kind == UI_BUTTON_PRIMARY || kind == UI_BUTTON_DANGER);
+    return ui_dialog_footer_button_ex(label, kind, kind == UI_BUTTON_PRIMARY);
 }
 
 bool ui_dialog_footer_button_ex(const char *label, en_UI_BUTTON kind, bool takes_enter)

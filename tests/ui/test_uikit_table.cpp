@@ -366,9 +366,11 @@ static void test_confirm_modal_keys_not_seen_below(void)
 {
     ImGuiContext *ctx = ut_context_create();
     bool open = false;
-    int results = 0, footer_presses = 0, esc_after = 0;
+    bool destructive = true;
+    int results = 0, footer_presses = 0, esc_after = 0, enter_after = 0;
     auto draw = [&]() {
-        if (ui_confirm_modal("ut_confirm_keys", &open, "Delete rows?", "Delete 3 selected rows?", "Delete##ut_keys_yes", true) >= 0) results++;
+        if (ui_confirm_modal("ut_confirm_keys", &open, "Delete rows?", "Delete 3 selected rows?", "Delete##ut_keys_yes", destructive) >= 0) results++;
+        if (open && ImGui::IsKeyPressed(ImGuiKey_Enter, false)) enter_after++;
         const bool esc_seen = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
         const char *labels[2] = {"Cancel##ut_keys_cancel", "OK##ut_keys_ok"};
         ui_dialog_footer_begin(NULL, labels, 2);
@@ -383,14 +385,25 @@ static void test_confirm_modal_keys_not_seen_below(void)
     ut_key(ImGuiKey_Enter, draw);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, footer_presses, "without a question Enter must press the primary button");
 
-    /* Enter v dotazu: dotaz potvrdí, patička okna ho nedostane */
+    /* Enter v dotazu s nevratnou akcí: nepotvrdí a patička okna ho nedostane */
     open = true;
     for (int i = 0; i < 3; i++) ut_frame(draw);
     TEST_ASSERT_TRUE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
     ut_key(ImGuiKey_Enter, draw);
     ut_frame(draw);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, results, "Enter must not confirm a destructive question");
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, footer_presses, "Enter in the question must not press the primary button below it");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, enter_after, "Enter in the question must not be seen by the window below it");
+
+    /* Enter v dotazu bez nevratné akce: potvrdí, patička okna ho nedostane */
+    destructive = false;
+    ut_frame(draw);
+    ut_key(ImGuiKey_Enter, draw);
+    ut_frame(draw);
     TEST_ASSERT_EQUAL_INT(1, results);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, footer_presses, "Enter that confirmed the question must not press the primary button below it");
+    destructive = true;
 
     /* Esc v dotazu: dotaz zruší, kód okna za dotazem Esc nevidí */
     open = true;
@@ -449,6 +462,7 @@ static void test_confirm_modal_line_height(void)
 static void test_confirm_modal_result(void)
 {
     ImGuiContext *ctx = ut_context_create();
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     bool open = false;
     int last = -1, results = 0;
     auto draw = [&]() {
@@ -471,10 +485,22 @@ static void test_confirm_modal_result(void)
     TEST_ASSERT_TRUE(open);
     TEST_ASSERT_TRUE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
 
-    /* Enter potvrdí */
+    /* Enter nevratnou akci nepotvrdí */
     ut_key(ImGuiKey_Enter, draw);
     ut_frame(draw);
-    TEST_ASSERT_EQUAL_INT(1, results);
+    TEST_ASSERT_EQUAL_INT(0, results);
+    TEST_ASSERT_TRUE(open);
+
+    /* Tab na Cancel a na Delete, Enter na zaměřeném tlačítku potvrdí */
+    for (int i = 0; i < 3 && results == 0; i++) {
+        ut_key(ImGuiKey_Tab, draw);
+        const ImVec4 ok = ui_test_rect("ui.modal_ok");
+        const ImRect nav = GImGui->NavWindow ? ImGui::WindowRectRelToAbs(GImGui->NavWindow, GImGui->NavWindow->NavRectRel[GImGui->NavLayer]) : ImRect();
+        if (fabsf(nav.Min.x - ok.x) > 1.0f) continue;
+        ut_key(ImGuiKey_Enter, draw);
+        ut_frame(draw);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, results, "Enter with the keyboard focus on the red button must confirm");
     TEST_ASSERT_EQUAL_INT(1, last);
     TEST_ASSERT_FALSE(open);
     TEST_ASSERT_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));

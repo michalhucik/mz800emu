@@ -47,8 +47,8 @@ extern "C"
      * @brief Dialog přepisu existujícího souboru v GIDE > New Image (každý snímek, mimo menu).
      *
      * Čeká, dokud je otevřený jiný popup. Cancel, Escape i Enter nechají soubor být, Replace
-     * zařadí gide_request_create() s přepisem. Nepoužívá ui_confirm_modal(): její Enter potvrzuje
-     * (tady musí soubor zachovat) a její otevření zavře jiný otevřený popup (tady se na něj čeká).
+     * zařadí gide_request_create() s přepisem. Nepoužívá ui_confirm_modal(): její Enter nechá dotaz
+     * otevřený (tady ho má zavřít a soubor zachovat) a její otevření zavře jiný otevřený popup (tady se na něj čeká).
      * Další dotaz, který přijde, dokud první čeká nebo je otevřený, se zahodí (soubor zůstane).
      * @pre UI vlákno, po imgui_device_request_results().
      */

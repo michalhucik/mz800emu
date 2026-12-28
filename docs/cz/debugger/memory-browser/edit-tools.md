@@ -424,7 +424,7 @@ znaky je input silent skip - pro tyto znaky použij Char Inserter.
 | **F2** | Toggle Edit mode |
 | **Tab** | Přepnutí HEX <-> ASCII sub-mode |
 | **Esc** | Jeden krok na stisk: zruší běžící hledání, jinak zavře panel hledání, jinak vypne Edit, jinak zavře okno; v dialogu dialog zruší |
-| **Enter** | Potvrdí dialog |
+| **Enter** | Potvrdí dialog; červené **Load** dialogu Load BIN nestiskne |
 | **Ctrl+Z** | Undo (per region) |
 | **Ctrl+Y** | Redo (per region) |
 

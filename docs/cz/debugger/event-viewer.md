@@ -583,7 +583,7 @@ Hotkey `F` je gated tak, aby psaní `f` do filter textboxu neotoggleovalo
 Follow.
 
 V modálech jsou tlačítka v pořadí Cancel, akce; Enter potvrzuje, Esc
-ruší.
+ruší. Červené tlačítko (smazání, nahrazení) Enter nestiskne.
 
 ## Kategorie a subtypy
 

@@ -2125,7 +2125,7 @@ static void evw_modal_save_preset ( void )
  *
  * Dotazy (ui_confirm_modal()): Confirm import, Replace preset, Delete
  * preset, smazání záložek událostí, vyprázdnění ringu a změna kapacity.
- * Enter potvrzuje, Esc a Cancel ruší. Dotazy na vyprázdnění ringu a změnu
+ * Esc a Cancel ruší, červené tlačítko Enter nestiskne. Dotazy na vyprázdnění ringu a změnu
  * kapacity řeknou, že zmizí i záložky událostí, když nějaké jsou.
  *
  * Dotazy se kreslí PŘED modály Import a Save preset, které je otevírají:

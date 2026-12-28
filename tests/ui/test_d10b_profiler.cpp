@@ -585,7 +585,8 @@ static void test_functions_reset_asks(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_pf_reset_calls, "Esc must keep the data");
     TEST_ASSERT_TRUE_MESSAGE(s_open, "Esc in the question must not close the window");
     pf_click_mark("pf.reset");
-    pf_key(ImGuiKey_Enter);
+    pf_frames(3);
+    pf_click_mark("ui.modal_ok");
     pf_frames(2);
     TEST_ASSERT_EQUAL_INT(1, s_pf_reset_calls);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, dbg_profiler_test_view_count(), "a confirmed Reset empties the table");
@@ -727,7 +728,8 @@ static void test_pc_sort_and_reset(void)
     pf_frames(2);
     TEST_ASSERT_EQUAL_INT(0, s_pc_op_calls[DBGAPI_PROFILER_PC_OP_RESET]);
     pf_click_mark("pfpc.reset");
-    pf_key(ImGuiKey_Enter);
+    pf_frames(3);
+    pf_click_mark("ui.modal_ok");
     pf_frames(2);
     TEST_ASSERT_EQUAL_INT(1, s_pc_op_calls[DBGAPI_PROFILER_PC_OP_RESET]);
     TEST_ASSERT_EQUAL_INT(0, dbg_profiler_pc_test_row_count());
@@ -872,7 +874,8 @@ static void test_cov_reset_and_mark(void)
     pf_frames(2);
     TEST_ASSERT_EQUAL_INT(ops, s_cov_op_calls);
     pf_click_mark("cov.reset");
-    pf_key(ImGuiKey_Enter);
+    pf_frames(3);
+    pf_click_mark("ui.modal_ok");
     pf_frames(2);
     TEST_ASSERT_EQUAL_INT(ops + 1, s_cov_op_calls);
     TEST_ASSERT_EQUAL_INT(DBGAPI_COVERAGE_OP_RESET, s_cov_op_last);

@@ -611,7 +611,8 @@ The `F` hotkey is gated so that typing `f` in the filter textbox does
 not toggle Follow.
 
 In the modals the buttons are in the order Cancel, action; Enter
-confirms, Esc cancels.
+confirms, Esc cancels. Enter does not press a red button (deleting,
+replacing).
 
 ## Categories and subtypes
 

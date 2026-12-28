@@ -433,9 +433,10 @@ static void test_mcp_clear_asks(void)
     dw_click_mark("mcp_act.clear");
     dw_mouse_away();
     dw_frames(2);
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frame();
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, mcp_activity_window_entry_count(), "Enter must clear the list");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, mcp_activity_window_entry_count(), "the red button must clear the list");
     TEST_ASSERT_EQUAL_UINT(0, mcp_activity_window_test_shown_count());
     dw_context_destroy(ctx);
 }
@@ -532,9 +533,10 @@ static void test_ramlog_start_stop_clear(void)
     dw_click_mark("ramlog.main");
     dw_mouse_away();
     dw_frames(2);
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frame();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(2, s_rl_ops[DBGAPI_RAMLOG_OP_START], "Enter in the confirmation must start the recording");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, s_rl_ops[DBGAPI_RAMLOG_OP_START], "the red button of the confirmation must start the recording");
 
     /* Clear potvrzený klávesou Enter */
     s_rl_status.next_seq = 50;
@@ -542,9 +544,10 @@ static void test_ramlog_start_stop_clear(void)
     dw_click_mark("ramlog.clear");
     dw_mouse_away();
     dw_frames(2);
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frame();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_rl_ops[DBGAPI_RAMLOG_OP_CLEAR], "Enter in the confirmation must clear the log");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_rl_ops[DBGAPI_RAMLOG_OP_CLEAR], "the red button of the confirmation must clear the log");
     dw_context_destroy(ctx);
 }
 
@@ -610,11 +613,12 @@ static void test_memsearch_new_search_and_filter(void)
     dw_frame();
     TEST_ASSERT_EQUAL_INT64(kept, memsearch_window_test_candidates());
 
-    /* Enter potvrdí */
+    /* tlačítko potvrdí */
     dw_click_mark("ms.new");
     dw_mouse_away();
     dw_frames(2);
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frame();
     TEST_ASSERT_EQUAL_INT64_MESSAGE(all, memsearch_window_test_candidates(), "a confirmed New Search must start over");
 

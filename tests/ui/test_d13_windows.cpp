@@ -1091,10 +1091,11 @@ static void test_mzf_truncate_asks_first(void)
     TEST_ASSERT_EQUAL_INT(300, (int)dw_file_size(s_mzf_path));
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, dw_popups(), "Esc closes only the question");
     TEST_ASSERT_NOT_NULL(dw_popup_window("###cmt_mzf_size_warning"));
-    /* Truncate a Enter: soubor zkrácen, popup zavřený, výsledek v řádku zpráv */
+    /* Truncate a potvrzení tlačítkem: soubor zkrácen, popup zavřený, výsledek v řádku zpráv */
     dw_click_at(dw_mark_center("mzf.truncate"));
     TEST_ASSERT_EQUAL_INT(2, dw_popups());
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_at(dw_mark_center("ui.modal_ok"));
     dw_frames(2);
     TEST_ASSERT_EQUAL_INT_MESSAGE(200, (int)dw_file_size(s_mzf_path), "the confirmed Truncate cuts the file to the size in its header");
     TEST_ASSERT_EQUAL_INT(0, dw_popups());
@@ -1108,7 +1109,8 @@ static void test_mzf_truncate_asks_first(void)
     dw_mzf_warning_open(200, 300);
     TEST_ASSERT_TRUE_MESSAGE(ui_test_rect("mzf.error").z <= ui_test_rect("mzf.error").x, "no error before Truncate");
     dw_click_at(dw_mark_center("mzf.truncate"));
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_at(dw_mark_center("ui.modal_ok"));
     dw_frames(2);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, dw_popups(), "a failed Truncate must keep MZF Size Warning open");
     TEST_ASSERT_TRUE(s_gui.showCmtFixMzfsizeWindow);
@@ -1153,10 +1155,11 @@ static void test_s30_mzf_utf8_path(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(200, (int)dw_file_size(s_extra_path), "Save As wrote the truncated copy");
     TEST_ASSERT_EQUAL_INT(300, (int)dw_file_size(s_mzf_path));
 
-    /* Truncate a Enter: původní soubor zkrácen na délku podle hlavičky */
+    /* Truncate a potvrzení tlačítkem: původní soubor zkrácen na délku podle hlavičky */
     dw_mzf_warning_open(200, 300);
     dw_click_at(dw_mark_center("mzf.truncate"));
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_at(dw_mark_center("ui.modal_ok"));
     dw_frames(2);
     m = dw_cmt_message(&v);
     TEST_ASSERT_EQUAL_INT_MESSAGE(200, (int)dw_file_size(s_mzf_path), "Truncate cut the file with diacritics in its path");

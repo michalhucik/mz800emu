@@ -475,6 +475,9 @@ void ui_dialog_footer_begin_keycap(const char *keys, const char *text, const cha
  *   (jiné tlačítko, kombo); textové pole bez vlastního Enter se za takový
  *   prvek nepočítá.
  *
+ * Tlačítko nevratné akce (UI_BUTTON_DANGER) Enter okna nedostává: stiskne ho
+ * myš, nebo mezerník a Enter, když na něm stojí viditelný fokus klávesnice.
+ *
  * @param label Popisek; část od "##" se nekreslí a slouží jako ID (tvar z _L()).
  * @param kind  Druh tlačítka.
  * @return true = tlačítko bylo stisknuto.
@@ -486,11 +489,9 @@ bool ui_dialog_footer_button(const char *label, en_UI_BUTTON kind);
 /**
  * @brief Tlačítko patičky dialogu s volbou, zda reaguje na Enter.
  *
- * Jako ui_dialog_footer_button(); ta Enter dává jen tlačítkům
- * UI_BUTTON_PRIMARY a UI_BUTTON_DANGER. Pro dialog, jehož nevratná akce má
- * být vidět červeně, ale Enter má zůstat jinému tlačítku (Delete blocks
- * okna kazety: Enter = Cancel; MZF Size Warning: Enter = hlavní Save as...),
- * nebo pro hlavní tlačítko, jehož Enter vyřizuje dialog sám.
+ * Jako ui_dialog_footer_button(); ta Enter dává jen tlačítku
+ * UI_BUTTON_PRIMARY. Pro dialog, jehož Enter patří jinému tlačítku než
+ * hlavnímu, nebo pro hlavní tlačítko, jehož Enter vyřizuje dialog sám.
  *
  * @param label       Popisek; část od "##" se nekreslí a slouží jako ID (tvar z _L()).
  * @param kind        Druh tlačítka.

@@ -408,7 +408,8 @@ static void test_cs_reset_asks_when_not_empty(void)
     dw_frames(2);
     TEST_ASSERT_EQUAL_INT(0, s_cs_reset_calls);
     dw_click_mark("cs.reset");
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frames(2);
     TEST_ASSERT_EQUAL_INT(1, s_cs_reset_calls);
     dw_context_destroy(ctx);
@@ -868,7 +869,8 @@ static void test_dasm_save_asks_before_overwrite(void)
     TEST_ASSERT_EQUAL_STRING("keep", data);
     g_free(data);
     dw_click_mark("dasm.save_confirm");
-    dw_key(ImGuiKey_Enter);
+    dw_frames(3);
+    dw_click_mark("ui.modal_ok");
     dw_frames(2);
     TEST_ASSERT_FALSE(dasm_window_test_save_open());
     data = dw_read_file(path);

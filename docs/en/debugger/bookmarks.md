@@ -202,7 +202,8 @@ File actions are in the `File` menu:
 - **Merge...** - file dialog, append mode (adds bookmarks,
   deduplication by ID and identical contents); no confirmation
 
-In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+In the confirmation dialogs Esc and `Cancel` cancel. Enter does not press
+a red button (deleting, replacing), it has to be clicked.
 The result of an action (e.g. "Saved to ..." or "Load failed
 (parse/I/O error)") is written to the status line.
 

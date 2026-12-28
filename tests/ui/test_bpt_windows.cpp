@@ -674,9 +674,10 @@ static void test_delete_key_asks_for_group_with_content(void)
 
     bw_key(ImGuiKey_Delete);
     bw_frame();
-    bw_key(ImGuiKey_Enter);
     bw_frame();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_grp_removes, "Enter in the confirmation must delete the group");
+    bw_click_mark("ui.modal_ok");
+    bw_frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_grp_removes, "the red button of the confirmation must delete the group");
 
     /* breakpoint se klávesou Delete maže bez dotazu */
     g_bpt_ui.active_tab = 1;
@@ -719,17 +720,22 @@ static int bw_editor_with_close_question(void)
 }
 
 /**
- * @brief Enter v dotazu "Discard and close?" změny zahodí a editor zavře; OK editoru pod dotazem ho nedostane.
+ * @brief Enter v dotazu "Discard and close?" nic nezahodí ani neuloží (OK editoru pod dotazem ho nedostane), červené tlačítko editor zavře.
  */
-static void test_editor_close_question_enter_discards(void)
+static void test_editor_close_question_enter_ignored(void)
 {
     ImGuiContext *ctx = bw_context_create();
     BptEditPanelState *ep = &g_bpt_ui.edit_panel;
     const int id = bw_editor_with_close_question();
     bw_key(ImGuiKey_Enter);
     bw_frame();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_bp_writes, "Enter in \"Discard and close?\" must not save the editor (OK of the editor below)");
-    TEST_ASSERT_FALSE_MESSAGE(ep->visible, "Enter in the question must close the editor");
+    TEST_ASSERT_TRUE_MESSAGE(ep->visible, "Enter in \"Discard and close?\" must not discard the changes");
+    TEST_ASSERT_TRUE(ep->show_close_confirm);
+    TEST_ASSERT_EQUAL_INT(0, s_bp_writes);
+    bw_click_mark("ui.modal_ok");
+    bw_frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_bp_writes, "\"Discard and close?\" must not save the editor (OK of the editor below)");
+    TEST_ASSERT_FALSE_MESSAGE(ep->visible, "the red button must close the editor");
     TEST_ASSERT_FALSE(ep->dirty);
     const st_BPT *bpt = breakpoints_find_by_id(id);
     TEST_ASSERT_NOT_NULL(bpt);
@@ -831,7 +837,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_close_and_dirty_after_apply);
     RUN_TEST(test_editor_stays_open_when_command_fails);
     RUN_TEST(test_open_while_dirty_keeps_work);
-    RUN_TEST(test_editor_close_question_enter_discards);
+    RUN_TEST(test_editor_close_question_enter_ignored);
     RUN_TEST(test_editor_close_question_esc_keeps_editor);
     RUN_TEST(test_disabled_group_strike_through_text);
     RUN_TEST(test_alt_b_in_window);

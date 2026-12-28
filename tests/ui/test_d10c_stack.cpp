@@ -566,7 +566,8 @@ static void test_selection_survives_removal(void)
     dbg_stack_panel_set_selected(2);
     st_click_mark("regions.delete0");
     TEST_ASSERT_TRUE_MESSAGE(st_popup_open(), "Delete must ask first");
-    st_key(ImGuiKey_Enter);
+    st_frames(3);
+    st_click_mark("ui.modal_ok");
     st_frames(2);
     TEST_ASSERT_EQUAL_INT(2, dbg_stack_panel_regions_count());
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, dbg_stack_panel_get_selected(), "the selection must follow region c to index 1");
@@ -593,7 +594,8 @@ static void test_delete_asks_and_clears_selection(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(3, s_core.count, "Esc must keep the region");
     TEST_ASSERT_TRUE_MESSAGE(s_gui.showStackRegionsWindow, "Esc in the question must not close the window");
     st_click_mark("regions.delete1");
-    st_key(ImGuiKey_Enter);
+    st_frames(3);
+    st_click_mark("ui.modal_ok");
     st_frames(2);
     TEST_ASSERT_EQUAL_INT(2, s_core.count);
     TEST_ASSERT_EQUAL_STRING("a", s_core.regions[0].name);

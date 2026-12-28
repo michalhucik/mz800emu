@@ -3307,7 +3307,7 @@ static void psg_scope_render_statusline ( void )
  * @brief Souborové dialogy exportu, modál Export error, modál chyby logů a dotaz před smazáním záznamu.
  *
  * Potvrzený dialog vykoná export (psg_scope_export_run()); dotaz Clear
- * potvrzený tlačítkem nebo Enterem smaže záznam, Esc a Cancel nic.
+ * potvrzený tlačítkem smaže záznam, Esc a Cancel nic.
  *
  * @pre Uvnitř okna, každý snímek na stejné úrovni zásobníku ID.
  */

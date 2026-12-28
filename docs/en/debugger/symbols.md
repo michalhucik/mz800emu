@@ -259,7 +259,8 @@ The other items of the `File` menu (`Auto Load on Start`, `Auto Save
 on Exit`, `Default File...`, `Load Default Now`, `Save Default Now`)
 are described in "Persistence".
 
-In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+In the confirmation dialogs Esc and `Cancel` cancel. Enter does not press
+a red button (deleting, replacing), it has to be clicked.
 
 The status line at the bottom shows the result of the last operation
 (`Loaded N symbols from path` / `Saved N LBL symbols to path` /

@@ -402,7 +402,8 @@ static void test_restore_scopes(void)
     TEST_ASSERT_TRUE(s_cw_open);
     TEST_ASSERT_TRUE(differs(0x41) && differs(0x42) && differs(0x141));
     restore_scope("cg.restore_set");
-    cw_key_mod(ImGuiKey_Enter, false, false);
+    cw_frames(3);
+    cw_click_mark("ui.modal_ok");
     cw_frames(2);
     TEST_ASSERT_FALSE(differs(0x41) || differs(0x42));
     TEST_ASSERT_TRUE(differs(0x141));
@@ -411,7 +412,8 @@ static void test_restore_scopes(void)
 
     restore_scope("cg.restore_all");
     TEST_ASSERT_TRUE(t->restore_confirm_open);
-    cw_key_mod(ImGuiKey_Enter, false, false);
+    cw_frames(3);
+    cw_click_mark("ui.modal_ok");
     cw_frames(2);
     TEST_ASSERT_EQUAL_UINT(0, t->n_differs);
     cw_key_mod(ImGuiKey_Z, true, false);

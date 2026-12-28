@@ -194,7 +194,8 @@ Souborové akce jsou v nabídce `File`:
 - **Merge...** - file dialog, append mode (přidá záložky, deduplikace
   podle ID a stejného obsahu); neptá se
 
-V potvrzovacích dialozích Enter potvrzuje, Esc a `Cancel` ruší.
+V potvrzovacích dialozích Esc a `Cancel` ruší. Červené tlačítko (smazání,
+nahrazení) Enter nestiskne, je potřeba na něj kliknout.
 Výsledek akce (např. "Saved to ..." nebo "Load failed (parse/I/O
 error)") se vypíše do stavového řádku.
 

@@ -1050,7 +1050,8 @@ static void test_psg_scope_clear_confirm(void)
 
     dt_click_mark_psg("psg.clear");
     TEST_ASSERT_TRUE(psg_audio_scope_test_confirm_open());
-    dt_key_psg(ImGuiKey_None, ImGuiKey_Enter);
+    dt_frames_psg(3);
+    dt_click_mark_psg("ui.modal_ok");
     dt_frames_psg(2);
     TEST_ASSERT_FALSE(psg_audio_scope_test_confirm_open());
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, psg_audio_scope_total_notes(), "confirming deletes the notes");
@@ -1210,7 +1211,8 @@ static void test_psg_scope_channel3_noise_label(void)
     g_emulator.paused = true;
     TEST_ASSERT_EQUAL_STRING("Channel 3 (NOISE)", psg_audio_scope_test_channel_label(0, 3));
     dt_click_mark_psg("psg.clear");
-    dt_key_psg(ImGuiKey_None, ImGuiKey_Enter);
+    dt_frames_psg(3);
+    dt_click_mark_psg("ui.modal_ok");
     dt_frames_psg(2);
     TEST_ASSERT_EQUAL_UINT(0u, psg_audio_scope_total_notes());
     TEST_ASSERT_EQUAL_STRING_MESSAGE("Channel 3 (NOISE)", psg_audio_scope_test_channel_label(0, 3), "after Clear channel 3 stays NOISE");
@@ -1995,7 +1997,8 @@ static void test_plotter_clear_confirm(void)
 
     dt_click_mark_plotter("plotter.clear");
     TEST_ASSERT_TRUE(plotter_window_test_confirm_open());
-    dt_key_plotter(ImGuiKey_Enter);
+    dt_frames_plotter(3);
+    dt_click_mark_plotter("ui.modal_ok");
     TEST_ASSERT_FALSE(plotter_window_test_confirm_open());
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, dt_take_requests("mz1p16_reset", &arg), "confirming queues the reset");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, arg, "the reset clears the paper");
@@ -2038,7 +2041,8 @@ static void test_plotter_selftest_confirm(void)
 
     dt_click_mark_plotter("plotter.selftest");
     TEST_ASSERT_TRUE(plotter_window_test_confirm_selftest_open());
-    dt_key_plotter(ImGuiKey_Enter);
+    dt_frames_plotter(3);
+    dt_click_mark_plotter("ui.modal_ok");
     TEST_ASSERT_FALSE(plotter_window_test_confirm_selftest_open());
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, dt_take_requests("mz1p16_selftest", &arg), "confirming queues the self-test");
 
