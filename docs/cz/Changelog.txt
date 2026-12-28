@@ -1,3 +1,7 @@
+	- BUGFIX: Z80 PIO - brána A smí přerušit rozběhnutou obsluhu přerušení brány B; dřív čekala na její konec. Opuštění režimu 3 s funkcí OR vyvolá falešné přerušení jen na bráně A, ne i na bráně B. Obojí ověřeno na skutečném MZ-800, vady jsou i ve verzi 2.0.8.
+	
+	- BUGFIX: Debugger - breakpoint IRQ_SIG s filtrem na bránu A nebo B obvodu Z80 PIO nikdy nezastavil, žádost PIO se hlásila jako jiný zdroj, i ve verzi 2.0.8.
+	
 	- BUGFIX: Přerušení, které vyvolal samotný zápis na port (například řídicí slovo čítače 8253), se mohlo přijmout pozdě a krátké se ztratilo úplně, podle okamžiku vůči obrazu; se zastaveným debuggerem dopadl program jinak než bez něj, i ve verzi 2.0.8. Nově se přijme hned po následující instrukci jako na skutečném MZ-800.
 	
 	- BUGFIX: MZ-1500 - příkaz VOICE v BASICu MZ-5Z001 bez hlasové karty zastavil program napořád, i ve verzi 2.0.8. Čtení portu 0E8h teď vrací v bitu 4 nulu jako základní deska bez karty (podle schématu, na skutečném počítači neměřeno). Hlasovou kartu MZ-1M08 emulátor neemuluje.

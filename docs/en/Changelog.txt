@@ -1,3 +1,7 @@
+	- BUGFIX: Z80 PIO - port A can interrupt a running interrupt routine of port B; it used to wait for its end. Leaving mode 3 with the OR function causes a false interrupt on port A only, not on port B. Both verified on a real MZ-800, version 2.0.8 has these bugs too.
+	
+	- BUGFIX: Debugger - an IRQ_SIG breakpoint filtered to port A or B of the Z80 PIO never stopped, the PIO request was reported as another source, also in version 2.0.8.
+	
 	- BUGFIX: An interrupt caused by the port write itself (for example a control word of the 8253 counter) could be accepted late and a short one was lost, depending on the moment within the picture; a program stopped in the debugger behaved differently than without it, also in version 2.0.8. It is now accepted right after the following instruction as on a real MZ-800.
 	
 	- BUGFIX: MZ-1500 - the VOICE command of BASIC MZ-5Z001 without a voice card stopped the program forever, also in version 2.0.8. Reading port 0E8h now returns zero in bit 4 like the main board without a card (according to the schematics, not measured on a real computer). The emulator does not emulate the MZ-1M08 voice card.

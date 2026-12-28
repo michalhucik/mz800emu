@@ -492,83 +492,77 @@ static inline en_PIOZ80_ICFNC_RESULT pioz80_port_get_intfnc_result ( st_PIOZ80_P
 
 
 /**
- * Eskalace stavu signalu /INT. Port A ma vzdy prioritu.
- * 
- * @param port_event
+ * @brief Odvodí z obou bran stav výstupů /INT a IEO a změnu předá procesoru.
+ *
+ * Rozhoduje první brána v pořadí priorit (A před B), která je v obsluze nebo
+ * má povolenou čekající žádost. Brána A tedy přeruší i rozběhnutou obsluhu
+ * brány B, kdežto žádost B čeká, dokud A nedostane RETI (Zilog UM0081;
+ * změřeno na MZ-800 2026-12-28, emu-experiments/pio-z80, testy 34 až 36).
+ *
+ * Výsledek je v g_pioz80.interrupt a g_pioz80.interrupt_port_id (brána, která
+ * o stavu rozhodla: žádá, nebo je v obsluze; v klidu PIOZ80_PORT_NONE).
+ *
+ * @param port_event Událost, která přepočet vyvolala; INTACK se hlásí
+ *                   breakpointům HW událostí jako přijetí (hodnota 1).
+ * @pre Emu vlákno; port_int a icena obou bran jsou aktuální.
+ * @note Vedlejší efekty: breakpointy HW událostí irq:pioz80_a a irq:pioz80_b,
+ *       při změně /INT mzarch_interrupt_manager().
  */
 static inline void pioz80_interrupt_manager ( en_PIOZ80_PORT_EVENT port_event ) {
-    ( void ) port_event;
 
-    // pokud jsme ve stavu INTERRUPT_RECEIVED, tak tu neni co resit - vysvobodi nas jen RESET, nebo RETI
-    if ( g_pioz80.interrupt == PIOZ80_INTERRUPT_RECEIVED ) return;
-
-    en_PIOZ80_PORT_ID port_id_pending = PIOZ80_PORT_NONE;
+    en_PIOZ80_INTERRUPT new_interrupt = PIOZ80_INTERRUPT_NONE;
+    en_PIOZ80_PORT_ID new_port_id = PIOZ80_PORT_NONE;
     en_PIOZ80_PORT_ID port_id;
 
     for ( port_id = PIOZ80_PORT_A; port_id < PIOZ80_PORT_COUNT; port_id++ ) {
-
-        st_PIOZ80_PORT *port = &g_pioz80.port[port_id];
-
-        // ve stavu INT_RECEIVED muze byt vzdy bud jen jeden port, nebo zadny
-        if ( port->port_int == PIOZ80_PORT_INT_RECEIVED ) {
-            DBGPRINTF ( DBGINF, "INTERRUPT_RECEIVED - screens: %d, ticks: %d\n", g_gdg.total_elapsed.screens, gdg_get_insigeop_ticks ( ) );
-            g_pioz80.interrupt = PIOZ80_INTERRUPT_RECEIVED;
-            g_pioz80.interrupt_port_id = port_id;
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
-            /* HWE - HW event BP hooks (irq:pioz80_a / irq:pioz80_b),
-             * V1.5 HWE rename z pio:porta_int / pio:portb_int. Signal
-             * sémantika: hodnota = 1 (= INT line raised). HWE.3 doplní
-             * fire na PIOZ80_PORT_INT_NONE pro 0 hranu. */
-            if ( port_id == PIOZ80_PORT_A ) {
-                if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_A ] ) {
-                    bp_event_fire ( BP_EVENT_IRQ_PIOZ80_A, 1 );
-                }
-            } else if ( port_id == PIOZ80_PORT_B ) {
-                if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_B ] ) {
-                    bp_event_fire ( BP_EVENT_IRQ_PIOZ80_B, 1 );
-                }
-            }
-#endif
-            // tohle je zarucene novy stav a projevi se okamzite - predchozi stav byl "1"
-            mzarch_interrupt_manager ( );
-            return;
+        const st_PIOZ80_PORT *port = &g_pioz80.port[port_id];
+        if ( port->port_int & PIOZ80_PORT_INT_RECEIVED_BIT ) {
+            new_interrupt = PIOZ80_INTERRUPT_RECEIVED;
         } else if ( ( port->port_int == PIOZ80_PORT_INT_PENDING ) && ( port->icena == PIOZ80_ICENA_ENABLED ) ) {
-            // cekajici udalosti na portu A maji vzdy prednost
-            if ( port_id_pending == PIOZ80_PORT_NONE ) {
-                port_id_pending = port_id;
-            };
+            new_interrupt = PIOZ80_INTERRUPT_PENDING;
+        } else {
+            continue;
         };
+        new_port_id = port_id;
+        break;
     };
 
-    if ( port_id_pending == PIOZ80_PORT_NONE ) {
-        // setrvavame v klidovem stavu
-        if ( g_pioz80.interrupt == PIOZ80_INTERRUPT_NONE ) return;
+    const unsigned old_int = g_pioz80.interrupt & PIOZ80_INTERRUPT_INT_BIT;
+    const unsigned new_int = new_interrupt & PIOZ80_INTERRUPT_INT_BIT;
 
-        // prechazime ze stavu INT do klidoveho stavu - vzdy okamzite
-        DBGPRINTF ( DBGINF, "INTERRUPT_NONE - screens: %d, ticks: %d\n", g_gdg.total_elapsed.screens, gdg_get_insigeop_ticks ( ) );
+    /* id musí platit dřív než změna /INT: podle něj se pozná zdroj (irq_sig) */
+    g_pioz80.interrupt = new_interrupt;
+    g_pioz80.interrupt_port_id = new_port_id;
+
+    if ( old_int == new_int ) return;
+
+    DBGPRINTF ( DBGINF, "INTERRUPT = 0x%02x - screens: %d, ticks: %d\n", new_interrupt, g_gdg.total_elapsed.screens, gdg_get_insigeop_ticks ( ) );
+
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
-        /* HWE - HW event BP hook (irq:pioz80_a / irq:pioz80_b) - clear edge.
-         * Posíláme 0 pro oba ports (= clear ne identifikuje konkrétní port). */
+    /* HWE - HW event BP hooks (irq:pioz80_a / irq:pioz80_b): přijetí procesorem
+     * hlásí 1 pro danou bránu, zánik žádosti bez přijetí 0 pro obě. */
+    if ( port_event == PIOZ80_PORT_EVENT_CPUBUS_INTACK ) {
+        if ( new_port_id == PIOZ80_PORT_A ) {
+            if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_A ] ) {
+                bp_event_fire ( BP_EVENT_IRQ_PIOZ80_A, 1 );
+            }
+        } else if ( new_port_id == PIOZ80_PORT_B ) {
+            if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_B ] ) {
+                bp_event_fire ( BP_EVENT_IRQ_PIOZ80_B, 1 );
+            }
+        }
+    } else if ( !new_int ) {
         if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_A ] ) {
             bp_event_fire ( BP_EVENT_IRQ_PIOZ80_A, 0 );
         }
         if ( g_bp_event_active[ BP_EVENT_IRQ_PIOZ80_B ] ) {
             bp_event_fire ( BP_EVENT_IRQ_PIOZ80_B, 0 );
         }
+    }
+#else
+    ( void ) port_event;
 #endif
 
-        g_pioz80.interrupt = PIOZ80_INTERRUPT_NONE;
-        mzarch_interrupt_manager ( );
-
-        return;
-    };
-
-    // setrvavame v neklidovem stavu
-    if ( g_pioz80.interrupt == PIOZ80_INTERRUPT_PENDING ) return;
-
-    // prechazime z klidoveho stavu do INT
-    DBGPRINTF ( DBGINF, "INTERRUPT_PENDING - screens: %d, ticks: %d\n", g_gdg.total_elapsed.screens, gdg_get_insigeop_ticks ( ) );
-    g_pioz80.interrupt = PIOZ80_INTERRUPT_PENDING;
     mzarch_interrupt_manager ( );
 }
 
@@ -977,8 +971,12 @@ static inline void pioz80_port_wr_ctrl_mcw ( st_PIOZ80_PORT *port, uint8_t value
             break;
     };
 
-    // TODO: tento fenomen se zrejme neobjevuje uplne vzdy
-    if ( ( port->mode == PIOZ80_PORT_MODE3_USER ) && ( port->icfnc == PIOZ80_ICFNC_OR ) ) {
+    /* Opuštění režimu 3 s funkcí OR vyvolá na bráně A falešnou žádost, bez
+     * ohledu na masku a i při zakázaném přerušení (projeví se po povolení).
+     * S funkcí AND a na bráně B ne. Změřeno na MZ-800 2026-12-28 při přechodu
+     * do režimu 1 (brána A) a 0 i 1 (brána B), 256x vždy stejně
+     * (emu-experiments/pio-z80, testy 29 až 33); příčina uvnitř obvodu známá není. */
+    if ( ( port->port_id == PIOZ80_PORT_A ) && ( port->mode == PIOZ80_PORT_MODE3_USER ) && ( port->icfnc == PIOZ80_ICFNC_OR ) ) {
         // vyvolani interruptu probehne v podstate ihned uvnitr IORQ operace
         pioz80_port_interrupt_activate ( port, PIOZ80_PORT_EVENT_INTERNAL_MODE3_LEAVED );
     };
@@ -1421,10 +1419,17 @@ void pioz80_interrupt_ack ( void ) {
 
 
 /**
- * Potvrzeni o navratu z interruptu
- * 
- * @param cpu
- * @param user_data
+ * @brief Callback jádra Z80 pro RETI: ukončí obsluhu přerušení v PIO.
+ *
+ * Z obsluhy se uvolní brána s nejvyšší prioritou, která v ní je (při vnořené
+ * obsluze nejdřív A, dalším RETI B). Žádost brány A, kterou procesor ještě
+ * nepřijal, návratu z obsluhy B nebrání: PIO po bajtu 0EDh na jeden cyklus M1
+ * uvolní IEO (Zilog UM0081; na MZ-800 neměřeno [neověřeno]).
+ *
+ * @param cpu       Instance CPU (využita jen v záznamech debuggeru).
+ * @param user_data Nepoužito.
+ * @pre Emu vlákno.
+ * @note Bez brány v obsluze stav PIO nemění.
  */
 void pioz80_interrupt_reti_cb ( z80_t *cpu, void *user_data ) {
 #if !DBGLEVEL
@@ -1446,14 +1451,19 @@ void pioz80_interrupt_reti_cb ( z80_t *cpu, void *user_data ) {
     }
 #endif
 
-    // neemulujeme - skutecne PIO v tomto pripade prejde na 4 CPU takty do INTERRUPT_NEXTPRIO a pak zpet do INTERRUPT_PENDING
-    //if ( g_pioz80.interrupt == PIOZ80_INTERRUPT_PENDING ) {};
+    // neemulujeme - skutecne PIO pri cekajici zadosti prejde na 4 CPU takty do INTERRUPT_NEXTPRIO a pak zpet do INTERRUPT_PENDING
 
-    if ( g_pioz80.interrupt != PIOZ80_INTERRUPT_RECEIVED ) return;
+    st_PIOZ80_PORT *port = NULL;
+    en_PIOZ80_PORT_ID port_id;
+    for ( port_id = PIOZ80_PORT_A; port_id < PIOZ80_PORT_COUNT; port_id++ ) {
+        if ( g_pioz80.port[port_id].port_int & PIOZ80_PORT_INT_RECEIVED_BIT ) {
+            port = &g_pioz80.port[port_id];
+            break;
+        };
+    };
+    if ( port == NULL ) return;
 
     // casovani neemulujeme - tohle by melo nastat az 4 CPU takty po zacatku RETI
-
-    st_PIOZ80_PORT *port = &g_pioz80.port[g_pioz80.interrupt_port_id];
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     /* Hwlog snapshot před návratem PIO do NONE (viz delta_INT_GLOBAL bit). */
@@ -1472,10 +1482,6 @@ void pioz80_interrupt_reti_cb ( z80_t *cpu, void *user_data ) {
 
 
     port->port_int &= ~PIOZ80_PORT_INT_RECEIVED_BIT;
-
-    // jedine misto (mimo reset a pioz80_interrupt_manager(), kde se saha na top signaly )
-    g_pioz80.interrupt = PIOZ80_INTERRUPT_NONE;
-    g_pioz80.interrupt_port_id = PIOZ80_PORT_NONE;
 
     pioz80_interrupt_manager ( PIOZ80_PORT_EVENT_CPUBUS_RETI );
 

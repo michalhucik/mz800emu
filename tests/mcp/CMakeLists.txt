@@ -2344,6 +2344,25 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-800: logika přerušení Z80 PIO (pipe)
+    # -----------------------------------------------------------
+    # Měřicí program tests/data/pio_int/pio_int.mzf, výsledky 40 scénářů
+    # ze skutečného MZ-800 (2026-12-28).
+    add_test(
+        NAME    mcp_pio_int
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_pio_int.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_pio_int PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_pio_int "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-800: poloha čtení v instrukci Z80 podle délek M-cyklů (pipe)
     # -----------------------------------------------------------
     # Měřicí program tests/data/z80_mcycle/zt_mcycle.mzf dal na skutečném

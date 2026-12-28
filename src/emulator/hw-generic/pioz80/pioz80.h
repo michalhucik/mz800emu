@@ -283,7 +283,7 @@ extern "C" {
     typedef struct st_PIOZ80 {
         st_PIOZ80_PORT port [ PIOZ80_PORT_COUNT ];
         en_PIOZ80_INTERRUPT interrupt; // 0. bit INT, 1. bit IEO
-        en_PIOZ80_PORT_ID interrupt_port_id;
+        en_PIOZ80_PORT_ID interrupt_port_id; // brana, ktera o stavu interrupt rozhodla: zada (PENDING), nebo je v obsluze (RECEIVED)
 
         st_EMUEVENT icena_event;
         en_PIOZ80_PORT_ID icena_event_port_id;
