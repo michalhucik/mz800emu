@@ -11,6 +11,7 @@
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní revize a refaktorizace. Vytvořeny unit testy.
  * - 2026-11-27: Callback rozběhu hlavní smyčky (sdlapp_set_run_started_callback()).
+ * - 2026-12-28: Callback události konce (sdlapp_set_quit_event_callback()).
  *
  * @par Licence:
  * This program is free software: you can redistribute it and/or modify
@@ -84,6 +85,18 @@ typedef gboolean (*SdlAppTimerCb)(guint timer_id, gpointer user_data);
 typedef void (*SdlAppRunStartedCb)(gpointer user_data);
 
 /**
+ * @brief Typ callbacku pro událost konce (SDL_EVENT_QUIT).
+ *
+ * Volá ho hlavní smyčka při zpracování událostí; viz
+ * sdlapp_set_quit_event_callback().
+ *
+ * @param user_data Uživatelská data předaná při registraci.
+ * @return TRUE = ukončit hlavní smyčku, FALSE = konec odložit nebo zrušit
+ *         (aplikace později skončí sama přes sdlapp_quit()).
+ */
+typedef gboolean (*SdlAppQuitEventCb)(gpointer user_data);
+
+/**
  * @brief Hlavní struktura aplikace SdlApp.
  *
  * Obsahuje stav hlavní smyčky, window manager, nastavení FPS limitu,
@@ -106,6 +119,8 @@ typedef struct SdlApp
     SdlAppPaths *paths;                  /**< Aplikační adresáře (HOME/CFG/WORK) — viz sdlapp_paths.h */
     SdlAppRunStartedCb run_started_cb;   /**< Callback rozběhu hlavní smyčky (NULL = žádný), viz sdlapp_set_run_started_callback() */
     gpointer run_started_user_data;      /**< Uživatelská data pro run_started_cb */
+    SdlAppQuitEventCb quit_event_cb;     /**< Callback události konce (NULL = skončit hned), viz sdlapp_set_quit_event_callback() */
+    gpointer quit_event_user_data;       /**< Uživatelská data pro quit_event_cb */
 } SdlApp;
 
 #ifdef __cplusplus
@@ -181,6 +196,21 @@ extern "C"
      * @pre Volat před sdlapp_run() ze stejného vlákna (pole se čte bez zámku).
      */
     void sdlapp_set_run_started_callback(SdlApp *app, SdlAppRunStartedCb cb, gpointer user_data);
+
+    /**
+     * @brief Nastaví callback události konce (SDL_EVENT_QUIT).
+     *
+     * Bez callbacku ukončí SDL_EVENT_QUIT hlavní smyčku hned. S ním rozhoduje
+     * návratová hodnota, takže se aplikace může nejdřív zeptat uživatele.
+     * SDL událost posílá při SIGINT a SIGTERM a na macOS i při Cmd+Q
+     * a Quit z nabídky aplikace; původ události rozlišit nejde.
+     *
+     * @param app       Ukazatel na aplikaci (NULL = nic se nestane).
+     * @param cb        Callback, NULL = zrušit.
+     * @param user_data Uživatelská data předaná callbacku.
+     * @pre Volat z vlákna hlavní smyčky (pole se čtou bez zámku).
+     */
+    void sdlapp_set_quit_event_callback(SdlApp *app, SdlAppQuitEventCb cb, gpointer user_data);
 
     /**
      * @brief Požádá o ukončení hlavní smyčky.

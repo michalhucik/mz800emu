@@ -140,6 +140,8 @@ static SdlApp *create_sdlapp(void)
     app->quit_on_last_window_close = TRUE;
     app->run_started_cb = NULL;
     app->run_started_user_data = NULL;
+    app->quit_event_cb = NULL;
+    app->quit_event_user_data = NULL;
     app->custom_events = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     app->timers = NULL;
     app->next_timer_id = 1;
@@ -233,6 +235,16 @@ static void sdlapp_handle_window_close_requested(SdlApp *app, SDL_Event *event)
 }
 
 /**
+ * @brief Zpracuje SDL_EVENT_QUIT: bez callbacku skončí hned, jinak rozhodne callback.
+ * @param app Ukazatel na aplikaci.
+ */
+static void sdlapp_handle_quit_event(SdlApp *app)
+{
+    if (!app->quit_event_cb || app->quit_event_cb(app->quit_event_user_data))
+        app->running = FALSE;
+}
+
+/**
  * @brief Zpracuje SDL eventy podle zvoleného loop mode.
  *
  * V POLL režimu zpracuje všechny čekající eventy, ve WAIT/WAIT_TIMEOUT
@@ -282,7 +294,7 @@ static gboolean sdlapp_poll_events(SdlApp *app)
 
         if (event.type == SDL_EVENT_QUIT)
         {
-            app->running = FALSE;
+            sdlapp_handle_quit_event(app);
         }
 
         /*
@@ -317,7 +329,7 @@ static gboolean sdlapp_poll_events(SdlApp *app)
                 sdlapp_winmanager_process_SDL_event_for_all(app->manager, &event);
 
                 if (event.type == SDL_EVENT_QUIT)
-                    app->running = FALSE;
+                    sdlapp_handle_quit_event(app);
                 if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     sdlapp_handle_window_close_requested(app, &event);
                 if (event.type == app->timer_event_type)
@@ -385,6 +397,15 @@ void sdlapp_set_run_started_callback(SdlApp *app, SdlAppRunStartedCb cb, gpointe
         return;
     app->run_started_cb = cb;
     app->run_started_user_data = user_data;
+}
+
+/** @brief Nastaví callback události konce (viz sdlapp.h). */
+void sdlapp_set_quit_event_callback(SdlApp *app, SdlAppQuitEventCb cb, gpointer user_data)
+{
+    if (!app)
+        return;
+    app->quit_event_cb = cb;
+    app->quit_event_user_data = user_data;
 }
 
 /* ======================================================================

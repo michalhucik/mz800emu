@@ -7,19 +7,17 @@
  * (media_exit_request(), devdoc/media-exit.md). Vstupy:
  *
  * - zavření hlavního okna (callback close_requested v
- *   iface-video/sdlapp/sdlapp_imgui_video.cpp): nejdřív dotaz Virtual CMT
+ *   iface-video/sdlapp/sdlapp_imgui_video.cpp), na macOS i Cmd+Q a Quit z nabídky
+ *   aplikace (SDL_EVENT_QUIT, sdlapp_set_quit_event_callback()): nejdřív dotaz Virtual CMT
  *   na neuloženou pásku (imgui_cmt_quit_requested()), pak
  *   imgui_media_exit_quit_requested();
  * - pokračování dialogu kazety po Save / Discard (akce
  *   IMGUI_CMT_TAPE_ACTION_QUIT v cmt_tape_actions.cpp): imgui_media_exit_quit().
  *
  * Jiná cesta ukončení z UI (položka menu, overlay F10, zkratka) v GUI není.
- * Bez dialogu končí přes úklid (media_exit_at_exit(), výpis na stderr,
- * kód 5) všechno, co SDL ohlásí jako SDL_EVENT_QUIT (smyčka událostí
- * v libs/sdlapp/sdlapp.c): SIGINT; zda i konec sezení systému,
- * [neověřeno]; na macOS Cmd+Q a položka Quit v menu aplikace, které SDL
- * podle všeho převádí na SDL_EVENT_QUIT, [neověřeno] (odloženo, na macOS
- * nevyzkoušeno).
+ * Bez dialogu končí mimo macOS přes úklid (media_exit_at_exit(), výpis na
+ * stderr, kód 5) všechno, co SDL ohlásí jako SDL_EVENT_QUIT (smyčka událostí
+ * v libs/sdlapp/sdlapp.c): SIGINT; zda i konec sezení systému, [neověřeno].
  *
  * Tok:
  *

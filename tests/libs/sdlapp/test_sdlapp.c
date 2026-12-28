@@ -151,6 +151,54 @@ void test_run_started_callback(void)
     sdlapp_set_run_started_callback(NULL, run_started_cb, NULL); /* NULL-safe */
 }
 
+/** @brief Odpověď a počet volání callbacku události konce v testu. */
+typedef struct { gboolean answer; int calls; } st_QUIT_EVENT_TEST;
+
+/** @brief Callback události konce: započte volání. @param user_data st_QUIT_EVENT_TEST. @return Nastavená odpověď. */
+static gboolean quit_event_cb(gpointer user_data)
+{
+    st_QUIT_EVENT_TEST *t = (st_QUIT_EVENT_TEST *)user_data;
+    t->calls++;
+    return t->answer;
+}
+
+/** @brief Pošle SDL_EVENT_QUIT a provede iteraci. @param mode Režim smyčky. @return TRUE = smyčka běží dál. */
+static gboolean quit_event_survives(SdlAppLoopMode mode)
+{
+    SDL_Event e;
+    SDL_zero(e);
+    /* v režimech s čekáním jde první událost jinou větví než další */
+    e.type = SDL_EVENT_USER;
+    SDL_PushEvent(&e);
+    e.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&e);
+    sdlapp_set_loop_mode(g_app, mode, 10);
+    g_app->running = TRUE;
+    sdlapp_iteration(g_app);
+    gboolean alive = sdlapp_is_running(g_app);
+    g_app->running = FALSE;
+    return alive;
+}
+
+/** @brief SDL_EVENT_QUIT: bez callbacku ukončí smyčku, s ním rozhodne jeho odpověď, v obou režimech smyčky. */
+void test_quit_event_callback(void)
+{
+    const SdlAppLoopMode modes[] = {SDLAPP_LOOP_POLL, SDLAPP_LOOP_WAIT_TIMEOUT};
+    for (int i = 0; i < 2; i++)
+    {
+        st_QUIT_EVENT_TEST t = {FALSE, 0};
+        TEST_ASSERT_FALSE(quit_event_survives(modes[i]));
+        sdlapp_set_quit_event_callback(g_app, quit_event_cb, &t);
+        TEST_ASSERT_TRUE_MESSAGE(quit_event_survives(modes[i]), "a refused quit keeps the loop running");
+        TEST_ASSERT_EQUAL_INT(1, t.calls);
+        t.answer = TRUE;
+        TEST_ASSERT_FALSE(quit_event_survives(modes[i]));
+        TEST_ASSERT_EQUAL_INT(2, t.calls);
+        sdlapp_set_quit_event_callback(g_app, NULL, NULL);
+    }
+    sdlapp_set_quit_event_callback(NULL, quit_event_cb, NULL); /* NULL-safe */
+}
+
 /* ========================================================================
  * WINDOW MANAGER TESTY
  * ======================================================================== */
@@ -973,6 +1021,7 @@ int main(void)
 
     /* callback rozběhu hlavní smyčky */
     RUN_TEST(test_run_started_callback);
+    RUN_TEST(test_quit_event_callback);
 
     /* volba ovladače videa */
     RUN_TEST(test_video_driver_auto_unix);

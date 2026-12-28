@@ -259,6 +259,35 @@ static gboolean sdlapp_myimgui_video_close_requested_cb(SdlAppWindow *win, gpoin
     return imgui_media_exit_quit_requested() ? TRUE : FALSE;
 }
 
+#ifdef __APPLE__
+/**
+ * @brief Callback události konce na macOS (Cmd+Q, Quit z nabídky aplikace nebo z Docku).
+ *
+ * Ptá se stejně jako zavření hlavního okna. Když se konec odloží, okno se
+ * obnoví a zvedne: minimalizované nebo skryté okno by dotaz neukázalo.
+ * SDL posílá stejnou událost i při SIGINT a SIGTERM, na macOS se proto ptá
+ * i po nich (jen v GUI; bez neuložených dat končí hned).
+ *
+ * @param user_data Hlavní okno (SdlAppWindow).
+ * @return TRUE = ukončit, FALSE = konec odložit nebo zrušit.
+ * @pre UI vlákno (zpracování SDL eventů v sdlapp).
+ */
+static gboolean sdlapp_myimgui_video_quit_event_cb(gpointer user_data)
+{
+    SdlAppWindow *win = (SdlAppWindow *)user_data;
+    if (sdlapp_myimgui_video_close_requested_cb(win, NULL))
+        return TRUE;
+    SDL_Window *window = sdlapp_window_get_sdl_window(win);
+    if (window)
+    {
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
+            SDL_RestoreWindow(window);
+        SDL_RaiseWindow(window);
+    }
+    return FALSE;
+}
+#endif
+
 static gboolean sdlapp_myimgui_video_init(void)
 {
     /* Persistence viditelnosti okna dálkového ovládání nahrávání - registrace
@@ -398,9 +427,13 @@ static gboolean sdlapp_myimgui_video_init(void)
      * "1") a sdlapp by skončil bez ohledu na callback; s "0" konec řídí
      * callback a sdlapp (quit_on_last_window_close po zničení okna). Jiné
      * zdroje SDL_EVENT_QUIT (např. SIGINT) končí dál bez dotazu (cmt_exit()
-     * jen zapíše varování). */
+     * jen zapíše varování). Na macOS tak přichází i Cmd+Q, proto se tam
+     * událost konce ptá také. */
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     sdlapp_window_set_close_requested_cb(win, sdlapp_myimgui_video_close_requested_cb, NULL);
+#ifdef __APPLE__
+    sdlapp_set_quit_event_callback(g_sdlapp, sdlapp_myimgui_video_quit_event_cb, win);
+#endif
 
     myimgui_set_event_cb(gui, iface_sdl3_events_cb);
     myimgui_set_render_cb(gui, video_sdlapp_imgui_render_cb);
