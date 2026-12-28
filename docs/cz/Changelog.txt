@@ -1,3 +1,5 @@
+	- BUGFIX: MZ-1500 - příkaz VOICE v BASICu MZ-5Z001 bez hlasové karty zastavil program napořád, i ve verzi 2.0.8. Čtení portu 0E8h teď vrací v bitu 4 nulu jako základní deska bez karty (podle schématu, na skutečném počítači neměřeno). Hlasovou kartu MZ-1M08 emulátor neemuluje.
+	
 	- Dialogy - červené tlačítko dotazu před nevratnou akcí (smazání, nahrazení, zahození změn) už nestiskne klávesa Enter, aby se data neztratila omylem. Potvrdí ho kliknutí myší, nebo přechod na tlačítko klávesou Tab a Enter či mezerník. Esc dál ruší.
 	
 	- Debugger - VRAM Viewer umí kreslit (tužka, guma, výplň, čára, obdélník, výběr, schránka, undo) do kopie obrazu stroje nebo do obrázku ze souboru; do stroje se zapíše až tlačítkem Write to machine. Obrázek jde uložit i s režimem a paletou do souboru .mzvram a znovu otevřít, obrázek PNG se převede do zvoleného režimu a obraz jde exportovat jako zdroj ASM nebo hex. Při pauze zelená čára ukazuje, kde stroj právě kreslí. Viz debugger/vram-viewer.md a debugger/formats/vram_picture.md.

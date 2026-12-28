@@ -2160,6 +2160,25 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-1500: port 0E8h bez hlasové karty (pipe)
+    # -----------------------------------------------------------
+    # Podle schématu je bit 4 bez karty 0; čekací smyčka VOICE BASICu
+    # MZ-5Z001 musí doběhnout.
+    add_test(
+        NAME    mcp_mz1500_voice_port
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_voice_port.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_voice_port PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 90
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_voice_port "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-1500: skládání barvy bodu - text, vrstva PCG, paleta 0F1h (pipe)
     # -----------------------------------------------------------
     # Změřeno na stroji 2026-11-30 (konektor T-6): paleta působí na výslednou

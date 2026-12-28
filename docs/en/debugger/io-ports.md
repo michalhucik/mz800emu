@@ -219,6 +219,7 @@ where `<dir>` is in {`R`, `W`, `R/W`}.
 | FDC | `FDC - Status / Command (R/W)` |
 | PSG (MZ-800) | `PSG - SN76489 (W)`, `PSG - Stereo left (W)` |
 | PSG stereo (MZ-1500) | `PSG stereo - L Latch (W)`, `PSG stereo - R Latch (W)` (separate "PSG (stereo SN76489 x2)" section in Overview) |
+| Voice card (MZ-1500) | `Voice card - MZ-1M08 (R/W)` (port 0xE8, voice card connector; the card is not emulated) |
 | Memory banking | `Memory bank - E0 (R/W)` .. `Memory bank - E6 (R/W)` (Sharp banking via GDG dispatch) |
 | Memory expansion | `Memory ext - MEMEXT bank (R/W)` (port 0xE7, separate MemExt card under Sharp banking) |
 | Joystick | `JOY0 (R)`, `JOY1 (R)` |

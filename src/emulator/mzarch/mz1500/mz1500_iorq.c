@@ -255,6 +255,14 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         break;
 #endif
 
+    case 0xe8:
+        /* Konektor hlasové karty MZ-1M08 (T-15): základní deska budí jen D4 = ACK přes invertor.
+         * Vstup má odpor R22 na +5 V, bez karty se tedy čte 0; ostatní bity nebudí nikdo.
+         * Zdroj: schéma MZ-1500, tištěná str. 222; na stroji neměřeno. Karta se neemuluje. */
+        retval = g_mzarch_main.regDBUS_latch & (uint8_t)~0x10u;
+        TRACELOG_IORQ_MARK_HANDLED();
+        break;
+
     default:
         // pri cteni neobsazeneho portu vracime posledni byte, ktery byl na sbernici
         // printf("%s() - Unsupported port: 0x%04x, 0x%02x\n", __func__, addr, port_lsb);
@@ -464,6 +472,11 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         break;
 
     /* MZ-1500: Pezik ramdisk (0xE8, 0xEC-0xEF) neni dostupny — port 0xE9 koliduje s PSG */
+
+    case 0xe8:
+        /* registr hlasové karty (LS175, bity 7 až 4 na konektor T-15): karta se neemuluje, zápis nic nemění */
+        TRACELOG_IORQ_MARK_HANDLED();
+        break;
 
     case 0xe9:
         /* MZ-1500: port 0xE9 zapisuje do obou PSG (mono fallback) */

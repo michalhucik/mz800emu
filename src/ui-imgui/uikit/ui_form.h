@@ -111,7 +111,7 @@ typedef enum {
     UI_BUTTON_PRIMARY, /**< Hlavní akce okna: výplň UI_COL_ACCENT_FILL, text UI_COL_ON_ACCENT. Nejvýš jedno v okně. */
     UI_BUTTON_RUNNING, /**< Hlavní akce, která právě běží (stisk ji zastaví): výplň UI_COL_GREEN, text UI_COL_PANEL. */
     UI_BUTTON_DANGER   /**< Hlavní akce, která něco nevratně maže nebo nahrazuje: výplň UI_COL_RED_FILL, text UI_COL_ON_ACCENT.
-                        *   V patičce dialogu reaguje na Enter jako UI_BUTTON_PRIMARY. */
+                        *   V patičce dialogu Enter nedostává, viz ui_dialog_footer_button(). */
 } en_UI_BUTTON;
 
 #ifdef __cplusplus

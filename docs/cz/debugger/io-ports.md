@@ -210,6 +210,7 @@ kde `<dir>` patří do {`R`, `W`, `R/W`}.
 | FDC | `FDC - Status / Command (R/W)` |
 | PSG (MZ-800) | `PSG - SN76489 (W)`, `PSG - Stereo left (W)` |
 | PSG stereo (MZ-1500) | `PSG stereo - L Latch (W)`, `PSG stereo - R Latch (W)` (samostatná sekce "PSG (stereo SN76489 x2)" v Overview) |
+| Voice card (MZ-1500) | `Voice card - MZ-1M08 (R/W)` (port 0xE8, konektor hlasové karty; karta se neemuluje) |
 | Memory banking | `Memory bank - E0 (R/W)` .. `Memory bank - E6 (R/W)` (Sharp banking přes GDG dispatch) |
 | Memory expansion | `Memory ext - MEMEXT bank (R/W)` (port 0xE7, separátní MemExt karta pod Sharp bankingem) |
 | Joystick | `JOY0 (R)`, `JOY1 (R)` |

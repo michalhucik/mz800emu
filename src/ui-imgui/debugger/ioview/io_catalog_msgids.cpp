@@ -198,6 +198,7 @@ const char *const g_io_catalog_msgids[] = {
     N_("SN76489AN sound generator (mono / stereo right)"),
     N_("Second PSG channel left (only with allow_psg1 stereo)"),
     N_("Second PSG channel right (only with allow_psg1 stereo)"),
+    N_("Voice card connector: W bit 7 = reset, 6 = external ROM, 5 = BUSY, 4 = DATA; R bit 4 = ACK (0 without a card, the card is not emulated)"),
     N_("SN76489 both channels (write to both - mono fallback)"),
     N_("SN76489 left channel (PSG0)"),
     N_("SN76489 right channel (PSG1)"),

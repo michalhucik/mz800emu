@@ -167,6 +167,10 @@ přes takový zápis se při záznamu odmítne (soubory disků uživatele se
 nikdy nepřepisují), skok přes něj při přehrávání začne přehrávání od
 začátku s čistými kopiemi médií.
 
+Zápis na SD kartu Unicardu návrat neblokuje a návrat ho nevrací: soubory
+na kartě zůstanou tak, jak je program zapsal, i když se stroj vrátí do
+stavu před zápisem.
+
 Nahrávání na pásku v kazetofonu návrat neblokuje: checkpoint si pásku
 pamatuje a návrat na něj odstraní bloky nahrané po něm a vrátí poslední
 blok, jméno souboru a příznak neuložených změn; checkpoint pořízený bez

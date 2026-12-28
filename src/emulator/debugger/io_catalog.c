@@ -2164,6 +2164,17 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_800
     },
 
+    /* MZ-1500: konektor hlasové karty MZ-1M08. Karta se neemuluje, registr na desce
+     * nemá v emulátoru zrcadlo: UI ukáže "??" a význam bitů je v popisu. */
+    {
+        0x00E8, "Voice card - MZ-1M08 (R/W)",
+        "Voice card connector: W bit 7 = reset, 6 = external ROM, 5 = BUSY, 4 = DATA; R bit 4 = ACK (0 without a card, the card is not emulated)",
+        IO_PORT_DIR_RW,
+        NULL, 0,
+        NULL, NULL,
+        MZ_AVAIL_1500
+    },
+
     /* MZ-1500 PSG entries (jiny port layout - native stereo)
      *
      * Pouzivame distinkcni prefix "PSG stereo -" misto MZ-800 "PSG -",

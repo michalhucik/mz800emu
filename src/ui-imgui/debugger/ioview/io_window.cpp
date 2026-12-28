@@ -211,6 +211,7 @@ struct SectionGroup {
  *   mz800-knowledge public/reference/agent/hw/23-memext.md.
  * - "psg_1500": MZ-1500 má dva čipy SN76489; položky mají v katalogu
  *   prefix "PSG stereo -", na ostatních sestavách je sekce prázdná.
+ * - "voice": konektor hlasové karty MZ-1M08, jen MZ-1500.
  * - "mmio": 9 položek 0xE000 až 0xE008 (PPI, CTC a GDG mapované do
  *   paměti); na MZ-800 a MZ-1500 zrcadlo režimu MZ-700, na MZ-700 jediný
  *   přístup.
@@ -227,6 +228,7 @@ static const SectionGroup g_sections[] = {
     { "memext",    N_("Memory expansion (MemExt)"), "Memory ext -" },
     { "psg",       N_("PSG sound"),                 "PSG -" },
     { "psg_1500",  N_("PSG (stereo SN76489 x2)"),   "PSG stereo -" },
+    { "voice",     N_("Voice card (MZ-1M08)"),      "Voice card -" },
     { "joystick",  N_("Joystick"),                  "JOY" },
     { "pioz80",    N_("Z80 PIO"),                   "Z80 PIO -" },
 #if MZARCH == 700

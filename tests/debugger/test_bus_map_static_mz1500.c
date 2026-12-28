@@ -38,6 +38,7 @@ static const st_RANGE s_ref_read[] = {
     { 0x74, 0x77 },  /* Unicard 0.26: Quick Disk karty, druhá mechanika (od E9c) */
     { 0x78, 0x7f },  /* IDE8 */
     { 0xd8, 0xdb },  /* FDC0 data */
+    { 0xe8, 0xe8 },  /* konektor hlasové karty */
     { 0xea, 0xea },  /* RAM disk std */
     { 0xf4, 0xf7 },  /* Quick Disk */
     { 0xf8, 0xf9 },  /* RAM disk std */
@@ -57,6 +58,7 @@ static const st_RANGE s_ref_write[] = {
     { 0xd8, 0xdf },  /* FDC0 */
     { 0xe0, 0xe6 },  /* mapper */
     { 0xe7, 0xe7 },  /* MemExt */
+    { 0xe8, 0xe8 },  /* konektor hlasové karty */
     { 0xe9, 0xe9 },  /* PSG (oba) */
     { 0xea, 0xeb },  /* RAM disk std */
     { 0xf0, 0xf1 },  /* DMD / paleta */
@@ -115,9 +117,9 @@ void test_port_is_static_matches_table(void)
         TEST_ASSERT_EQUAL_MESSAGE(covered, mz1500_bus_port_is_static((uint8_t) p), msg);
         TEST_ASSERT_EQUAL_MESSAGE(in_switch, mz1500_bus_port_is_static((uint8_t) p), msg);
     }
-    /* Porty MZ-800, které MZ-1500 nedekóduje: GDG 0CCh-0CFh, 8255 / 8253 na 0D0h-0D7h, Pezik 0E8h. */
+    /* Porty MZ-800, které MZ-1500 nedekóduje: GDG 0CCh-0CFh, 8255 / 8253 na 0D0h-0D7h, Pezik 0ECh-0EFh. */
     for (unsigned p = 0xcc; p <= 0xd7; p++) TEST_ASSERT_FALSE(mz1500_bus_port_is_static((uint8_t) p));
-    TEST_ASSERT_FALSE(mz1500_bus_port_is_static(0xe8));
+    for (unsigned p = 0xec; p <= 0xef; p++) TEST_ASSERT_FALSE(mz1500_bus_port_is_static((uint8_t) p));
 }
 
 
@@ -182,6 +184,7 @@ void test_documented_drives(void)
             TEST_ASSERT_EQUAL_UINT(MZ1500_BUS_PRESENT_ALWAYS, r->present_kind);
         }
         if (strcmp(r->id, "pioz80") == 0) { seen_pio = true; TEST_ASSERT_EQUAL(DEVBUS_DRIVE_TRISTATE, r->drive); }
+        if (strcmp(r->id, "voice") == 0) { TEST_ASSERT_EQUAL(DEVBUS_DRIVE_PARTIAL, r->drive); TEST_ASSERT_EQUAL_HEX8(0x10, r->drive_mask); }
         if (strcmp(r->id, "psg") == 0) {
             psg_rows++;
             TEST_ASSERT_EQUAL(DEVBUS_DRIVE_NONE, r->drive);

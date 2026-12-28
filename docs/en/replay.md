@@ -179,6 +179,10 @@ it while recording is refused (the disk files of the user are never
 overwritten), a seek past it while playing back starts the playback from
 its beginning with clean copies of the media.
 
+A write to the Unicard SD card does not block going back and going back
+does not undo it: the files on the card stay as the program wrote them,
+even when the machine returns to the state before the write.
+
 A recording onto the tape in the deck does not block going back: a
 checkpoint remembers the tape, and going back to it removes the blocks
 recorded after it and restores the last block, the file name and the

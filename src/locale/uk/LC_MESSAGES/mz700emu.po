@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 23:11+0100\n"
+"POT-Creation-Date: 2026-12-28 10:39+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -1167,7 +1167,7 @@ msgstr "Помилка даних"
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1371
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1334
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1336
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:709
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:784
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1184
@@ -1190,9 +1190,9 @@ msgstr "Ім'я"
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1277
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1587
 #: src/ui-imgui/debugger/cg/cg_view_text.cpp:449
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2374
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2380
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2509
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2376
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2382
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2511
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:741
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 #: src/ui-imgui/debugger/ramdisk_window.cpp:178
@@ -2829,8 +2829,8 @@ msgid "Pulse count"
 msgstr "Кількість імпульсів"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4336
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2384
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2524
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2386
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2526
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:199
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:106
 msgid "Description"
@@ -3191,7 +3191,7 @@ msgstr "Додати закладку##bm_empty_add"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:746
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3522
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2687
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2689
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:749
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:501
 #: src/ui-imgui/debugger/sections/dbg_profiler.cpp:846
@@ -3227,10 +3227,10 @@ msgstr "Назва"
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:1035
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1330
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1333
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2382
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2513
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1332
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1335
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2384
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2515
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:171
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
@@ -3437,7 +3437,7 @@ msgid "CPU / Point"
 msgstr "CPU / Точка"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:284
-#: src/ui-imgui/debugger/ioview/io_window.cpp:419
+#: src/ui-imgui/debugger/ioview/io_window.cpp:421
 msgid "Other"
 msgstr "Інші"
 
@@ -3498,8 +3498,8 @@ msgstr "Режим порту"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:677
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1423
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2381
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2513
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2383
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2515
 msgid "Port"
 msgstr "Порт"
 
@@ -4641,7 +4641,7 @@ msgid "Show only enabled breakpoints."
 msgstr "Показати лише увімкнені точки зупинки."
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1586
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1411
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1413
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3223
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
@@ -5271,7 +5271,7 @@ msgid "Owners"
 msgstr "Власники"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1738
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1338
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1340
 msgid "Activity"
 msgstr "Активність"
 
@@ -5371,8 +5371,8 @@ msgstr "Політика конфлікту:"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2767
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3226
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2375
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2480
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2377
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2482
 #: src/ui-imgui/topmenu/menu_replay.cpp:271
 #: src/ui-imgui/topmenu/replay_window.cpp:516
 #: src/ui-imgui/topmenu/replay_window.cpp:558
@@ -6858,7 +6858,9 @@ msgstr "Редагувати текст##cg_text_edit"
 msgid ""
 "Edit the characters and colors of the screen directly in the machine: draw "
 "with the mouse or type on the keyboard"
-msgstr "Редагувати символи й кольори екрана безпосередньо в машині: малюйте мишею або вводьте з клавіатури"
+msgstr ""
+"Редагувати символи й кольори екрана безпосередньо в машині: малюйте мишею "
+"або вводьте з клавіатури"
 
 #: src/ui-imgui/debugger/cg/cg_view_text.cpp:292
 msgid ""
@@ -8562,8 +8564,8 @@ msgstr "Категорія"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2775
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2776
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3746
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2379
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2496
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2381
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2498
 msgid "PC"
 msgstr "PC"
 
@@ -8773,7 +8775,7 @@ msgid "cat:cpu_int pc:4000-40FF (! for negate)"
 msgstr "cat:cpu_int pc:4000-40FF (! для заперечення)"
 
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2459
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2633
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2635
 msgid "Filter syntax help"
 msgstr "Допомога синтаксис фільтра"
 
@@ -8807,16 +8809,16 @@ msgstr "Pxclk"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2770
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2771
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3745
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2376
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2483
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2378
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2485
 msgid "Line"
 msgstr "Рядок"
 
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2772
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2773
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3745
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2377
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2486
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2379
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2488
 msgid "Px"
 msgstr "Px"
 
@@ -8918,7 +8920,7 @@ msgstr ""
 "емуляція нічого не записує."
 
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3520
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2685
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2687
 msgid "The filter expression is not valid."
 msgstr "Вираз фільтра недійсний."
 
@@ -9384,7 +9386,7 @@ msgid "FDC0 (standard)"
 msgstr "FDC0 (стандартний)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:608
-#: src/ui-imgui/debugger/ioview/io_window.cpp:225
+#: src/ui-imgui/debugger/ioview/io_window.cpp:226
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:492
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
@@ -11685,38 +11687,44 @@ msgid "Second PSG channel right (only with allow_psg1 stereo)"
 msgstr "Другий PSG, правий канал (лише зі стерео allow_psg1)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:201
+msgid ""
+"Voice card connector: W bit 7 = reset, 6 = external ROM, 5 = BUSY, 4 = DATA; "
+"R bit 4 = ACK (0 without a card, the card is not emulated)"
+msgstr "Роз'єм голосової карти: запис біт 7 = скидання, 6 = зовнішній ROM, 5 = BUSY, 4 = DATA; читання біт 4 = ACK (0 без карти, карта не емулюється)"
+
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:202
 msgid "SN76489 both channels (write to both - mono fallback)"
 msgstr "SN76489 обидва канали (запис в обидва - резервне моно)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:202
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:203
 msgid "SN76489 left channel (PSG0)"
 msgstr "SN76489 лівий канал (PSG0)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:203
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:204
 msgid "SN76489 right channel (PSG1)"
 msgstr "SN76489 правий канал (PSG1)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:204
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:205
 msgid "Z80 PIO control register A (MCW / ICW / Vector / follow-up byte)"
 msgstr "Керівний регістр A Z80 PIO (MCW / ICW / вектор / наступний байт)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:205
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:206
 msgid "Z80 PIO control register B (MCW / ICW / Vector / follow-up byte)"
 msgstr "Керівний регістр B Z80 PIO (MCW / ICW / вектор / наступний байт)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:206
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:207
 msgid "Printer status and control + CTC0/VBLN inputs"
 msgstr "Стан і керування принтером + входи CTC0/VBLN"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:207
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:208
 msgid "Printer status and control + CTC0/CTC2 inputs"
 msgstr "Стан і керування принтером + входи CTC0/CTC2"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:208
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:209
 msgid "Printer data (OUT)"
 msgstr "Дані принтера (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:209
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:210
 msgid ""
 "Touch-triggered (write value ignored): activates emu-side MZF load "
 "(cmthack_load_file)"
@@ -11724,7 +11732,7 @@ msgstr ""
 "Запускається зверненням (записане значення ігнорується): активує "
 "завантаження MZF на боці емулятора (cmthack_load_file)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:210
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:211
 msgid ""
 "Touch-triggered (write value ignored): activates emu-side MZF body read "
 "(cmthack_read_mzf_body)"
@@ -11732,7 +11740,7 @@ msgstr ""
 "Запускається зверненням (записане значення ігнорується): активує читання "
 "тіла MZF на боці емулятора (cmthack_read_mzf_body)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:211
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:212
 msgid ""
 "Touch-triggered (write value ignored): ROM WHEAD (E = CCh) or WDATA (E = "
 "53h) stores the file on the Virtual CMT tape (cmthack_save_block)"
@@ -11740,7 +11748,7 @@ msgstr ""
 "Запускається зверненням (записане значення ігнорується): ROM WHEAD (E = CCh) "
 "або WDATA (E = 53h) зберігає файл на стрічку Virtual CMT (cmthack_save_block)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:212
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:213
 msgid ""
 "Touch-triggered (write value ignored): ROM VERFY compares memory with the "
 "open tape block (cmthack_verify_block)"
@@ -11748,88 +11756,88 @@ msgstr ""
 "Запускається зверненням (записане значення ігнорується): ROM VERFY порівнює "
 "пам'ять з відкритим блоком стрічки (cmthack_verify_block)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:213
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:214
 msgid "Unicard manager command register (unimgr CMD)"
 msgstr "Регістр команд менеджера Unicard (unimgr CMD)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:214
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:215
 msgid "Unicard manager data register (unimgr DATA)"
 msgstr "Регістр даних менеджера Unicard (unimgr DATA)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:215
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:216
 msgid "Pezik ramdisk type 0 (shifted), bank 0 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0 (зсунутий), банк 0 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:216
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:217
 msgid "Pezik ramdisk type 0, bank 1 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 1 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:217
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:218
 msgid "Pezik ramdisk type 0, bank 2 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 2 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:218
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:219
 msgid "Pezik ramdisk type 0, bank 3 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 3 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:219
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:220
 msgid "Pezik ramdisk type 0, bank 4 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 4 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:220
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:221
 msgid "Pezik ramdisk type 0, bank 5 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 5 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:221
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:222
 msgid "Pezik ramdisk type 0, bank 6 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 6 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:222
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:223
 msgid "Pezik ramdisk type 0, bank 7 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 0, банк 7 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:223
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:224
 msgid "ATA data register (8-bit data port) (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр даних ATA (8-бітний порт даних) (ATA команда/дані, без розбивки на "
 "біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:224
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:225
 msgid "ATA error (R) / features (W) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA помилка (R) / features (W) (ATA команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:225
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:226
 msgid "ATA sector count register (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр ATA кількості секторів (ATA команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:226
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:227
 msgid "ATA sector number register (LBA0-7) (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр ATA номера сектора (LBA0-7) (ATA команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:227
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:228
 msgid "ATA cylinder low register (LBA8-15) (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр ATA циліндра, молодший байт (LBA8-15) (ATA команда/дані, без "
 "розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:228
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:229
 msgid ""
 "ATA cylinder high register (LBA16-23) (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр ATA циліндра, старший байт (LBA16-23) (ATA команда/дані, без "
 "розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:229
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:230
 msgid ""
 "ATA drive/head register (LBA24-27 + drv) (ATA command/data, not bit-mapped)"
 msgstr ""
 "Регістр ATA привода/головки (LBA24-27 + drv) (ATA команда/дані, без розбивки "
 "на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:230
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:231
 msgid ""
 "ATA status (R, R/O info bits BUSY/READY/DRQ/...) / command (W) (ATA command/"
 "data, not bit-mapped)"
@@ -11837,82 +11845,82 @@ msgstr ""
 "ATA стан (R, інформаційні біти R/O BUSY/READY/DRQ/...) / команда (W) (ATA "
 "команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:231
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:232
 msgid "Pezik ramdisk type 1, bank 0 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 1, банк 0 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:232
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:233
 msgid "Pezik bank 1 OR Std ramdisk bank-select (W) (banking, not bit-mapped)"
 msgstr ""
 "Pezik банк 1 АБО вибір банку Std ramdisk (W) (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:233
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:234
 msgid ""
 "Pezik bank 2 OR Std ramdisk data byte (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Pezik банк 2 АБО байт даних Std ramdisk (автоінкремент) (banking, без "
 "розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:234
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:235
 msgid "Pezik bank 3 OR Std ramdisk offset latch (W) (banking, not bit-mapped)"
 msgstr ""
 "Pezik банк 3 АБО засувка зсуву Std ramdisk (W) (banking, без розбивки на "
 "біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:235
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:236
 msgid "Pezik ramdisk type 1, bank 4 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 1, банк 4 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:236
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:237
 msgid "Pezik ramdisk type 1, bank 5 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 1, банк 5 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:237
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:238
 msgid "Pezik ramdisk type 1, bank 6 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 1, банк 6 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:238
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:239
 msgid "Pezik ramdisk type 1, bank 7 (banking, not bit-mapped)"
 msgstr "Pezik ramdisk тип 1, банк 7 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:239
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:240
 msgid "Z80 SIO Channel A data register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Регістр даних каналу A Z80 SIO (Z80 SIO команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:240
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:241
 msgid "Z80 SIO Channel B data register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Регістр даних каналу B Z80 SIO (Z80 SIO команда/дані, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:241
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:242
 msgid ""
 "Z80 SIO Channel A control register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Керівний регістр каналу A Z80 SIO (Z80 SIO команда/дані, без розбивки на "
 "біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:242
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:243
 msgid ""
 "Z80 SIO Channel B control register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Керівний регістр каналу B Z80 SIO (Z80 SIO команда/дані, без розбивки на "
 "біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:243
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:244
 msgid ""
 "Std ramdisk reset bank/offset to 0 (read trigger) (banking, not bit-mapped)"
 msgstr ""
 "Std ramdisk - скидання банку/зсуву в 0 (запускається читанням) (banking, без "
 "розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:244
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:245
 msgid "Std ramdisk read byte at offset (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Std ramdisk - читання байта за зсувом (автоінкремент) (banking, без розбивки "
 "на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:245
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:246
 msgid ""
 "Std ramdisk read byte at offset (auto-incr) - MZ-1500/MZ-700 layout "
 "(banking, not bit-mapped)"
@@ -11920,92 +11928,96 @@ msgstr ""
 "Std ramdisk - читання байта за зсувом (автоінкремент) - розкладка MZ-1500/"
 "MZ-700 (banking, без розбивки на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:246
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:247
 msgid "Std ramdisk write byte at offset (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Std ramdisk - запис байта за зсувом (автоінкремент) (banking, без розбивки "
 "на біти)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:221
+#: src/ui-imgui/debugger/ioview/io_window.cpp:222
 msgid "GDG video"
 msgstr "GDG відео"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:222
+#: src/ui-imgui/debugger/ioview/io_window.cpp:223
 msgid "8255 PPI"
 msgstr "8255 PPI"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:223
+#: src/ui-imgui/debugger/ioview/io_window.cpp:224
 msgid "8253 CTC"
 msgstr "8253 CTC"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:224
+#: src/ui-imgui/debugger/ioview/io_window.cpp:225
 msgid "FDC (standard)"
 msgstr "FDC (стандартний)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:226
+#: src/ui-imgui/debugger/ioview/io_window.cpp:227
 msgid "Memory banking"
 msgstr "Banking пам'яті"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:227
+#: src/ui-imgui/debugger/ioview/io_window.cpp:228
 msgid "Memory expansion (MemExt)"
 msgstr "Розширення пам'яті (MemExt)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:228
+#: src/ui-imgui/debugger/ioview/io_window.cpp:229
 msgid "PSG sound"
 msgstr "PSG звук"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:229
+#: src/ui-imgui/debugger/ioview/io_window.cpp:230
 msgid "PSG (stereo SN76489 x2)"
 msgstr "PSG (стерео SN76489 x2)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:230
+#: src/ui-imgui/debugger/ioview/io_window.cpp:231
+msgid "Voice card (MZ-1M08)"
+msgstr "Голосова карта (MZ-1M08)"
+
+#: src/ui-imgui/debugger/ioview/io_window.cpp:232
 #: src/ui-imgui/joy/joy_setup_window.cpp:771
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:131
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
 msgid "Joystick"
 msgstr "Джойстик"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:231
+#: src/ui-imgui/debugger/ioview/io_window.cpp:233
 msgid "Z80 PIO"
 msgstr "Z80 PIO"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:233
+#: src/ui-imgui/debugger/ioview/io_window.cpp:235
 msgid "Mem-mapped IO"
 msgstr "IO, відображений у пам'ять"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:235
+#: src/ui-imgui/debugger/ioview/io_window.cpp:237
 msgid "MZ-700 mem-mapped IO"
 msgstr "MZ-700 IO, відображений у пам'ять"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:237
+#: src/ui-imgui/debugger/ioview/io_window.cpp:239
 msgid "CMT loader hack"
 msgstr "CMT loader hack"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:238
+#: src/ui-imgui/debugger/ioview/io_window.cpp:240
 msgid "Unicard (SD/FAT storage)"
 msgstr "Unicard (сховище SD/FAT)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:239
+#: src/ui-imgui/debugger/ioview/io_window.cpp:241
 msgid "Ramdisk (Pezik / Std)"
 msgstr "Ramdisk (Pezik / Std)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:240
+#: src/ui-imgui/debugger/ioview/io_window.cpp:242
 msgid "IDE8 (8-bit ATA)"
 msgstr "IDE8 (8-бітний ATA)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:241
+#: src/ui-imgui/debugger/ioview/io_window.cpp:243
 msgid "QDISK (Z80 SIO)"
 msgstr "QDISK (Z80 SIO)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:242
+#: src/ui-imgui/debugger/ioview/io_window.cpp:244
 msgid "Expansion devices"
 msgstr "Пристрої розширення"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:616
+#: src/ui-imgui/debugger/ioview/io_window.cpp:618
 msgid "Track##io_track"
 msgstr "Моніторити##io_track"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:617
+#: src/ui-imgui/debugger/ioview/io_window.cpp:619
 msgid ""
 "Count port activity and record the history while this window is open. Turn "
 "off to reduce overhead."
@@ -12013,39 +12025,39 @@ msgstr ""
 "Рахувати активність портів і записувати історію, поки це вікно відкрите. "
 "Вимкніть, щоб зменшити навантаження."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1060
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1062
 msgid "(no bit-level decode available)"
 msgstr "(декодування на рівні бітів недоступне)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1103
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1105
 msgid "Add IORQ R BP##ioctx"
 msgstr "Додати IORQ R BP##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1104
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1106
 msgid "Add IORQ W BP##ioctx"
 msgstr "Додати IORQ W BP##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1107
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1109
 msgid "Add MEM R BP##ioctx"
 msgstr "Додати MEM R BP##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1108
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1110
 msgid "Add MEM W BP##ioctx"
 msgstr "Додати MEM W BP##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1112
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1114
 msgid "Reset activity counter##ioctx"
 msgstr "Скинути лічильник активності##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1117
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1119
 msgid "Show in History tab##ioctx"
 msgstr "Показати на вкладці Історія##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1132
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1134
 msgid "Show in Memory Map##ioctx"
 msgstr "Показати у Memory Map##ioctx"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1223
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1225
 msgid ""
 "16-bit CRTC family port. Bus addr is 0x<RR>CF (Z80 OUT (C),A pattern with "
 "B=register index, C=0xCF). MZ notation 0xCF<RR> is human-readable display."
@@ -12054,24 +12066,24 @@ msgstr ""
 "(C),A з B=індекс регістра, C=0xCF). Запис MZ 0xCF<RR> служить для зручного "
 "читання."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1260
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1262
 #, c-format
 msgid "Last cached value %u frames ago"
 msgstr "Останній кешована значення перед %u кадри"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1265
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1267
 msgid "No data captured (port has no mirror and no IORQ event yet)"
 msgstr "Дані не захоплено (порт не має дзеркала і ще не було події IORQ)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1290
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1292
 msgid "Hits per second over last 1s window (50 buckets)"
 msgstr "Звернень за секунду у вікні за останню 1 с (50 інтервалів)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1293
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1295
 msgid "Tracking disabled (panel closed or toggled off)"
 msgstr "Відстеження вимкнено (панель закритий або вимкнений)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1303
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1305
 msgid ""
 "MMIO events (0xE000-0xE008) are always recorded (per-port filter applies to "
 "8-bit IORQ space only)"
@@ -12079,7 +12091,7 @@ msgstr ""
 "Події MMIO (0xE000-0xE008) записуються завжди (фільтр за портами діє лише на "
 "8-бітовий простір IORQ)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1312
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1314
 msgid ""
 "Record IORQ events for this port into History ring buffer. Uncheck to skip "
 "high-frequency ports and preserve ring capacity for events of interest."
@@ -12088,14 +12100,14 @@ msgstr ""
 "позначку, щоб пропускати високочастотні порти й зберегти місце в буфері для "
 "цікавих подій."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1332
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1336
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1334
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1338
 msgid "Bits"
 msgstr "Біти"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1335
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2383
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2515
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1337
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2385
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2517
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:837
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 #: src/ui-imgui/debugger/vars/vars_window.cpp:672
@@ -12105,16 +12117,16 @@ msgstr "Біти"
 msgid "Value"
 msgstr "Значення"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1339
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1340
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1341
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1342
 msgid "Rec"
 msgstr "Rec"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1390
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1392
 msgid "Filter by name, address or direction"
 msgstr "Фільтр за назвою, адресою або напрямком"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1393
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1395
 msgid ""
 "Filter visible ports (case-insensitive substring match on name, address hex, "
 "or direction r/w/rw)."
@@ -12122,54 +12134,54 @@ msgstr ""
 "Фільтрувати видимі порти (пошук підрядка без урахування регістру в назві, "
 "hex адресі або напрямку r/w/rw)."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1396
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2762
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1398
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2764
 msgid "Reset Activity##io_reset_act"
 msgstr "Скинути активність##io_reset_act"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1396
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2763
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1398
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2765
 msgid "Clear the activity counters of all ports."
 msgstr "Обнулити лічильники активності всіх портів."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1410
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1412
 #: src/ui-imgui/joy/joy_setup_window.cpp:725
 #: src/ui-imgui/overlay/overlay_actions.cpp:1300
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:132
 msgid "Device"
 msgstr "Пристрій"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1438
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1440
 msgid "No ports match the filter."
 msgstr "Жоден порт не відповідає фільтру."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1439
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1441
 msgid "No ports of this device match the filter."
 msgstr "Жоден порт цього пристрою не відповідає фільтру."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:1440
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2686
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2687
+#: src/ui-imgui/debugger/ioview/io_window.cpp:1442
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2688
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2689
 msgid "Clear Filter##io_empty_clear"
 msgstr "Очистити фільтр##io_empty_clear"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2158
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2160
 msgid "Set Filter##io_hctx_set"
 msgstr "Задати фільтр##io_hctx_set"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2178
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2180
 msgid "Add OR##io_hctx_or"
 msgstr "Додати OR##io_hctx_or"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2178
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2180
 msgid "Add AND##io_hctx_and"
 msgstr "Додати AND##io_hctx_and"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2197
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2199
 msgid "Add Group##io_hctx_group"
 msgstr "Додати групу##io_hctx_group"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2199
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2201
 msgid ""
 "Wraps the current filter in parentheses, then appends ' & token'. Use to AND-"
 "narrow an OR chain (parser precedence: & binds tighter than |)."
@@ -12177,7 +12189,7 @@ msgstr ""
 "Бере поточний фільтр у дужки й додає ' & token'. Використовуйте для звуження "
 "ланцюжка OR через AND (пріоритет парсера: & зв'язує сильніше, ніж |)."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2201
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2203
 msgid ""
 "Wraps the current filter in parentheses, then appends ' | token'. Use when "
 "the current filter is itself an AND chain that should be OR-extended as a "
@@ -12186,54 +12198,54 @@ msgstr ""
 "Бере поточний фільтр у дужки й додає ' | token'. Використовуйте, коли "
 "поточний фільтр сам є ланцюжком AND, який треба як ціле розширити через OR."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2222
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2224
 msgid "Show Port in Overview##io_hctx_show"
 msgstr "Показати port у Overview##io_hctx_show"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2250
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2252
 msgid "The event is no longer in the history."
 msgstr "Цієї події вже немає в історії."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2378
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2489
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2380
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2491
 msgid "CPU Cycle"
 msgstr "Цикл CPU"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2428
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2430
 msgid "Focus to..."
 msgstr "Сфокусувати на..."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2431
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2433
 #, c-format
 msgid "Disassembly #%d"
 msgstr "Disassembly #%d"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2438
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2440
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4206
 msgid "Add to bookmarks"
 msgstr "Додати до закладок"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2447
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2449
 msgid "Add breakpoint"
 msgstr "Додати breakpoint"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2469
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2471
 msgid "No event selected"
 msgstr "Подію не вибрано"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2469
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2471
 msgid "Click a row to see details"
 msgstr "Клацніть на рядок, щоб побачити подробиці"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2508
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2510
 msgid "Focus to primary disassembly. Right-click for additional actions."
 msgstr "Перейти до основного вікна дизасемблера. Правий клік - додаткові дії."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2529
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2531
 msgid "(unknown)"
 msgstr "(невідомо)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2548
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2550
 msgid ""
 "Filter syntax (boolean expression):\n"
 "Atoms (leaf tokens):\n"
@@ -12286,35 +12298,35 @@ msgstr ""
 "  (port:CE pc:42) | port:CF  група OR група\n"
 "  !(in | out)                ні IN, ні OUT"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2629
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2631
 msgid "port:CE pc:4042 (! for negate)"
 msgstr "port:CE pc:4042 (! для заперечення)"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2649
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2651
 msgid "Clear##io_hist_purge"
 msgstr "Очистити##io_hist_purge"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2649
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2651
 msgid "Discard all recorded I/O events."
 msgstr "Відкинути всі записані події I/O."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2673
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2675
 msgid "Tracking is off"
 msgstr "Відстеження вимкнено"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2673
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2675
 msgid "Port accesses are recorded only while Track is on."
 msgstr "Звернення до портів записуються, лише коли ввімкнено Моніторити."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2674
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2676
 msgid "Start Tracking##io_hist_empty_track"
 msgstr "Почати відстеження##io_hist_empty_track"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2678
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2680
 msgid "No I/O events yet"
 msgstr "Поки немає подій I/O"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2679
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2681
 msgid ""
 "Port accesses appear here as the emulated machine runs. A paused emulation "
 "records nothing."
@@ -12322,89 +12334,89 @@ msgstr ""
 "Звернення до портів з'являються тут під час роботи емульованої машини. "
 "Призупинена емуляція нічого не записує."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2742
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2744
 msgid "View##io_menu_view"
 msgstr "Вигляд##io_menu_view"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2745
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2747
 msgid "History Capacity##io_menu_cap"
 msgstr "Ємність історії##io_menu_cap"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2758
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2760
 msgid "Heat Thresholds...##io_menu_heat"
 msgstr "Пороги забарвлення...##io_menu_heat"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2760
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2762
 msgid "Configure activity heat coloring thresholds."
 msgstr "Налаштувати пороги теплового забарвлення активності."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2784
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2786
 msgid "Heat Thresholds"
 msgstr "Пороги забарвлення"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2799
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2801
 msgid "Heat coloring thresholds (hits/s):"
 msgstr "Пороги heat забарвлення (звернень/s):"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2802
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2804
 msgid "Green text from"
 msgstr "Зелений текст від"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2802
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2804
 msgid "Red background from"
 msgstr "Червоне тло від"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2810
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2812
 msgid "Minimum hits/s to color row text green. Default 1."
 msgstr ""
 "Мінімум звернень/с для зеленого кольору тексту рядка. За замовчуванням 1."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2813
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2815
 msgid ""
 "Minimum hits/s for red row background tint (bottleneck warn). Default 10000."
 msgstr ""
 "Мінімум звернень/с для червоного тонування фону рядка (попередження про "
 "вузьке місце). За замовчуванням 10000."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2816
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2818
 msgid "Reset to defaults##io_heat_reset"
 msgstr "Скинути за замовчуванням##io_heat_reset"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2817
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2819
 msgid "Close##io_heat_close"
 msgstr "Закрити##io_heat_close"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2846
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2848
 #, c-format
 msgid "History: %zu events, capacity %zu"
 msgstr "Історія: подій %zu, ємність %zu"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2849
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2851
 msgid "Filter error"
 msgstr "Помилка фільтра"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2852
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2854
 msgid "Tracking"
 msgstr "Відстежується"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2854
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2856
 msgid "Not tracking"
 msgstr "Не відстежується"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2870
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2872
 #, c-format
 msgid "Discard all %zu recorded I/O events?"
 msgstr "Відкинути всі записані події I/O (%zu)?"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2871
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2873
 msgid "Clear I/O History?"
 msgstr "Очистити історію I/O?"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2871
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2873
 msgid "Clear##io_confirm_clear_yes"
 msgstr "Очистити##io_confirm_clear_yes"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2875
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2877
 #, c-format
 msgid ""
 "Change the history capacity to %d events?\n"
@@ -12413,23 +12425,23 @@ msgstr ""
 "Змінити ємність історії на %d подій?\n"
 "Записані події (%zu) буде відкинуто."
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2877
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2879
 msgid "Change History Capacity?"
 msgstr "Змінити ємність історії?"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2878
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2880
 msgid "Change##io_confirm_capacity_yes"
 msgstr "Змінити##io_confirm_capacity_yes"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2906
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2908
 msgid "I/O Ports###io_main"
 msgstr "Порти I/O###io_main"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2926
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2928
 msgid "Overview##io_tab_ov"
 msgstr "Огляд##io_tab_ov"
 
-#: src/ui-imgui/debugger/ioview/io_window.cpp:2926
+#: src/ui-imgui/debugger/ioview/io_window.cpp:2928
 msgid "History##io_tab_hist"
 msgstr "Історія##io_tab_hist"
 
@@ -27581,11 +27593,11 @@ msgstr "OK##ui_modal_ok"
 msgid "Cancel##ui_modal_cancel"
 msgstr "Скасувати##ui_modal_cancel"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2212
 msgid "Follow##ui_follow"
 msgstr "Відстежувати##ui_follow"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2209
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2213
 msgid "Keep the table at the newest row. Scrolling up switches it off."
 msgstr "Тримає таблицю на найновішому рядку. Прокручування вгору вимикає це."
 

@@ -28,6 +28,8 @@
 
 /** @brief Zdroj: dva PSG MZ-1500 (porty podle modelu emulátoru). */
 #define SRC_PSG_1500 "two SN76489AN of the MZ-1500 (hw/13-sound-psg.md); the port assignment 0E9h both, 0F2h left, 0F3h right is the emulator model (mz1500_iorq.c), the data bus of the chip is input only (SN76489_techinfo.md)"
+/** @brief Zdroj: konektor hlasové karty MZ-1M08 (port 0E8h). */
+#define SRC_VOICE_1500 "MZ-1500 schematics p. 222: 74LS175 latches D4-D7 to connector T-15, a 74LS125 drives only D4 (inverted ACK, pulled up on the board, so 0 without a card); not measured on a real MZ-1500"
 /** @brief Zdroj: registry GDG MZ-1500 na 0F0h / 0F1h. */
 #define SRC_GDG_1500 "emulator model (mz1500_iorq.c, gdg_write_byte): 0F0h display mode, 0F1h palette, OUT only; the knowledge base has no MZ-1500 GDG register description"
 /** @brief Zdroj: Quick Disk na MZ-1500 (porty 0F4h-0F7h shodné s MZ-700 a MZ-800, podle báze hw/15; na HW neměřeno). */
@@ -80,6 +82,8 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
     { 0xe7, 0xe7, 0, BUS_DIR_W,  "memext", "Memory extension mapper", "ME",
       DEVBUS_DRIVE_NONE, 0, MZ1500_BUS_PRESENT_MEMEXT, BUS_SRC_MEMEXT,
       "the bank number is the high address nibble A12-A15 (hw/23-memext.md), not a mirror" },
+    { 0xe8, 0xe8, 0, BUS_DIR_RW, "voice", "Voice card connector (MZ-1M08)", "V",
+      DEVBUS_DRIVE_PARTIAL, 0x10, MZ1500_BUS_PRESENT_ALWAYS, SRC_VOICE_1500, MIRROR_1500 },
     { 0xe9, 0xe9, 0, BUS_DIR_W,  "psg", "PSG SN76489 x 2 (0E9h both, 0F2h left, 0F3h right)", "S",
       DEVBUS_DRIVE_NONE, 0, MZ1500_BUS_PRESENT_ALWAYS, SRC_PSG_1500, MIRROR_1500 },
 #if CFG_HWEXT_HAVE_RAMDISK

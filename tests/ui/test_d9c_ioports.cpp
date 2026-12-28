@@ -1137,7 +1137,7 @@ static void test_history_clear_and_empty_states(void)
 static void test_catalog_ports_have_sections(void)
 {
     static const char *const prefixes[] = { "GDG -", "8255 PPI -", "8253 CTC -", "FDC -", "FDC1 -", "Memory bank -", "Memory ext -",
-                                            "PSG -", "PSG stereo -", "JOY", "Z80 PIO -", "MMIO -", "CMT hack -", "Unicard -",
+                                            "PSG -", "PSG stereo -", "Voice card -", "JOY", "Z80 PIO -", "MMIO -", "CMT hack -", "Unicard -",
                                             "Ramdisk -", "IDE8 -", "QDISK -", "Device -" };
     for (size_t i = 0, n = io_catalog_count(); i < n; i++) {
         if (!io_catalog_present(i)) continue;

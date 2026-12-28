@@ -319,8 +319,11 @@ def check_1500(exe, tmp):
         g = owner(port_entry(bm, 0xF0), "gdg")
         check(g["dir"] == "w" and g["range"] == [0xF0, 0xF1] and "dir_split" not in port_entry(bm, 0xF0)["flags"],
               f"mz1500: GDG 0F0h-0F1h write only, no joystick ({g})")
-        for p in (0xCE, 0xD0, 0xD3, 0xD4, 0xD7, 0xE8):
+        for p in (0xCE, 0xD0, 0xD3, 0xD4, 0xD7, 0xEC):
             check(port_entry(bm, p)["owners"] == [], f"mz1500: {p:02X}h has no owner")
+        vc = owner(port_entry(bm, 0xE8), "voice")
+        check(vc["dir"] == "rw" and vc["drive"] == "partial" and vc["connected"] is True,
+              f"mz1500: 0E8h voice card connector, partial driver ({vc})")
         # Quick Disk karty Unicard 0.26 (druhá mechanika): bez obrazu odpojený, port unmapped
         uq = owner(port_entry(bm, 0x74), "unicard_qd")
         check(uq["dir"] == "rw" and uq["drive"] == "tristate" and uq["range"] == [0x74, 0x77]
