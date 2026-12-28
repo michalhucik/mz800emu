@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """E2E test: logika přerušení Z80 PIO odpovídá skutečnému MZ-800 (MCP pipe).
 
-Spustí tests/data/pio_int/pio_int.mzf a výsledky 40 scénářů (3000h + k * 16) i počty
-odchylek mezi průchody (3400h + k * 2) porovná s tím, co týž program dal na skutečném
-MZ-800 (2026-12-28, dvě spuštění): každý scénář 256x stejně.
+Spustí programy pio_int.mzf (40 scénářů) a pio_int2.mzf (23) z tests/data/pio_int
+a výsledky scénářů (3000h + k * 16) i počty odchylek mezi průchody (3400h + k * 2)
+porovná s tím, co tytéž programy daly na skutečném MZ-800 (2026-12-28, dvě spuštění
+každého): každý scénář 256x stejně.
 
-Hlídá hlavně falešné přerušení při opuštění režimu 3 jen na bráně A (29 až 33)
-a přednost brány A i před rozběhnutou obsluhou brány B (34 až 36).
+Hlídá hlavně falešné přerušení při opuštění režimu 3 jen na bráně A (29 až 33, druhý
+program 16 až 22), přednost brány A i před rozběhnutou obsluhou brány B (34 až 36)
+a konec obsluhy B při čekající žádosti A (druhý program 11 až 14).
 
-Druhá část ověří, že breakpoint IRQ_SIG rozliší, která brána PIO linku INT stáhla
+Poslední část ověří, že breakpoint IRQ_SIG rozliší, která brána PIO linku INT stáhla
 (dřív se žádost PIO hlásila jako jiný zdroj a filtr na bránu nikdy nezastavil).
 
 Jen MZ-800. Binárka se hledá v kořeni repa nebo v adresáři z proměnné ``MZ_EMU_DIR``.
@@ -27,13 +29,21 @@ from test_im2_vector import _mem  # noqa: E402 - čtení bloku paměti
 
 _ = gettext.gettext
 
-_MZF = Path(__file__).resolve().parent.parent / "data" / "pio_int" / "pio_int.mzf"
+_DATA = Path(__file__).resolve().parent.parent / "data" / "pio_int"
+_MZF = _DATA / "pio_int.mzf"
+_MZF2 = _DATA / "pio_int2.mzf"
 #: Naměřeno na MZ-800, pořadí podle čísla scénáře (popis v pio_int.asm).
 _EXPECT = """
     -B- -B- B-  -B  B-  -B  B   -   -B  -
     B   B--B ---B B-B- B-B B-- B-B B-- --BB B-
     B-  -B  -B  -A- -A- A   -A  A--A A- -A-
     --- -A- --- --- AB- A-B BA- X-  XA- AX-
+""".split()
+#: Totéž pro doplněk (popis v pio_int2.asm).
+_EXPECT2 = """
+    B-   B-   B-  B-   B-   B-   B-  BB- B-  A-
+    A-   BA-B BAB- BBA BA-B A--B -A- -A- --- -A-
+    --   --   -A-
 """.split()
 
 
@@ -57,16 +67,13 @@ def _check_irq_sig(exe, tmp, port, mask):
         emu.close()
 
 
-def run(exe):
-    """Spustí program, porovná výsledky scénářů a ověří IRQ_SIG. Vrací True = PASS."""
-    print(f"\n=== {exe.name} ===")
-    tmp = Path(tempfile.mkdtemp(prefix="pio_int_"))
-    emu = None
-    ok = False
+def _check_scenarios(exe, tmp, mzf, expect):
+    """Spustí měřicí program a porovná výsledky všech scénářů s naměřenými na MZ-800."""
+    print(f"  {mzf.name}:")
+    emu = h.PipeEmu(exe, tmp)
     try:
-        emu = h.PipeEmu(exe, tmp)
         emu.call("pause")
-        emu.call("media_run_mzf", {"path": str(_MZF)})
+        emu.call("media_run_mzf", {"path": str(mzf)})
         emu.call("set_speed", {"mode": "max"})
         done = False
         for _i in range(40):
@@ -75,18 +82,30 @@ def run(exe):
                 done = True
                 break
         h.check(done, "the program finished (DONE on row 24)")
-        res = _mem(emu, 0x3000, len(_EXPECT) * 16)
-        mism = _mem(emu, 0x3400, len(_EXPECT) * 2)
+        res = _mem(emu, 0x3000, len(expect) * 16)
+        mism = _mem(emu, 0x3400, len(expect) * 2)
         bad = 0
-        for k, exp in enumerate(_EXPECT):
+        for k, exp in enumerate(expect):
             got = res[k * 16:k * 16 + 6].decode("latin-1").rstrip()
             diff = mism[k * 2] | mism[k * 2 + 1] << 8
             if got != exp or diff:
                 bad += 1
                 print(f"  {k:02d} {got:6s} real MZ-800 {exp:6s} passes with another result: {diff}  <-- differs")
-        h.check(bad == 0, f"all {len(_EXPECT)} scenarios give the same interrupts as on a real MZ-800")
+        h.check(bad == 0, f"all {len(expect)} scenarios give the same interrupts as on a real MZ-800")
+    finally:
         emu.close()
-        emu = None
+
+
+def run(exe):
+    """Porovná scénáře obou programů a ověří IRQ_SIG. Vrací True = PASS."""
+    print(f"\n=== {exe.name} ===")
+    tmp = Path(tempfile.mkdtemp(prefix="pio_int_"))
+    ok = False
+    try:
+        for mzf, expect in ((_MZF, _EXPECT), (_MZF2, _EXPECT2)):
+            sub = tmp / mzf.stem
+            sub.mkdir()
+            _check_scenarios(exe, sub, mzf, expect)
         for port, mask in (("A", 1), ("B", 2)):
             sub = tmp / f"irq_sig_{port}"
             sub.mkdir()
@@ -97,8 +116,6 @@ def run(exe):
         print(f"  FAILED: {e}")
         return False
     finally:
-        if emu is not None:
-            emu.close()
         # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
         emu_test_proc.tmpdir_finish(tmp, ok)
 

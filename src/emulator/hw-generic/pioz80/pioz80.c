@@ -974,8 +974,9 @@ static inline void pioz80_port_wr_ctrl_mcw ( st_PIOZ80_PORT *port, uint8_t value
     /* Opuštění režimu 3 s funkcí OR vyvolá na bráně A falešnou žádost, bez
      * ohledu na masku a i při zakázaném přerušení (projeví se po povolení).
      * S funkcí AND a na bráně B ne. Změřeno na MZ-800 2026-12-28 při přechodu
-     * do režimu 1 (brána A) a 0 i 1 (brána B), 256x vždy stejně
-     * (emu-experiments/pio-z80, testy 29 až 33); příčina uvnitř obvodu známá není. */
+     * do režimu 0, 1 i 2 (brána A) a 0 i 1 (brána B), 256x vždy stejně
+     * (emu-experiments/pio-z80, testy 29 až 33, a pio-z80-2, testy 16 až 22);
+     * příčina uvnitř obvodu známá není. */
     if ( ( port->port_id == PIOZ80_PORT_A ) && ( port->mode == PIOZ80_PORT_MODE3_USER ) && ( port->icfnc == PIOZ80_ICFNC_OR ) ) {
         // vyvolani interruptu probehne v podstate ihned uvnitr IORQ operace
         pioz80_port_interrupt_activate ( port, PIOZ80_PORT_EVENT_INTERNAL_MODE3_LEAVED );
@@ -1424,7 +1425,8 @@ void pioz80_interrupt_ack ( void ) {
  * Z obsluhy se uvolní brána s nejvyšší prioritou, která v ní je (při vnořené
  * obsluze nejdřív A, dalším RETI B). Žádost brány A, kterou procesor ještě
  * nepřijal, návratu z obsluhy B nebrání: PIO po bajtu 0EDh na jeden cyklus M1
- * uvolní IEO (Zilog UM0081; na MZ-800 neměřeno [neověřeno]).
+ * uvolní IEO (Zilog UM0081; změřeno na MZ-800 2026-12-28,
+ * emu-experiments/pio-z80-2, testy 11 až 14).
  *
  * @param cpu       Instance CPU (využita jen v záznamech debuggeru).
  * @param user_data Nepoužito.

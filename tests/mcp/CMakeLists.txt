@@ -2346,8 +2346,8 @@ if(Python3_FOUND)
     # -----------------------------------------------------------
     # MZ-800: logika přerušení Z80 PIO (pipe)
     # -----------------------------------------------------------
-    # Měřicí program tests/data/pio_int/pio_int.mzf, výsledky 40 scénářů
-    # ze skutečného MZ-800 (2026-12-28).
+    # Měřicí programy pio_int.mzf a pio_int2.mzf (tests/data/pio_int),
+    # výsledky 63 scénářů ze skutečného MZ-800 (2026-12-28).
     add_test(
         NAME    mcp_pio_int
         COMMAND ${Python3_EXECUTABLE}
