@@ -331,6 +331,104 @@ void test_s31_igfd_exists_utf8(void)
  * Obal dialogu: baseui_filechooser_open_file()
  * ================================================================ */
 
+/**
+ * @brief Jeden snímek samostatného dialogu v okně 900 x 500.
+ * @param d Dialog otevřený s klíčem S31_KEY.
+ */
+static void s31_frame_sized(IGFD::FileDialog *d)
+{
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize(ImVec2(900.0f, 500.0f));
+    d->Display(S31_KEY);
+    ImGui::EndFrame();
+}
+
+/*
+ * Poslední řádek dlouhého výpisu jde doscrollovat a vybrat. Se stylem aplikace (uikit: ItemSpacing.y 2,
+ * CellPadding.y 2) je řádek tabulky vyšší než GetTextLineHeightWithSpacing(); clipper s touto pevnou výškou
+ * spočítal obsah kratší a konec výpisu zůstal pod hranou. Výpis se posune na konec jako tahem posuvníku
+ * a klik těsně nad dolní hranou seznamu musí vybrat poslední soubor.
+ */
+void test_s31_igfd_last_row_reachable(void)
+{
+    enum { COUNT = 60 };
+    GError *err = NULL;
+    char *dir = g_dir_make_tmp("mztest_s31_rows_XXXXXX", &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(dir, err ? err->message : "g_dir_make_tmp");
+    bool created = true;
+    for (int i = 0; i < COUNT; i++) {
+        char name[16];
+        snprintf(name, sizeof(name), "f%02d.mzf", i);
+        char *p = g_build_filename(dir, name, NULL);
+        created = created && g_file_set_contents(p, "x", 1, NULL);
+        g_free(p);
+    }
+
+    ImGuiStyle &style = ImGui::GetStyle();
+    const ImGuiStyle style_saved = style;
+    style.ItemSpacing.y = 2.0f;
+    style.CellPadding.y = 2.0f;
+    ImGuiIO &io = ImGui::GetIO();
+    io.DeltaTime = 1.0f / 60.0f;
+
+    IGFD::FileDialog d;
+    IGFD::FileDialogConfig cfg;
+    cfg.path = dir;
+    cfg.countSelectionMax = 1;
+    d.OpenDialog(S31_KEY, "S31", ".mzf", cfg);
+    for (int i = 0; i < 5; i++) s31_frame_sized(&d);
+
+    /* tabulka výpisu souborů: aktivní tabulka s nejdelším posunem */
+    ImGuiContext &g = *GImGui;
+    ImGuiTable *table = NULL;
+    for (int i = 0; i < g.Tables.GetMapSize(); i++) {
+        ImGuiTable *t = g.Tables.TryGetMapData(i);
+        if (!t || !t->InnerWindow || t->LastFrameActive < g.FrameCount - 1) continue;
+        if (!table || t->InnerWindow->ScrollMax.y > table->InnerWindow->ScrollMax.y) table = t;
+    }
+    const float scroll_max = table ? table->InnerWindow->ScrollMax.y : 0.0f;
+    std::string got;
+    if (table && scroll_max > 0.0f) {
+        ImGuiWindow *list = table->InnerWindow;
+        /* opakovaně: obsah se může ještě dopočítat */
+        for (int i = 0; i < 30; i++) {
+            ImGui::SetScrollY(list, list->ScrollMax.y);
+            s31_frame_sized(&d);
+        }
+        const float x = table->WorkRect.Min.x + 40.0f;
+        const float bottom = list->InnerClipRect.Max.y;
+        for (float dy = 2.0f; dy < 40.0f && got.empty(); dy += 3.0f) {
+            io.AddMousePosEvent(x, bottom - dy);
+            s31_frame_sized(&d);
+            io.AddMouseButtonEvent(0, true);
+            s31_frame_sized(&d);
+            io.AddMouseButtonEvent(0, false);
+            s31_frame_sized(&d);
+            for (const auto &sel : d.GetSelection()) got = sel.first;
+            for (int i = 0; i < 40; i++) s31_frame_sized(&d); /* ať další klik není dvojklik */
+        }
+    }
+    d.Close();
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    s31_frame(&d);
+    style = style_saved;
+
+    for (int i = 0; i < COUNT; i++) {
+        char name[16];
+        snprintf(name, sizeof(name), "f%02d.mzf", i);
+        char *p = g_build_filename(dir, name, NULL);
+        g_remove(p);
+        g_free(p);
+    }
+    g_rmdir(dir);
+    g_free(dir);
+
+    TEST_ASSERT_TRUE_MESSAGE(created, "files created");
+    TEST_ASSERT_NOT_NULL_MESSAGE(table, "file list table");
+    TEST_ASSERT_TRUE_MESSAGE(scroll_max > 0.0f, "the list needs scrolling");
+    TEST_ASSERT_EQUAL_STRING("f59.mzf", got.c_str());
+}
+
 /** @brief Dialog předaný posledním callbackem obalu. */
 static baseui_fchooser_t *s_cb_fch = NULL;
 /** @brief Počet volání callbacku obalu. */
@@ -418,6 +516,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_s31_igfd_lists_utf8_dir);
     RUN_TEST(test_s31_igfd_enter_utf8_subdir);
     RUN_TEST(test_s31_igfd_exists_utf8);
+    RUN_TEST(test_s31_igfd_last_row_reachable);
     RUN_TEST(test_s31_fchooser_returns_utf8_path);
     int result = UNITY_END();
 

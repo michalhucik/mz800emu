@@ -4174,7 +4174,8 @@ void IGFD::FileDialog::m_DisplayPathPopup(ImVec2 vSize) {
                 bool _showColor = false;
 
                 m_PathListClipper.Ctx = ImGui::GetCurrentContext();  // mz800emu: viz m_DrawPlacesPane()
-                m_PathListClipper.Begin((int)fdi.GetPathFilteredListSize(), ImGui::GetTextLineHeightWithSpacing());
+                /* mz800emu: výšku řádku změří clipper; řádek tabulky má FontSize + 2 * CellPadding.y, ne FontSize + ItemSpacing.y */
+                m_PathListClipper.Begin((int)fdi.GetPathFilteredListSize());
                 while (m_PathListClipper.Step()) {
                     for (int i = m_PathListClipper.DisplayStart; i < m_PathListClipper.DisplayEnd; i++) {
                         if (i < 0) continue;
@@ -4544,7 +4545,8 @@ void IGFD::FileDialog::m_DrawFileListView(ImVec2 vSize) {
             int column_id = 0;
             bool _rowHovered = false;
             m_FileListClipper.Ctx = ImGui::GetCurrentContext();  // mz800emu: viz m_DrawPlacesPane()
-            m_FileListClipper.Begin((int)fdi.GetFilteredListSize(), ImGui::GetTextLineHeightWithSpacing());
+            /* mz800emu: výšku řádku změří clipper; s pevnou FontSize + ItemSpacing.y nešel konec výpisu doscrollovat */
+            m_FileListClipper.Begin((int)fdi.GetFilteredListSize());
             while (m_FileListClipper.Step()) {
                 for (int i = m_FileListClipper.DisplayStart; i < m_FileListClipper.DisplayEnd; i++) {
                     if (i < 0) continue;

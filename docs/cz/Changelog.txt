@@ -1,3 +1,5 @@
+	- BUGFIX: Dialog pro výběr souboru - poslední řádky dlouhého výpisu souborů nešly doscrollovat, i ve verzi 2.0.9.
+	
 	- BUGFIX: macOS - Cmd+Q a Quit v nabídce aplikace se zeptají na neuloženou pásku a neuložené obrazy disků jako zavření okna; do verze 2.0.9 emulátor skončil hned a změny pásky se ztratily. Na skutečném Macu zatím nevyzkoušeno.
 	
 	- BUGFIX: macOS - záložky overlay menu (F10) přepíná Ctrl+Tab a Ctrl+Shift+Tab s klávesou Control; do verze 2.0.8 menu čekalo na Cmd+Tab, kterým macOS přepíná aplikace. Na skutečném Macu zatím nevyzkoušeno.

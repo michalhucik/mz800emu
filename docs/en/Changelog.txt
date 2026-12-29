@@ -1,3 +1,5 @@
+	- BUGFIX: File dialog - the last rows of a long file list could not be reached by scrolling, also in version 2.0.9.
+	
 	- BUGFIX: macOS - Cmd+Q and Quit in the application menu ask about an unsaved tape and unsaved disk images like closing the window; up to version 2.0.9 the emulator quit at once and the changes of the tape were lost. Not tried on a real Mac yet.
 	
 	- BUGFIX: macOS - Ctrl+Tab and Ctrl+Shift+Tab switch the tabs of the overlay menu (F10) with the Control key; up to version 2.0.8 the menu waited for Cmd+Tab, which macOS uses to switch applications. Not tried on a real Mac yet.
