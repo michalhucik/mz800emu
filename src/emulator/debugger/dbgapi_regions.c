@@ -69,6 +69,9 @@
 #include "hw-generic/memory/memory.h"
 #include "hw-generic/memory/memext.h"
 #include "hw-generic/ramdisk/ramdisk.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #include "debugger/trace/ramlog_hook.h"
 #include "hw-generic/devbus/devbus.h"
 
@@ -639,6 +642,12 @@ static int regions_read_desc(const st_REGION_DESC *desc, uint32_t offset, uint8_
         return (int)n;
     }
 
+#if MZARCH == 800
+    case REGION_KIND_RRD_CHIP:
+        if (!g_rrd.image || desc->sub_id < 0 || desc->sub_id >= 4 || offset + n > RRD_CHIP_SIZE) return -1;
+        memcpy(out, g_rrd.image + (unsigned)desc->sub_id * RRD_CHIP_SIZE + offset, n);
+        return (int)n;
+#endif
     case REGION_KIND_DEVICE: {
         /* Paměť zařízení devbus: slot = sub_id / 16, region = sub_id % 16.
          * Živá kontrola připojení a velikosti (deskriptor ze starší generace). */

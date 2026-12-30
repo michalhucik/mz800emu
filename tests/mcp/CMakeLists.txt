@@ -1129,6 +1129,12 @@ if(Python3_FOUND)
     set_tests_properties(mcp_qd_external_write PROPERTIES
         LABELS "e2e;mcp;pipe;qd" TIMEOUT 300 SKIP_RETURN_CODE 77)
 
+    add_test(NAME mcp_rrd11
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rrd11.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(mcp_rrd11 PROPERTIES
+        LABELS "e2e;mcp;pipe;rrd" TIMEOUT 180 SKIP_RETURN_CODE 77)
+
     # Vestavěné monitory MZ-700: PAL 1Z-013A, NTSC 1Z-009A.
     # Pipe, bez TCP. Bez binárek 77 (SKIP).
     add_test(

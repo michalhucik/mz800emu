@@ -57,6 +57,7 @@
 #include "hw-generic/memory/memory.h"
 #include "hw-generic/memory/memext.h"
 #include "hw-generic/ramdisk/ramdisk.h"
+#include "hw-generic/ramdisk/rrd.h"
 #include "mzarch/mz800/memory/mz800_memory.h"
 #include "mzarch/mz800/gdg/mz800_gdg.h"
 
@@ -239,6 +240,15 @@ int mz800_regions_collect(st_REGION_DESC *out, int max_count)
             dbgapi_regions_add(out, &count, max_count,
                 REGION_KIND_RAMDISK_PEZIK, pi * 8 + bank, s_name_buf,
                 0xFFFFFFFFu, 0x10000, 1, 1, 0);
+        }
+    }
+
+    if (g_rrd.image) {
+        for (int chip = 0; chip < 4; ++chip) {
+            snprintf(s_name_buf, sizeof(s_name_buf), "RRD 1.1 IC%d %s (512 KiB)",
+                     10 + chip, chip == 3 ? "Flash" : "SRAM");
+            dbgapi_regions_add(out, &count, max_count, REGION_KIND_RRD_CHIP, chip, s_name_buf,
+                               0xffffffffu, RRD_CHIP_SIZE, 0, 1, 0);
         }
     }
 

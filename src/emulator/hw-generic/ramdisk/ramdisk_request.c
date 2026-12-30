@@ -28,6 +28,9 @@
 #include <string.h>
 
 #include "ramdisk.h"
+#if MZARCH == 800
+#include "rrd.h"
+#endif
 #include "ramdisk_request.h"
 #include "device_request.h"
 #include "baseui/baseui.h"
@@ -96,7 +99,13 @@ static int ramdisk_request_refuse_unreadable(void)
 static int ramdisk_request_exec_disconnect_all(const st_DEVICE_REQ_ARGS *a)
 {
     (void)a;
+#if MZARCH == 800
+    if (!rrd_prepare_switch()) return -1;
+#endif
     if (!ramdisk_disconnect_all()) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_DISCONNECT);
+#if MZARCH == 800
+    rrd_finish_switch();
+#endif
     return g_ramdisk.std.user.connected ? -1 : 0;
 }
 
@@ -159,6 +168,9 @@ static int ramdisk_request_exec_std_set(const st_DEVICE_REQ_ARGS *a)
      * stejný soubor by jinak předčetl starý obsah. */
     if (!(a->i[3] ? ramdisk_flush_user_media() : ramdisk_std_user_flush()))
         return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
+#if MZARCH == 800
+    if (a->i[3] && !rrd_prepare_switch()) return -1;
+#endif
     if ((type & RAMDISK_IS_IN_FILE) &&
         !ramdisk_backup_preload(path[0] ? path : RAMDISK_DEFAULT_FILENAME, (unsigned)(((size_t)size + 1) * RAMDISK_BANK_BYTES))) {
         return ramdisk_request_refuse_unreadable();
@@ -170,6 +182,9 @@ static int ramdisk_request_exec_std_set(const st_DEVICE_REQ_ARGS *a)
     const int ok = ramdisk_std_init(RAMDISK_CONNECTED, type, size, path);
     ramdisk_backup_preload_drop();
     if (!ok) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
+#if MZARCH == 800
+    if (a->i[3] && g_ramdisk.std.user.connected) rrd_finish_switch();
+#endif
     /* ramdisk_std_init() připojení odmítne, když je připojený Pezik E8. */
     return g_ramdisk.std.user.connected ? 0 : -1;
 }
@@ -228,6 +243,9 @@ static int ramdisk_request_exec_pezik_connect(const st_DEVICE_REQ_ARGS *a)
      * zatím zůstane připojený), teprve pak předčíst novou zálohu: obraz
      * karty a záloha Peziku mohou být týž soubor. */
     if (!ramdisk_flush_user_media()) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
+#if MZARCH == 800
+    if (!rrd_prepare_switch()) return -1;
+#endif
     /* overlay karty, který nejde uložit: nezměnit nic (E23b B4) */
     if (a->i[0] == RAMDISK_PEZIK_E8 && !ramdisk_std_presave_external()) return -1;
     /* záloha, která nejde přečíst: nezměnit nic (E27 N19) */
@@ -238,6 +256,9 @@ static int ramdisk_request_exec_pezik_connect(const st_DEVICE_REQ_ARGS *a)
     ramdisk_disconnect_all_presaved();
     ramdisk_pezik_connect(a->i[0]);
     ramdisk_backup_preload_drop();
+#if MZARCH == 800
+    if (g_ramdisk.pezik[a->i[0]].connected) rrd_finish_switch();
+#endif
     return g_ramdisk.pezik[a->i[0]].connected ? 0 : -1;
 }
 

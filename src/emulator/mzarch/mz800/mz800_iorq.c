@@ -35,6 +35,7 @@
 
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
+#include "hw-generic/ramdisk/rrd.h"
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
 
 #include "hw-generic/unicard/unicard.h"
@@ -90,6 +91,14 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 #endif
 
     mzarch_main_insideop_iorq();
+
+    if (rrd_owns_port(addr, false)) {
+        rrd_tick();
+        retval = g_mzarch_main.regDBUS_latch;
+        if (!rrd_port_read(&g_rrd, addr, false, &retval)) TRACELOG_IORQ_MARK_UNCONNECTED();
+        g_mzarch_main.regDBUS_latch = retval;
+        return retval;
+    }
 
     switch (port_lsb)
     {
@@ -454,6 +463,12 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     g_mzarch_main.regDBUS_latch = value;
 
     mzarch_main_insideop_iorq();
+
+    if (rrd_owns_port(addr, true)) {
+        rrd_write(addr, value);
+        TRACELOG_IORQ_MARK_HANDLED();
+        return;
+    }
 
     /* trace-suite: pre-set "unconnected" - každá větev v switch která chip
      * skutečně obslouží explicitně zavolá TRACELOG_IORQ_MARK_HANDLED().
@@ -964,6 +979,8 @@ void port_write_with_logging_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *
 }
 
 
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */
+
 bool mz800_bus_owner_present(unsigned kind)
 {
     switch ((en_MZ800_BUS_PRESENT) kind) {
@@ -998,6 +1015,7 @@ bool mz800_bus_owner_present(unsigned kind)
 }
 
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 /**
  * @brief Side-effect-free probe variant pro IORQ read.
  *
@@ -1026,6 +1044,10 @@ bool mz800_bus_owner_present(unsigned kind)
 uint8_t port_read_no_se_cb(uint16_t addr)
 {
     uint8_t v;
+    if (rrd_owns_port(addr, false)) {
+        if (rrd_port_read(&g_rrd, addr, true, &v)) return v;
+        return g_mzarch_main.regDBUS_latch;
+    }
 #if CFG_HWEXT_HAVE_GIDE
     /* Porty připojené karty GIDE: katalog je nezná, karta je spočítá z kopie stavu. */
     uint8_t driven;

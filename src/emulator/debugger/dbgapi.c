@@ -152,6 +152,9 @@
 #endif
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #endif
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
@@ -8104,6 +8107,23 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 };
             };
             p->ramdisk_count = RAMDISK_WRITER_COUNT;
+#endif
+#if MZARCH == 800
+            rrd_tick();
+            p->rrd.available = true;
+            p->rrd.connected = g_rrd.image != NULL;
+            p->rrd.readonly = g_rrd.readonly;
+            p->rrd.discard = rrd_discard_mode();
+            p->rrd.busy = g_rrd.program_ticks || g_rrd.erase_sectors;
+            p->rrd.suspended = g_rrd.erase_suspended != 0;
+            p->rrd.base = (g_rrd.config.group << 5) | 8u;
+            p->rrd.options = g_rrd.config.options;
+            p->rrd.counter = g_rrd.counter;
+            p->rrd.page = g_rrd.latch;
+            p->rrd.dirty = g_rrd.dirty;
+            p->rrd.mapping = rrd_pack_mapping(&g_rrd.config);
+            p->rrd.chip = g_rrd.image ? rrd_chip(&g_rrd) : -1;
+            g_strlcpy(p->rrd.path, rrd_path(), sizeof(p->rrd.path));
 #endif
             {
                 const char *refused = unicard_ramdisk_refused_path ( );

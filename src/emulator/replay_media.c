@@ -12,6 +12,9 @@
 #include "replay.h"
 #include "snapshot/snapshot_media.h"
 #include "mzarch/mzarch_config.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/ide8/ide8.h"
@@ -1424,6 +1427,9 @@ static const char *replay_media_save_before_release(char *errbuf, size_t errsize
 #endif
 #if CFG_HWEXT_HAVE_QDISK
     if (!failed && g_qdisk.handler_valid && g_qdisk.file_backed && !qdisk_save_before_release()) failed = true;
+#endif
+#if MZARCH == 800
+    if (!failed && !rrd_flush()) failed = true;
 #endif
     if (took_lock) device_state_unlock();
     if (!failed) return NULL;

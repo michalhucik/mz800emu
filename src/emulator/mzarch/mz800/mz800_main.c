@@ -54,6 +54,7 @@
 
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
+#include "hw-generic/ramdisk/rrd.h"
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
 
 #include "hw-generic/unicard/unicard.h"
@@ -97,6 +98,7 @@
 
 void mzarch_platform_fn_exit(void)
 {
+    rrd_exit();
     cmt_exit();
 
 #if CFG_HWEXT_HAVE_FDC
@@ -270,6 +272,7 @@ void mzarch_platform_fn_init(void)
 #endif
 
     unicard_init();
+    rrd_init();
 #if CFG_HWEXT_HAVE_RAMDISK
     ramdisk_writers_yield_end();
 #endif

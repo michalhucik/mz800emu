@@ -20,6 +20,7 @@
  * snapshot_load_through_io). */
 #if MZARCH == 800
 #include "mzarch/mz800/memory/mz800_memory.h"
+#include "hw-generic/ramdisk/rrd.h"
 #endif
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/trace/eventlog.h"
@@ -360,6 +361,9 @@ void snapshot_init(void)
     /* za "unicard": ROM Disk nastaví i volbu zavaděče karty (boot_srom) */
     snap_romdisk_register();
 #endif
+#if MZARCH == 800
+    rrd_register_snapshot();
+#endif
 
     /* Volitelná zařízení devbus: jen při inicializovaném devbus (v D1 jen
      * MZ-700), jinak se komponenta neregistruje. */
@@ -664,6 +668,9 @@ static void snapshot_reconcile_end(void)
  */
 static en_SNAPSHOT_RESULT snapshot_load_precheck_media(snapshot_io_t *io)
 {
+#if MZARCH == 800
+    if (!snapshot_media_is_replay_load() && !rrd_flush()) return SNAPSHOT_ERR_UNSAVED_MEDIA;
+#endif
 #if CFG_HWEXT_HAVE_QDISK
     return snap_qdisk_load_precheck(io);
 #else

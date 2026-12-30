@@ -65,7 +65,7 @@ static struct {
 } g_recent_media;
 
 /** @brief Základ jmen klíčů INI pro druhy média; pořadí odpovídá en_RECENT_MEDIA_KIND. */
-static const char *const s_kind_names[RECENT_MEDIA_KIND_COUNT] = {"dsk", "cmt", "qd"};
+static const char *const s_kind_names[RECENT_MEDIA_KIND_COUNT] = {"dsk", "cmt", "qd", "rrd"};
 
 /**
  * @brief Adresa slotu pro callbacky konfigurace: který údaj které položky element nese.

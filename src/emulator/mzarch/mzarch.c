@@ -26,6 +26,9 @@
 #include "hw-generic/cmt/cmt.h"
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #endif
 #include "hw-generic/cmt/cmthack.h"
 #include "hw-generic/cmt/cmt_cli.h"
@@ -279,6 +282,9 @@ static inline void mz800_main_event_callback_screen_done(void)
 #if CFG_HWEXT_HAVE_RAMDISK
     /* RAM disk s obrazem karty Unicard: odložený zápis po 1 s klidu (bez obrazu dvě porovnání) */
     ramdisk_on_screen_done();
+#if MZARCH == 800
+    rrd_tick();
+#endif
 #endif
     /* Karta Unicard: odpočty modulu firmwaru ve snímcích (výměna obrazu
      * Quick Disku karty po vypnutí motoru, E9d); bez karty dvě porovnání. */
@@ -1884,7 +1890,13 @@ static void mzarch_main_reset(void)
 
     g_mzarch_main.instruction_addr = 0x0000;
 
+#if MZARCH == 800
+    rrd_tick();
+#endif
     gdg_reset();
+#if MZARCH == 800
+    rrd_tick();
+#endif
     memory_reset();
     /* MZ-1X03 joystick (na MZ-800 buildu je to no-op stub). */
     joymz_reset();

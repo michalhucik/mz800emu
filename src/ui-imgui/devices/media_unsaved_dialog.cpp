@@ -74,6 +74,9 @@ static const char *media_unsaved_dialog_medium(const st_MEDIA_UNSAVED_ERROR *e)
         case MEDIA_UNSAVED_KIND_PEZIK:
             snprintf(buf, sizeof(buf), "%s", e->index ? _("RAM disk Pezik 0E8h") : _("RAM disk Pezik 68h"));
             break;
+        case MEDIA_UNSAVED_KIND_RRD:
+            snprintf(buf, sizeof(buf), "RRD 1.1");
+            break;
         default:
             snprintf(buf, sizeof(buf), "%s", _("RAM disk"));
             break;

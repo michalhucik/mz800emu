@@ -464,15 +464,16 @@ static void render_ramdisk_pezik_instance ( st_MEMBROWSER_STATE *st,
  * @param st   Memory Browser state.
  * @param snap Snapshot.
  */
-static void render_device_group ( st_MEMBROWSER_STATE *st,
-                                   const st_MEMBROWSER_REGION_SNAPSHOT *snap )
+static void render_named_regions ( st_MEMBROWSER_STATE *st,
+                                    const st_MEMBROWSER_REGION_SNAPSHOT *snap,
+                                    en_REGION_KIND kind, const char *label )
 {
-    if ( !snapshot_has_kind ( snap, REGION_KIND_DEVICE ) ) return;
-    if ( ImGui::TreeNodeEx ( _L ( "Expansion devices###mb_rt_devices" ),
+    if ( !snapshot_has_kind ( snap, kind ) ) return;
+    if ( ImGui::TreeNodeEx ( label,
                               ImGuiTreeNodeFlags_SpanAvailWidth ) ) {
         for ( int i = 0; i < snap->count; i++ ) {
             const st_REGION_DESC *r = &snap->items[i];
-            if ( r->kind != REGION_KIND_DEVICE ) continue;
+            if ( r->kind != kind ) continue;
             char id_buf[MB_REGIONS_ID_BUFLEN];
             std::snprintf ( id_buf, sizeof ( id_buf ), "mb_rt_dev%d", r->sub_id );
             render_leaf ( st, r, _( r->name ), id_buf );
@@ -524,6 +525,7 @@ extern "C" void membrowser_regions_render_tree ( st_MEMBROWSER_STATE *st,
     render_ramdisk_pezik_instance ( st, snap, 1,
                                      _( "Ramdisk PEZIK 0xE8" ),
                                      "mb_rt_pezik_e8" );
+    render_named_regions ( st, snap, REGION_KIND_RRD_CHIP, "RRD 1.1###mb_rt_rrd" );
 
     /* Skupina 12: PROHIBITED shadow (single leaf, jen pokud arch má). */
     render_single_kind ( st, snap, REGION_KIND_PROHIBITED_SHADOW,
@@ -531,7 +533,7 @@ extern "C" void membrowser_regions_render_tree ( st_MEMBROWSER_STATE *st,
 
     /* Skupina 13: paměť připojených zařízení devbus (jen MZ-700; bez
      * připojeného zařízení se skupina nezobrazí). */
-    render_device_group ( st, snap );
+    render_named_regions ( st, snap, REGION_KIND_DEVICE, _L ( "Expansion devices###mb_rt_devices" ) );
 }
 
 

@@ -40,6 +40,9 @@
 #include "emulator.h"
 #include "cfgmain.h"
 #include "mzarch/mzarch.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/gdg/video.h"
 #include "hw-generic/pio8255/pio8255.h"
@@ -2017,7 +2020,13 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
         g_snprintf(errbuf, errsize, "start snapshot failed: %s", snapshot_result_to_string(sr));
         return errbuf;
     };
+#if MZARCH == 800
+    rrd_snapshot_keep_binding(true);
+#endif
     sr = replay_snapshot_load(snap, snap_size);
+#if MZARCH == 800
+    rrd_snapshot_keep_binding(false);
+#endif
     if (sr != SNAPSHOT_OK)
     {
         g_free(snap);

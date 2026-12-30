@@ -16,6 +16,10 @@
 #include "emulator/hw-generic/ramdisk/ramdisk.h"
 #include "emulator/hw-generic/ramdisk/ramdisk_request.h"
 #include "baseui/baseui_filechooser.h"
+#if MZARCH == 800
+#include "emulator/hw-generic/ramdisk/rrd.h"
+#include "ui-imgui/topmenu/menu_recent.h"
+#endif
 
 extern "C"
 {
@@ -83,11 +87,135 @@ static void imgui_menu_ramdisk_pezik_shared(en_RAMDISK_WRITER w, const char *tex
     ui_tooltipf("%s", _("Another medium (the RAM disk of the Unicard card, MZ-1R18, the other Pezik, a Quick Disk or a floppy drive) writes to the backup file of this Pezik. Changes are kept in memory only until you change the Pezik settings."));
 }
 
+#if MZARCH == 800
+static void rrd_file_selected(baseui_fchooser_t *fch)
+{
+    const unsigned selection = GPOINTER_TO_UINT(fch->user_data);
+    if (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK && fch->selected_filePathName) {
+        rrd_request(static_cast<rrd_action>(selection >> 8), fch->selected_filePathName, selection & 255);
+    }
+    baseui_filechooser_destroy(fch);
+}
+
+static void rrd_file_dialog(rrd_action action, const char *title, rrd_slice slice = RRD_FULL)
+{
+    gpointer data = GUINT_TO_POINTER((static_cast<unsigned>(action) << 8) | slice);
+    if (action == RRD_CREATE || action == RRD_EXPORT) {
+        baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_RAMDISK, title, ".rrd, .bin, .*",
+                                     nullptr, nullptr, nullptr, rrd_file_selected, data);
+    } else {
+        baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_RAMDISK, title, ".rrd, .bin, .*",
+                                     nullptr, nullptr, rrd_path(), rrd_file_selected, data);
+    }
+}
+
+static void rrd_jumpers()
+{
+    if (!ImGui::BeginMenu(_L("RRD jumpers"))) return;
+    rrd_config config = g_rrd.config;
+    const unsigned base = (config.group << 5) | 8u;
+    ImGui::Text(_("JP3 I/O range %02X-%02X"), base, base + 3);
+    if (config.options & RRD_ALIAS_A4)
+        ImGui::Text(_("JP1 second range %02X-%02X"), base + 16, base + 19);
+    if (ImGui::BeginMenu(_L("JP3 Decoder output"))) {
+        for (unsigned group = 0; group < 8; ++group) {
+            char label[32];
+            g_snprintf(label, sizeof(label), "Y%u  (%02X–%02X)", group, (group << 5) + 8, (group << 5) + 11);
+            if (ImGui::MenuItem(label, nullptr, group == config.group)) {
+                config.group = group;
+                rrd_request_config(&config);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    const struct { unsigned bit; const char *label; } options[] = {
+        {RRD_ALIAS_A4, N_("JP1 Ignore A4")},
+        {RRD_PRESET_LATCH, N_("JP2 Force page latch high")},
+        {RRD_INVERT_LATCH, N_("JP8 Use inverted page latch")},
+        {RRD_CASCADE, N_("JP10 Cascade across 64 KiB")},
+        {RRD_CLEAR_LATCH, N_("JP11 Hold page latch reset")},
+        {RRD_BACKUP, N_("Retain SRAM on power cycle")},
+    };
+    for (const auto &option : options) {
+        if (ImGui::MenuItem(_(option.label), nullptr, (config.options & option.bit) != 0)) {
+            config.options ^= option.bit;
+            rrd_request_config(&config);
+        }
+    }
+    for (unsigned chip = 0; chip < 4; ++chip) {
+        char name[32];
+        g_snprintf(name, sizeof(name), "JP%u (IC%u)", 4 + chip, 10 + chip);
+        if (!ImGui::BeginMenu(name)) continue;
+        const char *labels[] = {"Y0", "Y1", "Y2", "Y3", _("Disconnected")};
+        for (unsigned output = 0; output < 5; ++output) {
+            rrd_config next = config;
+            next.select[chip] = output;
+            if (ImGui::MenuItem(labels[output], nullptr, output == config.select[chip], rrd_config_valid(&next))) {
+                rrd_request_config(&next);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    ImGui::TextDisabled("%s", _("Changing a jumper reinitializes the RRD logic."));
+    ImGui::EndMenu();
+}
+
+static void rrd_options()
+{
+    ImGui::SeparatorText(_("RRD 1.1 Options"));
+    if (ImGui::MenuItem(rrd_path()[0] ? _L("Re-Mount...") : _L("Mount Image...")))
+        rrd_file_dialog(RRD_MOUNT, _("Open RRD 1.1 image"));
+    char recent[1024];
+    if (imgui_menu_recent(RECENT_MEDIA_RRD, true, nullptr, nullptr, recent, sizeof(recent)))
+        rrd_request(RRD_MOUNT, recent, 0);
+    if (ImGui::MenuItem(_L("New Image...")))
+        rrd_file_dialog(RRD_CREATE, _("Create RRD 1.1 image"));
+    if (ImGui::MenuItem(_L("Save now"), nullptr, false, rrd_has_unsaved() && rrd_path()[0]))
+        rrd_request(RRD_SAVE, nullptr, 0);
+    if (ImGui::MenuItem(_L("Write-protected"), nullptr, g_rrd.readonly))
+        rrd_request(RRD_PROTECT, nullptr, !g_rrd.readonly);
+    if (ImGui::MenuItem(_L("Discard changes"), nullptr, rrd_discard_mode()))
+        rrd_request(RRD_DISCARD, nullptr, !rrd_discard_mode());
+    const rrd_action transfers[] = {RRD_IMPORT, RRD_EXPORT};
+    for (const rrd_action action : transfers) {
+        if (!ImGui::BeginMenu(action == RRD_IMPORT ? _L("Import RAW...") : _L("Save Copy As..."))) continue;
+        const char *names[] = {"IC10 SRAM", "IC11 SRAM", "IC12 SRAM", "IC13 Flash",
+                               _("All SRAM (1536 KiB)"), _("Complete image (2 MiB)")};
+        for (unsigned i = 0; i < G_N_ELEMENTS(names); ++i) {
+            if (ImGui::MenuItem(names[i])) rrd_file_dialog(action, names[i], static_cast<rrd_slice>(i));
+        }
+        ImGui::EndMenu();
+    }
+    rrd_jumpers();
+    {
+        if (rrd_path()[0]) ImGui::TextUnformatted(rrd_path());
+        const int chip = rrd_chip(&g_rrd);
+        ImGui::Text(_("RRD 1.1 · 2 MiB · counter %05X · page %u"), g_rrd.counter, g_rrd.latch);
+        if (chip >= 0) ImGui::Text(_("Selected chip IC%u"), 10 + chip);
+        else ImGui::TextUnformatted(_("No chip selected"));
+        ImGui::TextUnformatted(g_rrd.erase_suspended ? _("Flash erase suspended") :
+            (g_rrd.erase_sectors || g_rrd.program_ticks) ? _("Flash busy") : _("Flash ready"));
+        if (const char *conflict = rrd_conflicting_device())
+            ImGui::TextDisabled(_("Port conflict with %s"), _(conflict));
+        if (g_rrd.config.options & RRD_BACKUP) {
+            if (ImGui::MenuItem(_L("Power cycle RRD"))) rrd_request(RRD_POWER_CYCLE, nullptr, 0);
+        } else if (ImGui::MenuItem(_L("Power cycle RRD and clear unbacked SRAM"))) {
+            rrd_request(RRD_POWER_CYCLE, nullptr, 0);
+        }
+    }
+}
+#endif
+
 void imgui_menu_ramdisk(void)
 {
     if (ImGui::BeginMenu(_L("Memory Disk")))
     {
-        if (MenuRadioItem(_("Not Connected"), RAMDISK_TEST_NOT_CONNECTED))
+#if MZARCH == 800
+        const bool rrd_selected = g_rrd.image != nullptr;
+#else
+        const bool rrd_selected = false;
+#endif
+        if (MenuRadioItem(_("Not Connected"), RAMDISK_TEST_NOT_CONNECTED && !rrd_selected))
         {
             ramdisk_request_disconnect_all();
         };
@@ -99,7 +227,7 @@ void imgui_menu_ramdisk(void)
             ImGui::BeginDisabled();
         };
 
-        if (MenuRadioItem(_("MZ-1R18 Compatible"), RAMDISK_TEST_USER_CONNECTED))
+        if (MenuRadioItem(_("MZ-1R18 Compatible"), RAMDISK_TEST_USER_CONNECTED && !rrd_selected))
         {
             ramdisk_request_std_set(RAMDISK_REQUEST_KEEP, RAMDISK_REQUEST_KEEP, NULL, true);
         };
@@ -119,7 +247,7 @@ void imgui_menu_ramdisk(void)
         };
 
 #if MZARCH != 1500
-        if (MenuRadioItem(_("Pezik 0xE8 - 0xEF"), RAMDISK_TEST_PEZIK_E8_CONNECTED))
+        if (MenuRadioItem(_("Pezik 0xE8 - 0xEF"), RAMDISK_TEST_PEZIK_E8_CONNECTED && !rrd_selected))
         {
             ramdisk_request_pezik_connect(RAMDISK_PEZIK_E8);
         };
@@ -130,11 +258,17 @@ void imgui_menu_ramdisk(void)
             ImGui::EndDisabled();
         };
 
-        if (MenuRadioItem(_("Pezik 0x68 - 0x6F"), RAMDISK_TEST_PEZIK_68_CONNECTED))
+        if (MenuRadioItem(_("Pezik 0x68 - 0x6F"), RAMDISK_TEST_PEZIK_68_CONNECTED && !rrd_selected))
         {
             ramdisk_request_pezik_connect(RAMDISK_PEZIK_68);
         };
 
+#if MZARCH == 800
+        if (MenuRadioItem("RRD 1.1", rrd_selected) && !rrd_selected)
+            rrd_request(RRD_ENABLE, nullptr, 0);
+        if (rrd_selected) rrd_options();
+#endif
+        if (!rrd_selected) {
         ImGui::Separator();
 
         if (ImGui::MenuItem(_L("Pezik Settings..."), NULL, false, true))
@@ -223,6 +357,7 @@ void imgui_menu_ramdisk(void)
         {
             imgui_ramdisk_std_open_file();
         };
+        }
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
         /* memory-disk-state: debugger okno se stavem vsech ramdisku. */

@@ -68,7 +68,6 @@ const st_BUS_STATIC_OWNER *mz800_bus_owners(unsigned *count);
  */
 bool mz800_bus_port_is_static(uint8_t port_lsb);
 
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 /**
  * @brief Je statický vlastník druhu @p kind (en_MZ800_BUS_PRESENT) právě přítomný?
  *
@@ -76,14 +75,13 @@ bool mz800_bus_port_is_static(uint8_t port_lsb);
  * IDE8, RAM disky, Quick Disk, MemExt, CMT hack), režim DMD (8255 a 8253
  * na portech jen v režimu MZ-800, mapované porty jen v režimu MZ-700)
  * a volbu druhého PSG. Definice je v mz800_iorq.c (má všechny hlavičky
- * periferií), jen v buildu s debuggerem.
+ * periferií).
  *
  * @param kind Druh přítomnosti (en_MZ800_BUS_PRESENT).
  * @return true = na sběrnici je; neznámý druh = false.
  * @pre Emu vlákno, nebo UI pod device_state_lock() (jen čtení příznaků).
  */
 bool mz800_bus_owner_present(unsigned kind);
-#endif
 
 #ifdef __cplusplus
 }

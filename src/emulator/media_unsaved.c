@@ -162,6 +162,9 @@ const char *media_unsaved_kind_name(en_MEDIA_UNSAVED_KIND kind, int index, char 
             /* RAMDISK_PEZIK_68 = 0, RAMDISK_PEZIK_E8 = 1 (ramdisk.h) */
             g_snprintf(buf, size, "Pezik %s", index ? "0E8h" : "68h");
             break;
+        case MEDIA_UNSAVED_KIND_RRD:
+            g_snprintf(buf, size, "RRD 1.1");
+            break;
         default:
             g_snprintf(buf, size, "RAM disk");
             break;

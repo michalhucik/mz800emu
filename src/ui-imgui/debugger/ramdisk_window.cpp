@@ -41,6 +41,9 @@
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 
 extern "C"
 {
@@ -242,6 +245,63 @@ static void render_ramdisk_table(void)
     ui_cmp_table_end();
 }
 
+#if MZARCH == 800
+static void render_rrd_table()
+{
+    const char *const columns[] = {"RRD 1.1"};
+    if (!ui_cmp_table_begin("rrd_state", columns, 1)) return;
+
+    ui_cmp_row(_("Connected"));
+    ui_cmp_cell_flag(g_rrd.image != nullptr, nullptr);
+    if (!g_rrd.image) {
+        ui_cmp_table_end();
+        return;
+    }
+
+    char buf[96];
+    const unsigned base = (g_rrd.config.group << 5) | 8u;
+    if (g_rrd.config.options & RRD_ALIAS_A4)
+        snprintf(buf, sizeof(buf), "%02X–%02X / %02X–%02X", base, base + 3, base + 16, base + 19);
+    else
+        snprintf(buf, sizeof(buf), "%02X–%02X", base, base + 3);
+    ui_cmp_row(_("Enabled ports"));
+    ui_cmp_cell_text(buf, false, nullptr, 0);
+
+    ui_cmp_row(_("Address counter"));
+    ui_cmp_cell_hexdec(g_rrd.counter, 5, nullptr);
+    ui_cmp_row(_("Page latch"));
+    ui_cmp_cell_hex(g_rrd.latch, 1, nullptr, false, nullptr);
+
+    ui_cmp_row(_("Selected chip"));
+    const int chip = rrd_chip(&g_rrd);
+    if (chip >= 0) {
+        snprintf(buf, sizeof(buf), "IC%d (%s)", 10 + chip, chip == 3 ? "Flash" : "SRAM");
+        ui_cmp_cell_text(buf, false, nullptr, 0);
+    } else cell_na();
+
+    ui_cmp_row(_("Chip select mapping"));
+    const char *const outputs[] = {"Y0", "Y1", "Y2", "Y3", "–"};
+    snprintf(buf, sizeof(buf), "IC10 %s   IC11 %s   IC12 %s   IC13 %s",
+             outputs[g_rrd.config.select[0]], outputs[g_rrd.config.select[1]],
+             outputs[g_rrd.config.select[2]], outputs[g_rrd.config.select[3]]);
+    ui_cmp_cell_text(buf, false, nullptr, 0);
+
+    ui_cmp_row("Flash");
+    const char *flash = g_rrd.erase_suspended ? _("Flash erase suspended") :
+        (g_rrd.program_ticks || g_rrd.erase_sectors) ? _("Flash busy") : _("Flash ready");
+    ui_cmp_cell_text(flash, false, nullptr, 0);
+    ui_cmp_row(_("Write-protected"));
+    ui_cmp_cell_flag(g_rrd.readonly, nullptr);
+    ui_cmp_row(_("Modified chip mask"));
+    ui_cmp_cell_hex(g_rrd.dirty, 1, nullptr, false, nullptr);
+    ui_cmp_row(_("Backup file"));
+    if (rrd_path()[0]) ui_cmp_cell_path(rrd_path(), false);
+    else cell_na();
+
+    ui_cmp_table_end();
+}
+#endif
+
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
 
 /**
@@ -266,6 +326,9 @@ void imgui_ramdisk_state_window(bool *p_open)
         if (ui_change_frame_gap(&s_last_frame)) memset(s_chg, 0, sizeof(s_chg));
 
         render_ramdisk_table();
+#if MZARCH == 800
+        render_rrd_table();
+#endif
 
         if (do_close) *p_open = false;
     }

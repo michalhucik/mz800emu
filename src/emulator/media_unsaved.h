@@ -83,6 +83,7 @@ extern "C"
         MEDIA_UNSAVED_KIND_QD,          /**< Quick Disk (hlavní mechanika); číslo 0. */
         MEDIA_UNSAVED_KIND_MZ1R18,      /**< Uživatelské MZ-1R18 (záloha SRAM); číslo 0. */
         MEDIA_UNSAVED_KIND_PEZIK,       /**< Pezik; číslo = RAMDISK_PEZIK_68 (0) nebo RAMDISK_PEZIK_E8 (1). */
+        MEDIA_UNSAVED_KIND_RRD,
         MEDIA_UNSAVED_KIND_COUNT        /**< Počet druhů (meze polí). */
     } en_MEDIA_UNSAVED_KIND;
 

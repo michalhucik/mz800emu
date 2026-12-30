@@ -492,14 +492,14 @@ static void render_region_controls ( MembrowserView *v )
         render_bank_combo ( v, "##mb_pezik_bank", REGION_KIND_RAMDISK_PEZIK, 0, 7, _( "Ramdisk PEZIK port 0x68 bank index" ) );
     } else if ( cur_group == MB_RG_RAMDISK_PEZIK_E8 ) {
         render_bank_combo ( v, "##mb_pezik_bank", REGION_KIND_RAMDISK_PEZIK, 8, 15, _( "Ramdisk PEZIK port 0xE8 bank index" ) );
-    } else if ( cur_group == MB_RG_DEVICE ) {
-        /* paměť zařízení devbus: výběr regionu podle jména z deskriptoru zařízení */
+    } else if ( cur_group == MB_RG_DEVICE || cur_group == MB_RG_RRD ) {
+        const en_REGION_KIND kind = cur_group == MB_RG_RRD ? REGION_KIND_RRD_CHIP : REGION_KIND_DEVICE;
         const st_REGION_DESC *cur = NULL;
         const char *dev_names[32];
         int dev_n = 0;
         for ( int i = 0; i < snap->count; i++ ) {
             const st_REGION_DESC *r = &snap->items[i];
-            if ( r->kind != REGION_KIND_DEVICE ) continue;
+            if ( r->kind != kind ) continue;
             if ( r->sub_id == st->current_key.sub_id ) cur = r;
             if ( r->connected && dev_n < 32 ) dev_names[dev_n++] = _( r->name );
         }
@@ -508,16 +508,17 @@ static void render_region_controls ( MembrowserView *v )
         if ( ui_combo_begin ( "##mb_device_region", cur ? _( cur->name ) : "?" ) ) {
             for ( int i = 0; i < snap->count; i++ ) {
                 const st_REGION_DESC *r = &snap->items[i];
-                if ( !r->connected || r->kind != REGION_KIND_DEVICE ) continue;
+                if ( !r->connected || r->kind != kind ) continue;
                 const bool sel = ( r->sub_id == st->current_key.sub_id );
                 ImGui::PushID ( r->sub_id );
-                if ( ImGui::Selectable ( _( r->name ), sel ) ) membrowser_state_select_region ( st, r->id, REGION_KIND_DEVICE, r->sub_id );
+                if ( ImGui::Selectable ( _( r->name ), sel ) ) membrowser_state_select_region ( st, r->id, kind, r->sub_id );
                 if ( sel ) ImGui::SetItemDefaultFocus ( );
                 ImGui::PopID ( );
             }
             ui_combo_end ( );
         }
-        ui_tooltip ( _( "Memory of a connected expansion device" ) );
+        ui_tooltip ( cur_group == MB_RG_RRD ? _( "Physical RRD chip (read-only)" )
+                                           : _( "Memory of a connected expansion device" ) );
     }
 }
 

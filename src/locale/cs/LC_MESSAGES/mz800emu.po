@@ -31778,3 +31778,111 @@ msgstr "MZ-800 Virtuální klávesnice"
 
 #~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
 #~ msgstr "Obrazovka je v režimu MZ-800: tato paměť nese obraz."
+
+msgid "RRD 1.1 Options"
+msgstr "Nastavení RRD 1.1"
+
+msgid "RRD jumpers"
+msgstr "Propojky RRD"
+
+msgid "JP3 I/O range %02X-%02X"
+msgstr "JP3 Rozsah portů %02X–%02X"
+
+msgid "JP1 second range %02X-%02X"
+msgstr "JP1 Druhý rozsah %02X–%02X"
+
+msgid "JP3 Decoder output"
+msgstr "JP3 Výstup dekodéru"
+
+msgid "JP1 Ignore A4"
+msgstr "JP1 Ignorovat A4"
+
+msgid "JP2 Force page latch high"
+msgstr "JP2 Nastavit záchyt stránky trvale na 1"
+
+msgid "JP8 Use inverted page latch"
+msgstr "JP8 Použít invertovaný záchyt stránky"
+
+msgid "JP10 Cascade across 64 KiB"
+msgstr "JP10 Pokračovat čítáním za hranicí 64 KiB"
+
+msgid "JP11 Hold page latch reset"
+msgstr "JP11 Držet záchyt stránky v resetu"
+
+msgid "Retain SRAM on power cycle"
+msgstr "Zálohovat SRAM při vypnutí"
+
+msgid "Changing a jumper reinitializes the RRD logic."
+msgstr "Změna propojky znovu inicializuje logiku RRD."
+
+msgid "Open RRD 1.1 image"
+msgstr "Otevřít obraz RRD 1.1"
+
+msgid "Create RRD 1.1 image"
+msgstr "Vytvořit obraz RRD 1.1"
+
+msgid "New Image..."
+msgstr "Nový obraz..."
+
+msgid "Write-protected"
+msgstr "Chránit proti zápisu"
+
+msgid "Import RAW..."
+msgstr "Importovat RAW..."
+
+msgid "Save Copy As..."
+msgstr "Uložit kopii jako..."
+
+msgid "All SRAM (1536 KiB)"
+msgstr "Celá SRAM (1536 KiB)"
+
+msgid "Complete image (2 MiB)"
+msgstr "Úplný obraz (2 MiB)"
+
+msgid "RRD 1.1 · 2 MiB · counter %05X · page %u"
+msgstr "RRD 1.1 · 2 MiB · čítač %05X · stránka %u"
+
+msgid "Selected chip IC%u"
+msgstr "Vybraný čip IC%u"
+
+msgid "No chip selected"
+msgstr "Žádný čip není vybraný"
+
+msgid "Flash erase suspended"
+msgstr "Mazání Flash pozastaveno"
+
+msgid "Flash busy"
+msgstr "Flash pracuje"
+
+msgid "Flash ready"
+msgstr "Flash připravena"
+
+msgid "Port conflict with %s"
+msgstr "Překryv portů se zařízením %s"
+
+msgid "Power cycle RRD"
+msgstr "Vypnout a znovu zapnout RRD"
+
+msgid "Power cycle RRD and clear unbacked SRAM"
+msgstr "Vypnout RRD a vymazat nezálohovanou SRAM"
+
+msgid "RRD 1.1: operation failed. Check image size, access, jumper settings and Flash status."
+msgstr "Operace RRD 1.1 selhala. Zkontrolujte velikost obrazu, přístup, propojky a stav Flash."
+
+msgid "Address counter"
+msgstr "Adresový čítač"
+
+msgid "Page latch"
+msgstr "Záchyt stránky"
+
+msgid "Selected chip"
+msgstr "Vybraný čip"
+
+msgid "Chip select mapping"
+msgstr "Mapování výběru čipů"
+
+msgid "Modified chip mask"
+msgstr "Maska změněných čipů"
+
+msgid "Physical RRD chip (read-only)"
+msgstr "Fyzický čip RRD (jen pro čtení)"

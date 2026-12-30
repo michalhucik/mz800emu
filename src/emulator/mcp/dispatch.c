@@ -10976,6 +10976,23 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
     }
     json_object_set_array_member(resp, "ramdisk", arr);
     json_object_set_string_member(resp, "unicard_ramdisk_refused", param->unicard_ramdisk_refused);
+    if (param->rrd.available) {
+        JsonObject *rrd = json_object_new();
+        json_object_set_boolean_member(rrd, "connected", param->rrd.connected);
+        json_object_set_boolean_member(rrd, "readonly", param->rrd.readonly);
+        json_object_set_boolean_member(rrd, "discard", param->rrd.discard);
+        json_object_set_boolean_member(rrd, "busy", param->rrd.busy);
+        json_object_set_boolean_member(rrd, "erase_suspended", param->rrd.suspended);
+        json_object_set_int_member(rrd, "base", param->rrd.base);
+        json_object_set_int_member(rrd, "options", param->rrd.options);
+        json_object_set_int_member(rrd, "counter", param->rrd.counter);
+        json_object_set_int_member(rrd, "page_latch", param->rrd.page);
+        json_object_set_int_member(rrd, "chip", param->rrd.chip);
+        json_object_set_int_member(rrd, "chip_map", param->rrd.mapping);
+        json_object_set_int_member(rrd, "dirty_mask", param->rrd.dirty);
+        json_object_set_string_member(rrd, "path", param->rrd.path);
+        json_object_set_object_member(resp, "rrd11", rrd);
+    }
     /* ROM Disk (plán R1): jen sestava, která ho má (MZ-800) */
     if (param->romdisk.present) {
         static const char *const rd_states[] = { "DISCONNECTED", "CONNECTED", "UNICARD" };
@@ -18078,6 +18095,7 @@ static const char *_region_kind_to_str(int kind) {
         case REGION_KIND_MEMEXT_FLASH:      return "memext_flash";
         case REGION_KIND_RAMDISK_STD:       return "ramdisk_std";
         case REGION_KIND_RAMDISK_PEZIK:     return "ramdisk_pezik";
+        case REGION_KIND_RRD_CHIP:          return "rrd_chip";
         case REGION_KIND_PROHIBITED_SHADOW: return "prohibited_shadow";
         case REGION_KIND_DEVICE:            return "device";
         case REGION_KIND_COUNT:             break;

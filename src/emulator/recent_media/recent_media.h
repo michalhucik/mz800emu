@@ -88,6 +88,7 @@ typedef enum {
     RECENT_MEDIA_DSK,       /**< obraz diskety (FDC0 i FDC1) */
     RECENT_MEDIA_CMT,       /**< soubor pásky */
     RECENT_MEDIA_QD,        /**< Quick Disk: soubor obrazu nebo adresář virtuálního Quick Disku */
+    RECENT_MEDIA_RRD,       /**< RRD 1.1 RAW image */
     RECENT_MEDIA_KIND_COUNT /**< počet druhů (není druh) */
 } en_RECENT_MEDIA_KIND;
 

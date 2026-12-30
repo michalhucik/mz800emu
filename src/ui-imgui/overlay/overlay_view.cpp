@@ -92,7 +92,7 @@ static_assert(OVERLAY_VIEW_MASTER_GAIN_MAX == AUDIO_MASTER_GAIN_MAX, "overlay vi
 
 /* pořadí druhů historie jádra a kopie je stejné (plnění druh přetypovává) */
 static_assert((int)RECENT_MEDIA_DSK == (int)OVERLAY_MEDIA_DSK && (int)RECENT_MEDIA_CMT == (int)OVERLAY_MEDIA_CMT && (int)RECENT_MEDIA_QD == (int)OVERLAY_MEDIA_QD
-                  && (int)RECENT_MEDIA_KIND_COUNT == (int)OVERLAY_MEDIA_KIND_COUNT && RECENT_MEDIA_MAX <= OVERLAY_VIEW_RECENT_PER_KIND,
+                  && RECENT_MEDIA_MAX <= OVERLAY_VIEW_RECENT_PER_KIND,
               "overlay media kinds must match recent_media kinds");
 
 /**
@@ -563,7 +563,7 @@ void overlay_view_fill_recent(st_OVERLAY_VIEW *v, bool visible)
         const unsigned old_count = s_recent.valid ? s_recent.count : 0;
         if (old_count > 0) memcpy(old, s_recent.items, sizeof(old[0]) * old_count);
         unsigned n = 0;
-        for (int k = 0; k < (int)RECENT_MEDIA_KIND_COUNT; k++) {
+        for (int k = 0; k < (int)OVERLAY_MEDIA_KIND_COUNT; k++) {
             for (unsigned i = 0; i < RECENT_MEDIA_MAX && n < OVERLAY_VIEW_RECENT_MAX; i++) {
                 gint64 t = 0;
                 char *path = recent_media_dup((en_RECENT_MEDIA_KIND)k, i, &t);

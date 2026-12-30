@@ -3937,6 +3937,12 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
         char filepath[1024]; /**< Soubor na hostiteli, "" = médium bez souboru. */
     } ramdisk[4];            /**< Zápis médií RAM disku do souborů (E25c K2), index en_RAMDISK_WRITER (MZ-1R18 uživatele, RAM disk karty Unicard, Pezik 68h, Pezik E8h); bez RAM disku v sestavě (`ramdisk_count` = 0) se nevyplní. */
     int  ramdisk_count;                  /**< Počet vyplněných položek ramdisk[] (4, bez RAM disku 0). */
+    struct {
+        bool available, connected, readonly, discard, busy, suspended;
+        unsigned base, options, counter, page, dirty, mapping;
+        int chip;
+        char path[1024];
+    } rrd;
     char unicard_ramdisk_refused[1024];  /**< Obraz RAM disku, který karta odmítla připojit (unicard_ramdisk_refused_path()), "" = žádný. */
     struct {
         int      present;        /**< 1 = sestava má ROM Disk (romdisk.h, jen MZ-800), 0 = ostatní pole nevyplněná. */

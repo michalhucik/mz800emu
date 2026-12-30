@@ -336,6 +336,12 @@ mz_add_test(ramdisk-request
     LABELS   "emu;peripherals"
 )
 
+mz_add_test(rrd-core
+    TYPE     EMU
+    SOURCES  test_rrd_core.c
+    LABELS   "emu;peripherals"
+)
+
 # Matice přechodů menu MZ-1R18 a overlay karty (E23): po každém kroku
 # délka a SHA-256 zálohy uživatele i obrazu karty, geometrie a typ.
 mz_add_test(ramdisk-menu-matrix

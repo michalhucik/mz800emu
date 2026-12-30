@@ -42,6 +42,9 @@
 #endif
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
+#if MZARCH == 800
+#include "hw-generic/ramdisk/rrd.h"
+#endif
 #endif
 #if CFG_HWEXT_HAVE_ROMDISK
 #include "hw-generic/romdisk/romdisk.h"
@@ -160,6 +163,9 @@ static bool media_exit_copy_matches(const char *path, const st_HANDLER *h)
  */
 static uint32_t media_exit_changes(en_MEDIA_UNSAVED_KIND kind, int index)
 {
+#if MZARCH == 800
+    if (kind == MEDIA_UNSAVED_KIND_RRD && index == 0) return rrd_change_count();
+#endif
 #if CFG_HWEXT_HAVE_FDC
     if (kind == MEDIA_UNSAVED_KIND_FDD && index >= 0 && index < FDC_INSTANCE_COUNT * FDC_NUM_DRIVES) {
         const st_FDDrive *drv = &g_fdc[index / FDC_NUM_DRIVES].drive[index % FDC_NUM_DRIVES];
@@ -326,6 +332,21 @@ static void media_exit_scan(st_MEDIA_EXIT_REPORT *out, bool use_final)
     }
 #endif
 
+#if MZARCH == 800
+    if (rrd_has_unsaved()) {
+        st_HANDLER h = {0};
+        h.type = HANDLER_TYPE_MEMORY;
+        h.spec.memspec.ptr = g_rrd.image;
+        h.spec.memspec.size = RRD_IMAGE_SIZE;
+        if (use_final && media_exit_final_covers(MEDIA_UNSAVED_KIND_RRD, 0)) {
+            media_exit_add_discarded(out, MEDIA_UNSAVED_KIND_RRD, 0, rrd_path(), &h, rrd_rescue_path());
+        } else {
+            media_unsaved_note_clear();
+            if (rrd_flush()) out->saved++;
+            else media_exit_add(out, MEDIA_UNSAVED_KIND_RRD, 0, rrd_path(), &h, rrd_rescue_path(), NULL);
+        }
+    }
+#endif
     if (took_lock) device_state_unlock();
 }
 
@@ -535,6 +556,9 @@ bool media_exit_has_unsaved(void)
 #endif
 #if CFG_HWEXT_HAVE_QDISK
     if (!dirty && g_qdisk.handler_valid && qdisk_drive_has_unsaved_changes()) dirty = true;
+#endif
+#if MZARCH == 800
+    if (rrd_has_unsaved()) dirty = true;
 #endif
     if (took_lock) device_state_unlock();
     return dirty;
@@ -755,6 +779,12 @@ static void media_exit_saved_to_record(en_MEDIA_UNSAVED_KIND kind, int index, co
 static const char *media_exit_save_as_collision(const st_FDC_FILEID *target, const char *path,
                                                 en_MEDIA_UNSAVED_KIND kind, int index)
 {
+#if MZARCH == 800
+    if (media_exit_same_path(target, rrd_path()))
+        return "the file is the mounted RRD 1.1 image";
+    if (media_exit_same_path(target, rrd_rescue_path()))
+        return "the file is a recovery copy kept by the emulator; choose another file";
+#endif
 #if CFG_HWEXT_HAVE_FDC
     for (unsigned f = 0; f < FDC_INSTANCE_COUNT; f++) {
         for (unsigned n = 0; n < FDC_NUM_DRIVES; n++) {
@@ -994,6 +1024,15 @@ bool media_exit_save_as(en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generati
     if (took_lock) device_state_lock();
 
     const st_HANDLER *h = NULL;
+#if MZARCH == 800
+    st_HANDLER rrd_handler = {0};
+    if (kind == MEDIA_UNSAVED_KIND_RRD && index == 0 && g_rrd.image) {
+        rrd_handler.type = HANDLER_TYPE_MEMORY;
+        rrd_handler.spec.memspec.ptr = g_rrd.image;
+        rrd_handler.spec.memspec.size = RRD_IMAGE_SIZE;
+        h = &rrd_handler;
+    }
+#endif
 #if CFG_HWEXT_HAVE_FDC
     if (kind == MEDIA_UNSAVED_KIND_FDD && index >= 0 && index < FDC_INSTANCE_COUNT * FDC_NUM_DRIVES) {
         st_FDDrive *drv = &g_fdc[index / FDC_NUM_DRIVES].drive[index % FDC_NUM_DRIVES];
