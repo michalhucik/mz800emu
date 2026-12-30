@@ -439,7 +439,7 @@ static void SubmenuFDCInstance(st_FDC *fdc)
     };
 
     /* Sekce Hardware options - HD Patch + bus translation polarity. */
-    SubmenuFDCHardwareOptions(fdc);
+    if (!fdc->wd279x.wd1773) SubmenuFDCHardwareOptions(fdc);
 }
 #endif
 
@@ -450,12 +450,13 @@ void imgui_menu_fdcontroller(void)
 #if CFG_HWEXT_HAVE_FDC
         /* Připojení řadičů - nezávislé přepínače. Umožňují všechny
          * kombinace: nic / jen FDC0 / jen FDC1 / oba současně. */
-        bool fdc0_connected = (g_fdc[FDC0].connected == FDC_CONNECTED);
-        bool fdc1_connected = (g_fdc[FDC1].connected == FDC_CONNECTED);
+        const bool sfd800 = g_fdc[FDC0].wd279x.wd1773 && g_fdc[FDC0].connected;
+        bool fdc0_connected = g_fdc[FDC0].connected && !sfd800;
+        bool fdc1_connected = fdc_is_active(&g_fdc[FDC1]);
 
         /* Not Connected - vypne oba řadiče najednou. Zaškrtnuto, když je
          * oba odpojené (= výchozí stav bez floppy). */
-        if (ImGui::MenuItem(_L("Not Connected"), NULL, (!fdc0_connected && !fdc1_connected)))
+        if (ImGui::MenuItem(_L("Not Connected"), NULL, (!sfd800 && !fdc0_connected && !fdc1_connected)))
         {
             fdc_request_set_connected(FDC0, 0);
             fdc_request_set_connected(FDC1, 0);
@@ -467,23 +468,35 @@ void imgui_menu_fdcontroller(void)
 
         if (ImGui::MenuItem(_L("WD279x (standard)"), NULL, &fdc0_connected, true))
         {
-            fdc_request_set_connected(FDC0, fdc0_connected ? 1 : 0);
+            if (g_fdc[FDC0].wd279x.wd1773) fdc_request_set_sfd800(0);
+            else fdc_request_set_connected(FDC0, fdc0_connected ? 1 : 0);
         };
         if (ImGui::IsItemHovered())
             ui_tooltip_show(_("Default FDC on ports 0xD8 - 0xDF"));
 
-        if (ImGui::MenuItem(_L("WD279x (secondary)"), NULL, &fdc1_connected, true))
+        if (ImGui::MenuItem(_L("WD279x (secondary)"), NULL, &fdc1_connected, !sfd800))
         {
             fdc_request_set_connected(FDC1, fdc1_connected ? 1 : 0);
         };
         if (ImGui::IsItemHovered())
             ui_tooltip_show(_("Unicard alternate FDC ports 0x58 - 0x5F"));
 
+#if MZARCH == 800
+        if (ImGui::MenuItem(_L("SFD800 (WD1773)"), NULL, sfd800))
+        {
+            if (sfd800) fdc_request_set_connected(FDC0, 0);
+            else fdc_request_set_sfd800(1);
+        }
+#endif
         ImGui::Separator();
+
+        bool tolerate = fdc_get_tolerate_invalid_dsk() != 0;
+        if (ImGui::MenuItem(_L("Tolerate invalid DSK descriptors"), NULL, &tolerate))
+            fdc_request_set_tolerate_invalid_dsk(tolerate);
 
         /* Per-FDC konfigurace (Floppy Drives + Hardware options). Submenu
          * je aktivní jen pokud je daný řadič připojen. */
-        if (ImGui::BeginMenu(_L("FDC0 (standard)"), fdc0_connected))
+        if (ImGui::BeginMenu(sfd800 ? _L("SFD800 drives") : _L("FDC0 (standard)"), fdc0_connected || sfd800))
         {
             SubmenuFDCInstance(&g_fdc[FDC0]);
             ImGui::EndMenu();

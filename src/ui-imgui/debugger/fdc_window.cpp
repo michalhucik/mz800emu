@@ -96,6 +96,10 @@ struct st_FDC_VIEW_DRIVE
  */
 struct st_FDC_VIEW
 {
+    bool wd1773;
+    bool motor_running;
+    int selected_drive;
+    unsigned timed_stage;
     bool connected;                  /**< řadič je připojený na sběrnici */
     uint8_t reg_status;              /**< regSTATUS */
     uint8_t reg_command;             /**< regCOMMAND */
@@ -202,11 +206,15 @@ static void fdc_view_fill(st_FDC_VIEW *view)
     if (take_lock) device_state_lock();
     for (unsigned n = 0; n < FDC_INSTANCE_COUNT; n++)
     {
-        const st_FDC *fdc = &g_fdc[n];
-        const st_WD279X *c = &fdc->wd279x;
+        st_FDC *fdc = &g_fdc[n];
+        st_WD279X *c = &fdc->wd279x;
         st_FDC_VIEW *v = &view[n];
         v->connected = fdc->connected == FDC_CONNECTED;
-        v->reg_status = c->regSTATUS;
+        v->wd1773 = c->wd1773;
+        v->selected_drive = sfd800_drive(&c->sfd800);
+        v->motor_running = sfd800_motor(&c->sfd800);
+        v->timed_stage = c->timed_stage;
+        v->reg_status = c->wd1773 ? wd279x_mirror_status_get(c) : c->regSTATUS;
         v->reg_command = c->regCOMMAND;
         v->reg_track = c->regTRACK;
         v->reg_sector = c->regSECTOR;
@@ -227,7 +235,8 @@ static void fdc_view_fill(st_FDC_VIEW *view)
         v->positioned_sector = c->positioned_sector;
         v->intrq_active = c->intrq_active != 0;
         v->pending_busy_status = c->pending_busy_status != 0;
-        v->pending_drq = c->pending_drq != 0;
+        v->pending_drq = c->wd1773 ?
+            c->status_mode == WD279X_STATUS_MODE_TYPE_II_III && (c->regSTATUS & 2) : c->pending_drq != 0;
         v->direction_latch = (int)c->direction_latch;
         v->write_track_stage = c->write_track_stage;
         v->write_track_counter = c->write_track_counter;
@@ -284,6 +293,13 @@ static void render_fdc_registers(const st_FDC_VIEW *v, st_FDC_CHG *chg)
 {
     char motor_note[96];
     fdc_motor_note(v->motor, motor_note, sizeof(motor_note));
+    if (v->wd1773) {
+        snprintf(motor_note, sizeof(motor_note), _("Drive %d, motor %s"),
+                 v->selected_drive, v->motor_running ? _("on") : _("off"));
+        ui_chip_section("SFD800 (WD1773)");
+        ImGui::Text(_("Z80 bus D8–DB: %02X %02X %02X %02X"), v->reg_status ^ 0xff,
+                    v->reg_track ^ 0xff, v->reg_sector ^ 0xff, v->reg_data ^ 0xff);
+    }
 
     ui_chip_section(_("Registers"));
     if (!ui_reg_list_begin("fdc_regs")) return;
@@ -303,8 +319,10 @@ static void render_fdc_registers(const st_FDC_VIEW *v, st_FDC_CHG *chg)
     chip_tooltip(NULL, "SIDE");
     ui_reg_list_row(_("Density"), v->density, 8, NULL, &chg->reg[7]);
     chip_tooltip(NULL, "DENSITY");
-    ui_reg_list_row(_("HD Patch INT enable"), v->eint, 8, NULL, &chg->reg[8]);
-    chip_tooltip(_("HD Patch interrupt enable (port 0xDF)"), "EINT");
+    if (!v->wd1773) {
+        ui_reg_list_row(_("HD Patch INT enable"), v->eint, 8, NULL, &chg->reg[8]);
+        chip_tooltip(_("HD Patch interrupt enable (port 0xDF)"), "EINT");
+    }
     ui_reg_list_end();
 }
 
@@ -335,6 +353,7 @@ static void render_fdc_state(const st_FDC_VIEW *v, st_FDC_CHG *chg)
     char buf[64];
 
     ui_chip_section(_("Transfer"));
+    if (v->wd1773) ImGui::Text(_("Command phase: %u"), v->timed_stage);
     if (ui_kv_table_begin("fdc_xfer"))
     {
         kv_dec(_("Bytes remaining"), _("Bytes remaining in R/W transfer (0 = idle)"), "data_counter", v->data_counter, &chg->data_counter);

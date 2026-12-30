@@ -37,6 +37,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <stdbool.h>
 
 #include "libs/generic_driver/generic_driver.h"
 
@@ -268,6 +269,7 @@ extern "C" {
         uint8_t tracks;                         /**< Počet stop per strana (případně oříznuto na DSK_MAX_TOTAL_TRACKS/sides) */
         uint8_t sides;                          /**< Počet stran (1 nebo 2) */
         uint8_t header_tracks;                  /**< Raw hodnota `tracks` z DSK hlavičky, bez ořezu (audit H-11) */
+        uint16_t standard_track_size;            /**< Zero for Extended DSK. */
         uint8_t tsize [ DSK_MAX_TOTAL_TRACKS ]; /**< Velikost každé stopy (×256 B) */
     } st_DSK_SHORT_IMAGE_INFO;
 
@@ -280,6 +282,8 @@ extern "C" {
         uint8_t sectors;                            /**< Počet sektorů na stopě */
         uint8_t sinfo [ DSK_MAX_SECTORS ];          /**< Pole ID sektorů */
         uint8_t sector_sizes [ DSK_MAX_SECTORS ];   /**< Kódovaná velikost per-sektor (z hlavičky) */
+        uint16_t storage_lengths [ DSK_MAX_SECTORS ];
+        bool extended;
     } st_DSK_SHORT_TRACK_INFO;
 
 
@@ -310,6 +314,8 @@ extern "C" {
      * @return Offset v bajtech od začátku souboru.
      */
     extern uint32_t dsk_compute_track_offset ( uint8_t abstrack, const uint8_t *tsizes );
+    extern uint32_t dsk_image_track_offset(const st_DSK_SHORT_IMAGE_INFO *image, uint8_t track);
+    extern int dsk_validate_layout(st_HANDLER *h, bool tolerate, bool repair, char *message, size_t message_size);
 
     /**
      * @brief Vypočítá offset sektoru v rámci stopy.

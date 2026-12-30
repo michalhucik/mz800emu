@@ -10204,7 +10204,20 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->available        = 1;
             p->bus_xlate_invert = (uint8_t)( g_fdc[FDC0].bus_xlate == FDC_BUS_XLATE_INVERT ? 1 : 0 );
             p->hd_patch         = (uint8_t)( g_fdc[FDC0].hd_patch ? 1 : 0 );
-            p->reg_status       = g_fdc[FDC0].wd279x.regSTATUS;
+            st_WD279X *chip = &g_fdc[FDC0].wd279x;
+            p->wd1773 = chip->wd1773;
+            if (chip->wd1773) {
+                p->bus_xlate_invert = 1;
+                p->hd_patch = 0;
+                p->selected_drive = (int8_t)sfd800_drive(&chip->sfd800);
+                p->motor_running = sfd800_motor(&chip->sfd800);
+                p->timed_stage = chip->timed_stage;
+                p->drq = chip->status_mode == WD279X_STATUS_MODE_TYPE_II_III && (chip->regSTATUS & 2);
+                memcpy(p->head_track, chip->head_track, sizeof(p->head_track));
+                p->time_us = chip->time_us;
+                p->deadline_us = chip->deadline_us;
+            }
+            p->reg_status = chip->wd1773 ? wd279x_mirror_status_get(chip) : chip->regSTATUS;
             p->reg_command      = g_fdc[FDC0].wd279x.regCOMMAND;
             p->reg_track        = g_fdc[FDC0].wd279x.regTRACK;
             p->reg_sector       = g_fdc[FDC0].wd279x.regSECTOR;

@@ -98,6 +98,12 @@ mz_add_test(wd279x
     LABELS   "emu;peripherals"
 )
 
+mz_add_test(sfd800_board
+    TYPE     EMU
+    SOURCES  test_sfd800_board.c
+    LABELS   "emu;peripherals;fdc"
+)
+
 mz_add_test(gdg_mirror
     TYPE     EMU
     SOURCES  test_gdg_mirror.c

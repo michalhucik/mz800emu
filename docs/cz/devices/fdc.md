@@ -19,6 +19,7 @@ připojit:
 | Not Connected | FDC se chová jako neosazený - porty 0xD8-0xDF vrací sběrnicový |
 |               | "open bus" stav a UI mechanik je gray-out.                  |
 | WD279x        | Standardní emulovaný řadič. Default.                         |
+| SFD800        | [Kersten & Partners SFD800 (WD1773)](sfd800.md) pro MZ-800.    |
 
 ## Drive sloty (FDD0..FDD3)
 

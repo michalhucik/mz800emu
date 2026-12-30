@@ -158,6 +158,24 @@ static void mh_media(GChecksum *cs, bool content)
     for (int f = 0; f < FDC_INSTANCE_COUNT; f++)
     {
         mh_u32(cs, (uint32_t)g_fdc[f].connected);
+        const st_WD279X *chip = &g_fdc[f].wd279x;
+        if (chip->wd1773 && g_fdc[f].connected) {
+            const uint8_t state[] = {
+                chip->regSTATUS, chip->regCOMMAND, chip->regTRACK, chip->regSECTOR, chip->regDATA,
+                chip->sfd800.drive_latch, chip->sfd800.side, chip->sfd800.single_density,
+                chip->intrq_active, chip->force_mask, chip->timed_stage, chip->steps_remaining,
+                (uint8_t)chip->direction_latch, (uint8_t)chip->status_mode, chip->last_ready
+            };
+            mh_str(cs, "SFD800");
+            mh_content(cs, state, sizeof(state));
+            mh_content(cs, chip->head_track, sizeof(chip->head_track));
+            mh_u32(cs, chip->time_us);
+            if (chip->timed_stage) {
+                mh_u32(cs, chip->deadline_us);
+                mh_u32(cs, chip->buffer_pos);
+                mh_u32(cs, chip->data_counter);
+            }
+        }
         for (int n = 0; n < FDC_NUM_DRIVES; n++)
         {
             const st_FDDrive *d = &g_fdc[f].drive[n];

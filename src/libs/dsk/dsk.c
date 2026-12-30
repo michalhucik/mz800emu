@@ -116,15 +116,97 @@ uint32_t dsk_compute_track_offset ( uint8_t abstrack, const uint8_t *tsizes ) {
 /**
  * @brief Velikost jednoho sektoru stopy v bajtech.
  *
- * Nula v Sector Info znamená velikost z hlavičky stopy (kód 0 proto neodliší 128 B sektor na stopě s jinou velikostí).
+ * Extended DSK stores payload lengths separately from the on-disk ID size.
+ * The first copy of a sector is available up to its nominal size.
  *
  * @param tinfo Informace o stopě (ne NULL).
  * @param i     Pořadí sektoru na stopě (< tinfo->sectors).
  * @return Velikost v bajtech, nejvýš DSK_MAX_SECTOR_SIZE.
  */
 static uint16_t dsk_sector_size_at ( const st_DSK_SHORT_TRACK_INFO *tinfo, int i ) {
-    const uint8_t code = ( tinfo->sector_sizes[i] != 0 ) ? tinfo->sector_sizes[i] : tinfo->ssize;
-    return dsk_decode_sector_size ( (en_DSK_SECTOR_SIZE) code );
+    const uint16_t nominal = dsk_decode_sector_size(tinfo->extended ? tinfo->sector_sizes[i] : tinfo->ssize);
+    const uint16_t stored = tinfo->storage_lengths[i];
+    return tinfo->extended && stored < nominal ? stored : nominal;
+}
+
+uint32_t dsk_image_track_offset(const st_DSK_SHORT_IMAGE_INFO *image, uint8_t track)
+{
+    if (image->standard_track_size) return 256u + track * (uint32_t)image->standard_track_size;
+    return dsk_compute_track_offset(track, image->tsize);
+}
+
+static int dsk_bad_layout(char *message, size_t length, const char *reason,
+                          unsigned cylinder, unsigned side, int sector)
+{
+    snprintf(message, length, "C=%u H=%u R=%d: %s", cylinder, side, sector, reason);
+    return -1;
+}
+
+int dsk_validate_layout(st_HANDLER *h, bool tolerate, bool repair, char *message, size_t length)
+{
+    uint8_t disk[256], track[256];
+    uint32_t file_size;
+    if (length) message[0] = 0;
+    if (generic_driver_get_size(h, &file_size) != EXIT_SUCCESS ||
+        dsk_read_on_offset(h, 0, disk, sizeof(disk)) != EXIT_SUCCESS)
+        return dsk_bad_layout(message, length, "truncated disk header", 0, 0, -1);
+    const bool extended = !memcmp(disk, "EXTENDED CPC DSK", 16);
+    const unsigned sides = disk[0x31], count = disk[0x30] * sides;
+    const unsigned standard_size = disk[0x32] | (disk[0x33] << 8);
+    if ((!extended && memcmp(disk, "MV - CPCEMU Disk-File", 21)) || !count ||
+        sides > 2 || count > DSK_MAX_TOTAL_TRACKS || (!extended && standard_size < 256))
+        return dsk_bad_layout(message, length, "invalid disk header or geometry", 0, 0, -1);
+
+    uint32_t offset = 256;
+    int recovered = 0;
+    for (unsigned slot = 0; slot < count; ++slot) {
+        const unsigned size = extended ? disk[0x34 + slot] * 256u : standard_size;
+        if (!size) continue;
+        const unsigned cylinder = slot / sides, side = slot % sides;
+        if (offset > file_size || size > file_size - offset ||
+            dsk_read_on_offset(h, offset, track, sizeof(track)) != EXIT_SUCCESS ||
+            memcmp(track, "Track-Info", 10) || track[0x15] > DSK_MAX_SECTORS)
+            return dsk_bad_layout(message, length, "invalid or truncated track block", cylinder, side, -1);
+        unsigned used = 0, inferred = 0;
+        int first_zero = -1;
+        for (unsigned i = 0; i < track[0x15]; ++i) {
+            const uint8_t *id = track + 0x18 + i * 8;
+            const unsigned code = extended ? id[3] : track[0x14];
+            if (code > 7)
+                return dsk_bad_layout(message, length, "invalid sector size code", cylinder, side, id[2]);
+            const unsigned nominal = 128u << code;
+            const unsigned stored = extended ? id[6] | (id[7] << 8) : nominal;
+            used += stored;
+            if (used > size - 256)
+                return dsk_bad_layout(message, length, "sector data exceeds track block", cylinder, side, id[2]);
+            if (!stored && !(id[5] & 1)) {
+                if (first_zero < 0) first_zero = id[2];
+                inferred += nominal;
+            }
+        }
+        const unsigned available = size - 256 - used;
+        if (extended && inferred && available >= 128) {
+            if (!tolerate || inferred != available)
+                return dsk_bad_layout(message, length, "zero sector length with ambiguous or undeclared data",
+                                      cylinder, side, first_zero);
+            if (!recovered)
+                snprintf(message, length, "C=%u H=%u R=%d: recovered zero sector length", cylinder, side, first_zero);
+            ++recovered;
+            if (repair) {
+                if (h->type != HANDLER_TYPE_MEMORY) return -1;
+                for (unsigned i = 0; i < track[0x15]; ++i) {
+                    uint8_t *id = track + 0x18 + i * 8;
+                    if (id[6] || id[7] || (id[5] & 1)) continue;
+                    const unsigned nominal = 128u << id[3];
+                    uint8_t *length_bytes = h->spec.memspec.ptr + offset + 0x18 + i * 8 + 6;
+                    length_bytes[0] = nominal & 255;
+                    length_bytes[1] = nominal >> 8;
+                }
+            }
+        }
+        offset += size;
+    }
+    return recovered;
 }
 
 
@@ -144,7 +226,7 @@ int32_t dsk_compute_sector_offset ( uint8_t sector, const st_DSK_SHORT_TRACK_INF
         if ( tinfo->sinfo[i] == sector ) {
             return offset;
         }
-        offset += dsk_sector_size_at ( tinfo, i );
+        offset += tinfo->extended ? tinfo->storage_lengths[i] : dsk_sector_size_at(tinfo, i);
     }
     return -1;
 }
@@ -200,6 +282,16 @@ int dsk_read_short_image_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_im
 
     uint8_t total_tracks = (uint8_t) total_tracks_u16;
 
+    uint8_t magic;
+    uint8_t standard_size[2];
+    if (dsk_read_on_offset(h, 0, &magic, 1) != EXIT_SUCCESS ||
+        dsk_read_on_offset(h, 0x32, standard_size, 2) != EXIT_SUCCESS) return EXIT_FAILURE;
+    short_image_info->standard_track_size = magic == 'M' ?
+        (uint16_t)(standard_size[0] | (standard_size[1] << 8)) : 0;
+    if (short_image_info->standard_track_size) {
+        memset(short_image_info->tsize, short_image_info->standard_track_size / 256, total_tracks);
+        return EXIT_SUCCESS;
+    }
     offset += 4;
 
     if ( EXIT_SUCCESS != dsk_check_read_range ( h, offset, total_tracks ) ) return EXIT_FAILURE;
@@ -245,6 +337,9 @@ int dsk_read_short_track_info_on_offset ( st_HANDLER *h, uint32_t track_offset, 
     short_track_info->side = buffer[1];
     short_track_info->ssize = buffer[4];
     short_track_info->sectors = buffer[5];
+    uint8_t magic;
+    if (dsk_read_on_offset(h, 0, &magic, 1) != EXIT_SUCCESS) return EXIT_FAILURE;
+    short_track_info->extended = magic == 'E';
 
     /* Ochrana proti malformovanému DSK: `sectors` je uint8_t (0..255), ale
      * `short_track_info->sinfo[]` a `sector_sizes[]` mají jen DSK_MAX_SECTORS
@@ -269,6 +364,7 @@ int dsk_read_short_track_info_on_offset ( st_HANDLER *h, uint32_t track_offset, 
         offset += sizeof ( st_DSK_SECTOR_INFO );
         short_track_info->sinfo[i] = sinfo_buf->sector;
         short_track_info->sector_sizes[i] = sinfo_buf->ssize;
+        short_track_info->storage_lengths[i] = dsk_sector_info_get_data_length(sinfo_buf);
     }
 
     return EXIT_SUCCESS;
@@ -307,7 +403,8 @@ int dsk_read_short_track_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_im
             return EXIT_FAILURE;
         }
 
-        track_offset = dsk_compute_track_offset ( abstrack, iinfo->tsize );
+        if (!iinfo->tsize[abstrack]) return EXIT_FAILURE;
+        track_offset = dsk_image_track_offset(iinfo, abstrack);
     }
 
     if ( EXIT_SUCCESS != dsk_read_short_track_info_on_offset ( h, track_offset, short_track_info ) ) return EXIT_FAILURE;
@@ -356,7 +453,7 @@ int dsk_read_short_sector_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_i
         return EXIT_FAILURE;
     }
 
-    uint32_t track_offset = dsk_compute_track_offset ( abstrack, iinfo->tsize );
+    uint32_t track_offset = dsk_image_track_offset(iinfo, abstrack);
 
     st_DSK_SHORT_TRACK_INFO local_short_track_info;
     st_DSK_SHORT_TRACK_INFO *tinfo = short_track_info;
@@ -377,6 +474,10 @@ int dsk_read_short_sector_info ( st_HANDLER *h, st_DSK_SHORT_IMAGE_INFO *short_i
     int i = 0;
     while ( tinfo->sinfo[i] != sector ) i++; /* sektor na stopě je, našel ho dsk_compute_sector_offset() */
     *ssize_bytes = dsk_sector_size_at ( tinfo, i );
+    if (!*ssize_bytes) {
+        h->err = (en_HANDLER_ERROR) DSK_ERROR_SECTOR_NOT_FOUND;
+        return EXIT_FAILURE;
+    }
 
     return EXIT_SUCCESS;
 }
@@ -528,7 +629,7 @@ int dsk_get_geometry ( st_HANDLER *h, st_DSK_GEOMETRY *geom ) {
 
     uint8_t i;
     for ( i = 0; i < geom->total_tracks; i++ ) {
-        uint16_t track_size = dsk_decode_track_size ( iinfo.tsize[i] );
+        uint16_t track_size = iinfo.standard_track_size ? iinfo.standard_track_size : dsk_decode_track_size(iinfo.tsize[i]);
         geom->image_size += track_size;
         if ( track_size > sizeof ( st_DSK_TRACK_INFO ) ) {
             geom->total_data_bytes += track_size - sizeof ( st_DSK_TRACK_INFO );

@@ -319,10 +319,44 @@ uint32_t fdc_request_set_bus_xlate(unsigned fdc_index, en_FDC_BUS_XLATE xlate)
 }
 
 
+static int fdc_request_exec_set_sfd800(const st_DEVICE_REQ_ARGS *a)
+{
+    if (fdc_set_sfd800(a->i[0])) return 0;
+    device_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
+    return -1;
+}
+
+uint32_t fdc_request_set_sfd800(int enabled)
+{
+    st_DEVICE_REQ_ARGS a = {0};
+    a.i[0] = enabled;
+    return device_request_submit("fdc_set_sfd800", fdc_request_exec_set_sfd800, &a);
+}
+
+static int fdc_request_exec_set_tolerate_invalid_dsk(const st_DEVICE_REQ_ARGS *a)
+{
+    fdc_set_tolerate_invalid_dsk(a->i[0]);
+    return 0;
+}
+
+uint32_t fdc_request_set_tolerate_invalid_dsk(int enabled)
+{
+    st_DEVICE_REQ_ARGS a = {0};
+    a.i[0] = enabled;
+    return device_request_submit("fdc_set_tolerate_invalid_dsk", fdc_request_exec_set_tolerate_invalid_dsk, &a);
+}
+
 /** @brief Zásah: připojení řadiče (i[0] řadič, i[2] hodnota). */
 static int fdc_request_exec_set_connected(const st_DEVICE_REQ_ARGS *a)
 {
-    g_fdc[a->i[0]].connected = a->i[2] ? FDC_CONNECTED : FDC_DISCONNECTED;
+    st_FDC *fdc = &g_fdc[a->i[0]];
+    if (!a->i[2] && fdc->connected && fdc->wd279x.wd1773) {
+        for (unsigned i = 0; i < FDC_NUM_DRIVES; ++i)
+            if (!fdc_drive_save_before_release(fdc, i))
+                return fdc_request_refuse_unsaved(fdc, i, MEDIA_UNSAVED_ACTION_EJECT);
+        wd279x_reset(&fdc->wd279x);
+    }
+    fdc->connected = a->i[2] ? FDC_CONNECTED : FDC_DISCONNECTED;
     return 0;
 }
 

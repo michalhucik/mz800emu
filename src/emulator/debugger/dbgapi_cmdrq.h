@@ -5280,7 +5280,14 @@ typedef struct st_DBGAPI_PERIPH_WD1793_PARAM
     uint8_t  available;          /**< OUT: 1 = FDC compiled + connected, 0 = ne. */
     uint8_t  bus_xlate_invert;   /**< OUT: 1 = BUS xlate INVERT (Sharp default), 0 = PASSTHROUGH. */
     uint8_t  hd_patch;           /**< OUT: 1 = HD Patch obvod aktivní (port 0xDFh EINT). */
-    uint8_t  _pad0;
+    uint8_t  wd1773;
+    int8_t   selected_drive;
+    uint8_t  timed_stage;
+    uint8_t  motor_running;
+    uint8_t  drq;
+    uint8_t  head_track[4];
+    uint32_t time_us;
+    uint32_t deadline_us;
     /* Chip registry (true-bus hodnoty po inverzi). */
     uint8_t  reg_status;         /**< OUT: regSTATUS. */
     uint8_t  reg_command;        /**< OUT: regCOMMAND. */

@@ -207,6 +207,22 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
      * účely; jsou ovládané CLI/cfgfile, nemusí se při restore aplikovat. */
     snapshot_xml_write_int(w, "hd_patch", fdc->hd_patch);
     snapshot_xml_write_int(w, "bus_xlate", (int)fdc->bus_xlate);
+    if (fdc->wd279x.wd1773) {
+        const st_WD279X *chip = &fdc->wd279x;
+        snapshot_xml_write_uint(w, "wd1773", 1);
+        snapshot_xml_write_uint(w, "sfd_stage", chip->timed_stage);
+        snapshot_xml_write_uint(w, "sfd_force", chip->force_mask);
+        snapshot_xml_write_uint(w, "sfd_ready", chip->last_ready);
+        snapshot_xml_write_uint(w, "sfd_steps_remaining", chip->steps_remaining);
+        snapshot_xml_write_uint(w, "sfd_time", chip->time_us);
+        snapshot_xml_write_uint(w, "sfd_deadline", chip->deadline_us);
+        snapshot_xml_write_uint(w, "sfd_format_limit", chip->format_limit);
+        for (unsigned i = 0; i < 4; ++i) {
+            char key[24];
+            snprintf(key, sizeof(key), "sfd_head_%u", i);
+            snapshot_xml_write_uint(w, key, chip->head_track[i]);
+        }
+    }
 
     /* Registry chipu (true-bus hodnoty). */
     snapshot_xml_open_element(w, "wd279x");
@@ -302,6 +318,11 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
                                     &fdc->wd279x.buffer[WD279X_BUFFER_BASE_SIZE],
                                     WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
     }
+    if (res == SNAPSHOT_OK && fdc->wd279x.wd1773 && (fdc->wd279x.regCOMMAND & 0xe0) == 0xe0 &&
+        fdc->wd279x.timed_stage) {
+        res = snapshot_io_write_bin(ctx->io, "devices/sfd800-track.bin", fdc->wd279x.format_data,
+                                    sizeof(fdc->wd279x.format_data));
+    }
 
     return res;
 }
@@ -334,6 +355,29 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
     unsigned ini_connected = fdc->connected;
     snapshot_xml_read_uint(r, "connected", &fdc->connected);
     snapshot_config_pin_ini_value(fdc_cfg_section_name(fdc), "connected", ini_connected);
+    st_WD279X *sfd = &fdc->wd279x;
+    unsigned profile = 0;
+    snapshot_xml_read_uint(r, "wd1773", &profile);
+    sfd->wd1773 = MZARCH == 800 && fdc->index == FDC0 && profile == 1;
+    sfd->timed_stage = sfd->force_mask = sfd->last_ready = sfd->steps_remaining = 0;
+    sfd->time_us = sfd->deadline_us = sfd->format_limit = 0;
+    memset(sfd->head_track, 0, sizeof(sfd->head_track));
+    if (sfd->wd1773) {
+        unsigned value = 0;
+        if (snapshot_xml_read_uint(r, "sfd_stage", &value) && value <= WD1773_SECTOR_CRC)
+            sfd->timed_stage = (uint8_t)value;
+        if (snapshot_xml_read_uint(r, "sfd_force", &value)) sfd->force_mask = value & 15u;
+        if (snapshot_xml_read_uint(r, "sfd_ready", &value)) sfd->last_ready = value != 0;
+        if (snapshot_xml_read_uint(r, "sfd_steps_remaining", &value)) sfd->steps_remaining = (uint8_t)value;
+        snapshot_xml_read_uint(r, "sfd_time", &sfd->time_us);
+        snapshot_xml_read_uint(r, "sfd_deadline", &sfd->deadline_us);
+        snapshot_xml_read_uint(r, "sfd_format_limit", &sfd->format_limit);
+        for (unsigned i = 0; i < 4; ++i) {
+            char key[24];
+            snprintf(key, sizeof(key), "sfd_head_%u", i);
+            if (snapshot_xml_read_uint(r, key, &value)) sfd->head_track[i] = (uint8_t)value;
+        }
+    }
 
     /* hd_patch / bus_xlate jsou informativní - aktivní hodnoty jsou
      * z cfgfile/CLI, ne ze snapshotu. */
@@ -353,6 +397,12 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         if (snapshot_xml_read_hex8(r, "SIDE", &hval8)) fdc->wd279x.SIDE = hval8;
         if (snapshot_xml_read_hex8(r, "DENSITY", &hval8)) fdc->wd279x.DENSITY = hval8;
         if (snapshot_xml_read_hex8(r, "EINT", &hval8)) fdc->wd279x.EINT = hval8;
+        if (sfd->wd1773) {
+            sfd->sfd800.drive_latch = sfd->MOTOR & 0x87u;
+            sfd->sfd800.side = sfd->SIDE &= 1u;
+            sfd->sfd800.single_density = sfd->DENSITY &= 1u;
+            sfd->EINT = 0;
+        }
 
         if (snapshot_xml_read_hex16(r, "buffer_pos", &hval16)) fdc->wd279x.buffer_pos = hval16;
         if (snapshot_xml_read_hex16(r, "data_counter", &hval16)) fdc->wd279x.data_counter = hval16;
@@ -369,8 +419,13 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         {
             st_WD279X *chip = &fdc->wd279x;
             const uint8_t cmd = chip->regCOMMAND & 0xF0;
-            if (cmd == 0xF0) {
-                if (chip->buffer_pos > WD279X_BUFFER_BASE_SIZE) chip->buffer_pos = WD279X_BUFFER_BASE_SIZE;
+            if (chip->wd1773 && (cmd == 0xE0 || cmd == 0xF0)) {
+                if (chip->buffer_pos > sizeof(chip->format_data) ||
+                    chip->data_counter > sizeof(chip->format_data) - chip->buffer_pos)
+                    return SNAPSHOT_ERR_CORRUPTED;
+            } else if (cmd == 0xF0) {
+                const unsigned max_pos = chip->wd1773 ? sizeof(chip->format_data) : WD279X_BUFFER_BASE_SIZE;
+                if (chip->buffer_pos > max_pos) chip->buffer_pos = chip->wd1773 ? 0 : (uint16_t)max_pos;
                 if (chip->data_counter > WD279X_BUFFER_SIZE) chip->data_counter = WD279X_BUFFER_SIZE;
             } else if (cmd != 0xE0 && chip->data_counter > 0
                        && (chip->buffer_pos > WD279X_BUFFER_SIZE
@@ -481,6 +536,12 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         if (res != SNAPSHOT_OK) {
             SNAP_WARN("fdc", "Cannot load FDC buffer extension (size mismatch or I/O error)");
         }
+    }
+
+    if (sfd->wd1773 && sfd->timed_stage && (sfd->regCOMMAND & 0xe0) == 0xe0) {
+        en_SNAPSHOT_RESULT res = snapshot_io_read_bin_into(ctx->io, "devices/sfd800-track.bin",
+                                                           sfd->format_data, sizeof(sfd->format_data));
+        if (res != SNAPSHOT_OK) return res;
     }
 
     return SNAPSHOT_OK;

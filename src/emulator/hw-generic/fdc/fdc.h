@@ -362,6 +362,11 @@ extern "C"
      * @return 0 = OK
      */
     extern int fdc_read_byte(st_FDC *fdc, int i_addroffset, uint8_t *io_data);
+    extern int fdc_is_active(const st_FDC *fdc);
+    extern int fdc_set_sfd800(int enabled);
+    extern int fdc_get_tolerate_invalid_dsk(void);
+    extern void fdc_set_tolerate_invalid_dsk(int enabled);
+    extern void fdc_advance_sfd800(void);
 
     /**
      * @brief Zapíše byte do FDC registru (port handler).

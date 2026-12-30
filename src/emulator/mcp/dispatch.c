@@ -16686,6 +16686,25 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_wd1793(
     json_object_set_int_member(resp, "buffer_pos",          (gint64)param.buffer_pos);
     json_object_set_int_member(resp, "data_counter",        (gint64)param.data_counter);
     json_object_set_int_member(resp, "current_sector_size", (gint64)param.current_sector_size);
+    json_object_set_string_member(resp, "controller", param.wd1773 ? "sfd800" : "wd279x");
+    if (param.wd1773) {
+        JsonObject *bus = json_object_new();
+        json_object_set_int_member(bus, "status", param.reg_status ^ 0xff);
+        json_object_set_int_member(bus, "command", param.reg_command ^ 0xff);
+        json_object_set_int_member(bus, "track", param.reg_track ^ 0xff);
+        json_object_set_int_member(bus, "sector", param.reg_sector ^ 0xff);
+        json_object_set_int_member(bus, "data", param.reg_data ^ 0xff);
+        json_object_set_object_member(resp, "z80_bus", bus);
+        json_object_set_int_member(resp, "selected_drive", param.selected_drive);
+        json_object_set_boolean_member(resp, "motor_running", param.motor_running);
+        json_object_set_boolean_member(resp, "drq", param.drq);
+        json_object_set_int_member(resp, "timed_stage", param.timed_stage);
+        json_object_set_int_member(resp, "time_us", param.time_us);
+        json_object_set_int_member(resp, "deadline_us", param.deadline_us);
+        JsonArray *heads = json_array_new();
+        for (unsigned i = 0; i < 4; ++i) json_array_add_int_element(heads, param.head_track[i]);
+        json_object_set_array_member(resp, "head_tracks", heads);
+    }
     JsonArray *drv_arr = json_array_new();
     for (int d = 0; d < 4; d++) {
         const st_DBGAPI_PERIPH_FDC_DRIVE *src = &param.drives[d];

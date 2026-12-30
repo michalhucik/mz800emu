@@ -1698,7 +1698,8 @@ int dsk_tools_read_track_header_info ( st_HANDLER *h, uint8_t abstrack, st_DSK_T
 
     if ( abstrack >= ( iinfo.tracks * iinfo.sides ) ) return EXIT_FAILURE;
 
-    uint32_t offset = dsk_compute_track_offset ( abstrack, iinfo.tsize );
+    if (!iinfo.tsize[abstrack]) return EXIT_FAILURE;
+    uint32_t offset = dsk_image_track_offset(&iinfo, abstrack);
 
     /* Načtení celého track headeru */
     st_DSK_TRACK_INFO trkhdr;

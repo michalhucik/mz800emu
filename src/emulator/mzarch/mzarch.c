@@ -285,6 +285,9 @@ static inline void mz800_main_event_callback_screen_done(void)
 #if MZARCH == 800
     rrd_tick();
 #endif
+#if MZARCH == 800 && CFG_HWEXT_HAVE_FDC
+    fdc_advance_sfd800();
+#endif
 #endif
     /* Karta Unicard: odpočty modulu firmwaru ve snímcích (výměna obrazu
      * Quick Disku karty po vypnutí motoru, E9d); bez karty dvě porovnání. */
@@ -677,6 +680,11 @@ static inline void mzarch_main_queue_next_event(void)
 
 static inline void mzarch_main_process_events(void)
 {
+#if MZARCH == 800
+    const st_WD279X *chip = &g_fdc[FDC0].wd279x;
+    if (chip->wd1773 && (chip->timed_stage || chip->force_mask))
+        fdc_advance_sfd800();
+#endif
     while (g_gdg.total_elapsed.ticks >= g_mzarch_main.event.ticks)
     {
 

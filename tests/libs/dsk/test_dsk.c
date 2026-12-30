@@ -928,6 +928,9 @@ void test_sector_own_size ( void ) {
     const uint32_t track = 0x100 + 0x900; /* stopa 1: hlavička 256 B a 4 x 512 B */
     const uint8_t code = DSK_SECTOR_SIZE_256;
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_write_on_offset ( h, track + 0x18 + 1 * 8 + 3, &code, 1 ) );
+    const uint8_t stored_length[] = {0, 1};
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, dsk_write_on_offset(h, track + 0x18 + 1 * 8 + 6,
+                                                           stored_length, sizeof(stored_length)));
 
     uint32_t offset = 0;
     uint16_t ssize = 0;

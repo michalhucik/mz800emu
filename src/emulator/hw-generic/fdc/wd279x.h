@@ -37,6 +37,7 @@ extern "C"
 #endif
 
 #include <stdint.h>
+#include "sfd800.h"
 
     /* Forward deklarace - st_FDDrive je definovaná v fdc.h. */
     struct st_FDDrive;
@@ -45,6 +46,11 @@ extern "C"
      * @brief Velikost interního I/O bufferu chipu: největší sektor (1024 B, N = 3).
      */
 #define WD279X_BUFFER_SIZE 0x400
+
+enum wd1773_stage {
+    WD1773_IDLE, WD1773_STEP, WD1773_SEARCH, WD1773_STREAM,
+    WD1773_RNF, WD1773_FORMAT, WD1773_SECTOR_CRC
+};
 
     /**
      * @brief Základní část bufferu (sektory do 512 B).
@@ -209,6 +215,13 @@ extern "C"
          * obnovuje se při init. */
         const int *hd_patch_ref; /**< &st_FDC.hd_patch vlastnící instance, nebo NULL. */
 
+        bool wd1773;
+        st_SFD800 sfd800;
+        uint8_t head_track[4], steps_remaining, timed_stage, force_mask, last_ready;
+        uint32_t time_us, deadline_us;
+        uint32_t format_limit;
+        uint8_t format_data[6250];
+
         /* TODO (fáze C): timing counters (step rate, spin-up, settling). */
         /* TODO (fáze C): live INDEX pulse timer (oscilace S1). */
     } st_WD279X;
@@ -259,6 +272,11 @@ extern "C"
      * @param chip ukazatel na strukturu chipu (musí být platný).
      */
     extern void wd279x_init(st_WD279X *chip);
+    extern void wd1773_advance(st_WD279X *chip, uint32_t now);
+    extern uint8_t wd1773_read(st_WD279X *chip, unsigned port);
+    extern void wd1773_write(st_WD279X *chip, unsigned port, uint8_t value);
+    extern void wd1773_board_write(st_WD279X *chip, unsigned select, uint8_t value);
+    extern void wd1773_media_removed(st_WD279X *chip, unsigned drive);
 
     /**
      * @brief Reset chipu (HW reset emulovaného systému).

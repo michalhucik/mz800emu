@@ -26,6 +26,10 @@ extern "C"
 #include <stdint.h>
 #include "wd279x.h"
 
+bool wd1773_save_track(st_WD279X *chip, uint8_t physical_track);
+unsigned wd1773_read_track(st_WD279X *chip, uint8_t physical_track);
+uint16_t wd1773_field_crc(bool fm, uint8_t mark, const uint8_t *data, unsigned length);
+
     /* ====================================================================
      * Port-offset registrů (= port adresa & 0x07)
      * ==================================================================== */

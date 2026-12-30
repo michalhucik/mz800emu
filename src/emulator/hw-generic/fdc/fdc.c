@@ -82,6 +82,10 @@
 #include "recent_media/recent_media.h"
 #include "media_unsaved.h"
 #include "i18n.h"
+#if MZARCH == 800
+#include "mzarch/mz800/gdg/mz800_gdg.h"
+#include "mzarch/mz800/gdg/mz800_gdgclk.h"
+#endif
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/trace/hwlog.h"
@@ -340,6 +344,8 @@ void fdc_cfg_set_dskpath(st_FDC *fdc, unsigned drive_id, const char *value)
  * @param fdc instance FDC řadiče (určuje sekci i prefix klíčů).
  * @return ukazatel na modul (nikdy NULL - chyba alokace = abort).
  */
+static int tolerate_invalid_dsk;
+
 static CFGMOD *fdc_register_cfgmodule(st_FDC *fdc, unsigned connected_default)
 {
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)fdc_cfg_section_name(fdc));
@@ -359,9 +365,19 @@ static CFGMOD *fdc_register_cfgmodule(st_FDC *fdc, unsigned connected_default)
     elm = cfgmodule_register_new_element(cmod, "hd_patch", CFGENTYPE_BOOL, 1);
     cfgelement_set_handlers(elm, (void *)&fdc->hd_patch, (void *)&fdc->hd_patch);
 
+    if (fdc->index == FDC0) {
+        elm = cfgmodule_register_new_element(cmod, "tolerate_invalid_dsk_descriptors", CFGENTYPE_BOOL, 0);
+        cfgelement_set_handlers(elm, &tolerate_invalid_dsk, &tolerate_invalid_dsk);
+    }
+
     /* bus_xlate - TEXT, default "invert". */
     elm = cfgmodule_register_new_element(cmod, "bus_xlate", CFGENTYPE_TEXT, "invert");
     (void)elm;
+#if MZARCH == 800
+    if (fdc->index == FDC0)
+        cfgmodule_register_new_element(cmod, "controller", CFGENTYPE_KEYWORD, 0,
+                                       0, "WD279x", 1, "SFD800", -1);
+#endif
 
     /* <prefix>_fddX_dskpath - TEXT, default "". Bez handlerů / propagate_cb -
      * implementace si je čte manuálně po cfgmodule_parse(). */
@@ -477,6 +493,14 @@ static void fdc_init_instance(st_FDC *fdc, unsigned default_connected)
     memset(&fdc->drive[0], 0, sizeof(fdc->drive));
 
     wd279x_init(&fdc->wd279x);
+#if MZARCH == 800
+    if (fdc->index == FDC0) {
+        const char *controller = sdlapp_option_value("--fdc-controller");
+        fdc->wd279x.wd1773 = controller ? !strcmp(controller, "sfd800") :
+            cfgmodule_get_element_keyword_value_by_name(cmod, "controller") == 1;
+        if (fdc->wd279x.wd1773) wd279x_reset(&fdc->wd279x);
+    }
+#endif
 
     /* Drives: vše umounted. memset výše už struct vynuloval; tyto
      * explicit zápisy slouží jako čitelná dokumentace invariantů. */
@@ -617,11 +641,56 @@ static inline int fdc_offset_is_chip_port(int offset)
     return (offset >= 0 && offset <= 3) ? 1 : 0;
 }
 
+int fdc_is_active(const st_FDC *fdc)
+{
+    return fdc->connected && (fdc->index == FDC0 || !g_fdc[FDC0].connected || !g_fdc[FDC0].wd279x.wd1773);
+}
+
+void fdc_advance_sfd800(void)
+{
+#if MZARCH == 800
+    if (g_fdc[FDC0].connected && g_fdc[FDC0].wd279x.wd1773) {
+        const uint64_t ticks = gdg_get_total_ticks();
+        const uint64_t us = (ticks / GDGCLK_REAL_BASE) * 1000000u +
+                            (ticks % GDGCLK_REAL_BASE) * 1000000u / GDGCLK_REAL_BASE;
+        wd1773_advance(&g_fdc[FDC0].wd279x, (uint32_t)us);
+    }
+#endif
+}
+
+int fdc_set_sfd800(int enabled)
+{
+#if MZARCH == 800
+    st_FDC *primary = &g_fdc[FDC0];
+    if (primary->wd279x.wd1773 != (enabled != 0)) {
+        for (unsigned f = 0; f < FDC_INSTANCE_COUNT; ++f)
+            for (unsigned i = 0; i < FDC_NUM_DRIVES; ++i)
+                if (g_fdc[f].drive[i].handler_valid && !fdc_drive_save_before_release(&g_fdc[f], i)) return 0;
+        primary->wd279x.wd1773 = enabled != 0;
+        wd279x_reset(&primary->wd279x);
+        CFGMOD *module = cfgroot_get_module_by_name(g_cfgmain, "FDC");
+        cfgelement_set_keyword_value(cfgmodule_get_element_by_name(module, "controller"), enabled ? 1 : 0);
+    }
+    primary->connected = FDC_CONNECTED;
+    return 1;
+#else
+    (void)enabled;
+    return 0;
+#endif
+}
+
 int fdc_read_byte(st_FDC *fdc, int i_addroffset, uint8_t *io_data)
 {
     if (!fdc || !io_data)
         return 0;
 
+    if (fdc->wd279x.wd1773) {
+        const unsigned signals = sfd800_decode((uint16_t)i_addroffset, false, false, true, false);
+        if (!(signals & SFD800_FDC)) return 0;
+        fdc_advance_sfd800();
+        *io_data = sfd800_data_bus(wd1773_read(&fdc->wd279x, (unsigned)i_addroffset));
+        return 0;
+    }
     uint8_t chip_value = 0xFF;
     int rc = wd279x_read_byte(&fdc->wd279x, i_addroffset, &chip_value);
 
@@ -666,6 +735,15 @@ int fdc_write_byte(st_FDC *fdc, int i_addroffset, uint8_t *io_data)
     }
 #endif
 
+    if (fdc->wd279x.wd1773) {
+        const unsigned signals = sfd800_decode((uint16_t)i_addroffset, false, true, false, false);
+        fdc_advance_sfd800();
+        if (signals & SFD800_FDC)
+            wd1773_write(&fdc->wd279x, (unsigned)i_addroffset, sfd800_data_bus(*io_data));
+        else
+            wd1773_board_write(&fdc->wd279x, signals, *io_data);
+        return 0;
+    }
     uint8_t chip_value = *io_data;
     /* BUS xlate inverze: aplikuje se jen na chip porty (offsety 0..3).
      * Externí Sharp logic porty (4..7) jdou bez inverze. Viz file-level
@@ -738,7 +816,7 @@ int fdc_get_interrupt_state(void)
     int state = 0;
     for (unsigned n = 0; n < FDC_INSTANCE_COUNT; n++)
     {
-        if (g_fdc[n].connected)
+        if (fdc_is_active(&g_fdc[n]))
             state |= wd279x_get_interrupt_state(&g_fdc[n].wd279x);
     }
     return state;
@@ -748,106 +826,26 @@ int fdc_get_interrupt_state(void)
 /* Drives / Mount                                                      */
 /* ------------------------------------------------------------------ */
 
-/**
- * @brief Opraví vadné DSK hlavičky známých distribuovaných formátů.
- *
- * Některé HD DSK obrazy distribuované v Sharp MZ-800 komunitě mají v
- * Extended CPC DSK hlavičce vadný `tsize` array - typicky deklarovaná
- * velikost stopy neodpovídá reálné velikosti následujícího `Track-Info`
- * bloku. Bez opravy `dsk_compute_track_offset` vrací špatné offsety,
- * `dsk_read_short_sector_info` čte data z prostředku jiné stopy a vrací
- * `ssize=0` (nebo nesmyslné hodnoty).
- *
- * Algoritmus: prohledá DSK obraz v paměti, najde všechny `"Track-Info"`
- * magic stringy, určí reálné velikosti stop jako rozdíly sousedních
- * offsetů a opraví byte v `tsize` array v hlavičce.
- *
- * Pracuje přímo nad RAM bufferem (`handler.spec.memspec.ptr`) - opravy
- * jsou snapshot-friendly (= žijí v paměti, sync na FS je opt-in).
- *
- * Pokud DSK obraz není v paměti (handler není MEMORY type), funkce
- * je no-op.
- *
- * @param drv mechanika s úspěšně otevřeným handlerem (handler_valid=1).
- */
-static void fdc_repair_dsk_header(st_FDDrive *drv)
+int fdc_get_tolerate_invalid_dsk(void)
 {
-    if (drv->handler.type != HANDLER_TYPE_MEMORY)
-        return;
+    return tolerate_invalid_dsk;
+}
 
-    uint8_t *image = drv->handler.spec.memspec.ptr;
-    size_t image_size = drv->handler.spec.memspec.size;
-    if (!image || image_size < 0x100)
-        return;
+void fdc_set_tolerate_invalid_dsk(int enabled)
+{
+    tolerate_invalid_dsk = !!enabled;
+}
 
-    /* Hlavička Extended CPC DSK: offset 0x30 = tracks, 0x31 = sides,
-     * 0x34..0xFF = tsize array (1 byte per abstrack). */
-    uint8_t tracks = image[0x30];
-    uint8_t sides = image[0x31];
-    if (tracks == 0 || sides == 0)
-        return;
-
-    unsigned total = (unsigned)tracks * (unsigned)sides;
-    if (total > (0x100 - 0x34))
-        return; /* příliš mnoho stop pro tsize tabulku v hlavičce */
-
-    /* Walk: spočítej kumulativní offset podle declared tsize, na každé
-     * pozici ověř "Track-Info" magic. Pokud chybí, najdi nejbližší další
-     * Track-Info magic za touto pozicí a oprav tsize[i-1] na (next - prev)/256. */
-    uint32_t cur_offset = 0x100;
-    int repaired = 0;
-    for (unsigned i = 0; i < total; i++)
-    {
-        if (cur_offset + 10 > image_size)
-            break;
-
-        if (memcmp(image + cur_offset, "Track-Info", 10) != 0)
-        {
-            /* Magic chybí na declared offsetu. Najdi nejbližší další Track-Info
-             * za pozicí (cur_offset - last declared * 0x100) tj. od začátku
-             * předchozí stopy. */
-            uint32_t prev_offset = cur_offset - ((uint32_t)image[0x34 + i - 1] * 0x100);
-            uint32_t search_from = prev_offset + 0x100;
-            uint32_t found = 0;
-            for (uint32_t scan = search_from; scan + 10 <= image_size; scan += 0x100)
-            {
-                if (memcmp(image + scan, "Track-Info", 10) == 0)
-                {
-                    found = scan;
-                    break;
-                }
-            }
-            if (!found)
-                break; /* nepodařilo se najít další stopu - dál nic neopravujeme */
-
-            /* Reálná velikost předchozí stopy. */
-            uint32_t real_size_blocks = (found - prev_offset) / 0x100;
-            if (real_size_blocks == 0 || real_size_blocks > 0xFF)
-                break;
-
-            uint8_t old_tsize = image[0x34 + i - 1];
-            image[0x34 + i - 1] = (uint8_t)real_size_blocks;
-#ifdef FDC_DIAG
-            fprintf(stderr, "fdc: DSK header repair - tsize[%u]: 0x%02X -> 0x%02X "
-                            "(declared %u bytes, real %u bytes)\n",
-                    i - 1, old_tsize, (uint8_t)real_size_blocks,
-                    (unsigned)old_tsize * 0x100, (unsigned)real_size_blocks * 0x100);
-#else
-            (void)old_tsize;
-#endif
-            cur_offset = found;
-            repaired = 1;
-        }
-        cur_offset += (uint32_t)image[0x34 + i] * 0x100;
+static int fdc_validate_dsk_file(const char *path, char *message, size_t length)
+{
+    st_HANDLER handler;
+    if (!generic_driver_open_file(&handler, &g_file_driver, (char *)path, FILE_DRIVER_OPMODE_RO)) {
+        g_strlcpy(message, "Cannot open image for validation", length);
+        return -1;
     }
-
-    if (repaired)
-    {
-        /* Označ paměťový handler jako modifikovaný - při sync na FS
-         * (pokud někdy bude implementován) se opravy propíší. */
-        drv->handler.spec.memspec.updated = 1;
-        drv->handler.spec.memspec.change_count++;
-    }
+    const int result = dsk_validate_layout(&handler, tolerate_invalid_dsk, false, message, length);
+    generic_driver_close(&handler);
+    return result;
 }
 
 /**
@@ -1167,24 +1165,11 @@ int fdc_drive_check_replace(st_FDC *fdc, unsigned drive_id, const char *new_path
 {
     if (!fdc || drive_id >= FDC_NUM_DRIVES || !new_path || !new_path[0])
         return 0;
-    if (!fdc->drive[drive_id].handler_valid)
-        return 0;
-    /* stejné otevření jako vložení (generic_driver_open_*(): g_fopen()).
-     * Adresář se zkouší zvlášť: v Linuxu ho fopen() pro čtení otevře (chybu
-     * EISDIR vrátí až čtení), ve Windows ne. */
-    FILE *fh = NULL;
-    if (g_file_test(new_path, G_FILE_TEST_IS_DIR))
-        errno = EISDIR;
-    else
-        fh = g_fopen(new_path, "rb");
-    if (!fh)
-    {
-        fprintf(stderr, "fdc: the image '%s' cannot be opened (%s), FDD %d keeps its image\n",
-                new_path, g_strerror(errno), FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
-        return -1;
-    }
-    fclose(fh);
-    return 0;
+    char message[160];
+    if (fdc_validate_dsk_file(new_path, message, sizeof(message)) >= 0) return 0;
+    fprintf(stderr, "FDD: %s: %s\n", new_path, message);
+    baseui_show_message(0, "%s: %s", new_path, message);
+    return -1;
 }
 
 int fdc_drive_has_unsaved_changes(st_FDC *fdc, unsigned drive_id)
@@ -1370,8 +1355,10 @@ static void fdc_drive_close_ex(st_FDC *fdc, unsigned drive_id, int save)
     memset(&drv->geometry, 0, sizeof(drv->geometry));
     /* st_HANDLER strukturu nemažeme - po close je její obsah neplatný
      * a další open ji přepíše. */
-    if (had_medium)
+    if (had_medium) {
+        wd1773_media_removed(&fdc->wd279x, drive_id);
         fdc_drive_note_medium_change(fdc, drive_id);
+    }
 }
 
 /**
@@ -1492,6 +1479,22 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
     const int same_file = (drv->mounted && drv->file_backed && fdc_fileid_same(&drv->fileid, &new_id)) ? 1 : 0;
     const int prev_shared = same_file ? drv->shared_readonly : 0;
 
+    char layout_message[160];
+    const int layout = fdc_validate_dsk_file(filename, layout_message, sizeof(layout_message));
+    if (layout < 0) {
+        fprintf(stderr, "FDD: %s: %s\n", filename, layout_message);
+        baseui_show_message(0, "%s: %s", filename, layout_message);
+        /* Internal reopen and Unicard handoff report failure via an empty slot.
+         * A user-requested replacement keeps its existing medium. */
+        if (ini_keep_on_fail && drv->mounted) {
+            fdc_drive_close(fdc, drive_id);
+            ui_fdc_set_dsk(drive_id, drv->filename);
+        }
+        if (!drv->mounted && !ini_keep_on_fail) fdc_cfg_set_dskpath(fdc, drive_id, "");
+        fdc_fileid_clear(&new_id);
+        return;
+    }
+
     /* Remount: nejdřív zavřít předchozí mount (uvolní RAM buffer). */
     fdc_drive_close(fdc, drive_id);
 
@@ -1519,7 +1522,7 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
         drv->storage_mode = FDC_STORAGE_CACHED;
     /* Vynucený DISCARD (obraz karty Unicard s Read-only SD): kopie v paměti,
      * nic zpět do souboru, bez ohledu na INI. */
-    if (force_discard)
+    if (force_discard || layout > 0)
         drv->storage_mode = FDC_STORAGE_DISCARD;
 
     /* --fdd-readonly (fdc_cli.h) chrání mechaniku jen pro tento běh, do INI
@@ -1602,7 +1605,14 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
     {
         /* otisk souboru dřív, než opravu hlavičky dostane kopie v paměti */
         fdc_fileprint_data(&drv->fileprint, drv->handler.spec.memspec.ptr, drv->handler.spec.memspec.size);
-        fdc_repair_dsk_header(drv);
+        if (layout > 0) {
+            if (dsk_validate_layout(&drv->handler, true, true, layout_message, sizeof(layout_message)) < 0) {
+                fdc_drive_close_ex(fdc, drive_id, 0);
+                return;
+            }
+            fprintf(stderr, "FDD: %s: %s; changes will be discarded\n", drv->filename, layout_message);
+            baseui_show_message_tr(0, N_("Recovered DSK descriptors in memory. Changes to this disk will be discarded."));
+        }
     }
 
     generic_driver_set_handler_readonly_status(&drv->handler, drv->readonly);

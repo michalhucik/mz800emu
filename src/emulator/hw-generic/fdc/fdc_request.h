@@ -111,6 +111,8 @@ uint32_t fdc_request_set_hd_patch(unsigned fdc_index, int enabled);
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
  */
 uint32_t fdc_request_set_bus_xlate(unsigned fdc_index, en_FDC_BUS_XLATE xlate);
+uint32_t fdc_request_set_sfd800(int enabled);
+uint32_t fdc_request_set_tolerate_invalid_dsk(int enabled);
 
 /**
  * @brief Zařadí připojení nebo odpojení řadiče (`connected`).

@@ -222,7 +222,8 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         /* cteme do WDC: 0xd8 - 0xdf */
         /* Karta s vlastním řadičem může čtení registru stopy převzít
          * (unicard_fw.h, port_read; uc3: prázdná mechanika A pro IPL). */
-        if ((port_lsb == 0xd9) && (unicard_port_read_ex(addr, &uc_fdc) == UNICARD_FW_PORT_DATA))
+        if ((port_lsb == 0xd9) && !(g_fdc[FDC0].connected && g_fdc[FDC0].wd279x.wd1773)
+            && (unicard_port_read_ex(addr, &uc_fdc) == UNICARD_FW_PORT_DATA))
         {
             retval = uc_fdc;
         }
@@ -251,7 +252,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         {
             retval = uc_fdc;
         }
-        else if (g_fdc[FDC1].connected)
+        else if (fdc_is_active(&g_fdc[FDC1]))
         {
             fdc_read_byte(&g_fdc[FDC1], port_lsb, &retval);
         }
@@ -626,7 +627,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0xde:
     case 0xdf:
         /* zapisujeme do WDC: 0xd8 - 0xdf */
-        if (g_fdc[FDC0].connected)
+        if (g_fdc[FDC0].connected && !(port_lsb == 0xdf && g_fdc[FDC0].wd279x.wd1773))
         {
             // printf("%s() - FDC addr: 0x%02x, value: 0x%02x, regPC: 0x%04x, gdg_screens: %u, gdg_px: %u\n", __func__, addr&0xff, value, g_mzarch_main.cpu->pc, g_gdg.total_elapsed.screens, g_gdg.total_elapsed.ticks);
             fdc_write_byte(&g_fdc[FDC0], port_lsb, &value);
@@ -645,7 +646,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0x5d:
     case 0x5e:
     case 0x5f:
-        if (g_fdc[FDC1].connected)
+        if (fdc_is_active(&g_fdc[FDC1]))
         {
             fdc_write_byte(&g_fdc[FDC1], port_lsb, &value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -1001,7 +1002,7 @@ bool mz800_bus_owner_present(unsigned kind)
 #endif
 #if CFG_HWEXT_HAVE_FDC
     case MZ800_BUS_PRESENT_FDC0:        return g_fdc[FDC0].connected != 0;
-    case MZ800_BUS_PRESENT_FDC1:        return g_fdc[FDC1].connected != 0;
+    case MZ800_BUS_PRESENT_FDC1:        return fdc_is_active(&g_fdc[FDC1]) != 0;
 #endif
     case MZ800_BUS_PRESENT_MEMEXT:      return MEMEXT_TEST_CONNECTED;
 #if CFG_HWEXT_HAVE_QDISK
@@ -1044,6 +1045,17 @@ bool mz800_bus_owner_present(unsigned kind)
 uint8_t port_read_no_se_cb(uint16_t addr)
 {
     uint8_t v;
+    st_WD279X *chip = &g_fdc[FDC0].wd279x;
+    const unsigned port = addr & 0xffu;
+    if (g_fdc[FDC0].connected && chip->wd1773 && port >= 0xd8 && port <= 0xdf) {
+        switch (port) {
+        case 0xd8: return sfd800_data_bus(wd279x_mirror_status_get(chip));
+        case 0xd9: return sfd800_data_bus(chip->regTRACK);
+        case 0xda: return sfd800_data_bus(chip->regSECTOR);
+        case 0xdb: return sfd800_data_bus(chip->regDATA);
+        default: return g_mzarch_main.regDBUS_latch;
+        }
+    }
     if (rrd_owns_port(addr, false)) {
         if (rrd_port_read(&g_rrd, addr, true, &v)) return v;
         return g_mzarch_main.regDBUS_latch;

@@ -72,6 +72,9 @@ static const char *const CMT_ORDER_VALUES[] = { "name", "time", NULL };
 
 /* FDC voličí pro --fdc-bus-xlate. */
 static const char *const FDC_BUS_XLATE_VALUES[] = { "invert", "passthrough", NULL };
+#if MZARCH == 800
+static const char *const FDC_CONTROLLER_VALUES[] = { "wd279x", "sfd800", NULL };
+#endif
 
 /* MCP volby pro --mcp-bind (V0.B.4 - dvě dovolené hodnoty). */
 static const char *const MCP_BIND_VALUES[] = { "127.0.0.1", "0.0.0.0", NULL };
@@ -456,6 +459,10 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "mode; others are persisted but not yet enforced (full enforcement "
       "lands in V1.A). Overrides INI [MCP] profile." },
     /* FDC volby (viz src/emulator/hw-generic/fdc/). */
+#if MZARCH == 800
+    { "--fdc-controller", SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_ENUM, FDC_CONTROLLER_VALUES, "<wd279x|sfd800>",
+      "Select the primary floppy controller. Overrides INI [FDC] controller for this run." },
+#endif
     { "--fdc-bus-xlate",    SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_ENUM,        FDC_BUS_XLATE_VALUES, "<invert|passthrough>",
       "FDC BUS translation polarity. 'invert' = Sharp default "
       "(XOR 0xFF between CPU bus and WD279x chip), 'passthrough' = experimental "

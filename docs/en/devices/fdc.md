@@ -20,6 +20,7 @@ disconnected or connected:
 | Not Connected | FDC behaves as not installed - ports 0xD8-0xDF return the    |
 |               | "open bus" state and the drive UI is grayed out.             |
 | WD279x        | Standard emulated controller. Default.                       |
+| SFD800        | [Kersten & Partners SFD800 (WD1773)](sfd800.md) for MZ-800.    |
 
 ## Drive slots (FDD0..FDD3)
 
