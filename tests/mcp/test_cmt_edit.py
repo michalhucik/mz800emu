@@ -294,6 +294,19 @@ def phase_g(emu, tmp):
     check(not (tmp / "blk.mzf").exists(), "no block exported")
     res = emu.call("cmt_tape_seek", {"block_id": 1})
     check(res.get("block_id") == 1, f"seek with an integer works ({res})")
+    # ruční převíjení: position_ms nastaví pozici v bloku (páska stojí)
+    res = emu.call("cmt_tape_seek", {"block_id": 1, "position_ms": 300})
+    check(res.get("block_id") == 1 and res.get("position_ms") == 300, f"seek with position_ms ({res})")
+    pos = _tape(emu).get("block_position_s")
+    check(pos is not None and abs(pos - 0.3) < 0.001, f"block position is 0.3 s ({pos})")
+    for bad in (-1, "5", 2.5, 2147483648):
+        resp = emu.call_raw("cmt_tape_seek", {"block_id": 1, "position_ms": bad})
+        check(not resp.get("success") and "position_ms must be an integer" in (resp.get("error") or ""),
+              f"position_ms {bad!r} refused ({resp.get('error')})")
+    pos = _tape(emu).get("block_position_s")
+    check(pos is not None and abs(pos - 0.3) < 0.001, f"refused position_ms keeps the position ({pos})")
+    res = emu.call("cmt_tape_seek", {"block_id": 1})
+    check(_tape(emu).get("block_position_s") == 0, "seek without position_ms opens the block from its start")
 
     # varování taktu přes MCP: soubor s 0x43 jiného taktu doprostřed pásky bez 0x43
     clock_word = "The tape clock setting now applies to different blocks"

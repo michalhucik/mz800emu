@@ -258,9 +258,10 @@ extern "C" {
      * jedna půlvlna pilotu) úrovně LOW, které zxtape přidává za data.
      *
      * WAV: knihovna wav (PCM, IEEE float, EXTENSIBLE), jen první kanál,
-     * prahování na 1 bit stejně jako dosavadní rozšíření WAV
-     * (wav_get_bit_value_of_sample(): normální polarita = záporný vzorek
-     * HIGH, obrácená = kladný vzorek HIGH, nula LOW) s opts->wav_polarity.
+     * prahování na 1 bit jako vstup READ počítače
+     * (wav_get_bit_value_of_sample(): normální polarita = kladný vzorek
+     * HIGH, obrácená = záporný vzorek HIGH, nula LOW; do verze 2.0.9
+     * obráceně) s opts->wav_polarity.
      * Délky běhů ve vzorcích tvoří jeden blok 0x18 (CSW, RLE) s frekvencí
      * souboru a pauzou 0; signál začínající HIGH má na začátku pulz LOW
      * délky 1 vzorek. Chyby: "Can't read WAV file: " + wav_error_string(),

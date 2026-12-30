@@ -285,8 +285,8 @@ static void cmt_cli_apply_locked ( const GPtrArray *files ) {
     if ( sdlapp_option_present ( "--cmt-play" ) ) {
         cmt_play ( );
     } else if ( boot || sdlapp_option_present ( "--cmt-play-pause" ) ) {
-        /* Bez pauzy uživatele je motor totéž co páska bez pauzy a každá
-         * náběžná hrana PC3 ho přepne (pio8255.c, cmt_motor_toggle()). ROM všech
+        /* Motor je totéž co páska bez pauzy a každá náběžná hrana PC3 ho
+         * přepne (pio8255.c, cmt_motor_toggle()). ROM všech
          * tří platforem při inicializaci zapíše do 0E003h 8Ah (mode set,
          * PC3 = 0) a hned 07h (BSR PC3 = 1, 0741h-0744h) - tahle hrana by
          * PLAY + PAUSE přepnula na běžící pásku ještě před LOAD. Když tedy

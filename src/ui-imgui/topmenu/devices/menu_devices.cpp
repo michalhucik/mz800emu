@@ -61,7 +61,10 @@ void imgui_menu_devices(void)
         imgui_menu_printer();
 #endif
 
+#if MZARCH != 700
+        /* MZ-700 v nabídce žádný přepínač nemá (obrácení signálu WAV je v CMT Options) */
         imgui_menu_mz800_dip_switch();
+#endif
 
 #if MZARCH == 700
         // Volitelná zařízení devbus (bez registrovaného zařízení se nezobrazí nic)

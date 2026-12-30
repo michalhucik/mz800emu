@@ -631,14 +631,15 @@ static void test_sample_float_null_params ( void ) {
  * ======================================================================== */
 
 /*
- * Normální polarita: záporné vzorky → 1, kladné/nulové → 0.
+ * Normální polarita (jako vstup READ počítače): kladné vzorky → 1,
+ * záporné/nulové → 0.
  */
 static void test_bit_value_normal_polarity ( void ) {
     MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
 
-    /* 8-bit: hodnota 0 → normalizace = -1.0 → bit = 1 (záporný)
+    /* 8-bit: hodnota 0 → normalizace = -1.0 → bit = 0 (záporný)
      *        hodnota 128 → normalizace = 0.0 → bit = 0 (nulový)
-     *        hodnota 255 → normalizace ≈ +1.0 → bit = 0 (kladný) */
+     *        hodnota 255 → normalizace ≈ +1.0 → bit = 1 (kladný) */
     uint32_t total_size = sizeof ( st_WAV_RIFF_HEADER )
                         + sizeof ( st_WAV_CHUNK_HEADER ) + sizeof ( st_WAV_FMT16 )
                         + sizeof ( st_WAV_CHUNK_HEADER ) + 3;
@@ -655,20 +656,20 @@ static void test_bit_value_normal_polarity ( void ) {
 
     int bit;
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 0, WAV_POLARITY_NORMAL, &bit ) );
-    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* záporný → 1 */
+    TEST_ASSERT_EQUAL_INT ( 0, bit ); /* záporný → 0 */
 
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 1, WAV_POLARITY_NORMAL, &bit ) );
     TEST_ASSERT_EQUAL_INT ( 0, bit ); /* nulový → 0 */
 
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 2, WAV_POLARITY_NORMAL, &bit ) );
-    TEST_ASSERT_EQUAL_INT ( 0, bit ); /* kladný → 0 */
+    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* kladný → 1 */
 
     wav_simple_header_destroy ( sh );
 }
 
 
 /*
- * Invertovaná polarita: kladné vzorky → 1, záporné/nulové → 0.
+ * Invertovaná polarita: záporné vzorky → 1, kladné/nulové → 0.
  */
 static void test_bit_value_inverted_polarity ( void ) {
     MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
@@ -689,13 +690,13 @@ static void test_bit_value_inverted_polarity ( void ) {
 
     int bit;
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 0, WAV_POLARITY_INVERTED, &bit ) );
-    TEST_ASSERT_EQUAL_INT ( 0, bit ); /* záporný → 0 */
+    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* záporný → 1 */
 
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 1, WAV_POLARITY_INVERTED, &bit ) );
     TEST_ASSERT_EQUAL_INT ( 0, bit ); /* nulový → 0 */
 
     TEST_ASSERT_EQUAL_INT ( WAV_OK, wav_get_bit_value_of_sample ( h, sh, 2, WAV_POLARITY_INVERTED, &bit ) );
-    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* kladný → 1 */
+    TEST_ASSERT_EQUAL_INT ( 0, bit ); /* kladný → 0 */
 
     wav_simple_header_destroy ( sh );
 }
@@ -839,7 +840,7 @@ static void test_compat_header ( void ) {
 static void test_compat_bit_value ( void ) {
     MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
 
-    st_HANDLER *h = create_test_wav_8bit_mono ( 10, 44100, 0 );
+    st_HANDLER *h = create_test_wav_8bit_mono ( 10, 44100, 255 );
     TEST_ASSERT_NOT_NULL ( h );
 
     st_WAV_SIMPLE_HEADER *sh = wav_simple_header_new_from_handler_compat ( h );
@@ -847,7 +848,7 @@ static void test_compat_bit_value ( void ) {
 
     int bit;
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, wav_get_bit_value_of_sample_compat ( h, sh, 0, WAV_POLARITY_NORMAL, &bit ) );
-    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* 0 → -1.0 → záporný → 1 */
+    TEST_ASSERT_EQUAL_INT ( 1, bit ); /* 255 → +1.0 → kladný → 1 */
 
     /* mimo rozsah → EXIT_FAILURE */
     TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, wav_get_bit_value_of_sample_compat ( h, sh, 99, WAV_POLARITY_NORMAL, &bit ) );

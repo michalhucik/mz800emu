@@ -5318,9 +5318,12 @@ typedef struct st_DBGAPI_PERIPH_CMT_PARAM
 {
     uint8_t  available;          /**< OUT: vždy 1 (CMT je u všech platforem). */
     uint8_t  state;              /**< OUT: 0=STOP, 1=PLAY, 2=RECORD. */
-    uint8_t  paused;             /**< OUT: 1 = PLAY/RECORD pozastaven (paused). */
+    uint8_t  paused;             /**< OUT: 1 = v PLAY/RECORD stojí motor (g_cmt.paused), páska stojí. */
     uint8_t  filled;             /**< OUT: 1 = je nahrán MZF (g_cmt.ext != NULL). */
-    uint8_t  polarity_inverted;  /**< OUT: 1 = inverted polarity dip switch. */
+    uint8_t  polarity_inverted;  /**< OUT: 1 = signál zvukových záznamů z WAV se obrací (volba Invert WAV signal). */
+    uint8_t  sw4_on;             /**< OUT: 1 = zadní přepínač SW4 v poloze ON (g_cmt.sw4_on). */
+    uint8_t  read_inverted;      /**< OUT: 1 = úroveň čtená na PC5 je proti output obrácená (g_cmt.read_invert: externí magnetofon a SW4 v obracející poloze). */
+    uint8_t  external_recorder;  /**< OUT: 1 = externí magnetofon (g_cmt.external): počítač motor neovládá, motor_on je klopný obvod PC4. */
     uint8_t  cmtspeed;           /**< OUT: en_CMTSPEED (rychlost CMT). */
     uint8_t  cpu_boost;          /**< OUT: 1 = CPU boost aktivní. */
     uint8_t  mzfsize_check;      /**< OUT: 1 = MZF size check zapnut. */
@@ -5329,7 +5332,6 @@ typedef struct st_DBGAPI_PERIPH_CMT_PARAM
     uint8_t  cmthack_enabled;    /**< OUT: 1 = cmthack ROM patch nainstalován (CMTHACK_TEST_IS_INSTALLED). */
     uint8_t  direct_save;        /**< OUT: 1 = patch zápisových rutin ROM (Direct Save) je teď v ROM (CMTHACK_TEST_SAVE_INSTALLED; v RECORD 0). */
     uint8_t  direct_save_enabled; /**< OUT: 1 = nastavení `[CMTHACK] direct_save` je zapnuté (g_cmthack.direct_save). */
-    uint8_t  user_paused;        /**< OUT: 1 = pauza uživatele (g_cmt.user_paused); `paused` je 1 i při stojícím motoru. */
     uint8_t  motor_known;        /**< OUT: 1 = stav motoru je znám (cmt_motor_get_state()). */
     uint8_t  motor_on;           /**< OUT: 1 = motor běží (platí jen s motor_known). */
     uint64_t start_time;         /**< OUT: gdg_total_ticks při zahájení PLAY/RECORD. */
@@ -6009,11 +6011,13 @@ typedef enum en_DBGAPI_CMT_PROPERTY
 {
     DBGAPI_CMT_PROP_SPEED = 0,    /**< value = en_CMTSPEED (1..9 poměr, 10 = CMTSPEED_CUSTOM s uloženými
                                        vlastními pulzy), cmt_change_speed. */
-    DBGAPI_CMT_PROP_POLARITY,     /**< value = 0/1, cmt_rear_dip_switch_cmt_inverted_polarity. */
+    DBGAPI_CMT_PROP_POLARITY,     /**< value = 0/1, cmt_wav_polarity_set. */
     DBGAPI_CMT_PROP_CPU_BOOST,    /**< value = 0/1, cmt_cpu_boost_set. */
     DBGAPI_CMT_PROP_MZFSIZE_CHECK,/**< value = 0/1, cmt_mzfsize_check_set. */
     DBGAPI_CMT_PROP_CUSTOM_PULSES,/**< pulses_us = vlastní délky pulzů v µs, cmt_change_custom_pulses
                                        (výchozí rychlost se přepne na CMTSPEED_CUSTOM); value se nepoužívá. */
+    DBGAPI_CMT_PROP_EXTERNAL,     /**< value = 0/1, cmt_external_recorder_set (externí magnetofon). */
+    DBGAPI_CMT_PROP_SW4,          /**< value = 0 (OFF) / 1 (ON), cmt_sw4_set (zadní přepínač SW4). */
 } en_DBGAPI_CMT_PROPERTY;
 
 /**
@@ -6023,7 +6027,7 @@ typedef enum en_DBGAPI_CMT_PROPERTY
  * en_CMTSPEED v rozsahu 1..9 (= CMTSPEED_1_1 .. CMTSPEED_25_14) nebo 10
  * (CMTSPEED_CUSTOM = uložené vlastní délky pulzů); jinou hodnotu handler
  * odmítne s out_result = -1, success = false. Pro POLARITY/CPU_BOOST/
- * MZFSIZE_CHECK je `value` boolean (0/1). Pro CUSTOM_PULSES nese délky
+ * MZFSIZE_CHECK/EXTERNAL/SW4 je `value` boolean (0/1). Pro CUSTOM_PULSES nese délky
  * `pulses_us` (každá v rozsahu (0, MZTAPE_PULSE_US_MAX]), jinak -1.
  *
  * @invariant property je platná hodnota en_DBGAPI_CMT_PROPERTY, jinak
@@ -6073,11 +6077,21 @@ typedef struct st_DBGAPI_CMT_OPEN_PARAM
  * a .wav). SINGLE container (dnes ho nic nevytváří) nemá cb_open_block
  * -> out_result = -1 i pro blok 0. Mimo rozsah, řídicí blok bez signálu
  * nebo bez pásky -> out_result != 0, success = false.
+ *
+ * S has_position se po otevření bloku nastaví pozice v něm
+ * (cmt_tape_set_position(), ruční převíjení). Jde to jen se stojící
+ * páskou (STOP, nebo PLAY se stojícím motorem); při běžící pásce se
+ * příkaz odmítne celý (out_result = -3, blok se nemění). Pozice za
+ * koncem bloku se ořízne na konec.
+ *
+ * @invariant has_position == 0 => position_ms se nečte.
  */
 typedef struct st_DBGAPI_CMT_TAPE_SEEK_PARAM
 {
-    int block_id;   /**< IN: cílový blok (0-based). */
-    int out_result; /**< OUT: 0 = OK, -1 = bez pásky / container bez seeku, -2 = seek selhal. */
+    int block_id;         /**< IN: cílový blok (0-based). */
+    uint8_t has_position; /**< IN: 1 = nastavit i pozici v bloku position_ms; 0 = blok od začátku (struktura vynulovaná memset). */
+    uint32_t position_ms; /**< IN: pozice v bloku v ms od jeho začátku (jen s has_position; nejvýš INT32_MAX). */
+    int out_result;       /**< OUT: 0 = OK, -1 = bez pásky / container bez seeku, -2 = seek selhal, -3 = pozice při běžící pásce, -4 = pozici nešlo nastavit (blok je otevřený od začátku). */
 } st_DBGAPI_CMT_TAPE_SEEK_PARAM;
 
 /**

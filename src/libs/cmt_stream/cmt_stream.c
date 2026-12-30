@@ -1,13 +1,18 @@
 /**
  * @file   cmt_stream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.2.1
+ * @version 2.3.0
  * @brief  Implementace sjednocujícího wrapperu nad bitstream a vstream.
  *
  * Dispatchuje volání na správný typ streamu přes switch/case.
  *
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
+ * - 2026-12-30 (2.3.0): ZMĚNA CHOVÁNÍ: zápis WAV (cmt_bitstream_pcm8(),
+ *   cmt_bitstream_create_wav(), cmt_stream_save_wav()) dává HIGH nad střed
+ *   (176) a LOW pod střed (80), dřív obráceně. Čtení WAV s normální polaritou
+ *   bere kladný vzorek jako HIGH (knihovna wav 2.2.0). Odpovídá vstupu READ
+ *   počítačů Sharp MZ.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)

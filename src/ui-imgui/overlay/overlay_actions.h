@@ -103,8 +103,8 @@ typedef enum en_OVL_ACTION {
     OVL_ACTION_FDD_WP_3,       /**< totéž pro FDD 3 */
     /* kazeta */
     OVL_ACTION_CMT_REWIND,     /**< převinout na první přehratelný blok (REPLAY_CMT_SEEK) */
-    OVL_ACTION_CMT_PLAY,       /**< přehrávat, zrušit pauzu uživatele nebo rozjet stojící nahrávání (REPLAY_CMT_PLAY / REPLAY_CMT_PAUSE 0) */
-    OVL_ACTION_CMT_PAUSE,      /**< pauza uživatele při přehrávání (REPLAY_CMT_PAUSE 1) */
+    OVL_ACTION_CMT_PLAY,       /**< přehrávat ze STOP, v PLAY / RECORD rozběhnout stojící motor (REPLAY_CMT_PLAY / REPLAY_CMT_PAUSE 0) */
+    OVL_ACTION_CMT_PAUSE,      /**< zastavit motor běžící pásky v PLAY / RECORD (REPLAY_CMT_PAUSE 1) */
     OVL_ACTION_CMT_STOP,       /**< zastavit pásku (REPLAY_CMT_STOP_BUTTON) */
     OVL_ACTION_CMT_RECORD,     /**< nahrávat; při nahrávání nahrávání ukončit (REPLAY_CMT_RECORD / REPLAY_CMT_STOP_BUTTON) */
     OVL_ACTION_CMT_MODE_TAPE,  /**< režim načítání Tape (cmt_request_set_loading_mode()) */

@@ -817,19 +817,20 @@ static int cmttmz_pulses_push ( st_CMTTMZ_PULSES *p, uint32_t length ) {
 
 
 /**
- * @brief Prahování vzorku na 1 bit jako dřívější rozšíření WAV (už neexistuje).
+ * @brief Prahování vzorku na 1 bit jako vstup READ počítače.
  *
- * Stejné pravidlo jako wav_get_bit_value_of_sample() (wav.c), které volá
- * cmt_bitstream_new_from_wav() pro rozšíření WAV: normální polarita
- * = záporný vzorek je 1, obrácená = kladný vzorek je 1; nula je vždy 0.
+ * Stejné pravidlo jako wav_get_bit_value_of_sample() (wav.c, od verze
+ * 2.2.0): normální polarita = kladný vzorek je 1 (změřeno na MZ-800:
+ * kladný vzorek na jacku READ dá PC5 = 1), obrácená = záporný vzorek
+ * je 1; nula je vždy 0. Do verze 2.0.9 emulátoru to bylo obráceně.
  *
  * @param value Normalizovaný vzorek (wav_decode_sample()).
  * @param polarity Polarita.
  * @return 0 (LOW) nebo 1 (HIGH).
  */
 static int cmttmz_wav_bit ( double value, en_CMT_STREAM_POLARITY polarity ) {
-    if ( polarity == CMT_STREAM_POLARITY_NORMAL ) return ( value < 0.0 ) ? 1 : 0;
-    return ( value > 0.0 ) ? 1 : 0;
+    if ( polarity == CMT_STREAM_POLARITY_NORMAL ) return ( value > 0.0 ) ? 1 : 0;
+    return ( value < 0.0 ) ? 1 : 0;
 }
 
 

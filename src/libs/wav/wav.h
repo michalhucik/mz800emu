@@ -1,7 +1,7 @@
 /**
  * @file   wav.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.2
+ * @version 2.2.0
  * @brief  Veřejné API knihovny pro čtení a zápis WAV souborů (RIFF WAVE).
  *
  * Knihovna pro čtení a zápis souborů ve formátu WAV (RIFF WAVE).
@@ -162,10 +162,16 @@ extern "C" {
         uint16_t valid_bits_per_sample; /**< platné bity vzorku (bez EXTENSIBLE = bits_per_sample) */
     } st_WAV_SIMPLE_HEADER;
 
-    /** @brief Polarita při 1-bit kvantizaci */
+    /**
+     * @brief Polarita při 1-bit kvantizaci.
+     *
+     * Normální polarita odpovídá vstupu READ počítačů Sharp MZ: kladný vzorek
+     * je úroveň 1 (změřeno na MZ-800, kladný vzorek dá PC5 = 1). Do verze
+     * 2.1.2 to bylo obráceně. Nulový vzorek je v obou polaritách 0.
+     */
     typedef enum en_WAV_POLARITY {
-        WAV_POLARITY_NORMAL = 0,    /**< kladné vzorky → 0, záporné → 1 */
-        WAV_POLARITY_INVERTED,      /**< kladné vzorky → 1, záporné → 0 */
+        WAV_POLARITY_NORMAL = 0,    /**< kladné vzorky → 1, záporné a nulové → 0 */
+        WAV_POLARITY_INVERTED,      /**< záporné vzorky → 1, kladné a nulové → 0 */
     } en_WAV_POLARITY;
 
 
@@ -325,7 +331,7 @@ extern "C" {
 
 
     /** @brief Verze knihovny wav. */
-#define WAV_VERSION "2.1.2"
+#define WAV_VERSION "2.2.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny wav.

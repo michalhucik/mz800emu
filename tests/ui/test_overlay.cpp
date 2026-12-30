@@ -4322,7 +4322,16 @@ void test_action_table(void)
     TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_MODE_TAPE, &v));
     TEST_ASSERT_NULL_MESSAGE(overlay_action_reason(OVL_ACTION_CMT_MODE_BOOST, &v), "the selected mode is never disabled");
     TEST_ASSERT_NOT_NULL_MESSAGE(overlay_action_reason(OVL_ACTION_CMT_MODE_DIRECT, &v), "Direct only with a stopped tape");
-    v.cmt.user_paused = v.cmt.paused = true;
+    /* motor stojí (zastavil ho počítač nebo uživatel): Play ho rozběhne, Pause nemá co zastavit */
+    v.cmt.paused = true;
+    TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
+    TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
+    /* nahrávání: Pause za běhu, Play se stojícím motorem */
+    v.cmt.state = OVERLAY_CMT_RECORD;
+    v.cmt.paused = false;
+    TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
+    TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
+    v.cmt.paused = true;
     TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
     TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
     overlay_view_make_fixture(&v, OVERLAY_FIXTURE_EMPTY); /* bez pásky */

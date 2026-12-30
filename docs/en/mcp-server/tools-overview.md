@@ -146,7 +146,9 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_cmt_load_directly` | **YES** | Pick a tape block and switch cmthack on in one step, as "Load directly" in the window (deck stopped) |
 | `emu_cmt_set_cpu_boost` | **YES** | Enable / disable CPU boost while the tape runs |
 | `emu_cmt_set_mzfsize_check` | **YES** | Enable / disable the MZF size check on tape load |
-| `emu_cmt_set_polarity` | **YES** | Tape signal polarity (rear DIP switch) |
+| `emu_cmt_set_external_recorder` | **YES** | Built-in deck / external recorder (the program does not control the motor) |
+| `emu_cmt_set_polarity` | **YES** | Invert the signal of audio recordings from WAV files (option Invert WAV signal) |
+| `emu_cmt_set_sw4` | **YES** | Rear DIP switch 4: polarity of the external recorder |
 | `emu_cmt_set_speed` | **YES** | Default playback speed of the virtual cassette (ratio or custom pulses) |
 | `emu_cmt_tape_seek` | **YES** | Seek the tape to a block (every tape, also a single MZF or WAV) |
 | `emu_cmt_tape_step` | **YES** | Move to the next, previous or first playable block, as the Next / Previous / Rewind buttons of the deck |
@@ -4216,11 +4218,11 @@ Returns: `{"ok": true, "action": "play"}`; with the CMT hack on also
 
 ### `emu_cmt_play_paused` (sensitive)
 
-Like `emu_cmt_play`, but the tape waits for the motor (PLAY, `paused`
-true, `user_paused` false): the emulated program's motor command (a ROM
-load does it) starts it, so the program's own load command is enough;
-`emu_cmt_pause(paused=False)` starts it without the motor. With the CMT
-hack on the program's motor command never starts the waiting tape (only
+Like `emu_cmt_play`, but with the motor off (PLAY, `paused`
+true): the emulated program's motor command (a ROM
+load does it) starts the tape, so the program's own load command is enough;
+`emu_cmt_pause(paused=False)` starts the motor without the program. With the CMT
+hack on the program's motor command never starts the standing tape (only
 `emu_cmt_pause(paused=False)` does); the result has the same `warning`
 as `emu_cmt_play`.
 
@@ -4243,21 +4245,21 @@ decoded, stored as a raw block`).
 
 ### `emu_cmt_pause` (sensitive)
 
-Pause (`paused=True`, default) or resume (`paused=False`) the running
-transport without resetting its position. On a stopped tape
-`paused=True` starts playback waiting for the motor (like
+Stop (`paused=True`, default) or start (`paused=False`) the cassette
+motor. In PLAY and RECORD the deck has one motor state (`paused` = the
+motor is off, the tape stands); the tape keeps its position and
+continues from where it stood. The emulated program switches the same
+motor (each of its motor commands flips the state): a tape the program
+stopped is started by `paused=False`, and a tape stopped with this tool
+is started by the program's next motor command. On a stopped deck
+`paused=True` starts playback with the motor off (like
 `emu_cmt_play_paused`; with the CMT hack on the program's motor command
-never starts it and the result has the same `warning` as `emu_cmt_play`).
-On a running tape the pause is the user's own:
-while it is on, the program's motor commands do not move the tape (they
-only switch the motor). `paused=False` clears the user's pause and
-leaves the motor as the program set it (with the motor off the tape keeps
-waiting for it); without a user's pause it starts the motor, so a tape or
-a recording waiting for the motor starts. `emulator://periph/cmt` shows
-`user_paused` and `motor_on`.
+never starts it and the result has the same `warning` as `emu_cmt_play`);
+`paused=False` in STOP does nothing. `emulator://periph/cmt` shows
+`paused` and `motor_on`.
 
 Args:
-- `paused` (default true): true = pause, false = resume.
+- `paused` (default true): true = stop the motor, false = start it.
 
 Returns: `{"ok": true, "action": "pause"}`; `warning` when `paused=True`
 started a stopped tape with the CMT hack on.
@@ -4442,12 +4444,46 @@ Returns: `{"ok": true, "property": "speed", "value": <int>}`, for
 
 ### `emu_cmt_set_polarity` (sensitive)
 
-Sets the tape signal polarity (rear DIP switch). It inverts the
+Sets the option Invert WAV signal (up to version 2.0.9 shown as the
+rear DIP switch CMT Polarity; it is a property of the recording, not a
+switch of the computer). It inverts the
 signal of blocks imported from a WAV file (`type` 0); other blocks and
 the recording are not affected. Reflected as `polarity_inverted`.
 
 Args:
 - `inverted` (required): true = inverted, false = normal.
+
+### `emu_cmt_set_external_recorder` (sensitive)
+
+Switches between the built-in deck (default) and an external tape
+recorder on the READ / WRITE jacks. With the external recorder the
+program does not control the motor: the tape moves only by
+`emu_cmt_play`, `emu_cmt_pause`, `emu_cmt_stop` and `emu_cmt_record` (a
+stop-the-tape block still stops it) and a recording runs at once. The
+program keeps toggling the motor flip-flop and reads it on PC4 in every
+deck state; `motor_on` is then that flip-flop and `paused` alone tells
+whether the tape stands. Nothing changes for loading with the CMT hack.
+Reflected as `external_recorder`; refused while an input replay is
+recorded or played.
+
+Args:
+- `enabled` (required): true = external recorder, false = built-in deck.
+
+### `emu_cmt_set_sw4` (sensitive)
+
+Sets rear DIP switch 4, the polarity of an external tape recorder. It
+has an effect only with the external recorder on
+(`emu_cmt_set_external_recorder`): in position OFF the level the program
+reads on PC5 is inverted for every kind of block. ON (default) does not
+invert. The built-in deck, the written signal and loading with the CMT
+hack are not affected. Measured on an MZ-800: SW4 ON and a positive WAV
+sample on the READ jack read as PC5 = 1; with SW4 OFF the
+same tape reads inverted (measured). Reflected as `sw4_on`
+and `read_inverted`; refused while an input replay is recorded or
+played.
+
+Args:
+- `on` (required): true = position ON, false = OFF.
 
 ### `emu_cmt_set_cpu_boost` (sensitive)
 
@@ -4513,10 +4549,12 @@ this block. Requires a loaded tape. Block listing is in
 
 Args:
 - `block_id` (required): 0-based block index as a JSON integer (a string or a decimal number is an invalid parameter).
+- `position_ms` (optional): position inside the block in milliseconds from its start (an integer from 0 to 2147483647), like winding the tape on a deck. The block then continues from that time instead of its start. Only on a standing tape: in STOP (it holds for the next PLAY) or in PLAY with the motor off (`paused` true). On a moving tape the whole call is refused and the block does not change. A position past the end of the block means its end.
 
-Returns: `{"ok": true, "block_id": <int>}`. On failure (no tape, block
-out of range, a block that cannot be opened) an error; the tape and the
-transport stay unchanged.
+Returns: `{"ok": true, "block_id": <int>}`, with `position_ms` also
+`"position_ms": <int>`. On failure (no tape, block out of range, a block
+that cannot be opened, `position_ms` on a moving tape) an error; the tape
+and the transport stay unchanged.
 
 ### `emu_cmt_tape_step` (sensitive)
 

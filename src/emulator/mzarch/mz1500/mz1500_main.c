@@ -229,11 +229,10 @@ void mzarch_platform_fn_init(void)
 
     mzarch_main_init();
 
-    printf("\nRear dip switch - ");
 #if MZARCH != 700
-    printf("Mode: %s, ", (g_mzarch_main.mode_sw == MZ800_MODE_SW_MZ700) ? "MZ-700" : "MZ-800");
+    printf("\nRear dip switch - Mode: %s\n", (g_mzarch_main.mode_sw == MZ800_MODE_SW_MZ700) ? "MZ-700" : "MZ-800");
 #endif /* MZARCH != 700 */
-    printf("CMT polarity: %s\n", (!g_cmt.polarity) ? "Normal" : "Inverted");
+    printf("\nVirtual CMT - WAV signal: %s\n", (!g_cmt.polarity) ? "Normal" : "Inverted");
 
     printf("\n");
 }

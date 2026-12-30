@@ -346,6 +346,7 @@ const char *replay_cmt_op_name(en_REPLAY_CMT_OP op)
         case REPLAY_CMT_PREV: return "prev";
         case REPLAY_CMT_RECORD: return "record";
         case REPLAY_CMT_NEW_TAPE: return "new_tape";
+        case REPLAY_CMT_POSITION: return "position";
         default: break;
     };
     return "unknown";
@@ -5121,6 +5122,14 @@ void replay_dbg_after(struct st_DBGAPI_CMDRQ *rq, bool was_paused)
             ev.arg = cmt_arg;
             ev.text = (char *)cmt_path;
             replay_rec_log(&ev, was_paused ? REPLAY_AT_PAUSE : REPLAY_AT_DRAIN);
+            /* seek s pozicí v bloku (MCP position_ms): druhá událost `position` */
+            if (replay_dbg_cmt_op_next(cmd, rq->data_ptr, &cmt_op, &cmt_arg))
+            {
+                ev.cmd = (char *)replay_cmt_op_name((en_REPLAY_CMT_OP)cmt_op);
+                ev.arg = cmt_arg;
+                ev.text = NULL;
+                replay_rec_log(&ev, was_paused ? REPLAY_AT_PAUSE : REPLAY_AT_DRAIN);
+            };
             replay_publish();
             return;
         };

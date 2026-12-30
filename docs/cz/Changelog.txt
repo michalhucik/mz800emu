@@ -1,6 +1,21 @@
+	- Zadní DIP přepínač 4 (MZ-800) - nová položka Ext. Recorder Polarity (SW4) v nabídce HW & Devices > Rear DIP Switch a také pod External recorder v menu Tape okna Virtual CMT a v CMT > CMT Options (v .ini [CMT] rear_sw4_on, MCP emu_cmt_set_sw4): obrací signál čtený z konektoru READ externího magnetofonu. Účinek má jen se zapnutou volbou External recorder, vestavěný kazetofon jde mimo přepínač. Výchozí poloha ON signál neobrací (změřeno na MZ-800), poloha OFF ho obrací (servisní manuál, ověřeno na MZ-800).
+	
+	- Virtual CMT - volba polarity se přestěhovala ke kazetě: položka CMT Polarity z nabídky HW & Devices > Rear DIP Switch je teď volba Invert WAV signal v menu Tape okna Virtual CMT a v CMT > CMT Options. Obrací signál zvukového záznamu ze souboru WAV a je vlastností nahrávky, ne přepínačem počítače. Chování i nastavení v .ini ([CMT] cmt_polarity_inverted) zůstávají.
+	
+	- Virtual CMT - polarita souborů WAV odpovídá počítači: kladný vzorek je vysoká úroveň, jak ji čte vstup READ (změřeno na MZ-800). Do verze 2.0.9 to bylo obráceně. Nově otevřený nebo importovaný soubor WAV má proto opačnou polaritu než dřív a export do WAV zapisuje vysokou úroveň nad střed; soubor WAV exportovaný starší verzí se čte obráceně. Dřívější čtení vrátí volba polarity. Bloky uložené v souborech TMZ a TZX se nemění.
+	
+	- Virtual CMT - externí magnetofon: nová volba External recorder (menu Tape okna Virtual CMT, CMT > CMT Options, v .ini [CMT] external_recorder, MCP emu_cmt_set_external_recorder) pro stroj bez vestavěného kazetofonu, který má v konektoru propojku a zvuk vede přes READ / WRITE do běžného magnetofonu. Počítač motor takového přehrávače neovládá: páska se pohybuje jen podle tlačítek okna a Record ji rozjede hned. Program svůj signál motoru dál přepíná a čte na PC4, i při stojící pásce; displej ho ukazuje jako External, motor signal on / off. Výchozí stav je vypnuto (vestavěný kazetofon).
+	
+	- Virtual CMT - ruční převíjení pásky uvnitř bloku, jako klávesy převíjení na magnetofonu: přepínač Rew/Fwd v displeji okna změní průběh bloku na pruh s jezdcem a přidá pole času (min:s.ms). Tažením jezdce nebo zápisem času se páska přesune na zvolené místo bloku; jde to při zastavené pásce a v Play se stojícím motorem (stav Paused). Dlouhý záznam WAV (jediný blok) tak jde převinout. MCP: emu_cmt_tape_seek má nový volitelný parametr position_ms. Záznam vstupů s převinutím starší verze nepřehrají. Viz devices/cmt.md.
+	
+	- BUGFIX: Virtual CMT - pásku, kterou program zastavil vypnutím motoru (například ROM po dočtení první části programu), nešlo z okna znovu rozjet jinak než Stop a Play od začátku bloku, i ve verzi 2.0.9. Tlačítko Play / Pause teď při stisknutém Play nebo Record obrací motor kazetofonu, stejně jako povel programu: stojící pásku rozjede z místa, kde stála, a běžící zastaví, i při nahrávání. Pásku zastavenou tlačítkem Pause rozjede také příští povel programu pro motor. Stav Waiting for motor splynul se stavem Paused; totéž platí pro Play a Pause v overlay menu a pro MCP nástroj emu_cmt_pause. MCP: emulator://periph/cmt už nemá pole user_paused. Záznam vstupů z verzí 2.0.7 až 2.0.9, ve kterém byla páska pozastavena tlačítkem a program pak přepnul motor, se může při přehrání rozejít. Viz devices/cmt.md.
+	
 	- BUGFIX: Dialog pro výběr souboru - poslední řádky dlouhého výpisu souborů nešly doscrollovat, i ve verzi 2.0.9.
 	
 	- BUGFIX: macOS - Cmd+Q a Quit v nabídce aplikace se zeptají na neuloženou pásku a neuložené obrazy disků jako zavření okna; do verze 2.0.9 emulátor skončil hned a změny pásky se ztratily. Na skutečném Macu zatím nevyzkoušeno.
+	
+	
+	2026-12-28 - Released version 2.0.9
 	
 	- BUGFIX: macOS - záložky overlay menu (F10) přepíná Ctrl+Tab a Ctrl+Shift+Tab s klávesou Control; do verze 2.0.8 menu čekalo na Cmd+Tab, kterým macOS přepíná aplikace. Na skutečném Macu zatím nevyzkoušeno.
 	

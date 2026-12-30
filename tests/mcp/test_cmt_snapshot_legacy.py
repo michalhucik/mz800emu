@@ -23,6 +23,13 @@ vrátí 55h a všech 1024 bajtů v RAM sedí. Totéž pro snapshoty nového
 formátu (s <ticks_hz>), které uloží testovaná binárka. Cesta pásky ve
 snapshotu se přepíše na dočasnou kopii.
 
+Případ "userpause": verze 2.0.7 až 2.0.9 rozlišovaly pauzu uživatele
+a stojící motor a do snapshotu v pauze uživatele zapisovaly elementy
+<user_paused> a <motor_off>. Snapshot nového formátu v pauze se o ně
+doplní (obě 1: pauza uživatele, motor mezitím zastavený programem); po
+načtení páska stojí a jediné zrušení pauzy ji rozjede (dřív by dál čekala
+na motor a ROM by nedočetla).
+
 Případ "Uložit jako TMZ" (saveas, data saved.tmz a saveas-*.mzs): proces
 otevře review.mzf, uloží ho přes cmt_save jako TMZ (páska zůstane vložená)
 a načte starý snapshot, který starší verze pořídila čtením téhož TMZ
@@ -82,6 +89,11 @@ def prepare(src, dst, tape, mode):
             xml = set_elem(xml, "paused", 0)
             xml = re.sub(r"\s*<user_paused[^>]*>[^<]*</user_paused>", "", xml)
             xml = re.sub(r"\s*<motor_off[^>]*>[^<]*</motor_off>", "", xml)
+        elif mode == "userpause":
+            xml, n = re.subn(r"(<paused(?:\s[^>]*)?>[^<]*</paused>)",
+                             lambda m: m.group(1) + "<user_paused>1</user_paused><motor_off>1</motor_off>", xml, count=1)
+            if n != 1:
+                raise t.TestFailure("element paused not found in devices/cmt.xml")
         return xml
     patch_snapshot(src, dst, fn)
 
@@ -94,7 +106,11 @@ def resume(exe, snap, mode, work, label):
         emu.call("set_speed", {"mode": "max"})
         emu.call("snapshot_load", {"path": str(snap)})
         pos = emu.call("cmt_tape_list").get("block_position_s")
-        if mode == "pause":
+        if mode == "userpause":
+            st = emu.call("get_periph_cmt")
+            t.check(st.get("state") == "play" and st.get("paused") is True and st.get("motor_on") is False,
+                    f"{label}: the tape stands after the snapshot ({st.get('state')}, {st.get('paused')}, {st.get('motor_on')})")
+        if mode in ("pause", "userpause"):
             emu.call("cmt_transport", {"action": "pause", "pause": 0})
         elif mode == "stop":
             emu.call("cmt_transport", {"action": "play"})
@@ -200,6 +216,13 @@ def main():
                         resume(exe, dst, mode, work, f"{label} {fmt} {mode}")
                     except t.TestFailure:
                         failures += 1
+            if label == "mzf" and sources["new"]:
+                dst = work / "new-mzf-userpause-patched.mzs"
+                prepare(sources["new"]["pause"], dst, tape, "userpause")
+                try:
+                    resume(exe, dst, "userpause", work, "mzf new userpause")
+                except t.TestFailure:
+                    failures += 1
         try:
             failures += save_as(exe, work)
         except t.TestFailure:

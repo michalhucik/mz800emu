@@ -58,7 +58,7 @@
  * Úroveň signálu: úroveň v bufferu i úroveň pulzu v sestaveném bloku je
  * úroveň PC1, kterou program zapsal. Při přehrání bloku dostane
  * g_cmt.output úroveň bloku a PC5 ji čte beze změny (cmt_read_data(),
- * pio8255.c; obrácení přepínačem polarity platí jen pro bloky typu WAV, viz
+ * pio8255.c; obrácení volbou polarity WAV platí jen pro bloky typu WAV, viz
  * cmttmz_block_wrap()). Program tedy po přehrání čte stejnou polaritu, jakou
  * zapsal; ROM zapisuje bit začínající HIGH a čte PC5 = 1 jako bit 1 (báze
  * hw/14-cmt.md "Okamžik čtení bitu"), stejně jako u bloků MZF z mztape.

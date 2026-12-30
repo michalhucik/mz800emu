@@ -497,7 +497,7 @@ static uint8_t read_ppi_pc(void)
 
     /* IN bity 4-7 (live signals, side-effect free reading) */
     retval |= pio8255_pc4_get() ? (1u << 4) : 0;                 /* CMT motor state, jak ho čte program */
-    retval |= (g_cmt.output & 1u) << 5;                          /* CMT data in (cached) */
+    retval |= cmt_pc5_peek() << 5;                               /* CMT data in (cached, po SW4) */
     retval |= (mz800_main_get_cursor_timer_state() & 1u) << 6;   /* cursor blink */
     retval |= SIGNAL_GDG_VBLNK ? (1u << 7) : 0;                  /* VBLN */
 

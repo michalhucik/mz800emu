@@ -508,7 +508,7 @@ extern "C" {
      * z obrazu (signatura ZXTape! / TapeMZ! a verze se zachovají).
      *
      * Obraz (tzx_save()) nenese, že blok 0x18 vznikl importem WAV (typ
-     * CMTEXT_BLOCK_TYPE_WAV, na který působí přepínač polarity); ten nese
+     * CMTEXT_BLOCK_TYPE_WAV, na který působí volba polarity WAV); ten nese
      * @p wav_blocks (cmttmz_get_wav_blocks() pásky, ze které obraz vznikl).
      * Bez příznaku je blok 0x18 typu TZX (jako ze záznamu nebo z TZX).
      *
@@ -647,7 +647,7 @@ extern "C" {
      * Bloky se přidají do souboru (tzx_file_append_block()), vedlejší pole
      * rychlostí, příznaků přeskočení a neuloženo se zvětší (záznamy rychlosti z @p speeds,
      * skip 0), index kontejneru dostane položky nových bloků (blok 0x18 jako
-     * CMTEXT_BLOCK_TYPE_TZX, ne WAV: nese úroveň PC1 a přepínač polarity na něj
+     * CMTEXT_BLOCK_TYPE_TZX, ne WAV: nese úroveň PC1 a volba polarity WAV na něj
      * nepůsobí) a count_blocks se zvýší. Páska TMZ 1.0 dostane při připojení
      * bloku 0x40 až 0x4F verzi 1.1, páska ZXTape! (TZX) hlavičku TMZ 1.1
      * (blok MZ v TZX není; uložení s příponou .tzx pak varuje). Dosavadní poslední blok 0x46 MZ800EMU-CMT
@@ -777,7 +777,7 @@ extern "C" {
      * @param speeds Záznamy rychlosti nových bloků (count položek, kopírují se).
      * @param count Počet nových bloků (> 0).
      * @param wav_type 1 = nové bloky 0x18 mají v indexu typ WAV (jako blok
-     *        z importu WAV; působí na ně přepínač polarity), 0 = TZX.
+     *        z importu WAV; působí na ně volba polarity WAV), 0 = TZX.
      * @return EXIT_SUCCESS; EXIT_FAILURE bez vložené pásky ("No tape
      *         inserted"), s blokem mimo rozsah ("Block N does not exist"), bez
      *         bloků nebo s NULL ("No blocks to insert"), "Too many blocks" nebo
@@ -1309,7 +1309,7 @@ extern "C" {
      * kurzor, bloky neuložené, šev, hlavička TMZ 1.1). Rychlosti bloků jsou z importu
      * (MZF DEFAULT, MZT podle CMTSPEED, TAP FIXED, TMZ 0x46 MZ800EMU-CMT
      * s PROFILE_ARGS FIXED). Blok 0x18 z importu WAV má v indexu typ
-     * CMTEXT_BLOCK_TYPE_WAV (přepínač polarity na něj působí, jako po
+     * CMTEXT_BLOCK_TYPE_WAV (volba polarity WAV na něj působí, jako po
      * otevření WAV); hlavička importovaného souboru (TZX / TMZ, verze) se
      * nepřebírá. Varování importu, počet importovaných bloků, které player
      * přehrát neumí, a změnu taktu CPU vrací cmttmz_get_import_warning().

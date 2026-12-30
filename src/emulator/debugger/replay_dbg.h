@@ -107,6 +107,21 @@ extern "C"
      */
     bool replay_dbg_cmt_op(en_DBGAPI_CMD cmd, const void *data_ptr, int *op, int32_t *arg, const char **path);
 
+    /**
+     * @brief Druhá operace záznamu téhož příkazu kazety dbgapi (po replay_dbg_cmt_op()).
+     *
+     * Jen `DBGAPI_CMD_CMT_TAPE_SEEK` s pozicí v bloku
+     * (st_DBGAPI_CMT_TAPE_SEEK_PARAM::has_position): po operaci `seek`
+     * následuje `position` s pozicí v ms.
+     *
+     * @param cmd      Příkaz.
+     * @param data_ptr Jeho parametry (po provedení).
+     * @param[out] op   en_REPLAY_CMT_OP druhé operace.
+     * @param[out] arg  Její hodnota.
+     * @return true = příkaz má druhou operaci; false = nemá (výstupy se nemění).
+     */
+    bool replay_dbg_cmt_op_next(en_DBGAPI_CMD cmd, const void *data_ptr, int *op, int32_t *arg);
+
 #ifdef __cplusplus
 }
 #endif

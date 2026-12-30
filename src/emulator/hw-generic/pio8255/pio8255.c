@@ -174,19 +174,19 @@ static inline void pio8255_bp_event_cmt_motor ( unsigned new_pc03 )
  * HWE - HW event BP wrapper pro CMT motor sense bit (PC4 input).
  *
  * Vrací aktuální simulovaný stav motorového sense bitu, který se vrací
- * v PortC read jako bit 4. Když hack podvrhuje motor (CMTHACK_TEST_FAKES_MOTOR:
+ * v PortC read jako bit 4. S externím magnetofonem (CMT_TEST_EXTERNAL) a když
+ * hack podvrhuje motor (CMT_TEST_PC4_FLIPFLOP; CMTHACK_TEST_FAKES_MOTOR:
  * hack nainstalovaný a deck nenahrává) = g_pio8255.signal_pc04
  * (= toggle při PC03 nábežné hraně, viz pio8255_write). Jinak (bez hacku
- * i s hackem při nahrávání) = stav decku podle CMT_TEST_STOP / CMT_TEST_PAUSED (při pauze
- * uživatele, st_CMT::user_paused, čte 0 i s běžícím klopným obvodem
- * motoru - beze změny proti modelu s jedním příznakem pauzy).
+ * i s hackem při nahrávání) = stav decku podle CMT_TEST_STOP / CMT_TEST_PAUSED
+ * (st_CMT::paused je jediný stav motoru, obrací ho hrana PC3 i uživatel).
  *
  * TODO: nahradit reálnou simulací motorového sense (= poklepávajícího
  * spínače, který opravdové MZ-800 dává náhodně 0/1 dokud motor točí).
  */
 static inline unsigned pio8255_cmt_mstate ( void )
 {
-    if ( CMTHACK_TEST_FAKES_MOTOR ) {
+    if ( CMT_TEST_PC4_FLIPFLOP ) {
         return g_pio8255.signal_pc04 & 1;
     }
     return ( ( CMT_TEST_STOP ) || ( CMT_TEST_PAUSED ) ) ? 0 : 1;
@@ -301,13 +301,14 @@ void pio8255_write(int addr, uint8_t value)
         mzarch_interrupt_manager();
 
         /* rizeni motoru CMT - nabezna hrana provede zmenu; s CMT hackem jen
-         * podvržený PC4, při nahrávání i s hackem deck (CMTHACK_TEST_FAKES_MOTOR) */
+         * podvržený PC4, při nahrávání i s hackem deck (CMTHACK_TEST_FAKES_MOTOR);
+         * s externím magnetofonem vždy jen klopný obvod PC4 (CMT_TEST_PC4_FLIPFLOP) */
         unsigned old_pc03_state = g_pio8255.signal_pc03;
         g_pio8255.signal_pc03 = (value >> 3) & 0x01;
         DBGPRINTF(DBGINF, "cmt motor driver (pc03): %d\n", g_pio8255.signal_pc03);
         if ((old_pc03_state == 0) && (g_pio8255.signal_pc03 == 1))
         {
-            if (CMTHACK_TEST_FAKES_MOTOR)
+            if (CMT_TEST_PC4_FLIPFLOP)
             {
                 g_pio8255.signal_pc04 = (~g_pio8255.signal_pc04) & 1;
                 DBGPRINTF(DBGINF, "set CMT motor for CMT hack (pc04 - input): %d\n", g_pio8255.signal_pc04);
@@ -324,7 +325,7 @@ void pio8255_write(int addr, uint8_t value)
             }
             else if (!CMT_TEST_STOP)
             {
-                /* klopný obvod motoru (bez pauzy uživatele = pauza transportu) */
+                /* klopný obvod motoru (= pauza transportu, st_CMT::paused) */
                 cmt_motor_toggle();
                 DBGPRINTF(DBGINF, "set CMT motor (virtual CMT): %d\n", ((CMT_TEST_STOP) || (CMT_TEST_PAUSED)) ? 0 : 1);
                 /* V1.5 fáze 2.2: pro non-CMTHACK případ se BP_EVENT_CMT_MSTATE
@@ -409,7 +410,7 @@ void pio8255_write(int addr, uint8_t value)
 #endif
                 if ((old_pc03_state == 0) && (g_pio8255.signal_pc03 == 1))
                 {
-                    if (CMTHACK_TEST_FAKES_MOTOR)
+                    if (CMT_TEST_PC4_FLIPFLOP)
                     {
                         g_pio8255.signal_pc04 = (~g_pio8255.signal_pc04) & 1;
                         DBGPRINTF(DBGINF, "set CMT motor for CMT hack (pc04 - input): %d\n", g_pio8255.signal_pc04);
@@ -424,7 +425,7 @@ void pio8255_write(int addr, uint8_t value)
                     }
                     else if (!CMT_TEST_STOP)
                     {
-                        /* klopný obvod motoru (bez pauzy uživatele = pauza transportu) */
+                        /* klopný obvod motoru (= pauza transportu, st_CMT::paused) */
                         cmt_motor_toggle();
                         DBGPRINTF(DBGINF, "set CMT motor (virtual CMT): %d\n", ((CMT_TEST_STOP) || (CMT_TEST_PAUSED)) ? 0 : 1);
                     }
@@ -617,7 +618,8 @@ int pio8255_autotype_get_matrix(char c, uint8_t *ret, bool *ret_shift)
  * 6 = cursor timer, 7 = VBLNK.
  *
  * @param cmt_in_data Úroveň dat z pásky (bit 0); read ji předá po
- *        cmt_read_data(), peek z g_cmt.output bez dosynchronizování.
+ *        cmt_read_data(), peek z cmt_pc5_peek() bez dosynchronizování
+ *        (obojí po případném obrácení přepínačem SW4).
  * @return Hodnota Port C.
  *
  * Bez vedlejších efektů (jen čte signály). HWE BP_EVENT_CURSOR a
@@ -633,7 +635,7 @@ static inline uint8_t pio8255_portc_compose ( unsigned cmt_in_data )
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     retval |= pio8255_cmt_mstate ( ) << 4;
 #else
-    if (CMTHACK_TEST_FAKES_MOTOR)
+    if (CMT_TEST_PC4_FLIPFLOP)
     {
         retval |= g_pio8255.signal_pc04 << 4;
     }
@@ -912,7 +914,7 @@ uint8_t pio8255_peek(int addr)
 
     case DEF_PIO8255_PORTC:
         /* Data z pásky z poslední synchronizace (bez cmt_update_output). */
-        return pio8255_portc_compose ( (unsigned) g_cmt.output & 1 );
+        return pio8255_portc_compose ( cmt_pc5_peek ( ) );
 
     default:
         break;
@@ -937,7 +939,7 @@ int pio8255_pc2_get(void)
 
 int pio8255_pc4_get(void)
 {
-    if (CMTHACK_TEST_FAKES_MOTOR)
+    if (CMT_TEST_PC4_FLIPFLOP)
     {
         return g_pio8255.signal_pc04;
     };

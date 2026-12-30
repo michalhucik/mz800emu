@@ -192,7 +192,6 @@ void cmt_view_reset ( st_CMT_VIEW *v )
     v->tape_serial = CMT_VIEW_SERIAL_NONE;
     v->state = CMT_VIEW_STATE_STOP;
     v->paused = false;
-    v->user_paused = false;
     v->motor_on = false;
     v->motor_known = false;
     v->block_count = 0;
@@ -208,6 +207,9 @@ void cmt_view_reset ( st_CMT_VIEW *v )
     /* testovací stavy počítají s ROM, která přímé načtení podporuje (výchozí ROM všech architektur) */
     v->direct_supported = true;
     v->echo = false;
+    v->external = false;
+    v->sw4_on = true;
+    v->wav_inverted = false;
     v->default_speed = CMTSPEED_1_1;
     v->default_speed_text = cmt_view_speed_text ( CMTSPEED_1_1 );
     /* pulzy UniCMT 1x jako fixtures (SPEC K10) */
@@ -1020,6 +1022,9 @@ void cmt_view_fill ( st_CMT_VIEW *v )
      * ROM mění emu vlákno pod zámkem stavu zařízení, který plnění drží */
     v->direct_supported = ( CMTHACK_TEST_IS_INSTALLED || cmthack_rom_supported ( ) ) ? true : false;
     v->echo = ( g_cmt.echo != 0 );
+    v->external = CMT_TEST_EXTERNAL;
+    v->sw4_on = ( g_cmt.sw4_on != 0 );
+    v->wav_inverted = CMT_TEST_POLARITY_INVERTED;
     v->default_speed = ( int ) g_cmt.mz_cmtspeed;
     v->default_speed_text = cmt_view_speed_text ( g_cmt.mz_cmtspeed );
     v->default_pulses_us[0] = g_cmt.mz_custom_pulses.long_pulse.high * 1e6;
@@ -1045,7 +1050,6 @@ void cmt_view_fill ( st_CMT_VIEW *v )
         v->tape_serial = cmttmz_get_tape_serial ( );
         v->state = CMT_VIEW_STATE_STOP;
         v->paused = false;
-        v->user_paused = false;
         v->block_count = 0;
         v->current_block = -1;
         v->tape_elapsed_s = -1.0;
@@ -1068,7 +1072,6 @@ void cmt_view_fill ( st_CMT_VIEW *v )
     v->modified = cmttmz_is_modified ( ) ? true : false;
     v->state = CMT_TEST_RECORD ? CMT_VIEW_STATE_RECORD : ( CMT_TEST_PLAY ? CMT_VIEW_STATE_PLAY : CMT_VIEW_STATE_STOP );
     v->paused = CMT_TEST_PAUSED ? true : false;
-    v->user_paused = ( v->paused && g_cmt.user_paused ) ? true : false;
     v->tape_serial = cmttmz_get_tape_serial ( );
 
     unsigned open_serial = cmttmz_get_open_serial ( );
@@ -1306,11 +1309,10 @@ void cmt_view_make_fixture ( st_CMT_VIEW *v, en_CMT_VIEW_FIXTURE f )
 
         case CMT_VIEW_FIXTURE_PAUSED:
             cmt_view_fixture_base_playing ( v );
-            /* pauza tlačítkem: motor dál běží, páska stojí ve 40 % bloku FLAPPY */
+            /* motor zastavený uprostřed bloku: páska stojí ve 40 % bloku FLAPPY */
             v->paused = true;
-            v->user_paused = true;
             v->motor_known = true;
-            v->motor_on = true;
+            v->motor_on = false;
             cmt_view_set_message ( v, cmt_view_opened_message ( "games.tmz", 5 ).c_str ( ), false );
             break;
 

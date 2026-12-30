@@ -182,8 +182,7 @@ typedef struct st_OVERLAY_VIEW_CMT {
     char path[OVERLAY_VIEW_PATH_SIZE]; /**< celá cesta pásky; prázdná bez souboru */
     bool modified;                     /**< páska má neuložené změny */
     en_OVERLAY_CMT_STATE state;        /**< stav transportu */
-    bool paused;                       /**< páska stojí v PLAY nebo RECORD (pauza uživatele nebo stojící motor) */
-    bool user_paused;                  /**< pauza uživatele */
+    bool paused;                       /**< v PLAY nebo RECORD stojí motor a s ním páska */
     int block_count;                   /**< počet bloků pásky */
     int current_block;                 /**< otevřený blok (index od 0), -1 bez bloku; při RECORD block_count */
     double elapsed_s;                  /**< pozice od začátku pásky v s; záporná = neznámá */

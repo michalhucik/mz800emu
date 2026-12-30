@@ -2,8 +2,7 @@
  * @file snap_cmt.c
  * @brief Snapshot handler: CMT kazeta - uložení a načtení stavu kazetového magnetofonu
  *
- * Ukládá stav transportu (state, paused, při pauze uživatele navíc
- * user_paused a motor_off, playsts, časy), nastavení a cestu
+ * Ukládá stav transportu (state, paused, playsts, časy), nastavení a cestu
  * vložené pásky (last_filename) do devices/cmt.xml. Je-li vložená páska
  * rozšíření cmt_tmz, přidá element <tape> s blokem a pozicí, rychlostmi
  * bloků, výchozí rychlostí a pulzy Virtual CMT a stavem playeru
@@ -112,7 +111,9 @@
  * elementy se nečtou.
  *
  * Volby cpu_boost (automatická MAX SPEED během přehrávání), polarity
- * (zadní přepínač polarity čtení), mz_cmtspeed (výchozí rychlost pásky)
+ * (zadní přepínač polarity čtení), mz_cmtspeed (výchozí rychlost pásky),
+ * external_recorder (externí magnetofon; zapisuje se jen zapnutý),
+ * read_inverted (účinek zadního přepínače SW4; zapisuje se jen když obrací)
  * a mzfsize_check jsou uživatelské preference (cfg sekce [CMT]), ne stav
  * stroje: do snapshotu se dál zapisují (kvůli kompatibilitě se staršími
  * verzemi emulátoru, které je čtou), při načtení se ale ignorují a platí
@@ -624,15 +625,18 @@ static en_SNAPSHOT_RESULT snap_cmt_save(st_SNAPSHOT_CONTEXT *ctx)
     /* Základní stavové proměnné */
     snapshot_xml_write_int(w, "state", (int)g_cmt.state);
     snapshot_xml_write_int(w, "paused", g_cmt.paused);
-    /* Pauza uživatele a motor za ní: jen když je pauza uživatele zapnutá
-     * (jinak motor stojí == paused); snapshot bez pauzy uživatele je tak
-     * stejný jako dřív a starší snapshot se načte s user_paused = 0. */
-    if (g_cmt.user_paused)
-    {
-        snapshot_xml_write_int(w, "user_paused", 1);
-        snapshot_xml_write_int(w, "motor_off", g_cmt.motor_off ? 1 : 0);
-    };
+    /* paused je jediný stav motoru. Elementy user_paused a motor_off, které
+     * zapisovaly verze 2.0.7 až 2.0.9 při pauze uživatele, se už nezapisují
+     * a při načtení se nečtou: takový snapshot má paused = 1, páska v něm
+     * stojí a rozjede ji uživatel nebo hrana PC3. */
     snapshot_xml_write_int(w, "polarity", (int)g_cmt.polarity);
+    /* externí magnetofon: uživatelská volba jako polarity, zapisuje se jen
+     * pro informaci (a jen zapnutá, ať se otisk stroje z verzí bez volby
+     * nemění) a při načtení se nečte. Klopný obvod motoru, který pak čte
+     * PC4, je v části pio8255 (signal_pc04) a obnovuje se. */
+    if (CMT_TEST_EXTERNAL) snapshot_xml_write_int(w, "external_recorder", 1);
+    /* účinek zadního přepínače SW4 (jen když obrací): stejné pravidlo, nečte se */
+    if (g_cmt.read_invert) snapshot_xml_write_int(w, "read_inverted", 1);
     snapshot_xml_write_int(w, "mz_cmtspeed", (int)g_cmt.mz_cmtspeed);
     snapshot_xml_write_int(w, "output", g_cmt.output);
     /* Stav přehrávání bloku (BODY/PAUSE/STOP). Bez něj by po načtení
@@ -711,8 +715,6 @@ typedef struct st_SNAP_CMT_TRANSPORT {
     int state;               /**< en_CMT_STATE */
     bool has_paused;         /**< element paused existuje */
     int paused;              /**< g_cmt.paused */
-    int user_paused;         /**< g_cmt.user_paused (chybí-li element, 0) */
-    int motor_off;           /**< g_cmt.motor_off při user_paused (chybí-li element, 0) */
     bool has_output;         /**< element output existuje */
     int output;              /**< g_cmt.output */
     int playsts;             /**< en_CMTEXT_BLOCK_PLAYSTS (odvozený, když chybí) */
@@ -730,9 +732,7 @@ typedef struct st_SNAP_CMT_TRANSPORT {
 /**
  * @brief Zapíše přečtený stav transportu do g_cmt.
  *
- * Pole s příznakem has_* jen tehdy, když v XML byla; zdroje pauzy
- * (user_paused, motor_off) vždy: bez elementů je pauza uživatele 0 a stav
- * motoru se odvodí z paused (starší snapshot).
+ * Pole s příznakem has_* jen tehdy, když v XML byla.
  *
  * @param t Stav transportu.
  */
@@ -742,10 +742,6 @@ static void snap_cmt_apply_transport(const st_SNAP_CMT_TRANSPORT *t)
         g_cmt.state = (en_CMT_STATE)t->state;
     if (t->has_paused)
         g_cmt.paused = t->paused;
-    /* pauza uživatele jen s paused (invariant st_CMT); bez ní motor_off
-     * odvodí cmt_sanitize_state() z paused */
-    g_cmt.user_paused = (t->user_paused && g_cmt.paused) ? 1 : 0;
-    g_cmt.motor_off = g_cmt.user_paused ? (t->motor_off ? 1 : 0) : (g_cmt.paused ? 1 : 0);
     if (t->has_output)
         g_cmt.output = t->output;
     g_cmt.playsts = (en_CMTEXT_BLOCK_PLAYSTS)t->playsts;
@@ -769,8 +765,6 @@ static void snap_cmt_transport_to_stop(st_SNAP_CMT_TRANSPORT *t)
     t->has_state = t->has_paused = t->has_output = t->has_start_time = t->has_paused_time = true;
     t->state = (int)CMT_STATE_STOP;
     t->paused = 0;
-    t->user_paused = 0;
-    t->motor_off = 0;
     t->output = 0;
     t->playsts = (int)CMTEXT_BLOCK_PLAYSTS_STOP;
     t->start_time = 0;
@@ -1445,12 +1439,9 @@ static en_SNAPSHOT_RESULT snap_cmt_load_body(st_SNAPSHOT_CONTEXT *ctx)
     /* Základní stavové proměnné */
     t.has_state = snapshot_xml_read_int(r, "state", &t.state);
     t.has_paused = snapshot_xml_read_int(r, "paused", &t.paused);
-    /* starší snapshot (a snapshot bez pauzy uživatele) elementy nemá: 0 */
-    if (!snapshot_xml_read_int(r, "user_paused", &t.user_paused))
-        t.user_paused = 0;
-    if (!snapshot_xml_read_int(r, "motor_off", &t.motor_off))
-        t.motor_off = 0;
-    /* polarity a mz_cmtspeed záměrně nečteme - uživatelské preference. */
+    /* elementy user_paused a motor_off (snapshoty verzí 2.0.7 až 2.0.9) se
+     * nečtou: paused je jediný stav motoru */
+    /* polarity, mz_cmtspeed, external_recorder a read_inverted záměrně nečteme - uživatelské preference. */
     t.has_output = snapshot_xml_read_int(r, "output", &t.output);
 
     /* playsts: starší snapshoty ho neobsahují - odvodíme ze stavu. */

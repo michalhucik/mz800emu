@@ -1231,8 +1231,8 @@ static int cmttmz_set_speed ( void *cmtext, en_CMTSPEED cmtspeed ) {
  * @brief Zabalí stream bloku do nového st_CMTEXT_BLOCK (blockspec, callbacky, polarita WAV).
  *
  * Blockspec dostane rychlost, se kterou je blok v souboru sestaven
- * (g_cmttmz.speeds). Blok WAV dostane aktuální polaritu zadního
- * přepínače (g_cmt.polarity). Délku streamu zapíše do údajů bloku pro UI
+ * (g_cmttmz.speeds). Blok WAV dostane aktuální polaritu volby
+ * Invert WAV signal (g_cmt.polarity). Délku streamu zapíše do údajů bloku pro UI
  * (g_cmttmz.info, CMTTMZ_LENGTH_KNOWN pro rychlost sestavení).
  *
  * @param block_id Blok streamu.
@@ -3020,7 +3020,7 @@ static int cmttmz_side_prepare ( const st_CMTTMZ_EDIT *e, st_CMTTMZ_SIDE *s ) {
         s->skip[i] = 0;
         memset ( &s->info[i], 0, sizeof ( s->info[i] ) );
         s->unsaved[i] = 1;
-        /* 0x18 ze záznamu jako TZX (nese úroveň PC1, přepínač polarity na něj
+        /* 0x18 ze záznamu jako TZX (nese úroveň PC1, volba polarity WAV na něj
          * nepůsobí), z importu WAV jako WAV (jako po otevření WAV) */
         if ( EXIT_SUCCESS != cmttmz_index_fill_block ( &e->blocks[j], &e->speeds[j], i, e->source, 0, &s->index[i] ) ) {
             cmttmz_side_free ( s, i );
@@ -3351,7 +3351,7 @@ static int cmttmz_edit_apply ( st_CMTTMZ_EDIT *e ) {
  *        "Imported"); 0 = záznam a cmttmz_insert_blocks() (analýza,
  *        informace o pásce).
  * @param source Zdroj bloků pro index: CMTTMZ_SOURCE_WAV = blok 0x18 typu WAV
- *        (import WAV, přepínač polarity na něj působí), jinak CMTTMZ_SOURCE_TMZ
+ *        (import WAV, volba polarity WAV na něj působí), jinak CMTTMZ_SOURCE_TMZ
  *        (blok 0x18 typu TZX; záznam, cmttmz_insert_blocks()); bloky MZF a TAP
  *        typ dostanou podle obsahu.
  * @return Jako cmttmz_insert_blocks().

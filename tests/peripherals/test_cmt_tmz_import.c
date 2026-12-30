@@ -1109,22 +1109,23 @@ static void assert_square_import(const uint8_t *w, uint32_t size, en_CMT_STREAM_
 
 /*
  * WAV PCM 8 bit a float 32 bit, obdélník 100 period po 20 vzorcích:
- * jeden blok 0x18 s frekvencí souboru. Prahování jako dřívější rozšíření WAV
- * (wav_get_bit_value_of_sample): normální polarita = záporný vzorek HIGH.
+ * jeden blok 0x18 s frekvencí souboru. Prahování jako knihovna wav
+ * (wav_get_bit_value_of_sample) a jako vstup READ počítače: normální
+ * polarita = kladný vzorek HIGH.
  */
 void test_wav_square(void)
 {
     uint16_t formats[2] = {1, 3};
     for (int k = 0; k < 2; k++) {
         uint32_t size = 0;
-        /* kladná první půlperioda: při normální polaritě LOW */
+        /* kladná první půlperioda: při normální polaritě HIGH */
         uint8_t *w = make_square_wav(formats[k], 0.5, &size);
-        assert_square_import(w, size, CMT_STREAM_POLARITY_NORMAL, 0);
-        assert_square_import(w, size, CMT_STREAM_POLARITY_INVERTED, 1);
-        free(w);
-        /* záporná první půlperioda: při normální polaritě HIGH */
-        w = make_square_wav(formats[k], -0.5, &size);
         assert_square_import(w, size, CMT_STREAM_POLARITY_NORMAL, 1);
+        assert_square_import(w, size, CMT_STREAM_POLARITY_INVERTED, 0);
+        free(w);
+        /* záporná první půlperioda: při normální polaritě LOW */
+        w = make_square_wav(formats[k], -0.5, &size);
+        assert_square_import(w, size, CMT_STREAM_POLARITY_NORMAL, 0);
         free(w);
     }
 }
@@ -1161,7 +1162,7 @@ void test_wav_errors(void)
 void test_wav_block_plays_low_first(void)
 {
     uint32_t size = 0;
-    uint8_t *w = make_square_wav(1, -0.5, &size); /* záporná první půlperioda = HIGH */
+    uint8_t *w = make_square_wav(1, 0.5, &size); /* kladná první půlperioda = HIGH */
     st_CMTTMZ_IMPORT_REPORT rep;
     st_TZX_FILE *f = cmttmz_import_buffer(CMTTMZ_SOURCE_WAV, w, size, NULL, &rep);
     free(w);
@@ -1206,7 +1207,7 @@ void test_wav_big(void)
     TEST_ASSERT_NOT_NULL(w);
     uint32_t start = rate * 30;
     for (uint32_t i = 0; i < 1000 * 20; i++) {
-        double v = ((i / 10) % 2) ? 0.5 : -0.5; /* nejdřív záporná = HIGH */
+        double v = ((i / 10) % 2) ? -0.5 : 0.5; /* nejdřív kladná = HIGH */
         wav_put(w, 3, 2, start + i, 0, v);
         wav_put(w, 3, 2, start + i, 1, -v);
     }

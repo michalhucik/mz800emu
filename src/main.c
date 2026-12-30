@@ -132,12 +132,12 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "dir_order is kept." },
     { "--cmt-play",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "With --cmt: press PLAY after inserting the tape. A normal ROM boot "
-      "stops the cassette motor, so the tape then waits in PLAY for the "
-      "motor (Waiting for motor); it plays at once only together with "
+      "stops the cassette motor, so the tape then stands in PLAY with the "
+      "motor off (Paused); it plays at once only together with "
       "--run-mzf." },
     { "--cmt-play-pause",   SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
-      "With --cmt: press PLAY after inserting the tape; the tape waits for "
-      "the motor (Waiting for motor) and starts moving when the ROM turns "
+      "With --cmt: press PLAY after inserting the tape; the tape stands with "
+      "the motor off (Paused) and starts moving when the ROM turns "
       "the cassette motor on (e.g. after LOAD). Cannot be combined with "
       "--cmt-play." },
     { "--cmt-boot",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,

@@ -323,6 +323,7 @@ def main():
             "emu_cmt_hack_set",
             # CMT-B - CMT properties + tape ops (7)
             "emu_cmt_set_speed", "emu_cmt_set_polarity",
+            "emu_cmt_set_external_recorder", "emu_cmt_set_sw4",
             "emu_cmt_set_cpu_boost", "emu_cmt_set_mzfsize_check",
             "emu_cmt_open", "emu_cmt_tape_seek",
             "emu_cmt_tape_set_block_speed",

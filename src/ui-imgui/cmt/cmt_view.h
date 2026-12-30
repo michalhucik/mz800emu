@@ -183,9 +183,11 @@ typedef struct st_CMT_VIEW {
     unsigned change_serial;          /**< čítač změn údajů bloků (cmttmz_get_change_serial()) v době sestavení blocks */
     /* transport */
     en_CMT_VIEW_STATE state;         /**< STOP / PLAY / RECORD */
-    bool paused;                     /**< páska stojí v PLAY nebo RECORD (pauza uživatele nebo stojící motor) */
-    bool user_paused;                /**< pauza uživatele (g_cmt.user_paused): okno ukáže "Paused" a tlačítko Play; bez ní a s paused "Waiting for motor" */
-    bool motor_on;                   /**< motor běží (platí jen s motor_known) */
+    bool paused;                     /**< v PLAY nebo RECORD stojí motor a s ním páska (st_CMT::paused): okno ukáže "Paused" a tlačítko Play */
+    bool motor_on;                   /**< motor běží (platí jen s motor_known); s external jen klopný obvod motoru, který program čte na PC4 */
+    bool sw4_on;                     /**< zadní přepínač SW4 v poloze ON (st_CMT::sw4_on); účinek jen s external */
+    bool wav_inverted;               /**< signál zvukových záznamů z WAV se obrací (st_CMT::polarity, volba Invert WAV signal) */
+    bool external;                   /**< externí magnetofon (st_CMT::external): počítač motor neovládá, pohyb pásky říká jen paused */
     bool motor_known;                /**< stav motoru je znám (ve STOP bez CMT hacku ne) */
     /* pozice */
     int block_count;                 /**< počet bloků pásky */
@@ -247,7 +249,7 @@ typedef enum en_CMT_VIEW_FIXTURE {
     CMT_VIEW_FIXTURE_LONG_TEXTS,       /**< jméno souboru 200 znaků, jméno bloku 16 znaků, prázdné jméno, znaky mimo ASCII */
     CMT_VIEW_FIXTURE_MANY_BLOCKS,      /**< 300 bloků MZF, PLAY na bloku 150 */
     CMT_VIEW_FIXTURE_CONTROL_BLOCKS,   /**< loops.tzx: MZF, smyčka x3, MZF, konec smyčky, skok, blok, který player neumí, zastavení pásky; STOP */
-    CMT_VIEW_FIXTURE_PAUSED,           /**< games.tmz, PLAY v pauze uživatele, motor běží, blok 2 (FLAPPY) 40 % */
+    CMT_VIEW_FIXTURE_PAUSED,           /**< games.tmz, PLAY v pauze (motor stojí), blok 2 (FLAPPY) 40 % */
     CMT_VIEW_FIXTURE_COUNT             /**< počet stavů (sentinel) */
 } en_CMT_VIEW_FIXTURE;
 

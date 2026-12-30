@@ -23,10 +23,9 @@
  * - `--cmt-play-pause` připraví PLAY + PAUSE; pauzu zruší ROM, až zapne
  *   motor (náběžná hrana PC3 8255, pio8255.c). ROM MZ-700, MZ-800
  *   i MZ-1500 mají na 069Fh stejnou rutinu zapnutí motoru (BSR 06h/07h
- *   na 0E003h + test PC4). Bez pauzy uživatele je motor v emulátoru
- *   totéž co páska bez pauzy: hrana PC3 přepne pohyb pásky
- *   (cmt_motor_toggle(); samostatně se motor pamatuje jen při pauze
- *   uživatele, st_CMT::motor_off). Hranu PC3 vyrobí i inicializace ROM
+ *   na 0E003h + test PC4). Motor je v emulátoru totéž co páska bez
+ *   pauzy: hrana PC3 přepne pohyb pásky (cmt_motor_toggle()), stejně
+ *   jako tlačítko Play / Pause okna. Hranu PC3 vyrobí i inicializace ROM
  *   (0741h-0744h), proto se při bootu z ROM vkládá PLAY a do PLAY + PAUSE
  *   ji přepne až ROM; s --run-mzf (ROM se přeskočí) rovnou PLAY + PAUSE.
  * - `--cmt-boot` (jen MZ-800) = --cmt-play-pause a navíc drží od resetu

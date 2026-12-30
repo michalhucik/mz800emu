@@ -315,6 +315,12 @@ typedef struct st_CW_STATE {
     bool col_show_all;            /**< menu View > Columns > Show all: příští vykreslení tabulky zapne všechny sloupce */
     float props_need;             /**< výška tabulky a rozbalených vlastností (px), pro kterou už cw_props_fit_window() okno zvětšovala; 0 = vlastnosti sbalené */
     st_UI_WINDOW_GROWTH props_growth; /**< o kolik px cw_props_fit_window() okno zvětšila od posledního rozbalení a výška po posledním zvětšení (sdílený záznam uikit, ui_window_growth_*()) */
+    bool seek_open;               /**< přepínač Rew/Fwd zapnutý: ukazatel průběhu bloku je vyšší, má jezdec a vedle něj pole času (stav okna do konce běhu, do INI se neukládá) */
+    bool seek_drag;               /**< jezdec pozice se právě táhne (seek_s je tažená hodnota; požadavek se zařadí až po puštění) */
+    bool seek_edit;               /**< pole času má fokus a uživatel do něj píše (text se nepřepisuje pozicí pásky) */
+    int seek_hold;                /**< kolik snímků ještě ukazovat seek_s místo pozice z kopie (než emu vlákno požadavek provede); 0 = pozice z kopie */
+    double seek_s;                /**< tažená nebo právě zadaná pozice v bloku v s (platí se seek_drag nebo seek_hold > 0) */
+    char seek_buf[24];            /**< text pole času (MM:SS.mmm) */
 } st_CW_STATE;
 
 /**
@@ -327,7 +333,8 @@ static unsigned s_cw_cfg_auto_analyze = 1u;
 static st_CW_STATE s_cw = {
     CMT_WINDOW_LAYOUT_COMPACT, 0, {0, 0}, {0, 0}, {0, 0}, {0, 0}, true, false, false, false, false,
     -1, 0u, 0u, { true, true, true, true, false, false, false, false, true, true }, -1, 0, 0, 0u, false, false, 0, 0u, 0u, false,
-    0, -1, -1, false, 0.0f, { 0.0f, 0.0f }
+    0, -1, -1, false, 0.0f, { 0.0f, 0.0f },
+    false, false, false, 0, 0.0, ""
 };
 
 
@@ -697,6 +704,62 @@ static std::string cw_time_text ( double seconds )
     return std::string ( buf );
 }
 
+/**
+ * @brief Čas pozice v bloku ve tvaru MM:SS.mmm (pole času ručního převíjení; minuty mohou mít víc číslic).
+ * @param seconds Čas v s (záporný = 0). @return Text.
+ */
+static std::string cw_time_ms_text ( double seconds )
+{
+    if ( !( seconds > 0.0 ) ) seconds = 0.0;
+    long long ms = ( long long ) floor ( seconds * 1000.0 + 0.5 );
+    char buf[40];
+    snprintf ( buf, sizeof ( buf ), "%02lld:%02lld.%03lld", ms / 60000, ( ms / 1000 ) % 60, ms % 1000 );
+    return std::string ( buf );
+}
+
+/**
+ * @brief Přečte čas zapsaný uživatelem: "M:S.mmm", "S.mmm" nebo "S" (desetinná tečka nebo čárka).
+ *
+ * Minuty jsou celé číslo, sekundy smí mít desetinnou část (a bez minut
+ * smí být i větší než 59). Mezery kolem se ignorují; cokoli jiného
+ * (prázdný text, písmena, druhá dvojtečka, záporné číslo) je chyba.
+ *
+ * @param text Text pole. @param[out] seconds Čas v s (>= 0); při chybě se nemění.
+ * @return true = text je platný čas.
+ */
+static bool cw_parse_time ( const char *text, double *seconds )
+{
+    std::string s ( text ? text : "" );
+    size_t a = s.find_first_not_of ( " \t" );
+    size_t b = s.find_last_not_of ( " \t" );
+    if ( a == std::string::npos ) return false;
+    s = s.substr ( a, b - a + 1 );
+    double minutes = 0.0;
+    size_t colon = s.find ( ':' );
+    if ( colon != std::string::npos ) {
+        const std::string mpart = s.substr ( 0, colon );
+        if ( mpart.empty ( ) || mpart.find_first_not_of ( "0123456789" ) != std::string::npos || mpart.size ( ) > 6 ) return false;
+        minutes = ( double ) atol ( mpart.c_str ( ) );
+        s = s.substr ( colon + 1 );
+    }
+    if ( s.empty ( ) || s.size ( ) > 16 ) return false;
+    double sec = 0.0, scale = 1.0;
+    bool frac = false, digits = false;
+    for ( char c : s ) {
+        if ( c >= '0' && c <= '9' ) {
+            digits = true;
+            if ( frac ) {
+                scale /= 10.0;
+                sec += ( c - '0' ) * scale;
+            } else sec = sec * 10.0 + ( c - '0' );
+        } else if ( ( c == '.' || c == ',' ) && !frac ) frac = true;
+        else return false;
+    }
+    if ( !digits ) return false;
+    *seconds = minutes * 60.0 + sec;
+    return true;
+}
+
 /** @brief Text počítadla, když čas není k dispozici (bez pásky, Direct, neznámý). */
 #define CW_TIME_NONE "--:--.-"
 
@@ -710,8 +773,7 @@ typedef enum en_CW_STATUS {
     CW_STATUS_NO_TAPE = 0, /**< "No tape" (text-dim) */
     CW_STATUS_STOPPED,     /**< "Stopped" (text) */
     CW_STATUS_PLAYING,     /**< "Playing" (play) */
-    CW_STATUS_WAITING,     /**< "Waiting for motor" (warn): PLAY / RECORD, páska stojí, protože stojí motor (bez pauzy uživatele) */
-    CW_STATUS_PAUSED,      /**< "Paused" (warn): pauza uživatele (tlačítko, MCP), motor může běžet i stát */
+    CW_STATUS_PAUSED,      /**< "Paused" (warn): PLAY / RECORD, motor stojí (zastavil ho počítač hranou PC3 nebo uživatel) */
     CW_STATUS_RECORDING,   /**< "Recording" (rec) */
     CW_STATUS_DIRECT,      /**< "Direct load" (accent): režim Direct mimo nahrávání, transport se nepoužívá */
 } en_CW_STATUS;
@@ -719,14 +781,13 @@ typedef enum en_CW_STATUS {
 /**
  * @brief Stav decku z kopie.
  *
- * Jádro drží dva nezávislé zdroje zastavení pásky (st_CMT::user_paused
- * a motor, cmt_pause() / cmt_motor_toggle()): páska stojí s pauzou
- * uživatele -> "Paused" (tlačítko ukáže Play, akce pauzu zruší), bez ní
- * stojí kvůli motoru -> "Waiting for motor" (tlačítko ukáže Pause). Viz
- * D-G2-3 v devdoc/cmt.md a tabulku stav x motor návrhu okna.
+ * Jádro drží v PLAY / RECORD jediný stav motoru (st_CMT::paused), který
+ * obrací počítač (hrana PC3, cmt_motor_toggle()) i uživatel (cmt_pause()):
+ * motor stojí -> "Paused" a tlačítko ukáže Play (akce motor rozběhne), ať
+ * ho zastavil kdokoli. Viz D-T1 v devdoc/cmt.md.
  *
- * Nahrávání v režimu Direct ukazuje stav decku (Recording, Waiting for
- * motor, Paused) jako mimo Direct: CMT hack patchuje jen čtení a při
+ * Nahrávání v režimu Direct ukazuje stav decku (Recording, Paused)
+ * jako mimo Direct: CMT hack patchuje jen čtení a při
  * RECORD řídí deck motor programu (CMTHACK_TEST_FAKES_MOTOR).
  *
  * @param v Kopie. @return Stav.
@@ -736,7 +797,7 @@ static en_CW_STATUS cw_status ( const st_CMT_VIEW *v )
     if ( v->mode == CMT_VIEW_MODE_DIRECT && v->state != CMT_VIEW_STATE_RECORD ) return CW_STATUS_DIRECT;
     if ( !v->has_tape ) return CW_STATUS_NO_TAPE;
     if ( v->state == CMT_VIEW_STATE_STOP ) return CW_STATUS_STOPPED;
-    if ( v->paused ) return v->user_paused ? CW_STATUS_PAUSED : CW_STATUS_WAITING;
+    if ( v->paused ) return CW_STATUS_PAUSED;
     if ( v->state == CMT_VIEW_STATE_RECORD ) return CW_STATUS_RECORDING;
     return CW_STATUS_PLAYING;
 }
@@ -745,8 +806,8 @@ static en_CW_STATUS cw_status ( const st_CMT_VIEW *v )
  * @brief Text stavu decku a stav kontrolky stavového řádku okna (dávka 14: stav už není v displeji decku).
  *
  * Kontrolka ukazuje stav přehrávání, ne závažnost poslední zprávy: bez
- * pásky, zastaveno a Direct dutý kroužek, hraje zelená, čeká na motor
- * a pauza jantarová, nahrává červená.
+ * pásky, zastaveno a Direct dutý kroužek, hraje zelená, pauza (motor
+ * stojí) jantarová, nahrává červená.
  *
  * @param st Stav. @param[out] led Stav kontrolky (NULL = nezajímá).
  * @return Přeložený text.
@@ -759,7 +820,6 @@ static const char *cw_status_text ( en_CW_STATUS st, en_UI_STATUS *led )
         case CW_STATUS_NO_TAPE: t = _ ( "No tape" ); break;
         case CW_STATUS_STOPPED: t = _ ( "Stopped" ); break;
         case CW_STATUS_PLAYING: l = UI_STATUS_OK; t = _ ( "Playing" ); break;
-        case CW_STATUS_WAITING: l = UI_STATUS_WARN; t = _ ( "Waiting for motor" ); break;
         case CW_STATUS_PAUSED: l = UI_STATUS_WARN; t = _ ( "Paused" ); break;
         case CW_STATUS_RECORDING: l = UI_STATUS_REC; t = _ ( "Recording" ); break;
         case CW_STATUS_DIRECT:
@@ -1007,7 +1067,7 @@ typedef struct st_CW_METRICS {
     float big_h;        /**< výška řádku velkého počítadla (px) */
     float counter_w;    /**< šířka sloupce počítadla */
     float status_min_w; /**< nejmenší šířka stavového řádku okna: kontrolka, nejdelší stav a pravá část (bez zprávy) */
-    float motor_w;      /**< šířka indikátoru motoru (tečka, mezera, delší z Motor on / off) */
+    float motor_w;      /**< šířka indikátoru motoru (tečka, mezera, nejdelší z Motor on / off a textů externího magnetofonu) */
     float right_min_w;  /**< nejmenší šířka pravého sloupce displeje */
     float row1_h;       /**< výška řádku pásky */
     float row2_h;       /**< výška displeje */
@@ -1033,6 +1093,8 @@ typedef struct st_CW_METRICS {
     float table_min_h;  /**< nejmenší výška tabulky (hlavička + CW_TABLE_MIN_ROWS řádků) */
     float props_min_h;  /**< nejmenší výška sekce vlastností (jen hlavička, obsah se posouvá) */
     float bar_h;        /**< výška ukazatele průběhu bloku */
+    float seek_btn_w;   /**< šířka přepínače Rew/Fwd (vpravo vedle řádků "Block n / m" a jména bloku) */
+    float seek_time_w;  /**< šířka pole času ručního převíjení (MM:SS.mmm monospace a okraje rámečku) */
     float dot_w;        /**< šířka místa pro tečku stavu */
 } st_CW_METRICS;
 
@@ -1114,6 +1176,7 @@ typedef struct st_CW_MEASURE_CACHE {
     float status_state_w; /**< nejdelší text stavu decku písmem stavového řádku (UI_FONT_SMALL) */
     float combo_static_w; /**< nejdelší popisek výběru rychlosti (bez textu výchozí rychlosti) */
     float fixed_speed_w; /**< nejdelší text pevné rychlosti ("Not used in Direct mode", ...) */
+    float new_recording_w; /**< šířka textu "New recording" (řádek jména bloku při nahrávání; vedle něj je přepínač Rew/Fwd) */
 } st_CW_MEASURE_CACHE;
 
 /** @brief Mezipaměť měření (jediné okno, UI vlákno). */
@@ -1182,7 +1245,9 @@ static void cw_measure_static ( void )
         s_cw_mc.status_state_w = ImMax ( s_cw_mc.status_state_w, ImGui::CalcTextSize ( t ).x );
     }
     ImGui::PopFont ( );
-    m->motor_w = m->dot_w + m->u + ImMax ( ImGui::CalcTextSize ( _ ( "Motor on" ) ).x, ImGui::CalcTextSize ( _ ( "Motor off" ) ).x );
+    m->motor_w = m->dot_w + m->u + ImMax ( ImMax ( ImGui::CalcTextSize ( _ ( "Motor on" ) ).x, ImGui::CalcTextSize ( _ ( "Motor off" ) ).x ),
+                                           ImMax ( ImGui::CalcTextSize ( _ ( "External, motor signal on" ) ).x,
+                                                   ImGui::CalcTextSize ( _ ( "External, motor signal off" ) ).x ) );
     const char *right_texts[] = {
         _ ( "No block" ), _ ( "New recording" ), _ ( "Next LOAD takes this block" ), _ ( "This block cannot be loaded directly" ),
     };
@@ -1197,6 +1262,13 @@ static void cw_measure_static ( void )
         s_cw_mc.right_static_w = ImMax ( s_cw_mc.right_static_w, ImGui::CalcTextSize ( buf ).x );
         ImGui::PopFont ( );
     }
+
+    /* ruční převíjení: přepínač vedle prvních dvou řádků pravého sloupce, pole času vedle jezdce */
+    m->seek_btn_w = cw_button_w ( _L ( "Rew/Fwd" ) );
+    s_cw_mc.new_recording_w = ImGui::CalcTextSize ( _ ( "New recording" ) ).x;
+    ImGui::PushFont ( m->mono, 0.0f );
+    m->seek_time_w = ceilf ( ImGui::CalcTextSize ( "000:00.000" ).x ) + 2.0f * st.FramePadding.x;
+    ImGui::PopFont ( );
 
     m->row1_h = m->F;
     m->btn_h = floorf ( m->F * CW_TRANSPORT_H_FACTOR + 0.5f );
@@ -1231,6 +1303,15 @@ static void cw_measure_static ( void )
 }
 
 /**
+ * @brief O kolik je řádek průběhu bloku vyšší se zapnutým přepínačem Rew/Fwd (jezdec a pole času mají výšku rámečku).
+ * @param m Rozměry (F, Lh). @return Přírůstek výšky v px; 0 s vypnutým přepínačem.
+ */
+static float cw_seek_extra_h ( const st_CW_METRICS *m )
+{
+    return s_cw.seek_open ? ImMax ( 0.0f, m->F - m->Lh ) : 0.0f;
+}
+
+/**
  * @brief Nastaví zalomení řádků 2 a 4 podle šířky obsahu decku a přepočítá výšky.
  * @param m Rozměry (po cw_measure()). @param deck_w Šířka obsahu decku bez okrajů panelu (px).
  * @post wrap2 / wrap4 = řádek se do deck_w nevejde na jednom řádku; row2_h, row4_h a deck_h podle nich.
@@ -1239,8 +1320,8 @@ static void cw_metrics_wrap ( st_CW_METRICS *m, float deck_w )
 {
     m->wrap4 = deck_w + 0.5f < m->row4_min_w;
     float left_h = m->big_h + m->Lh;
-    /* pravý sloupec displeje: blok, název, průběh, motor */
-    float right_h = 4.0f * m->Lh + 3.0f * m->u;
+    /* pravý sloupec displeje: blok, název, průběh, motor; se zapnutým Rew/Fwd má řádek průběhu výšku rámečku */
+    float right_h = 4.0f * m->Lh + 3.0f * m->u + cw_seek_extra_h ( m );
     m->row2_h = ImMax ( left_h, right_h );
     m->row4_h = m->wrap4 ? ( 2.0f * m->F + m->u ) : m->F;
     /* pad, řádek, 2 pad (čára), řádek, ... , pad */
@@ -1269,6 +1350,9 @@ static void cw_measure ( const st_CMT_VIEW *v, st_CW_METRICS *m )
     snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), count, count );
     float right_text_w = ImMax ( s_cw_mc.right_static_w, ImGui::CalcTextSize ( line ).x );
     m->right_min_w = ImMax ( right_text_w, m->motor_w );
+    /* přepínač Rew/Fwd vpravo vedle "Block n / m" a "New recording"; jezdec (nejkratší drážka) a pole času v řádku průběhu */
+    m->right_min_w = ImMax ( m->right_min_w, ImMax ( ImGui::CalcTextSize ( line ).x, s_cw_mc.new_recording_w ) + m->gap + m->seek_btn_w );
+    m->right_min_w = ImMax ( m->right_min_w, ui_px ( UI_SLIDER_TRACK_MIN_W ) + m->gap + m->seek_time_w );
     {
         /* stavový řádek okna: kontrolka, nejdelší stav a nejširší pravá část (počet bloků kopie, čas, rychlost);
          * zpráva dostane, co zbude, a zkrátí se */
@@ -2089,8 +2173,170 @@ static void cw_row_tape ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float x0
     }
 }
 
+/** @brief Kolik snímků po zařazení pozice ukazovat zadanou hodnotu, než ji kopie stavu převezme (emu vlákno ji provede do ~20 ms). */
+#define CW_SEEK_HOLD_FRAMES 12
+
+/**
+ * @brief Důvod, proč teď nejde nastavit pozici v bloku (ruční převíjení), NULL = jde.
+ *
+ * Jádro pozici nastaví jen na stojící pásce mimo nahrávání
+ * (cmt_tape_set_position()): ve STOP (platí pro příští PLAY) a v PLAY se
+ * stojícím motorem. V Direct pozice v signálu bloku nic neznamená.
+ *
+ * @param v Kopie. @param b Aktuální blok (NULL = žádný).
+ * @return Přeložený důvod, nebo NULL.
+ */
+static const char *cw_reason_position ( const st_CMT_VIEW *v, const st_CMT_VIEW_BLOCK *b )
+{
+    const char *all = cw_reason_all ( v );
+    if ( all ) return all;
+    if ( !v->has_tape ) return _ ( "No tape inserted." );
+    if ( v->state == CMT_VIEW_STATE_RECORD ) return _ ( "Not available while recording." );
+    if ( v->mode == CMT_VIEW_MODE_DIRECT ) return _ ( "Not used in Direct mode" );
+    if ( !b ) return _ ( "No block is selected on the tape." );
+    if ( v->state == CMT_VIEW_STATE_PLAY && !v->paused ) return _ ( "Pause or stop the tape first." );
+    return NULL;
+}
+
+/**
+ * @brief Zařadí nastavení pozice v otevřeném bloku (REPLAY_CMT_POSITION, ms) pro pásku kopie.
+ *
+ * Emu vlákno ji provede jen se stejnou páskou a jen když páska pořád stojí
+ * (REPLAY_CMT_GUARD_TAPE | REPLAY_CMT_GUARD_STANDING); jinak ji zahodí
+ * a okno ukáže varování. Pozici za koncem bloku jádro ořízne na konec.
+ *
+ * @param v Kopie (tape_serial). @param seconds Pozice v bloku v s (záporná = 0).
+ */
+static void cw_do_position ( const st_CMT_VIEW *v, double seconds )
+{
+    if ( !( seconds > 0.0 ) ) seconds = 0.0;
+    double ms = floor ( seconds * 1000.0 + 0.5 );
+    if ( ms > 2147483647.0 ) ms = 2147483647.0;
+    st_REPLAY_CMT_GUARD g;
+    g.flags = REPLAY_CMT_GUARD_TAPE | REPLAY_CMT_GUARD_STANDING;
+    g.tape_serial = v->tape_serial;
+    replay_host_cmt_guarded ( REPLAY_CMT_POSITION, ( int32_t ) ms, &g );
+}
+
+/**
+ * @brief Řádek průběhu se zapnutým Rew/Fwd: vyšší ukazatel průběhu s jezdcem a pole času MM:SS.mmm.
+ *
+ * Ukazatel má výšku rámečku; tažení nebo klik v něm posouvá jezdec
+ * a pozice se zařadí až po puštění tlačítka myši (jedna operace, a tedy
+ * jedna událost záznamu vstupů, na jedno převinutí). Pole času ukazuje
+ * pozici v bloku s přesností na ms; po zápisu a Enter (nebo opuštění pole)
+ * se zařadí zadaný čas, neplatný text se zahodí. Mimo stavy, kdy pozici
+ * jde nastavit (cw_reason_position()), jsou oba prvky zakázané a ukazatel
+ * dál ukazuje průběh; jezdec je navíc zakázaný u bloku neznámé délky.
+ * Po zařazení drží prvky zadanou hodnotu nejvýš CW_SEEK_HOLD_FRAMES
+ * snímků, dokud ji kopie stavu nepřevezme. Bez navigace klávesnicí jako
+ * ostatní prvky decku (D-G4-1).
+ *
+ * @param v Kopie. @param m Rozměry. @param b Aktuální blok (NULL = žádný).
+ * @param rx Levý okraj pravého sloupce. @param rw Šířka pravého sloupce. @param y Horní okraj řádku.
+ * @pre s_cw.seek_open, páska vložená, ne RECORD ani Direct (ty mají v řádku jiný obsah).
+ */
+static void cw_seek_row ( const st_CMT_VIEW *v, const st_CW_METRICS *m, const st_CMT_VIEW_BLOCK *b, float rx, float rw, float y )
+{
+    const char *reason = cw_reason_position ( v, b );
+    const double len = ( b && b->length_s > 0.0 ) ? b->length_s : 0.0;
+    const char *r_bar = reason ? reason : ( len > 0.0 ? NULL : _ ( "The length of the block is not known yet." ) );
+    double pos = ( b && v->block_pos_s > 0.0 ) ? v->block_pos_s : 0.0;
+    if ( reason ) {
+        s_cw.seek_drag = false;
+        s_cw.seek_hold = 0;
+    }
+    if ( s_cw.seek_hold > 0 ) {
+        if ( fabs ( pos - s_cw.seek_s ) < 0.002 ) s_cw.seek_hold = 0;
+        else {
+            s_cw.seek_hold--;
+            pos = s_cw.seek_s;
+        }
+    }
+
+    /* ukazatel průběhu s jezdcem */
+    const float bar_w = floorf ( rw - m->gap - m->seek_time_w );
+    const ImVec2 p0 ( rx, y ), p1 ( rx + bar_w, y + m->F );
+    const float knob_r = floorf ( ImMin ( ui_px ( UI_SLIDER_KNOB_R ), m->F * 0.5f - 1.0f ) );
+    const float tx0 = p0.x + knob_r + 1.0f, tx1 = p1.x - knob_r - 1.0f;
+    ImGui::SetCursorScreenPos ( p0 );
+    ImGui::BeginDisabled ( r_bar != NULL );
+    ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
+    ImGui::InvisibleButton ( "##cw_seek_bar", ImVec2 ( bar_w, m->F ), ImGuiButtonFlags_NoNavFocus );
+    ImGui::PopItemFlag ( );
+    const bool active = !r_bar && ImGui::IsItemActive ( );
+    const bool released = !r_bar && ImGui::IsItemDeactivated ( );
+    const bool hovered = !r_bar && ImGui::IsItemHovered ( );
+    ImGui::EndDisabled ( );
+    cw_tooltip ( _ ( "Position in the block: drag to wind the tape" ), NULL, r_bar );
+    cw_record_item ( "progress", NULL, CW_ANCHOR_LEFT, r_bar != NULL );
+    cw_record_reason ( r_bar );
+    if ( active && tx1 > tx0 ) {
+        float f = ( ImGui::GetIO ( ).MousePos.x - tx0 ) / ( tx1 - tx0 );
+        f = ( f < 0.0f ) ? 0.0f : ( ( f > 1.0f ) ? 1.0f : f );
+        s_cw.seek_drag = true;
+        s_cw.seek_s = ( double ) f * len;
+    }
+    if ( released && s_cw.seek_drag ) {
+        s_cw.seek_drag = false;
+        cw_do_position ( v, s_cw.seek_s );
+        s_cw.seek_hold = CW_SEEK_HOLD_FRAMES;
+    }
+    if ( s_cw.seek_drag ) pos = s_cw.seek_s;
+    {
+        float frac = ( len > 0.0 ) ? ( float ) ( pos / len ) : 0.0f;
+        frac = ( frac < 0.0f ) ? 0.0f : ( ( frac > 1.0f ) ? 1.0f : frac );
+        const float kx = floorf ( tx0 + ( tx1 - tx0 ) * frac ) + 0.5f;
+        const float cy = floorf ( ( p0.y + p1.y ) * 0.5f ) + 0.5f;
+        const float rounding = ImGui::GetStyle ( ).FrameRounding;
+        ImDrawList *dl = ImGui::GetWindowDrawList ( );
+        dl->AddRectFilled ( p0, p1, CMT_TOK_BG, rounding );
+        if ( kx > p0.x + 1.0f ) dl->AddRectFilled ( p0, ImVec2 ( kx, p1.y ), CMT_TOK_ACCENT, rounding, ImDrawFlags_RoundCornersLeft );
+        dl->AddRect ( p0, p1, CMT_TOK_BORDER, rounding );
+        const ImU32 knob = r_bar ? CMT_TOK_TEXT_DIM : CMT_TOK_TEXT;
+        dl->AddCircleFilled ( ImVec2 ( kx, cy ), knob_r, ( active || hovered ) ? CMT_TOK_TEXT : knob );
+        dl->AddCircle ( ImVec2 ( kx, cy ), knob_r, CMT_TOK_BORDER );
+    }
+
+    /* pole času */
+    if ( !s_cw.seek_edit ) snprintf ( s_cw.seek_buf, sizeof ( s_cw.seek_buf ), "%s", cw_time_ms_text ( pos ).c_str ( ) );
+    const std::string shown_time ( s_cw.seek_buf );
+    ImGui::SetCursorScreenPos ( ImVec2 ( p1.x + m->gap, y ) );
+    ImGui::BeginDisabled ( reason != NULL );
+    ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
+    ImGui::PushFont ( m->mono, 0.0f );
+    ImGui::SetNextItemWidth ( m->seek_time_w );
+    ImGui::InputText ( "##cw_seek_time", s_cw.seek_buf, sizeof ( s_cw.seek_buf ), ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CharsNoBlank );
+    ImGui::PopFont ( );
+    ImGui::PopItemFlag ( );
+    const bool editing = !reason && ImGui::IsItemActive ( );
+    const bool done = !reason && ImGui::IsItemDeactivatedAfterEdit ( );
+    ImGui::EndDisabled ( );
+    cw_tooltip ( _ ( "Position in the block (min:s.ms): type a time and press Enter" ), NULL, reason );
+    cw_record_item ( "seek_time", shown_time.c_str ( ), CW_ANCHOR_RIGHT, reason != NULL );
+    cw_record_reason ( reason );
+    s_cw.seek_edit = editing;
+    if ( done ) {
+        double t = 0.0;
+        if ( cw_parse_time ( s_cw.seek_buf, &t ) ) {
+            if ( len > 0.0 && t > len ) t = len;
+            /* Esc vrací původní text: stejná pozice se neposílá */
+            if ( fabs ( t - pos ) >= 0.0005 ) {
+                cw_do_position ( v, t );
+                s_cw.seek_s = t;
+                s_cw.seek_hold = CW_SEEK_HOLD_FRAMES;
+            }
+        }
+    }
+}
+
 /**
  * @brief Řádek 2: displej (počítadlo s popiskem, blok, název, průběh a motor; stav decku je ve stavovém řádku okna).
+ *
+ * Vpravo vedle řádků "Block n / m" a jména bloku je přepínač Rew/Fwd
+ * (ruční převíjení v bloku); zapnutý zvýší řádek průběhu na výšku rámečku
+ * (cw_seek_extra_h()) a ukazatel průběhu nahradí cw_seek_row().
+ *
  * @param v Kopie. @param m Rozměry. @param x0 Levý okraj obsahu decku. @param x1 Pravý okraj. @param y Horní okraj řádku.
  */
 static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float x0, float x1, float y )
@@ -2143,9 +2389,23 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
         bool empty = false;
         std::string name = cw_block_display_name ( b, &empty );
         bool elided = false;
-        std::string shown = cw_ellipsize_end ( name, rw, &elided );
+        std::string shown = cw_ellipsize_end ( name, rw - m->gap - m->seek_btn_w, &elided );
         cw_text_at ( "block_name", ImVec2 ( rx, y + step ), shown, empty ? CMT_TOK_TEXT_DIM : CMT_TOK_TEXT, CW_ANCHOR_LEFT );
         if ( elided ) cw_tooltip ( name.c_str ( ), NULL, NULL );
+    }
+
+    /* přepínač ručního převíjení vpravo vedle řádků 1 a 2 (nad ukazatelem průběhu) */
+    if ( v->has_tape ) {
+        const char *r_toggle = cw_reason_all ( v );
+        const float by = floorf ( y + ( 2.0f * m->Lh + m->u - m->F ) * 0.5f );
+        if ( cw_toggle_button ( _L ( "Rew/Fwd" ), NULL, "btn_seek", ImVec2 ( x1 - m->seek_btn_w, by ), m->F, s_cw.seek_open, r_toggle,
+                                s_cw.seek_open ? _ ( "Hide the position slider" ) : _ ( "Wind the tape by hand: show the position slider" ),
+                                CW_ANCHOR_RIGHT, CW_KIND_DECK ) ) {
+            s_cw.seek_open = !s_cw.seek_open;
+            s_cw.seek_drag = s_cw.seek_edit = false;
+            s_cw.seek_hold = 0;
+        }
+        ui_test_mark ( "cmt.seek" );
     }
 
     /* 3: průběh bloku / počet pulzů záznamu / nápověda Direct */
@@ -2159,6 +2419,8 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
     } else if ( st == CW_STATUS_DIRECT && b ) {
         if ( v->direct_block_loadable ) cw_text_at ( "direct_hint", ImVec2 ( rx, y3 ), _ ( "Next LOAD takes this block" ), CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
         else cw_text_at ( "direct_hint", ImVec2 ( rx, y3 ), _ ( "This block cannot be loaded directly" ), CMT_TOK_WARN, CW_ANCHOR_LEFT );
+    } else if ( s_cw.seek_open && v->has_tape ) {
+        cw_seek_row ( v, m, b, rx, rw, y3 );
     } else {
         float frac = ( b && v->block_progress > 0.0 ) ? ( float ) v->block_progress : 0.0f;
         ImGui::SetCursorScreenPos ( ImVec2 ( rx, floorf ( y3 + ( m->Lh - m->bar_h ) * 0.5f ) ) );
@@ -2171,12 +2433,15 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
 
     /* 4: motor (jen při známém stavu, ne bez pásky ani v Direct; SPEC K06). Stav decku ukazuje stavový řádek okna
      * (dávka 14, rozhodnutí 1). */
-    float y4 = y + 3.0f * step;
+    float y4 = y + 3.0f * step + cw_seek_extra_h ( m );
     float x = rx;
     if ( v->has_tape && st != CW_STATUS_DIRECT && v->motor_known ) {
         cw_dot_at ( "motor_dot", ImVec2 ( x, y4 ), m, CMT_TOK_TEXT_DIM );
         x += m->dot_w + m->u;
-        cw_text_at ( "motor_text", ImVec2 ( x, y4 ), v->motor_on ? _ ( "Motor on" ) : _ ( "Motor off" ), CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
+        /* externí magnetofon: jen klopný obvod, který program čte na PC4; o pohybu pásky nic neříká */
+        const char *mt = v->external ? ( v->motor_on ? _ ( "External, motor signal on" ) : _ ( "External, motor signal off" ) )
+                                     : ( v->motor_on ? _ ( "Motor on" ) : _ ( "Motor off" ) );
+        cw_text_at ( "motor_text", ImVec2 ( x, y4 ), mt, CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
     }
 }
 
@@ -2206,7 +2471,7 @@ typedef struct st_CW_ACTIONS {
     const char *r_import;  /**< důvod zákazu Import file... (menu Tape, Ctrl+I) */
     const char *r_export_tape; /**< důvod zákazu Export tape as WAV... */
     int first;             /**< první přehratelný blok (cíl Rewind), -1 = žádný */
-    bool show_pause;       /**< tlačítko Play / Pause ukazuje Pause (akce = pauza uživatele) */
+    bool show_pause;       /**< tlačítko Play / Pause ukazuje Pause: páska v PLAY / RECORD běží (akce = motor stop) */
     bool rec;              /**< probíhá nahrávání (Record = Stop recording) */
 } st_CW_ACTIONS;
 
@@ -2238,15 +2503,11 @@ static void cw_actions ( const st_CMT_VIEW *v, st_CW_ACTIONS *a )
     a->r_prev = a->r_rewind ? a->r_rewind : ( prev_id < 0 ? _ ( "There is no playable block before this one." ) : NULL );
     a->r_next = a->r_rewind ? a->r_rewind : ( next_id < 0 ? _ ( "There is no playable block after this one." ) : NULL );
 
-    /* Play / Pause ukazuje akci (K07): Pause při Playing a Waiting for motor */
-    en_CW_STATUS st = cw_status ( v );
-    a->show_pause = ( st == CW_STATUS_PLAYING || st == CW_STATUS_WAITING ) && v->state == CMT_VIEW_STATE_PLAY;
-    /* při nahrávání jen rozjetí stojící pásky: zrušení pauzy uživatele (MCP, záznam
-     * vstupů ji mohly zapnout) a rozjetí nahrávání čekajícího na motor (program,
-     * který motor sám nezapne); běžící nahrávání nic */
-    const char *r_play_rec = ( rec && !v->paused ) ? r_rec : NULL;
-    /* v Direct jen při nahrávání (rozjetí stojícího nahrávání jako mimo Direct) */
-    a->r_play = all ? all : ( ( direct && !rec ) ? r_direct : ( !v->has_tape ? r_notape : ( rec ? r_play_rec : ( v->block_count == 0 ? r_empty : NULL ) ) ) );
+    /* Play / Pause ukazuje akci (K07): Pause, když páska v PLAY / RECORD běží; když
+     * stojí (motor zastavil počítač nebo uživatel), Play ji rozjede z místa */
+    a->show_pause = v->has_tape && !stop && !v->paused;
+    /* v Direct jen při nahrávání (motor nahrávání jako mimo Direct) */
+    a->r_play = all ? all : ( ( direct && !rec ) ? r_direct : ( !v->has_tape ? r_notape : ( rec ? NULL : ( v->block_count == 0 ? r_empty : NULL ) ) ) );
     /* Stop i v Direct, kdykoli transport nestojí (Fast Open & Play, MCP play / record
      * s hackem): jinak by z okna nešlo pásku zastavit ani Direct opustit */
     a->r_stop = all ? all : ( !v->has_tape ? r_notape : ( stop ? ( direct ? r_direct : _ ( "The tape is already stopped." ) ) : NULL ) );
@@ -2301,17 +2562,14 @@ static void cw_do_rewind ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a )
 }
 
 /**
- * @brief Akce Play / Pause: PLAY ze STOP; v pauze uživatele ji zrušit, jinak pauza uživatele.
+ * @brief Akce Play / Pause: PLAY ze STOP; v PLAY / RECORD obrátí motor.
  *
- * Zrušení pauzy uživatele nechá motor, jak ho nastavil počítač (stojí-li,
- * stav přejde na Waiting for motor, cmt_pause()). Při nahrávání je akce
- * povolená jen se stojící páskou (cw_actions()) a vždy pošle
- * REPLAY_CMT_PAUSE 0: v pauze uživatele ji zruší, bez ní (Waiting for
- * motor) nahrávání rozjede jako dosavadní "rozjeď čekající pásku" jádra
- * (cmt_pause(0) rozběhne motor; chování verze 2.0.6).
- * Pauza (REPLAY_CMT_PAUSE 1) má podmínku REPLAY_CMT_GUARD_NOT_STOP: skončí-li
+ * Stojí-li páska (motor zastavil počítač hranou PC3, blok zastavení pásky
+ * nebo uživatel), REPLAY_CMT_PAUSE 0 motor rozběhne a páska pokračuje
+ * z místa; běží-li, REPLAY_CMT_PAUSE 1 motor zastaví (cmt_pause()).
+ * Motor stop (REPLAY_CMT_PAUSE 1) má podmínku REPLAY_CMT_GUARD_NOT_STOP: skončí-li
  * páska mezi snímkem a provedením, cmt_pause(1) by ve STOP spustil PLAY
- * čekající na motor - emu vlákno ji pak zahodí.
+ * se stojícím motorem - emu vlákno ji pak zahodí.
  * REPLAY_CMT_PAUSE 0 při nahrávání má podmínku REPLAY_CMT_GUARD_RECORD:
  * přejde-li deck mezi snímkem a provedením z RECORD přes STOP do PLAY (MCP
  * stop + play), cmt_pause(0) by rozjel přehrávání čekající na program -
@@ -2324,14 +2582,29 @@ static void cw_do_play_pause ( const st_CMT_VIEW *v )
     st_REPLAY_CMT_GUARD g;
     g.tape_serial = 0u;
     if ( v->state == CMT_VIEW_STATE_STOP ) replay_host_cmt ( REPLAY_CMT_PLAY, 0, NULL );
-    else if ( v->state == CMT_VIEW_STATE_RECORD ) {
-        g.flags = REPLAY_CMT_GUARD_RECORD;
-        replay_host_cmt_guarded ( REPLAY_CMT_PAUSE, 0, &g );
-    } else if ( v->user_paused ) replay_host_cmt ( REPLAY_CMT_PAUSE, 0, NULL );
-    else {
+    else if ( !v->paused ) {
         g.flags = REPLAY_CMT_GUARD_NOT_STOP;
         replay_host_cmt_guarded ( REPLAY_CMT_PAUSE, 1, &g );
-    }
+    } else if ( v->state == CMT_VIEW_STATE_RECORD ) {
+        g.flags = REPLAY_CMT_GUARD_RECORD;
+        replay_host_cmt_guarded ( REPLAY_CMT_PAUSE, 0, &g );
+    } else replay_host_cmt ( REPLAY_CMT_PAUSE, 0, NULL );
+}
+
+/**
+ * @brief Popisek bubliny tlačítka Play / Pause podle akce.
+ *
+ * Ze STOP "Play"; v PLAY / RECORD řekne, že akce obrací motor: za běhu
+ * "Pause: stop the motor", se stojící páskou "Play: start the motor".
+ *
+ * @param v Kopie. @param a Akce snímku.
+ * @return Přeložený text (platí do změny jazyka).
+ */
+static const char *cw_play_label ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a )
+{
+    if ( a->show_pause ) return _ ( "Pause: stop the motor" );
+    if ( v->has_tape && v->state != CMT_VIEW_STATE_STOP ) return _ ( "Play: start the motor" );
+    return _ ( "Play" );
 }
 
 /**
@@ -2366,9 +2639,9 @@ static float cw_transport_sep ( float x, float y, const st_CW_METRICS *m )
  * Record = REPLAY_CMT_RECORD bez cesty. Rewind = REPLAY_CMT_SEEK na první
  * přehratelný blok (začátek pásky, transport beze změny); Previous / Next
  * jsou povolené, jen když tím směrem přehratelný blok je (jádro řídicí
- * a nepřehratelné bloky přeskakuje). Play / Pause: PLAY ze STOP, v pauze
- * uživatele a při nahrávání se stojící páskou REPLAY_CMT_PAUSE 0, jinak
- * REPLAY_CMT_PAUSE 1 (cw_do_play_pause()). Totéž dělají
+ * a nepřehratelné bloky přeskakuje). Play / Pause: PLAY ze STOP, se
+ * stojící páskou REPLAY_CMT_PAUSE 0 (motor start), s běžící
+ * REPLAY_CMT_PAUSE 1 (motor stop; cw_do_play_pause()). Totéž dělají
  * zkratky (cw_shortcuts()). Tooltip "Rewind" má kontext překladu "cmt":
  * stejný anglický text jinde znamená návrat záznamu vstupů na checkpoint.
  *
@@ -2388,7 +2661,7 @@ static void cw_row_transport ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a, con
     ui_test_mark ( "cmt.prev" );
     x += step;
     if ( cw_transport_button ( "##cw_play", "btn_play", a->show_pause ? CW_GLYPH_PAUSE : CW_GLYPH_PLAY, ImVec2 ( x, y ), m,
-                               a->show_pause ? _ ( "Pause" ) : _ ( "Play" ), "Ctrl+Space", a->r_play, CW_ANCHOR_LEFT ) )
+                               cw_play_label ( v, a ), "Ctrl+Space", a->r_play, CW_ANCHOR_LEFT ) )
         cw_do_play_pause ( v );
     ui_test_mark ( "cmt.play" );
     x += step;
@@ -4792,6 +5065,48 @@ static void cw_tape_menu ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a )
     if ( ImGui::MenuItem ( _L ( "Find files while playing" ), NULL, s_cw_cfg_auto_analyze != 0u ) ) s_cw_cfg_auto_analyze = s_cw_cfg_auto_analyze ? 0u : 1u;
     cw_tooltip ( NULL, NULL, _ ( "While a raw recording plays, the files in it are looked for in the background and reported when it stops." ) );
     cw_record ( "menu_auto_analyze", s_cw_cfg_auto_analyze ? "on" : "off", ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
+    /* externí magnetofon (volba jádra, zásah cmt_request_set_external(); při záznamu a přehrávání vstupů zamčená) */
+    {
+        const char *all = cw_reason_all ( v );
+        const char *r_ext = all ? all : ( v->replay_recording ? _ ( "Not available while an input replay is recorded." ) : NULL );
+        if ( ImGui::MenuItem ( _L ( "External recorder" ), NULL, v->external, r_ext == NULL ) ) cmt_request_set_external ( !v->external );
+        cw_tooltip ( NULL, NULL, r_ext ? r_ext : _ ( "A recorder connected to the READ / WRITE jacks: the computer does not control its motor. "
+                                                     "The tape moves only by the buttons of the Virtual CMT window; the computer's motor commands "
+                                                     "only switch the motor signal it reads back." ) );
+        cw_record ( "menu_external", v->external ? "on" : "off", ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, r_ext != NULL );
+        cw_record_reason ( r_ext );
+    }
+#if MZARCH == 800
+    /* zadní přepínač SW4 (polarita externího magnetofonu): táž položka jako v Rear DIP Switch,
+     * tytéž texty a zásah cmt_request_set_sw4(); dostupná i bez External recorder, zamčená
+     * při záznamu a přehrávání vstupů. Jen MZ-800 jako v Rear DIP Switch. */
+    {
+        const char *all = cw_reason_all ( v );
+        const char *r_sw4 = all ? all : ( v->replay_recording ? _ ( "Not available while an input replay is recorded." ) : NULL );
+        char sw4_label[192];
+        snprintf ( sw4_label, sizeof ( sw4_label ), "%s%s###cmt_menu_sw4", _ ( "Ext. Recorder Polarity (SW4): " ),
+                   v->sw4_on ? _ ( "ON (default)" ) : _ ( "OFF (inverted)" ) );
+        if ( ImGui::MenuItem ( sw4_label, NULL, v->sw4_on, r_sw4 == NULL ) ) cmt_request_set_sw4 ( !v->sw4_on );
+        cw_tooltip ( NULL, NULL, r_sw4 ? r_sw4 : _ ( "Rear DIP switch 4 inverts the signal read from the READ jack of an external recorder.\n"
+                                                     "It has an effect only with External recorder on (CMT > CMT Options);\n"
+                                                     "the built-in deck bypasses the switch." ) );
+        cw_record ( "menu_sw4", v->sw4_on ? "on" : "off", ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, r_sw4 != NULL );
+        cw_record_reason ( r_sw4 );
+    }
+#endif /* MZARCH == 800 */
+    /* obrácení signálu WAV (vlastnost nahrávky; zásah cmt_request_set_polarity()): jen ve STOP,
+     * při záznamu a přehrávání vstupů zamčené */
+    {
+        const char *all = cw_reason_all ( v );
+        const char *r_inv = all ? all : ( v->replay_recording ? _ ( "Not available while an input replay is recorded." )
+                                          : ( v->state != CMT_VIEW_STATE_STOP ? _ ( "Stop the tape first." ) : NULL ) );
+        if ( ImGui::MenuItem ( _L ( "Invert WAV signal" ), NULL, v->wav_inverted, r_inv == NULL ) ) cmt_request_set_polarity ( !v->wav_inverted );
+        cw_tooltip ( NULL, NULL, r_inv ? r_inv : _ ( "Inverts the signal of an audio recording opened or imported from a WAV file,\n"
+                                                     "for a recording with reversed polarity. Other blocks are not affected.\n"
+                                                     "Changed only with the tape stopped." ) );
+        cw_record ( "menu_wav_invert", v->wav_inverted ? "on" : "off", ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, r_inv != NULL );
+        cw_record_reason ( r_inv );
+    }
     /* informace o pásce (úprava pásky) a kontrola pásky (jen čtení) */
     if ( cw_menu_item ( _L ( "Tape information..." ), "menu_tapeinfo", NULL, cw_reason_edit ( v ) ) ) cmt_tapeinfo_dialog_open ( v );
     if ( cw_menu_item ( _L ( "Check tape" ), "menu_check", NULL, cw_reason_check ( v ) ) ) cmt_check_window_open ( );
@@ -5852,6 +6167,8 @@ void imgui_cmt_window_test_reset ( void )
     s_cw.apply_size = true;
     s_cw.cfg_applied = true;
     s_cw.show_remaining = false;
+    s_cw.seek_open = s_cw.seek_drag = s_cw.seek_edit = false;
+    s_cw.seek_hold = 0;
     s_cw_focus_request = false;
     s_cw_expand_for_modal = false;
     cw_sel_clear ( );

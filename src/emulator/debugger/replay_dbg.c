@@ -577,4 +577,15 @@ bool replay_dbg_cmt_op(en_DBGAPI_CMD cmd, const void *data_ptr, int *op, int32_t
     return false;
 }
 
+
+bool replay_dbg_cmt_op_next(en_DBGAPI_CMD cmd, const void *data_ptr, int *op, int32_t *arg)
+{
+    if (!data_ptr || cmd != DBGAPI_CMD_CMT_TAPE_SEEK) return false;
+    const st_DBGAPI_CMT_TAPE_SEEK_PARAM *p = (const st_DBGAPI_CMT_TAPE_SEEK_PARAM *)data_ptr;
+    if (!p->has_position) return false;
+    *op = REPLAY_CMT_POSITION;
+    *arg = (int32_t)p->position_ms;
+    return true;
+}
+
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

@@ -342,13 +342,6 @@ static void mh_cmt(GChecksum *cs)
     mh_u32(cs, CMT_TEST_FILLED ? 1u : 0u);
     mh_u32(cs, (uint32_t)g_cmt.state);
     mh_u32(cs, (uint32_t)g_cmt.paused);
-    /* pauza uživatele a motor za ní jen při zapnuté pauze uživatele (jinak
-     * motor stojí == paused): otisk stavu bez ní je stejný jako dřív */
-    if (g_cmt.user_paused)
-    {
-        mh_u32(cs, 1u);
-        mh_u32(cs, g_cmt.motor_off ? 1u : 0u);
-    };
     mh_u32(cs, (uint32_t)g_cmt.playsts);
     mh_u32(cs, (uint32_t)g_cmt.output);
     mh_u64(cs, g_cmt.start_time);

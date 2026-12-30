@@ -13714,7 +13714,7 @@ static en_MCP_DISPATCH_RESULT _handle_cmt_hack_set(
  *
  * Forwarduje na DBGAPI_CMD_CMT_SET_PROPERTY. Vstupní JSON pole:
  *   - `property` (string, povinné): "speed" / "polarity" / "cpu_boost" /
- *     "mzfsize_check" / "custom_pulses"
+ *     "mzfsize_check" / "custom_pulses" / "external_recorder" / "sw4"
  *   - `value` (int, povinné kromě "custom_pulses"): pro "speed"
  *     en_CMTSPEED hodnota 1..9 (poměr) nebo 10 (vlastní pulzy uložené
  *     dříve), pro ostatní boolean 0/1.
@@ -13782,11 +13782,16 @@ static en_MCP_DISPATCH_RESULT _handle_cmt_set_property(
         param.property = DBGAPI_CMT_PROP_CPU_BOOST;
     } else if (strcmp(property, "mzfsize_check") == 0) {
         param.property = DBGAPI_CMT_PROP_MZFSIZE_CHECK;
+    } else if (strcmp(property, "external_recorder") == 0) {
+        param.property = DBGAPI_CMT_PROP_EXTERNAL;
+    } else if (strcmp(property, "sw4") == 0) {
+        param.property = DBGAPI_CMT_PROP_SW4;
     } else {
         g_free(property);
         return _err_response(req_id,
                              "Invalid property (allowed: speed, polarity, "
-                             "cpu_boost, mzfsize_check, custom_pulses)",
+                             "cpu_boost, mzfsize_check, custom_pulses, "
+                             "external_recorder, sw4)",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
 
@@ -13913,7 +13918,14 @@ static en_MCP_DISPATCH_RESULT _handle_cmt_open(
  * Samostatné .mzf a .wav jsou páska SIMPLE_TAPE s jedním blokem
  * (každá přehrávaná páska včetně .tmz a .tzx je SIMPLE_TAPE).
  *
- * Layout response: {"ok": true, "block_id": int}
+ * Volitelné `position_ms` (JSON celé číslo 0 až 2147483647): po otevření
+ * bloku nastaví pozici v něm v ms od jeho začátku (ruční převíjení;
+ * pozice za koncem bloku = konec). Jde jen se stojící páskou (STOP, nebo
+ * PLAY se stojícím motorem); při běžící pásce se požadavek odmítne celý
+ * a blok se nemění. Jiný typ nebo rozsah = INVALID_PARAMS.
+ *
+ * Layout response: {"ok": true, "block_id": int} a s `position_ms` navíc
+ * "position_ms": int (zadaná hodnota).
  */
 static en_MCP_DISPATCH_RESULT _handle_cmt_tape_seek(
     const st_JSONL_MESSAGE *req, char **out_response) {
@@ -13938,7 +13950,24 @@ static en_MCP_DISPATCH_RESULT _handle_cmt_tape_seek(
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     param.block_id = (int)block_id;
+    if (json_object_has_member(data_obj, "position_ms")) {
+        gint64 position_ms = 0;
+        if (_obj_strict_int(data_obj, "position_ms", G_MININT, &position_ms) != MCP_STRICT_INT_OK
+            || position_ms < 0 || position_ms > G_MAXINT32) {
+            return _err_response(req_id, "position_ms must be an integer from 0 to 2147483647",
+                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        param.has_position = 1;
+        param.position_ms = (uint32_t)position_ms;
+    }
     if (!_submit_dbgapi(DBGAPI_CMD_CMT_TAPE_SEEK, &param, NULL)) {
+        if (param.out_result == -3) {
+            return _err_response(req_id,
+                                 "cmt_tape_seek failed: position_ms needs a "
+                                 "standing tape (deck in STOP, or in PLAY with "
+                                 "the motor off)",
+                                 MCP_DISPATCH_EMU_ERROR, out_response);
+        }
         return _err_response(req_id,
                              "cmt_tape_seek failed (no tape, recording, "
                              "block out of range or a block that cannot be "
@@ -13948,6 +13977,7 @@ static en_MCP_DISPATCH_RESULT _handle_cmt_tape_seek(
     JsonObject *resp = json_object_new();
     json_object_set_boolean_member(resp, "ok", TRUE);
     json_object_set_int_member(resp, "block_id", (gint64)param.block_id);
+    if (param.has_position) json_object_set_int_member(resp, "position_ms", (gint64)param.position_ms);
     return _ok_response(req_id, resp, out_response);
 }
 
@@ -16703,10 +16733,11 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_wd1793(
  * Layout response:
  *   {"available": true, "state": "stop"|"play"|"record",
  *    "paused": bool, "filled": bool, "polarity_inverted": bool,
+ *    "external_recorder": bool, "sw4_on": bool, "read_inverted": bool,
  *    "cmtspeed": int, "cpu_boost": bool, "mzfsize_check": bool,
  *    "output": int, "playsts": int, "cmthack_enabled": bool,
  *    "direct_save": bool, "direct_save_enabled": bool,
- *    "user_paused": bool, "motor_on": bool|null,
+ *    "motor_on": bool|null,
  *    "start_time": int, "paused_time": int,
  *    "image_basename": str, "default_pulses_us": [4],
  *    "custom_pulses_us": [4]}
@@ -16740,6 +16771,9 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_cmt(
     json_object_set_boolean_member(resp, "paused",            param.paused ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "filled",            param.filled ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "polarity_inverted", param.polarity_inverted ? TRUE : FALSE);
+    json_object_set_boolean_member(resp, "external_recorder", param.external_recorder ? TRUE : FALSE);
+    json_object_set_boolean_member(resp, "sw4_on", param.sw4_on ? TRUE : FALSE);
+    json_object_set_boolean_member(resp, "read_inverted", param.read_inverted ? TRUE : FALSE);
     json_object_set_int_member(resp,     "cmtspeed",          (gint64)param.cmtspeed);
     json_object_set_boolean_member(resp, "cpu_boost",         param.cpu_boost ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "mzfsize_check",     param.mzfsize_check ? TRUE : FALSE);
@@ -16752,8 +16786,7 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_cmt(
      * direct_save_enabled = nastavení */
     json_object_set_boolean_member(resp, "direct_save",       param.direct_save ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "direct_save_enabled", param.direct_save_enabled ? TRUE : FALSE);
-    /* pauza uživatele a motor (jen ke čtení): "paused" = páska stojí z kteréhokoli důvodu */
-    json_object_set_boolean_member(resp, "user_paused",       param.user_paused ? TRUE : FALSE);
+    /* motor (jen ke čtení): v PLAY / RECORD je motor_on == !paused; s CMT hackem mimo nahrávání stav PC4 */
     if (param.motor_known)
         json_object_set_boolean_member(resp, "motor_on",      param.motor_on ? TRUE : FALSE);
     else

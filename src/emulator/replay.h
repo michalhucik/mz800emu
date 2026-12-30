@@ -642,6 +642,7 @@ extern "C"
         REPLAY_CMT_PREV,           /**< `prev`: cmt_tape_step_block(0). */
         REPLAY_CMT_RECORD,         /**< `record`: cmt_record_to_file(path), bez cesty cmt_record(); při přehrání cesta do dočasného adresáře (replay.c). */
         REPLAY_CMT_NEW_TAPE,       /**< `new_tape`: cmt_new_tape() (vysunutí a nová prázdná páska). */
+        REPLAY_CMT_POSITION,       /**< `position`: pozice v otevřeném bloku, arg = ms od začátku bloku (cmt_tape_set_position(); jen se stojící páskou: STOP nebo PLAY se stojícím motorem). Záznam s touto operací starší verze emulátoru nepřehraje (neznámá operace = odchýlení). */
         REPLAY_CMT_OP_COUNT        /**< Počet operací (není operace). */
     } en_REPLAY_CMT_OP;
 
@@ -660,7 +661,7 @@ extern "C"
      * reset). Při přehrávání se zahodí (okna jsou zamčená).
      *
      * @param op   Operace.
-     * @param arg  Hodnota (pauza 0/1, číslo bloku), jinak 0.
+     * @param arg  Hodnota (pauza 0/1, číslo bloku, pozice v bloku v ms), jinak 0.
      * @param path Cesta souboru u REPLAY_CMT_RECORD (NULL = nahrávat jen do
      *             pásky), jinak NULL (zkopíruje se).
      * @note Libovolné vlákno; pod zámkem fronty.
@@ -675,6 +676,8 @@ extern "C"
 #define REPLAY_CMT_GUARD_NOT_PLAYING_ARG (1u << 2)
     /** @brief Podmínka operace kazety: transport je RECORD (Play při nahrávání čekajícím na motor). */
 #define REPLAY_CMT_GUARD_RECORD (1u << 3)
+    /** @brief Podmínka operace kazety: páska stojí a nenahrává se (STOP, nebo PLAY se stojícím motorem); pro REPLAY_CMT_POSITION. */
+#define REPLAY_CMT_GUARD_STANDING (1u << 4)
 
     /**
      * @brief Podmínky, za kterých má emu vlákno operaci kazety z okna provést.
@@ -706,7 +709,7 @@ extern "C"
      * operace z UI, bez varování.
      *
      * @param op    Operace.
-     * @param arg   Hodnota (pauza 0/1, číslo bloku), jinak 0.
+     * @param arg   Hodnota (pauza 0/1, číslo bloku, pozice v bloku v ms), jinak 0.
      * @param guard Podmínky (zkopírují se); NULL = bez podmínek (= replay_host_cmt()).
      * @note Libovolné vlákno; pod zámkem fronty.
      */

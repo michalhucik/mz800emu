@@ -39,8 +39,8 @@
  *     ověření stavu playeru (remaining smyček, offsety volání, otevřený
  *     blok, takt CPU), blok DEFAULT s jinou výchozí rychlostí (SET), páska
  *     bez otevřeného bloku, načtení bez odpálení BP eventů CMT,
- *   - dvojklik / Play from here na aktuální blok v pauze uživatele: blok
- *     znovu od začátku, pauza zůstane (jako na jiném bloku).
+ *   - dvojklik / Play from here na aktuální blok se stojícím motorem: blok
+ *     znovu od začátku, motor stojí dál (jako na jiném bloku).
  *
  * Testovací pásky se generují do dočasného adresáře testu (mztest_tmpdir_shared
  * v g_get_tmp_dir), který se po úspěšném běhu smaže.
@@ -429,8 +429,8 @@ void test_tape_without_signal(void)
     cmt_update_output();
     TEST_ASSERT_EQUAL_INT(-1, cmtext_block_get_block_id(g_cmt.ext->block));
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_change_speed(g_cmt.mz_cmtspeed));
-    cmt_rear_dip_switch_cmt_inverted_polarity(g_cmt.polarity ^ 1);
-    cmt_rear_dip_switch_cmt_inverted_polarity(g_cmt.polarity ^ 1);
+    cmt_wav_polarity_set(g_cmt.polarity ^ 1);
+    cmt_wav_polarity_set(g_cmt.polarity ^ 1);
 }
 
 /*
@@ -728,8 +728,7 @@ static void check_stop_tape(int stop48k, int by_motor)
     TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
     TEST_ASSERT_EQUAL_INT(2, cmtext_block_get_block_id(g_cmt.ext->block));
     TEST_ASSERT_EQUAL_DOUBLE(0.0, cmt_get_playtime());
-    /* blok zastavení pásky = zastavení motoru, ne pauza uživatele */
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, g_cmt.user_paused, "a tape-stop block is not the user's pause");
+    /* blok zastavení pásky = zastavení motoru */
     bool motor_known = false, motor_running = true;
     cmt_motor_get_state(&motor_known, &motor_running);
     TEST_ASSERT_TRUE(motor_known);
@@ -763,10 +762,10 @@ static void check_stop_tape(int stop48k, int by_motor)
 }
 
 /*
- * Krok bloku (Next / Previous) i dvojklik na jiný blok v pauze uživatele
- * se stojícím motorem zachovají oba zdroje pauzy.
+ * Krok bloku (Next / Previous) i dvojklik na jiný blok se stojícím motorem
+ * nechají motor stát.
  */
-void test_step_and_select_keep_pause_sources(void)
+void test_step_and_select_keep_motor_stopped(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     g_cmthack.load_patch_installed = 0;
@@ -778,9 +777,8 @@ void test_step_and_select_keep_pause_sources(void)
     g_cmt.paused = 0;
     cmt_play();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY);
-    cmt_pause(1);
     pio8255_write(3, 0x06);
-    pio8255_write(3, 0x07); /* hrana PC3: motor stojí, pauza uživatele trvá */
+    pio8255_write(3, 0x07); /* hrana PC3: motor stojí */
     bool known = false, on = true;
     cmt_motor_get_state(&known, &on);
     TEST_ASSERT_TRUE(known);
@@ -789,33 +787,28 @@ void test_step_and_select_keep_pause_sources(void)
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_step_block(1));
     TEST_ASSERT_EQUAL_INT(1, cmtext_block_get_block_id(g_cmt.ext->block));
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.user_paused, "Next keeps the user's pause");
     cmt_motor_get_state(&known, &on);
     TEST_ASSERT_FALSE_MESSAGE(on, "Next keeps the motor state");
 
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_step_block(0));
     TEST_ASSERT_EQUAL_INT(0, cmtext_block_get_block_id(g_cmt.ext->block));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.user_paused, "Previous keeps the user's pause");
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PLAY && CMT_TEST_PAUSED, "Previous keeps the motor stopped");
     cmt_motor_get_state(&known, &on);
     TEST_ASSERT_FALSE(on);
 
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_select_block(2, 1));
     TEST_ASSERT_EQUAL_INT(2, cmtext_block_get_block_id(g_cmt.ext->block));
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.user_paused, "double-click on another block keeps the user's pause");
     cmt_motor_get_state(&known, &on);
     TEST_ASSERT_FALSE(on);
 
-    /* krok, který nejde (za posledním blokem), v pauze: blok, PLAY i zdroje zůstanou */
+    /* krok, který nejde (za posledním blokem), v pauze: blok, PLAY i stojící motor zůstanou */
     TEST_ASSERT_EQUAL_INT(EXIT_FAILURE, cmt_tape_step_block(1));
     TEST_ASSERT_EQUAL_INT(2, cmtext_block_get_block_id(g_cmt.ext->block));
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
 
     /* krok, který nejde, při přehrávání: přehrávání pokračuje na původním místě */
-    cmt_pause(0);
-    pio8255_write(3, 0x06);
-    pio8255_write(3, 0x07); /* motor zase běží, páska jede */
+    cmt_pause(0); /* uživatel rozběhne motor, který zastavil počítač */
     TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
     advance_ticks(GDGCLK_BASE / 10);
     (void)cmt_read_data();
@@ -835,12 +828,12 @@ void test_step_and_select_keep_pause_sources(void)
 }
 
 /*
- * Dvojklik / Play from here na aktuální blok v pauze uživatele: blok znovu
- * od začátku a pauza zůstane, stejně jako na jiném bloku; nepokračuje
- * z místa pauzy. Bez pauzy uživatele (čekání
- * na motor) dvojklik pásku rozjede jako dřív.
+ * Dvojklik / Play from here na aktuální blok se stojícím motorem: blok znovu
+ * od začátku a motor stojí dál, stejně jako na jiném bloku; je jedno, zda
+ * motor zastavil uživatel nebo počítač. Z místa, kde páska stála, pokračuje
+ * cmt_pause(0).
  */
-void test_select_same_block_user_paused_restarts(void)
+void test_select_same_block_paused_restarts(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     g_cmthack.load_patch_installed = 0;
@@ -848,35 +841,37 @@ void test_select_same_block_user_paused_restarts(void)
     add_mzf_block(f, "PART A", 1000);
     add_mzf_block(f, "PART B", 1000);
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 0)));
-    g_cmt.paused = 0;
-    cmt_play();
-    TEST_ASSERT_TRUE(CMT_TEST_PLAY);
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    advance_ticks(GDGCLK_BASE / 10);
-    (void)cmt_read_data();
-    cmt_pause(1);
-    int blk = -1;
-    uint64_t pos = 0;
-    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(&blk, &pos));
-    TEST_ASSERT_EQUAL_INT(0, blk);
-    TEST_ASSERT_TRUE_MESSAGE(pos > 0, "the tape moved before the pause");
+    for (int by_motor = 0; by_motor <= 1; by_motor++)
+    {
+        g_cmt.paused = 0;
+        cmt_play();
+        TEST_ASSERT_TRUE(CMT_TEST_PLAY);
+        TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+        advance_ticks(GDGCLK_BASE / 10);
+        (void)cmt_read_data();
+        if (by_motor)
+        {
+            pio8255_write(3, 0x06);
+            pio8255_write(3, 0x07); /* hrana PC3: motor stojí */
+        }
+        else
+        {
+            cmt_pause(1);
+        }
+        TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+        int blk = -1;
+        uint64_t pos = 0;
+        TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(&blk, &pos));
+        TEST_ASSERT_EQUAL_INT(0, blk);
+        TEST_ASSERT_TRUE_MESSAGE(pos > 0, "the tape moved before the pause");
 
-    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_select_block(0, 1));
-    TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.user_paused, "the user's pause stays, as on another block");
-    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(&blk, &pos));
-    TEST_ASSERT_EQUAL_INT(0, blk);
-    TEST_ASSERT_EQUAL_UINT64_MESSAGE(0, pos, "the current block starts from its beginning, not from the pause position");
-
-    /* čekání na motor bez pauzy uživatele: dvojklik ho rozjede (beze změny) */
-    cmt_pause(0);
-    pio8255_write(3, 0x06);
-    pio8255_write(3, 0x07); /* hrana PC3: motor stojí */
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_select_block(0, 1));
-    TEST_ASSERT_TRUE(CMT_TEST_PLAY);
-    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "a tape waiting only for the motor starts");
+        TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_select_block(0, 1));
+        TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PLAY && CMT_TEST_PAUSED, "the motor stays stopped, as on another block");
+        TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(&blk, &pos));
+        TEST_ASSERT_EQUAL_INT(0, blk);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0, pos, "the current block starts from its beginning, not from the pause position");
+        cmt_stop();
+    }
 }
 
 /* Pause 0 zastaví pásku. */
@@ -5137,8 +5132,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_open_missing_file_fails);
     RUN_TEST(test_unplayable_block_is_skipped);
     RUN_TEST(test_tap_index_types_and_names);
-    RUN_TEST(test_step_and_select_keep_pause_sources);
-    RUN_TEST(test_select_same_block_user_paused_restarts);
+    RUN_TEST(test_step_and_select_keep_motor_stopped);
+    RUN_TEST(test_select_same_block_paused_restarts);
     RUN_TEST(test_stop_tape_pause0);
     RUN_TEST(test_stop_tape_0x2a);
     RUN_TEST(test_stop_tape_resume_by_motor);

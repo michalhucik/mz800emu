@@ -306,7 +306,9 @@ extern "C"
      * přehrávání čekající na program). REPLAY_CMT_GUARD_NOT_PLAYING_ARG:
      * neplatí, když páska hraje bez pauzy (PLAY, ne paused) a otevřený blok
      * je @p arg - přesně případ, kdy cmt_tape_select_block(arg, 1) pásku
-     * pauzuje místo přehrání.
+     * pauzuje místo přehrání. REPLAY_CMT_GUARD_STANDING: transport je STOP,
+     * nebo PLAY se stojícím motorem (ne RECORD) - jediné stavy, ve kterých
+     * cmt_tape_set_position() pozici nastaví.
      *
      * @param guard Podmínky (NULL nebo flags 0 = vždy platí).
      * @param arg   Argument operace (číslo bloku).

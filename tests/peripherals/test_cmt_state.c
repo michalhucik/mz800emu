@@ -19,9 +19,8 @@
  *     CMT nemění (snapshot, play/stop, pauza); snapshot neobnovuje volbu
  *     cpu_boost (uživatelská preference), MAX SPEED po načtení odpovídá
  *     aktuální volbě uživatele,
- *   - pauza uživatele a motor (hrana PC3) jsou nezávislé zdroje zastavení
- *     pásky, bez pauzy uživatele se hrana PC3 chová jako dřív; snapshot
- *     obojí obnoví,
+ *   - v PLAY / RECORD je jediný stav motoru, který obrací hrana PC3
+ *     i uživatel (cmt_pause()); snapshot ho obnoví,
  *   - při nahrávání jádro odmítne krok na sousední blok i výběr bloku
  *     (cmt_tape_step_block(), cmt_tape_select_block()) jako seek,
  *   - per-blok rychlost pásky (cmt_tape_set_block_cmt_speed, backing MCP
@@ -117,9 +116,11 @@ void tearDown(void)
     cmt_eject();
     g_cmt.state = CMT_STATE_STOP;
     g_cmt.paused = 0;
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = 0;
     g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_STOP;
+    g_cmt.external = 0;
+    g_cmt.sw4_on = 1;
+    cmt_read_invert_update();
+    g_pio8255.signal_pc04 = 0;
     g_emulator.paused = false;
     /* patch CMT hacku vypnutý testem motoru zpět (Unity při selhání přeskočí hack_restore()) */
     if (s_hack_saved)
@@ -878,117 +879,217 @@ static bool motor_on(void)
 }
 
 /*
- * Pauza uživatele a motor jsou dva nezávislé zdroje (D-G2-3): bez pauzy
- * uživatele hrana PC3 přepíná pohyb pásky přesně jako dřív; s pauzou
- * uživatele přepíná jen motor a páska stojí; pokračování pauzu zruší
- * a motor nechá, jak ho nastavil program; bez
- * pauzy uživatele pokračování motor rozběhne (dosavadní význam). Pauza ve
- * STOP = PLAY čekající na motor.
+ * Externí magnetofon (st_CMT::external): počítač motor neovládá. Hrana PC3
+ * jen přepíná klopný obvod, který čte PC4 (i ve STOP), páska se pohybuje
+ * jen podle uživatele. Nahrávání začíná s běžící páskou. Po vypnutí volby
+ * čte PC4 zase stav decku.
  */
-void test_cmt_user_pause_and_motor_are_independent(void)
+void test_cmt_external_recorder(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    hack_off();
+
+    open_and_play();
+    advance_screens(25);
+    cmt_update_output();
+    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    cmt_external_recorder_set(1);
+    TEST_ASSERT_TRUE(CMT_TEST_EXTERNAL);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, pio8255_pc4_get(), "switching the option on keeps the value read on PC4");
+
+    /* program motor vypne: páska běží dál, PC4 čte 0 */
+    motor_edge();
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "external recorder: the program's motor command does not stop the tape");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, pio8255_pc4_get(), "PC4 reads the motor flip-flop");
+    TEST_ASSERT_FALSE_MESSAGE(motor_on(), "the reported motor state is the flip-flop");
+    uint64_t pos = gdg_get_total_ticks() - g_cmt.start_time;
+    advance_screens(5);
+    TEST_ASSERT_TRUE_MESSAGE(gdg_get_total_ticks() - g_cmt.start_time > pos, "the tape moves with the flip-flop off");
+    motor_edge();
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+
+    /* uživatel pásku zastaví: PC4 se nemění a hrana PC3 pásku nerozjede */
+    cmt_pause(1);
+    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, pio8255_pc4_get(), "the user's pause does not change PC4");
+    motor_edge();
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "external recorder: a PC3 edge does not start the tape");
+    TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
+    cmt_pause(0);
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
+
+    /* STOP: klopný obvod se přepíná a čte dál */
+    cmt_stop();
+    TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
+    motor_edge();
+    TEST_ASSERT_TRUE(CMT_TEST_STOP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, pio8255_pc4_get(), "the flip-flop works in STOP too");
+    TEST_ASSERT_TRUE(motor_on());
+
+    /* nahrávání začíná s běžící páskou a hrana PC3 ho nezastaví */
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_record());
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_RECORD && !CMT_TEST_PAUSED, "external recorder: recording runs at once");
+    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    motor_edge();
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
+    cmt_stop();
+
+    /* vypnutí volby: PC4 čte zase stav decku (STOP = 0, běžící páska = 1) */
+    motor_edge();
+    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    cmt_external_recorder_set(0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, pio8255_pc4_get(), "option off: PC4 reads the deck again");
+    cmt_play();
+    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    motor_edge();
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "option off: the program stops the tape again");
+    cmt_stop();
+    hack_restore();
+}
+
+/*
+ * Zadní přepínač SW4 (polarita externího magnetofonu): se zapnutým externím
+ * magnetofonem poloha OFF obrátí úroveň čtenou na PC5 (cmt_read_data(),
+ * Port C, peek), úroveň pásky g_cmt.output se nemění. Bez externího
+ * magnetofonu nemá přepínač účinek (vnitřní kazetofon jde mimo hradlo).
+ */
+void test_cmt_sw4_external_polarity(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    hack_off();
+    open_and_play();
+    advance_screens(25);
+    int level = cmt_read_data() & 1;
+    int tape = g_cmt.output;
+    TEST_ASSERT_EQUAL_INT(level, (pio8255_read(2) >> 5) & 1);
+
+    /* vnitřní kazetofon: SW4 nemá účinek */
+    cmt_sw4_set(0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(level, cmt_read_data() & 1, "built-in deck: SW4 has no effect");
+    cmt_sw4_set(1);
+
+    /* externí magnetofon, SW4 ON: beze změny */
+    cmt_external_recorder_set(1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(level, cmt_read_data() & 1, "external recorder, SW4 ON: the level is not inverted");
+
+    /* externí magnetofon, SW4 OFF: úroveň na PC5 obrácená, páska stejná */
+    cmt_sw4_set(0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(!level, cmt_read_data() & 1, "external recorder, SW4 OFF: the level read on PC5 is inverted");
+    TEST_ASSERT_EQUAL_INT(!level, (pio8255_read(2) >> 5) & 1);
+    TEST_ASSERT_EQUAL_INT(!level, (pio8255_peek(2) >> 5) & 1);
+    TEST_ASSERT_EQUAL_INT(!level, (int)cmt_pc5_peek());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(tape, g_cmt.output, "the tape level itself does not change");
+
+    /* vypnutí externího magnetofonu účinek zruší, i když SW4 zůstává OFF */
+    cmt_external_recorder_set(0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(level, cmt_read_data() & 1, "external recorder off: SW4 OFF has no effect");
+    cmt_external_recorder_set(1);
+    TEST_ASSERT_EQUAL_INT(!level, cmt_read_data() & 1);
+    cmt_sw4_set(1);
+    TEST_ASSERT_EQUAL_INT(level, cmt_read_data() & 1);
+    cmt_external_recorder_set(0);
+    cmt_stop();
+    hack_restore();
+}
+
+/*
+ * Jeden stav motoru: v PLAY / RECORD páska stojí právě tehdy, když stojí
+ * motor, a ten obrací jak hrana PC3, tak uživatel (cmt_pause()). Pásku,
+ * kterou zastavil počítač, uživatel rozjede, a pásku, kterou zastavil
+ * uživatel, rozjede hrana PC3. Pozice se při stání nemění a páska
+ * pokračuje z místa, kde stála.
+ */
+void test_cmt_one_motor_state(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     hack_off();
 
     open_and_play();
     TEST_ASSERT_TRUE(motor_on());
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
+    advance_screens(25);
+    cmt_update_output();
 
-    /* bez pauzy uživatele: hrana = zastavení / rozběh pásky (dřívější chování) */
+    /* počítač motor zastaví, uživatel dvakrát stiskne tlačítko okna (Pause, Play): páska jede */
     motor_edge();
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
     TEST_ASSERT_FALSE(motor_on());
     TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
-    motor_edge();
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    uint64_t pos = g_cmt.paused_time;
+    TEST_ASSERT_TRUE(pos > 0);
+    cmt_pause(1);
+    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(pos, g_cmt.paused_time, "pausing a standing tape keeps its position");
+    advance_screens(10);
+    cmt_pause(0);
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "the user restarts a motor stopped by the computer");
     TEST_ASSERT_TRUE(motor_on());
     TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(pos, gdg_get_total_ticks() - g_cmt.start_time, "the tape continues where it stood");
 
-    /* pauza uživatele: motor běží dál, páska stojí */
+    /* uživatel motor zastaví, hrana PC3 ho rozběhne */
     cmt_pause(1);
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
-    TEST_ASSERT_TRUE(motor_on());
-
-    /* hrany PC3 při pauze uživatele přepínají jen motor */
-    motor_edge();
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
-    motor_edge();
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_TRUE(motor_on());
-    motor_edge();
-    TEST_ASSERT_FALSE(motor_on());
-
-    /* pokračování s pauzou uživatele: zruší jen ji, motor stojí dál, páska čeká na motor */
-    cmt_pause(0);
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
+    TEST_ASSERT_FALSE_MESSAGE(motor_on(), "the user's pause stops the motor");
     TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
     motor_edge();
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "a PC3 edge restarts a motor stopped by the user");
     TEST_ASSERT_TRUE(motor_on());
 
-    /* pauza uživatele s běžícím motorem a pokračování: páska jede */
+    /* opakovaná pauza a opakované pokračování stav nemění */
+    cmt_pause(0);
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    cmt_pause(1);
     cmt_pause(1);
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
     cmt_pause(0);
     TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_TRUE(motor_on());
 
-    /* čekání na motor, pauza a pokračování: páska čeká dál (MCP pause true + pause false) */
-    motor_edge();
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    cmt_pause(1);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
-    cmt_pause(0);
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
-
-    /* bez pauzy uživatele pokračování motor rozběhne (rozjede čekající pásku) */
-    cmt_pause(0);
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    TEST_ASSERT_TRUE(motor_on());
-
-    /* STOP oba zdroje nuluje */
+    /* STOP pauzu nuluje; pauza ve STOP = PLAY čekající na motor, rozjede ji hrana PC3 i uživatel */
     cmt_pause(1);
     cmt_stop();
     TEST_ASSERT_EQUAL_INT(0, g_cmt.paused);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.motor_off);
-
-    /* cmt_play_paused i cmt_pause(1) ve STOP = PLAY čekající na motor, první hrana PC3 pásku rozjede */
-    cmt_play_paused();
-    TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
-    motor_edge();
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    cmt_stop();
+    cmt_pause(0);
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_STOP, "resume in STOP does nothing");
     cmt_pause(1);
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
     TEST_ASSERT_FALSE(motor_on());
-    TEST_ASSERT_EQUAL_INT(0, pio8255_pc4_get());
     motor_edge();
     TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "pause in STOP + first PC3 edge starts the tape (ROM LOAD)");
-    TEST_ASSERT_EQUAL_INT(1, pio8255_pc4_get());
+    cmt_stop();
+    cmt_play_paused();
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
+    cmt_pause(0);
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    cmt_stop();
+
+    /* nahrávání: začíná se stojícím motorem, rozjede ho uživatel i hrana PC3 */
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_record());
+    TEST_ASSERT_TRUE(CMT_TEST_RECORD && CMT_TEST_PAUSED);
+    cmt_pause(0);
+    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    cmt_pause(1);
+    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+    motor_edge();
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "a PC3 edge restarts a recording paused by the user");
+    motor_edge();
+    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+    cmt_pause(1);
+    cmt_pause(0);
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "the user restarts a recording stopped by the computer");
+    TEST_ASSERT_TRUE(CMT_TEST_RECORD);
+    cmt_stop();
     hack_restore();
 }
 
 /*
  * Previous / Next, které selže (jednobloková páska), nechá hrající pásku
- * v PLAY na původním bloku a v pauze uživatele i se stojícím motorem.
- * Dřív krok pásku zastavil.
+ * v PLAY na původním bloku a se stejným stavem motoru. Dřív krok pásku
+ * zastavil.
  */
-void test_cmt_failed_step_keeps_play_and_pause_sources(void)
+void test_cmt_failed_step_keeps_play_and_motor(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     hack_off();
@@ -1002,99 +1103,22 @@ void test_cmt_failed_step_keeps_play_and_pause_sources(void)
         TEST_ASSERT_TRUE(motor_on());
     }
 
-    /* pauza uživatele se stojícím motorem */
+    /* stojící motor */
+    advance_screens(25);
     cmt_pause(1);
-    motor_edge();
+    uint64_t pos = g_cmt.paused_time;
     TEST_ASSERT_FALSE(motor_on());
     for (int forward = 0; forward <= 1; forward++)
     {
         TEST_ASSERT_EQUAL_INT(EXIT_FAILURE, cmt_tape_step_block(forward));
         TEST_ASSERT_TRUE(CMT_TEST_PLAY);
-        TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.user_paused, "a failed step keeps the user's pause");
-        TEST_ASSERT_FALSE_MESSAGE(motor_on(), "a failed step keeps the motor state");
+        TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "a failed step keeps the motor stopped");
+        TEST_ASSERT_FALSE(motor_on());
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(pos, g_cmt.paused_time, "a failed step keeps the position");
     }
-    /* pokračování: motor stojí dál, hrana ho rozběhne */
-    cmt_pause(0);
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
+    /* hrana PC3 motor rozběhne */
     motor_edge();
     TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    hack_restore();
-}
-
-/*
- * Otisk stroje (část cmt) rozliší pauzu uživatele a stav motoru za ní;
- * bez pauzy uživatele motor_off otisk nemění (odvozuje se z paused, otisk
- * je stejný jako před rozdělením zdrojů).
- */
-void test_cmt_user_pause_machine_hash(void)
-{
-    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-    hack_off();
-
-    open_and_play();
-    motor_edge(); /* čeká na motor, bez pauzy uživatele */
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    char h_wait[STATE_HASH_HEX_LEN + 1], h_x[STATE_HASH_HEX_LEN + 1];
-    TEST_ASSERT_TRUE(machine_hash_part(MACHINE_HASH_CMT, 0, h_wait));
-    /* bez pauzy uživatele: motor_off do otisku nejde */
-    int saved_motor_off = g_cmt.motor_off;
-    g_cmt.motor_off = !saved_motor_off;
-    TEST_ASSERT_TRUE(machine_hash_part(MACHINE_HASH_CMT, 0, h_x));
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(h_wait, h_x, "motor_off without a user's pause is not hashed");
-    g_cmt.motor_off = saved_motor_off;
-
-    /* stejné paused a časy, jen zdroje pauzy jinak: otisk se liší */
-    g_cmt.user_paused = 1;
-    g_cmt.motor_off = 1;
-    char h_user_off[STATE_HASH_HEX_LEN + 1], h_user_on[STATE_HASH_HEX_LEN + 1];
-    TEST_ASSERT_TRUE(machine_hash_part(MACHINE_HASH_CMT, 0, h_user_off));
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, strcmp(h_wait, h_user_off), "the user's pause is hashed");
-    g_cmt.motor_off = 0;
-    TEST_ASSERT_TRUE(machine_hash_part(MACHINE_HASH_CMT, 0, h_user_on));
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, strcmp(h_user_off, h_user_on), "the motor behind the user's pause is hashed");
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = saved_motor_off;
-    hack_restore();
-}
-
-/*
- * RECORD s pauzou uživatele: hrany PC3 přepínají jen motor, pokračování
- * zruší pauzu a nechá motor podle programu (stojí-li, nahrávání čeká na
- * motor). Nahrávání bez pauzy uživatele čeká na motor jako dřív.
- */
-void test_cmt_record_user_pause_and_motor(void)
-{
-    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-    hack_off();
-
-    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_record());
-    TEST_ASSERT_TRUE(CMT_TEST_RECORD);
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    TEST_ASSERT_FALSE(motor_on());
-    motor_edge();
-    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "the motor starts the recording");
-
-    cmt_pause(1);
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
-    motor_edge();
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_FALSE(motor_on());
-    motor_edge();
-    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "a PC3 edge does not end the user's pause while recording");
-    TEST_ASSERT_TRUE(motor_on());
-    motor_edge();
-    TEST_ASSERT_FALSE(motor_on());
-    cmt_pause(0);
-    TEST_ASSERT_TRUE(CMT_TEST_RECORD);
-    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "resume leaves the recording waiting for the motor");
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
-    motor_edge();
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    TEST_ASSERT_TRUE(CMT_TEST_RECORD);
-    cmt_stop();
     hack_restore();
 }
 
@@ -1191,46 +1215,42 @@ void test_cmt_step_and_select_refused_while_recording(void)
 }
 
 /*
- * Snapshot nese pauzu uživatele i stav motoru za ní; snapshot bez pauzy
- * uživatele ji nemá (starší snapshot se načte jako bez pauzy uživatele)
- * a motor odvodí z paused.
+ * Snapshot nese stav motoru (paused) a pozici; po načtení pásku rozjede
+ * uživatel i hrana PC3, ať motor před uložením zastavil kdokoli.
  */
-void test_cmt_user_pause_snapshot(void)
+void test_cmt_motor_state_snapshot(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     hack_off();
 
+    /* motor zastavil uživatel */
     open_and_play();
+    advance_screens(25);
     cmt_pause(1);
-    motor_edge(); /* motor stojí, pauza uživatele trvá */
+    uint64_t pos = g_cmt.paused_time;
     uint8_t *buf = NULL;
     size_t buf_size = 0;
     save_snapshot(&buf, &buf_size);
     cmt_pause(0);
-    motor_edge(); /* jiný stav v paměti: bez pauzy uživatele, páska jede */
     TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
     load_snapshot(buf, buf_size);
     TEST_ASSERT_EQUAL_INT(CMT_STATE_PLAY, g_cmt.state);
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
     TEST_ASSERT_FALSE(motor_on());
+    TEST_ASSERT_EQUAL_UINT64(pos, g_cmt.paused_time);
     motor_edge();
-    TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_TRUE(motor_on());
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "a PC3 edge starts the tape restored from the snapshot");
 
-    /* bez pauzy uživatele: stojící motor ze snapshotu, hrana pásku rozjede */
-    cmt_pause(0);
+    /* motor zastavil počítač */
     motor_edge();
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
     save_snapshot(&buf, &buf_size);
-    cmt_pause(1);
+    motor_edge();
     load_snapshot(buf, buf_size);
     TEST_ASSERT_TRUE(CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
     TEST_ASSERT_FALSE(motor_on());
-    motor_edge();
-    TEST_ASSERT_FALSE(CMT_TEST_PAUSED);
+    cmt_pause(0);
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_PAUSED, "the user starts the tape restored from the snapshot");
     hack_restore();
 }
 
@@ -1261,11 +1281,11 @@ int main(int argc, char *argv[])
     RUN_TEST(test_cmt_snapshot_does_not_restore_cpu_boost_off);
     RUN_TEST(test_cmt_tape_block_speed_applies_on_block_open);
     RUN_TEST(test_cmt_tape_block_speed_single_mzf_and_file_speed);
-    RUN_TEST(test_cmt_user_pause_and_motor_are_independent);
-    RUN_TEST(test_cmt_user_pause_snapshot);
-    RUN_TEST(test_cmt_failed_step_keeps_play_and_pause_sources);
-    RUN_TEST(test_cmt_user_pause_machine_hash);
-    RUN_TEST(test_cmt_record_user_pause_and_motor);
+    RUN_TEST(test_cmt_one_motor_state);
+    RUN_TEST(test_cmt_external_recorder);
+    RUN_TEST(test_cmt_sw4_external_polarity);
+    RUN_TEST(test_cmt_motor_state_snapshot);
+    RUN_TEST(test_cmt_failed_step_keeps_play_and_motor);
     RUN_TEST(test_cmt_record_motor_with_hack);
     RUN_TEST(test_cmt_step_and_select_refused_while_recording);
 

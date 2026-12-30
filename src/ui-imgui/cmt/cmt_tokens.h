@@ -65,7 +65,7 @@ static constexpr ImU32 CMT_TOK_PLAY = UI_COL_GREEN_TEXT;
  * 4,5:1 pro text), proto text-varianta červené.
  */
 static constexpr ImU32 CMT_TOK_REC = UI_COL_RED_TEXT;
-/** @brief Waiting for motor, Paused, Modified, "This block cannot be loaded directly": UI_COL_AMBER (dřív #FFB333). */
+/** @brief Paused, Modified, "This block cannot be loaded directly": UI_COL_AMBER (dřív #FFB333). */
 static constexpr ImU32 CMT_TOK_WARN = UI_COL_AMBER;
 /** @brief Zpráva s chybou v řádku zpráv: UI_COL_RED_TEXT (dřív #FF6666). */
 static constexpr ImU32 CMT_TOK_ERROR = UI_COL_RED_TEXT;

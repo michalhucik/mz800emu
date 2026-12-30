@@ -56,6 +56,19 @@ extern "C" {
      */
 #define CMT_STREAM_RATE ((uint32_t) GDGCLK_REAL_BASE)
 
+    /**
+     * @brief Převede čas pásky v milisekundách na takty GDG (zaokrouhlí dolů).
+     *
+     * Pozice v bloku zadaná člověkem nebo přes MCP (ruční převíjení) je
+     * v ms; jádro počítá v taktech (cmt_tape_set_position()).
+     *
+     * @param ms Čas v ms.
+     * @return Takty GDG (ms * CMT_TICKS_PER_SEC / 1000); bez přetečení pro celý rozsah uint32_t.
+     */
+    static inline uint64_t cmt_ms_to_ticks ( uint32_t ms ) {
+        return (uint64_t) ms * (uint64_t) CMT_TICKS_PER_SEC / 1000u;
+    }
+
 #ifdef __cplusplus
 }
 #endif

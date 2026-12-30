@@ -35,6 +35,8 @@
 #include <math.h>
 
 #include "libs/cmt_stream/cmt_stream.h"
+#include "libs/generic_driver/generic_driver.h"
+#include "libs/generic_driver/memory_driver.h"
 
 
 /* ========================================================================
@@ -195,6 +197,51 @@ void test_bitstream_get_size ( void ) {
     bs = cmt_bitstream_new ( 44100, 1, CMT_STREAM_POLARITY_NORMAL );
     TEST_ASSERT_NOT_NULL ( bs );
     TEST_ASSERT_EQUAL_UINT32 ( 4, cmt_bitstream_get_size ( bs ) );
+    cmt_bitstream_destroy ( bs );
+}
+
+
+/**
+ * @brief Zápis bitstreamu do WAV a čtení zpět: HIGH je vzorek nad středem a úrovně se zachovají.
+ *
+ * Polarita jako na vstupu READ počítače: kladný vzorek = HIGH. WAV zapsaný
+ * knihovnou se při normální polaritě přečte se stejnými úrovněmi.
+ */
+void test_bitstream_wav_roundtrip_polarity ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    TEST_ASSERT_TRUE_MESSAGE ( cmt_bitstream_pcm8 ( 1 ) > 128, "HIGH is written above the midpoint" );
+    TEST_ASSERT_TRUE_MESSAGE ( cmt_bitstream_pcm8 ( 0 ) < 128, "LOW is written below the midpoint" );
+
+    static const int pattern[] = { 1, 1, 0, 1, 0, 0, 0, 1, 1, 0 };
+    const uint32_t n = sizeof ( pattern ) / sizeof ( pattern[0] );
+    st_CMT_BITSTREAM *bs = cmt_bitstream_new ( 44100, 1, CMT_STREAM_POLARITY_NORMAL );
+    TEST_ASSERT_NOT_NULL ( bs );
+    bs->scans = n;
+    for ( uint32_t i = 0; i < n; i++ ) cmt_bitstream_set_value_on_position ( bs, i, pattern[i] );
+
+    st_HANDLER handler;
+    memset ( &handler, 0, sizeof ( handler ) );
+    st_HANDLER *h = generic_driver_open_memory ( &handler, &g_memory_driver_realloc, 64 );
+    TEST_ASSERT_NOT_NULL ( h );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cmt_bitstream_create_wav ( h, bs ) );
+
+    st_CMT_BITSTREAM *rd = cmt_bitstream_new_from_wav ( h, CMT_STREAM_POLARITY_NORMAL );
+    TEST_ASSERT_NOT_NULL ( rd );
+    TEST_ASSERT_EQUAL_UINT32 ( n, rd->scans );
+    for ( uint32_t i = 0; i < n; i++ ) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( pattern[i], cmt_bitstream_get_value_on_position ( rd, i ), "level after the WAV roundtrip" );
+    }
+    cmt_bitstream_destroy ( rd );
+
+    rd = cmt_bitstream_new_from_wav ( h, CMT_STREAM_POLARITY_INVERTED );
+    TEST_ASSERT_NOT_NULL ( rd );
+    for ( uint32_t i = 0; i < n; i++ ) {
+        TEST_ASSERT_EQUAL_INT ( !pattern[i], cmt_bitstream_get_value_on_position ( rd, i ) );
+    }
+    cmt_bitstream_destroy ( rd );
+
+    generic_driver_close ( h );
     cmt_bitstream_destroy ( bs );
 }
 
@@ -1038,6 +1085,7 @@ int main ( int argc, char *argv[] ) {
 
     /* === chybové stavy === */
     RUN_TEST ( test_bitstream_destroy_null );
+    RUN_TEST ( test_bitstream_wav_roundtrip_polarity );
     RUN_TEST ( test_vstream_destroy_null );
     RUN_TEST ( test_stream_destroy_null );
     RUN_TEST ( test_stream_new_unknown_type );

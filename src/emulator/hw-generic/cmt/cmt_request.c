@@ -541,10 +541,44 @@ uint32_t cmt_request_set_direct_save(bool enabled)
 }
 
 
+/** @brief Zásah: zadní přepínač SW4 (i[0] 0 = OFF, 1 = ON). */
+static int cmt_request_exec_set_sw4(const st_DEVICE_REQ_ARGS *a)
+{
+    cmt_sw4_set(a->i[0] ? 1u : 0u);
+    return 0;
+}
+
+
+uint32_t cmt_request_set_sw4(bool on)
+{
+    st_DEVICE_REQ_ARGS a;
+    device_request_args_set_str(&a, NULL);
+    a.i[0] = on ? 1 : 0;
+    return device_request_submit("cmt_set_sw4", cmt_request_exec_set_sw4, &a);
+}
+
+
+/** @brief Zásah: externí magnetofon (i[0] 0/1). */
+static int cmt_request_exec_set_external(const st_DEVICE_REQ_ARGS *a)
+{
+    cmt_external_recorder_set(a->i[0] ? 1u : 0u);
+    return 0;
+}
+
+
+uint32_t cmt_request_set_external(bool enabled)
+{
+    st_DEVICE_REQ_ARGS a;
+    device_request_args_set_str(&a, NULL);
+    a.i[0] = enabled ? 1 : 0;
+    return device_request_submit("cmt_set_external", cmt_request_exec_set_external, &a);
+}
+
+
 /** @brief Zásah: polarita (i[0] 0/1). */
 static int cmt_request_exec_set_polarity(const st_DEVICE_REQ_ARGS *a)
 {
-    cmt_rear_dip_switch_cmt_inverted_polarity(a->i[0] ? 1u : 0u);
+    cmt_wav_polarity_set(a->i[0] ? 1u : 0u);
     return 0;
 }
 

@@ -9,6 +9,7 @@
 #include "i18n.h"
 
 #include "ui-imgui/topmenu/topmenu.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show() */
 #include "emulator/mzarch/mzarch.h"
 #include "emulator/mzarch/mzarch_request.h"
 #include "emulator/hw-generic/cmt/cmt.h"
@@ -46,20 +47,28 @@ void imgui_menu_mz800_dip_switch(void)
         g_string_free(str0, TRUE);
 #endif /* MZARCH != 700 */
 
-        GString *str1 = g_string_new(_("CMT Polarity: "));
-        if (CMT_TEST_POLARITY_INVERTED)
+#if MZARCH == 800
+        /* SW4: polarita externího magnetofonu (hradlo XOR mezi jackem READ a PC5,
+         * servisní manuál MZ-800 str. 30, 35 a 44). Účinek jen se zapnutým External
+         * recorder; směr určuje CMT_SW4_INVERTS(). Jen MZ-800: pro ostatní stroje
+         * není doložený. Zásah emu vlákna (při záznamu a přehrávání vstupů se odmítne). */
         {
-            g_string_append(str1, _("Inverted"));
+            GString *str4 = g_string_new(_("Ext. Recorder Polarity (SW4): "));
+            g_string_append(str4, g_cmt.sw4_on ? _("ON (default)") : _("OFF (inverted)"));
+            g_string_append(str4, "###RearDipSw4");
+            if (ImGui::MenuItem(str4->str, NULL, g_cmt.sw4_on != 0))
+            {
+                cmt_request_set_sw4(g_cmt.sw4_on == 0);
+            };
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                ui_tooltip_show(_("Rear DIP switch 4 inverts the signal read from the READ jack of an external recorder.\n"
+                                  "It has an effect only with External recorder on (CMT > CMT Options);\n"
+                                  "the built-in deck bypasses the switch."));
+            };
+            g_string_free(str4, TRUE);
         }
-        else
-        {
-            g_string_append(str1, _("Normal"));
-        };
-
-        if (ImGui::MenuItem(str1->str, NULL, CMT_TEST_POLARITY_INVERTED, CMT_TEST_STOP))
-        {
-            cmt_request_set_polarity(!CMT_TEST_POLARITY_INVERTED);
-        };
+#endif /* MZARCH == 800 */
 
 #if (MZARCH == 800) || (MZARCH == 1500)
         /* SW2 + SW3: standard rozhraní tiskárny = polarita řídicích signálů

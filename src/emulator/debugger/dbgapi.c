@@ -10265,6 +10265,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->paused            = (uint8_t)( g_cmt.paused ? 1 : 0 );
             p->filled            = (uint8_t)( g_cmt.ext ? 1 : 0 );
             p->polarity_inverted = (uint8_t)( g_cmt.polarity == CMT_STREAM_POLARITY_INVERTED ? 1 : 0 );
+            p->external_recorder = (uint8_t)( CMT_TEST_EXTERNAL ? 1 : 0 );
+            p->sw4_on            = (uint8_t)( g_cmt.sw4_on ? 1 : 0 );
+            p->read_inverted     = (uint8_t)( g_cmt.read_invert ? 1 : 0 );
             p->cmtspeed          = (uint8_t)g_cmt.mz_cmtspeed;
             p->cpu_boost         = (uint8_t)( g_cmt.cpu_boost == CMT_CPU_BOOST_ENABLED ? 1 : 0 );
             p->mzfsize_check     = (uint8_t)( g_cmt.mzfsize_check == CMT_MZFSIZE_CHECK_ENABLED ? 1 : 0 );
@@ -10273,7 +10276,6 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->cmthack_enabled   = (uint8_t)( CMTHACK_TEST_IS_INSTALLED ? 1 : 0 );
             p->direct_save       = (uint8_t)( CMTHACK_TEST_SAVE_INSTALLED ? 1 : 0 );
             p->direct_save_enabled = (uint8_t)( g_cmthack.direct_save ? 1 : 0 );
-            p->user_paused       = (uint8_t)( g_cmt.user_paused ? 1 : 0 );
             {
                 bool mk = false, mo = false;
                 cmt_motor_get_state ( &mk, &mo );
@@ -11496,7 +11498,15 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     break;
                 }
                 case DBGAPI_CMT_PROP_POLARITY:
-                    cmt_rear_dip_switch_cmt_inverted_polarity ( p->value ? 1u : 0u );
+                    cmt_wav_polarity_set ( p->value ? 1u : 0u );
+                    rq->success = true;
+                    break;
+                case DBGAPI_CMT_PROP_EXTERNAL:
+                    cmt_external_recorder_set ( p->value ? 1u : 0u );
+                    rq->success = true;
+                    break;
+                case DBGAPI_CMT_PROP_SW4:
+                    cmt_sw4_set ( p->value ? 1u : 0u );
                     rq->success = true;
                     break;
                 case DBGAPI_CMT_PROP_CPU_BOOST:
@@ -11573,7 +11583,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             /* CMT-B: seek na blok pásky (cmt_tape_seek_block(): otevře blok
              * a při PLAY i v pauze nastaví začátek bloku, stav transportu
              * zachová). Vyžaduje naloženou pásku s containerem. Mimo rozsah
-             * nebo bez pásky -> out_result != 0, success = false. */
+             * nebo bez pásky -> out_result != 0, success = false.
+             * S has_position navíc pozice v bloku (ruční převíjení), jen na
+             * stojící pásce; viz st_DBGAPI_CMT_TAPE_SEEK_PARAM. */
             st_DBGAPI_CMT_TAPE_SEEK_PARAM *p =
                 (st_DBGAPI_CMT_TAPE_SEEK_PARAM *) rq->data_ptr;
             if ( !p )
@@ -11588,8 +11600,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
+            if ( p->has_position && ( p->position_ms > (uint32_t) INT32_MAX || ( CMT_TEST_PLAY && !CMT_TEST_PAUSED ) ) )
+            {
+                /* pozici v bloku jde nastavit jen na stojící pásce; nic se nemění */
+                p->out_result = -3;
+                rq->success = false;
+                break;
+            };
             int rc = cmt_tape_seek_block ( p->block_id );
-            if ( rc == EXIT_SUCCESS )
+            if ( rc == EXIT_SUCCESS && p->has_position
+                 && EXIT_SUCCESS != cmt_tape_set_position ( p->block_id, cmt_ms_to_ticks ( p->position_ms ) ) )
+            {
+                p->out_result = -4;
+                rq->success = false;
+            }
+            else if ( rc == EXIT_SUCCESS )
             {
                 p->out_result = 0;
                 rq->success = true;
