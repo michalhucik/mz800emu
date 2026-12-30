@@ -330,9 +330,19 @@ believes it does. Default off. With it on:
   (never `null`) and says nothing about the tape. Switching the option
   on keeps the value PC4 had; a machine reset does not change the
   flip-flop.
-- After `emu_cmt_play_paused` (and `--cmt-play-pause`, `--cmt-boot`)
-  the tape stands until `emu_cmt_pause(paused=False)`: the ROM's motor
-  command only sets the flip-flop, and the ROM then reads a silent tape.
+- After `emu_cmt_play_paused` (and `--cmt-play-pause`) the tape stands
+  until `emu_cmt_pause(paused=False)`: the ROM's motor command only
+  sets the flip-flop, and the ROM then reads a silent tape.
+- `--cmt-play` plays from the start of the emulator; the ROM's start-up
+  does not stop the tape.
+- `--cmt-boot` starts the tape itself: the tape waits in STOP, the
+  flip-flop is preset to 1 so that the single PC3 edge of the ROM
+  start-up leaves it at 0, and when the ROM then turns the motor signal
+  on (the flip-flop goes to 1) the emulator presses PLAY and releases
+  the C key. From then on the tape runs to its end whatever the program
+  does with the motor. This is the way to load a tape whose loader
+  keeps reading after the ROM switched the motor off (no
+  `emu_cmt_pause` needed): `--cmt tape.wav --cmt-boot --cmt-external`.
 - With the CMT hack on nothing changes for playback (the hack already
   answers the motor sense that way); a recording follows the rules
   above instead of the program's motor commands.
@@ -977,7 +987,8 @@ with `--mcp-pipe`.
 | `--cmt-order name\|time` | Order of the files from a directory for this start only: `name` (numbers as numbers, `game2` before `game10`; equal names by bytes) or `time` (modification time ascending, all files of all subdirectories together, equal times by relative path). Default is the setting `CMT/dir_order` (INI `[CMT] dir_order`, `name`), which the option does not change. |
 | `--cmt-play` | Also press PLAY. A normal ROM start stops the motor, so the tape then stands in PLAY with the motor off (`paused` true); it plays at once only together with `--run-mzf`. |
 | `--cmt-play-pause` | PLAY with the motor off (`paused` true): the tape moves when the ROM turns the motor on (for example after LOAD). |
-| `--cmt-boot` | MZ-800 only: like `--cmt-play-pause`, and the C key is held from reset until the motor turns on, so the boot menu loads the first program from the tape. |
+| `--cmt-boot` | MZ-800 only: like `--cmt-play-pause`, and the C key is held from reset until the motor turns on, so the boot menu loads the first program from the tape. With the external recorder the emulator starts the tape when the ROM turns the motor signal on (see External recorder). |
+| `--cmt-external` | External recorder on for this start only (`external_recorder` true); INI `[CMT] external_recorder` keeps its value, also when the option is switched during the run. Needs no `--cmt`. |
 
 A modifier without `--cmt` (also `--cmt-recursive`, `--cmt-order`),
 `--cmt-play` with `--cmt-play-pause`, `--cmt-boot` with `--cmt-play` or

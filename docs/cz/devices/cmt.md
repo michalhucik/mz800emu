@@ -255,8 +255,21 @@ Se zapnutou volbou:
   stojící pásce. Displej místo **Motor on / Motor off** ukazuje
   **External, motor signal on / off**: je to signál, který vidí
   program, o pohybu pásky nic neříká.
-- Volba **Play (paused)** při startu (`--cmt-play-pause`) a `--cmt-boot`
-  nechají pásku stát, dokud nestisknete Play: program ji nerozjede.
+- Volba **Play (paused)** při startu (`--cmt-play-pause`) nechá pásku
+  stát, dokud nestisknete Play: program ji nerozjede. `--cmt-play` pustí
+  pásku od startu emulátoru, ROM ji nezastaví.
+- U `--cmt-boot` stiskne Play emulátor za vás: páska čeká, až ROM zapne
+  signál motoru, a pak běží až do konce bez ohledu na to, co program
+  dělá s motorem.
+
+Volba příkazové řádky `--cmt-external` zapne externí magnetofon na jedno
+spuštění a .ini nemění. Pásku, jejíž zavaděč čte dál, i když ROM motor
+vypnula (některé rychlé zavaděče), tak jde nahrát rovnou z příkazové
+řádky:
+
+```
+mz800emu --cmt paska.wav --cmt-boot --cmt-external
+```
 
 V režimu **Direct** (CMT hack) se volbou při načítání nic nemění; při
 nahrávání platí, co je popsáno zde. Volba se ukládá do .ini, snapshot ji
@@ -1409,7 +1422,7 @@ neuložené změny. Kontrola pásky jde i během záznamu vstupů.
 ## Příkazová řádka
 
 Volby `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
-`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` a `--run-mzf-device` popisuje
+`--cmt-play-pause`, `--cmt-boot`, `--cmt-external`, `--run-mzf` a `--run-mzf-device` popisuje
 [README](../README.md#volby-z-příkazové-řádky).
 
 `--cmt` jde zadat víckrát a může jmenovat adresář. Jeden soubor se otevře

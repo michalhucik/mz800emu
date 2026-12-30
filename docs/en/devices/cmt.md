@@ -277,9 +277,22 @@ With the option on:
   with the tape standing. Instead of **Motor on / Motor off** the
   display shows **External, motor signal on / off**: it is the signal
   the program sees and says nothing about the movement of the tape.
-- The **Play (paused)** start option (`--cmt-play-pause`) and
-  `--cmt-boot` leave the tape standing until you press Play: the program
-  does not start it.
+- The **Play (paused)** start option (`--cmt-play-pause`) leaves the
+  tape standing until you press Play: the program does not start it.
+  `--cmt-play` plays the tape from the start of the emulator, the ROM
+  does not stop it.
+- With `--cmt-boot` the emulator presses Play for you: the tape waits
+  until the ROM turns the motor signal on and then runs to its end,
+  whatever the program does with the motor.
+
+The command line option `--cmt-external` turns the external recorder on
+for one start without changing the .ini file. A tape whose loader reads
+on after the ROM has switched the motor off (some fast loaders) can so
+be loaded straight from the command line:
+
+```
+mz800emu --cmt tape.wav --cmt-boot --cmt-external
+```
 
 In **Direct** mode (CMT hack) the option changes nothing for loading;
 for recording the above applies. The option is saved to the .ini file, a
@@ -1513,7 +1526,7 @@ replay.
 ## Command line
 
 The options `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
-`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` and `--run-mzf-device` are
+`--cmt-play-pause`, `--cmt-boot`, `--cmt-external`, `--run-mzf` and `--run-mzf-device` are
 described in the [README](../README.md#command-line-options).
 
 `--cmt` can be given several times and can name a directory. One file is

@@ -168,7 +168,9 @@
          *  a paused v PLAY / RECORD mění jen uživatel (cmt_pause()) a blok
          *  zastavení pásky. 0 (výchozí) = vestavěný kazetofon, jediný stav
          *  motoru paused. Uživatelská volba, INI [CMT] external_recorder;
-         *  mění ji jen cmt_external_recorder_set() na vlákně emulátoru. */
+         *  mění ji jen cmt_external_recorder_set() na vlákně emulátoru.
+         *  Volba --cmt-external ji zapne jen pro běh, do INI se pak
+         *  nezapisuje (cmt_external_recorder_session_on()). */
         unsigned external;
         /** Poloha zadního přepínače SW4 (polarita externího magnetofonu):
          *  1 = ON (výchozí, tovární poloha podle servisního manuálu MZ-800
@@ -338,6 +340,20 @@ extern "C" {
      * @post Při změně hodnoty čtené na PC4 se odpálí BP cmt:mstate; okno se překreslí.
      */
     void cmt_external_recorder_set ( unsigned value );
+
+    /**
+     * @brief Zapne externí magnetofon jen pro tento běh emulátoru (volba --cmt-external).
+     *
+     * Jako cmt_external_recorder_set(1), ale klíč INI [CMT] external_recorder
+     * si při ukládání nechá hodnotu, kterou měl při startu. Do INI se pak
+     * do konce běhu nezapíše ani pozdější změna volby uživatelem (menu,
+     * MCP); volba sama se za běhu měnit dá.
+     *
+     * @pre Vlákno emulátoru, po cmt_init() (INI je načtené), před hlavní
+     *      smyčkou (cmt_cli_apply()).
+     * @post CMT_TEST_EXTERNAL platí; ukládání INI volbu nezmění.
+     */
+    void cmt_external_recorder_session_on ( void );
 
     /**
      * @brief Nastaví polohu zadního přepínače SW4, polarity externího magnetofonu (st_CMT::sw4_on, INI [CMT] rear_sw4_on).

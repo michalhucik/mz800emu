@@ -1,6 +1,6 @@
 /**
  * @file cmt_cli.h
- * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot.
+ * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot, --cmt-external.
  *
  * - `--cmt <soubor>` vloží při startu pásku do virtuálního CMT (přípony
  *   přehrávatelných pásek cmtext_is_playable_filename(): tmz, tzx, mzf,
@@ -31,6 +31,19 @@
  * - `--cmt-boot` (jen MZ-800) = --cmt-play-pause a navíc drží od resetu
  *   klávesu C, dokud ROM nezapne motor: IPL v nabídce zvolí
  *   "C:cassette tape" a nahraje program z pásky.
+ * - `--cmt-external` zapne externí magnetofon (st_CMT::external) jen pro
+ *   tento běh, INI nemění (cmt_external_recorder_session_on()); jde
+ *   i bez --cmt. S externím magnetofonem (z volby i z INI) hrana PC3
+ *   pohyb pásky nemění, proto:
+ *   - `--cmt-play`: páska běží od startu, inicializace ROM ji nezastaví;
+ *   - `--cmt-play-pause`: PLAY se stojícím motorem rovnou, rozjede ho jen
+ *     uživatel;
+ *   - `--cmt-boot`: páska čeká ve STOP a emulátor ji pustí, až ROM poprvé
+ *     zapne signál motoru (klopný obvod čtený na PC4), a zároveň uvolní
+ *     C. Aby se ROM o motor přihlásila, nastaví se klopný obvod před
+ *     startem do 1 (hrana z inicializace ROM ho shodí do 0; stav po
+ *     zapnutí skutečného stroje změřený není [neověřeno]). Potom páska
+ *     běží bez ohledu na povely motoru.
  *
  * Průběh: main() volá cmt_cli_validate() před inicializací (chyba = konec),
  * EMU vlákno volá cmt_cli_apply() v mzarch_main() po resetu, každý snímek
@@ -81,12 +94,14 @@ extern "C" {
     /**
      * @brief Provede CLI volby virtuální kazety po resetu stroje.
      *
-     * Bez --cmt nic nedělá. Jinak rozvine --cmt na soubory (adresáře
+     * S --cmt-external nejdřív zapne externí magnetofon jen pro běh.
+     * Bez --cmt dál nic nedělá. Jinak rozvine --cmt na soubory (adresáře
      * v pořadí --cmt-order, jinak g_cmt.dir_order z INI), vypne CMT hack
      * jen pro běh, vloží pásku (jeden soubor cmt_open_file_by_extension(),
      * více souborů nová páska z importu všech), podle voleb stiskne PLAY
      * nebo připraví PLAY + PAUSE (při bootu z ROM přes PLAY, viz popis
-     * souboru) a u --cmt-boot začne držet klávesu C. Chyba při otevření
+     * souboru; s externím magnetofonem podle popisu souboru) a u --cmt-boot
+     * začne držet klávesu C. Chyba při otevření
      * souboru se vypíše na stderr a emulátor běží dál bez pásky; chyba
      * importu dalšího souboru (stderr a okno zpráv, "The remaining files
      * were not imported.") nechá pásku se soubory před vadným.
@@ -95,6 +110,9 @@ extern "C" {
      *      smyčkou; cmt_init() a cmthack_init() proběhly; volby ověřilo
      *      cmt_cli_validate(); volající nedrží device_state_lock() (funkce
      *      ho bere kolem vložení pásky, UI vlákno už může kreslit).
+     * @post S --cmt-external platí CMT_TEST_EXTERNAL. Při --cmt-boot
+     *       s externím magnetofonem je klopný obvod motoru
+     *       (g_pio8255.signal_pc04) v 1 a páska ve STOP.
      * @post Při --cmt-boot je C stisknutá ve virtuální matici klávesnice
      *       (g_pio8255.vkbd_matrix), dokud ji neuvolní cmt_cli_on_screen_done()
      *       nebo cmt_cli_on_reset().
@@ -112,8 +130,15 @@ extern "C" {
      * zapnutí motoru klávesu uvolní a vypíše varování na stderr. Bez držené
      * klávesy jen jedno čtení příznaku.
      *
+     * S externím magnetofonem (zapnutým při stisku C) se místo pohybu
+     * pásky sleduje klopný obvod motoru (st_PIO8255::signal_pc04): po 0
+     * (hrana z inicializace ROM) přijde 1 (ROM zapnula motor), funkce
+     * pustí pásku (cmt_play(), je-li vložená a ve STOP) a klávesu uvolní.
+     * Po limitu klávesu uvolní s varováním a páska zůstane stát.
+     *
      * @pre EMU vlákno; volá se z callbacku konce snímku (mzarch.c). Mění jen
-     *      bit virtuální matice klávesnice - žádné port I/O ani paměť.
+     *      bit virtuální matice klávesnice a s externím magnetofonem
+     *      transport pásky (STOP -> PLAY) - žádné port I/O ani paměť.
      */
     extern void cmt_cli_on_screen_done ( void );
 

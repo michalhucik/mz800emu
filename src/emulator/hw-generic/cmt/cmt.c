@@ -2135,7 +2135,30 @@ static void cmt_propagatecfg_custom_pulses(void *e, void *data)
 }
 
 /**
- * @brief Save callback modulu CMT: před zápisem INI srovná zrcadlo vlastních pulzů.
+ * @brief Hodnota klíče INI [CMT] external_recorder, jak se uloží (save handler elementu).
+ *
+ * Běžně zrcadlí g_cmt.external. Po cmt_external_recorder_session_on()
+ * (volba --cmt-external) drží hodnotu, kterou mělo INI při startu, takže
+ * se volba příkazové řádky ani změny za běhu do INI nezapíšou.
+ * Udržuje cmt_cfg_external_sync().
+ */
+static unsigned s_cmt_cfg_external_save = 0;
+
+/** @brief true = externí magnetofon zapnula volba --cmt-external jen pro tento běh (cmt_external_recorder_session_on()). */
+static bool s_cmt_external_session = false;
+
+/**
+ * @brief Srovná s_cmt_cfg_external_save s g_cmt.external; při zapnutí jen pro běh ho nechá být.
+ * @pre Vlákno emulátoru nebo ukládání INI (save callback modulu).
+ */
+static void cmt_cfg_external_sync(void)
+{
+    if (!s_cmt_external_session)
+        s_cmt_cfg_external_save = g_cmt.external ? 1u : 0u;
+}
+
+/**
+ * @brief Save callback modulu CMT: před zápisem INI srovná zrcadlo vlastních pulzů a hodnotu external_recorder.
  *
  * @param m Modul (nepoužívá se).
  * @param data Nepoužívá se.
@@ -2145,6 +2168,7 @@ static void cmt_cfg_save_cb(void *m, void *data)
     (void)m;
     (void)data;
     cmt_cfg_custom_pulses_sync();
+    cmt_cfg_external_sync();
 }
 
 void cmt_wav_polarity_set(unsigned value)
@@ -2158,6 +2182,14 @@ void cmt_wav_polarity_set(unsigned value)
         return;
     if (g_cmt.ext->block->cb_set_polarity != NULL)
         g_cmt.ext->block->cb_set_polarity(g_cmt.ext, value);
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_external_recorder_session_on(void)
+{
+    cmt_cfg_external_sync(); /* hodnota z INI, dokud ji volba nepřekryla */
+    s_cmt_external_session = true;
+    cmt_external_recorder_set(1);
 }
 
 /* Doxygen viz cmt.h. */
@@ -2176,6 +2208,7 @@ void cmt_external_recorder_set(unsigned value)
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     cmt_bp_event_mstate_fire_if_changed();
 #endif
+    cmt_cfg_external_sync();
     printf("Virtual CMT - external recorder: %s\n", value ? "on (the computer does not control the motor)" : "off");
     ui_cmt_window_update();
 }
@@ -2283,7 +2316,8 @@ void cmt_init(void)
     /* externí magnetofon: počítač motor neovládá (cmt_external_recorder_set()), výchozí vypnuto;
      * klopný obvod motoru (signal_pc04) začíná po startu emulátoru v 0 [neověřeno na stroji] */
     elm = cfgmodule_register_new_element(cmod, "external_recorder", CFGENTYPE_BOOL, 0);
-    cfgelement_set_handlers(elm, (void *)&g_cmt.external, (void *)&g_cmt.external);
+    /* ukládá se přes s_cmt_cfg_external_save: --cmt-external platí jen pro běh (cmt_external_recorder_session_on()) */
+    cfgelement_set_handlers(elm, (void *)&g_cmt.external, (void *)&s_cmt_cfg_external_save);
 
     /* zadní přepínač SW4 (polarita externího magnetofonu): 1 = ON (výchozí, tovární poloha), 0 = OFF;
      * účinek jen s external_recorder (cmt_sw4_set(), CMT_SW4_INVERTS()) */
@@ -2308,6 +2342,7 @@ void cmt_init(void)
 
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);
+    cmt_cfg_external_sync();
     cmt_read_invert_update();
 
     g_cmt.output = 0;

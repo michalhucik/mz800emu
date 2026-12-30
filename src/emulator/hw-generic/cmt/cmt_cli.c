@@ -1,6 +1,6 @@
 /**
  * @file cmt_cli.c
- * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot.
+ * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot, --cmt-external.
  *
  * Popis voleb a průběhu viz cmt_cli.h; výpis adresáře cmt_cli_dir_files(). Výpisy pro uživatele jsou anglicky
  * (jádro emulátoru bez lokalizace).
@@ -33,7 +33,8 @@
 /** Stav držení klávesy C volbou --cmt-boot (jen EMU vlákno). */
 static struct {
     bool active;        /**< true = C je volbou --cmt-boot stisknutá */
-    bool motor_was_off; /**< true = od stisku už byl motor vypnutý (PLAY + PAUSE) */
+    bool motor_was_off; /**< true = od stisku už byl motor vypnutý (PLAY + PAUSE; s externím magnetofonem klopný obvod motoru v 0) */
+    bool external;      /**< true = při stisku byl zapnutý externí magnetofon: čeká se na signál motoru a pásku pustí emulátor */
     int col;            /**< Sloupec klávesy C v matici klávesnice */
     uint8_t bit_mask;   /**< Bit klávesy C ve sloupci (1 << bit) */
     unsigned frames;    /**< Počet snímků od stisku */
@@ -184,6 +185,7 @@ static void cmt_cli_boot_press ( void ) {
     s_boot_hold.bit_mask = (uint8_t) ~row_mask;
     s_boot_hold.frames = 0;
     s_boot_hold.motor_was_off = false;
+    s_boot_hold.external = CMT_TEST_EXTERNAL ? true : false;
     g_pio8255.vkbd_matrix[col] &= row_mask;
     s_boot_hold.active = true;
 }
@@ -283,7 +285,25 @@ static void cmt_cli_apply_locked ( const GPtrArray *files ) {
 
     bool boot = sdlapp_option_present ( "--cmt-boot" );
     if ( sdlapp_option_present ( "--cmt-play" ) ) {
+        /* s externím magnetofonem páska běží od startu: hrana PC3 z inicializace
+         * ROM přepne jen klopný obvod motoru, pásku nezastaví */
         cmt_play ( );
+    } else if ( boot && CMT_TEST_EXTERNAL ) {
+        /* Externí magnetofon: počítač pásku nerozjede, pustí ji emulátor, až
+         * ROM zapne signál motoru (cmt_cli_on_screen_done()), jako když
+         * člověk po výzvě počítače stiskne PLAY. Do té doby páska stojí ve
+         * STOP. Rutina zapnutí motoru v ROM (069Fh) pulz na PC3 vydá jen
+         * tehdy, když na PC4 čte motor vypnutý. Klopný obvod se proto
+         * nastaví do 1: jediná hrana PC3 z inicializace ROM (0741h-0744h)
+         * ho shodí do 0 a ROM si pak motor zapne sama. Stav klopného obvodu
+         * skutečného stroje po zapnutí s propojkou změřený není
+         * [neověřeno], zvolen je ten, při kterém se ROM o motor přihlásí. */
+        g_pio8255.signal_pc04 = 1;
+    } else if ( CMT_TEST_EXTERNAL ) {
+        /* --cmt-play-pause s externím magnetofonem: hrana PC3 z ROM pohyb
+         * pásky nemění, PLAY se stojícím motorem se proto nastaví rovnou
+         * a rozjede ho jen uživatel (tlačítko Play, emu_cmt_pause) */
+        cmt_play_paused ( );
     } else if ( boot || sdlapp_option_present ( "--cmt-play-pause" ) ) {
         /* Motor je totéž co páska bez pauzy a každá náběžná hrana PC3 ho
          * přepne (pio8255.c, cmt_motor_toggle()). ROM všech
@@ -307,6 +327,12 @@ static void cmt_cli_apply_locked ( const GPtrArray *files ) {
 
 
 void cmt_cli_apply ( void ) {
+    /* --cmt-external: externí magnetofon jen pro tento běh, i bez pásky; před
+     * vložením pásky, aby --cmt-boot a --cmt-play-pause už viděly výsledný stav */
+    if ( sdlapp_option_present ( "--cmt-external" ) ) {
+        cmt_external_recorder_session_on ( );
+        g_print ( "CLI --cmt-external: external recorder on for this session\n" );
+    };
     if ( !sdlapp_option_present ( "--cmt" ) ) return;
     /* adresáře se rozvinou až teď: pořadí z INI (nebo --cmt-order) je načtené */
     char *err = NULL;
@@ -329,6 +355,26 @@ void cmt_cli_apply ( void ) {
 
 void cmt_cli_on_screen_done ( void ) {
     if ( !s_boot_hold.active ) return;
+
+    if ( s_boot_hold.external ) {
+        /* Externí magnetofon: sleduje se klopný obvod motoru (PC4). Po hraně
+         * z inicializace ROM je v 0 (viz cmt_cli_apply_locked()); jakmile ho
+         * ROM zapne, emulátor pustí pásku a klávesu uvolní. */
+        if ( !( g_pio8255.signal_pc04 & 1 ) ) {
+            s_boot_hold.motor_was_off = true;
+        } else if ( s_boot_hold.motor_was_off ) {
+            if ( CMT_TEST_FILLED && CMT_TEST_STOP ) cmt_play ( );
+            cmt_cli_boot_release ( );
+            g_print ( "CLI --cmt-boot: motor signal on, external recorder started, key C released\n" );
+            return;
+        };
+        if ( ++s_boot_hold.frames >= CMT_CLI_BOOT_HOLD_MAX_FRAMES ) {
+            cmt_cli_boot_release ( );
+            fprintf ( stderr, "Warning: --cmt-boot: the ROM did not turn the motor signal on within %u frames, key C released, "
+                              "the tape of the external recorder stands\n", (unsigned) CMT_CLI_BOOT_HOLD_MAX_FRAMES );
+        };
+        return;
+    };
 
     /* Motor vypnutý = PLAY + PAUSE (po hraně PC3 z inicializace ROM, viz
      * cmt_cli_apply). Klávesa se pustí až při zapnutí motoru po něm. */

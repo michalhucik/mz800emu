@@ -144,7 +144,14 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "With --cmt: like --cmt-play-pause, and hold the C key from reset until "
       "the ROM turns the cassette motor on, so the MZ-800 boot menu loads the "
       "program from the tape. Only available on MZ-800. Cannot be combined "
-      "with --run-mzf or --cmt-play." },
+      "with --run-mzf or --cmt-play. With the external recorder the emulator "
+      "starts the tape itself when the ROM turns the motor signal on." },
+    { "--cmt-external",     SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "Turn the external tape recorder on for this start only (the computer "
+      "does not control its motor, so a program that switches the motor off "
+      "does not stop the tape); the INI setting [CMT] external_recorder is "
+      "kept. Works also without --cmt. With it --cmt-play plays from the "
+      "start and --cmt-play-pause waits for the Play button." },
     { "--record",           SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<file.avi>",
       "Start video recording (lossless AVI + .cuts.json sidecar) right after boot." },
     { "--record-frames",    SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_UINT,        NULL,        "<count>",
@@ -598,7 +605,7 @@ int main(int argc, char *argv[])
     };
 
     /* --cmt (víckrát, i adresář), --cmt-recursive, --cmt-order, --cmt-play,
-     * --cmt-play-pause, --cmt-boot: kombinace voleb a soubory a adresáře
+     * --cmt-play-pause, --cmt-boot (--cmt-external podmínky nemá): kombinace voleb a soubory a adresáře
      * pásky se ověří hned (chyba = konec), pásku vloží až
      * emulátorové vlákno po resetu (mzarch_main -> cmt_cli_apply). */
     if (!cmt_cli_validate())
