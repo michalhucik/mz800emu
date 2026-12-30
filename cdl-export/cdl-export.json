@@ -1,0 +1,149 @@
+{
+  "format_version" : 2,
+  "format" : "memory-heatmap",
+  "mzarch" : 800,
+  "created_at" : "2026-12-03T20:18:58",
+  "file_prefix" : "cdl-export",
+  "cell_size_bytes" : 16,
+  "cell_layout" : "r:uint32_le, w:uint32_le, x:uint32_le, s:uint32_le",
+  "regions" : [
+    {
+      "name" : "bus",
+      "file" : "cdl-export_bus.cdl",
+      "size_cells" : 65536,
+      "size_bytes" : 1048576
+    },
+    {
+      "name" : "ram",
+      "file" : "cdl-export_ram.cdl",
+      "size_cells" : 65536,
+      "size_bytes" : 1048576
+    },
+    {
+      "name" : "rom-lower",
+      "file" : "cdl-export_rom-lower.cdl",
+      "size_cells" : 4096,
+      "size_bytes" : 65536
+    },
+    {
+      "name" : "rom-cg",
+      "file" : "cdl-export_rom-cg.cdl",
+      "size_cells" : 4096,
+      "size_bytes" : 65536
+    },
+    {
+      "name" : "rom-upper",
+      "file" : "cdl-export_rom-upper.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram",
+      "file" : "cdl-export_vram.cdl",
+      "size_cells" : 32768,
+      "size_bytes" : 524288
+    },
+    {
+      "name" : "vram700-cg",
+      "file" : "cdl-export_vram700-cg.cdl",
+      "size_cells" : 4096,
+      "size_bytes" : 65536
+    },
+    {
+      "name" : "vram700",
+      "file" : "cdl-export_vram700.cdl",
+      "size_cells" : 4096,
+      "size_bytes" : 65536
+    },
+    {
+      "name" : "vram800-320x200_16-I",
+      "file" : "cdl-export_vram800-320x200_16-I.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_16-II",
+      "file" : "cdl-export_vram800-320x200_16-II.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_16-III",
+      "file" : "cdl-export_vram800-320x200_16-III.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_16-IV",
+      "file" : "cdl-export_vram800-320x200_16-IV.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_4A-I",
+      "file" : "cdl-export_vram800-320x200_4A-I.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_4A-II",
+      "file" : "cdl-export_vram800-320x200_4A-II.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_4B-I",
+      "file" : "cdl-export_vram800-320x200_4B-I.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-320x200_4B-II",
+      "file" : "cdl-export_vram800-320x200_4B-II.cdl",
+      "size_cells" : 8192,
+      "size_bytes" : 131072
+    },
+    {
+      "name" : "vram800-640x200_4-I",
+      "file" : "cdl-export_vram800-640x200_4-I.cdl",
+      "size_cells" : 16384,
+      "size_bytes" : 262144
+    },
+    {
+      "name" : "vram800-640x200_4-II",
+      "file" : "cdl-export_vram800-640x200_4-II.cdl",
+      "size_cells" : 16384,
+      "size_bytes" : 262144
+    },
+    {
+      "name" : "vram800-640x200_2A",
+      "file" : "cdl-export_vram800-640x200_2A.cdl",
+      "size_cells" : 16384,
+      "size_bytes" : 262144
+    },
+    {
+      "name" : "vram800-640x200_2B",
+      "file" : "cdl-export_vram800-640x200_2B.cdl",
+      "size_cells" : 16384,
+      "size_bytes" : 262144
+    },
+    {
+      "name" : "iorq-8bit",
+      "file" : "cdl-export_iorq-8bit.cdl",
+      "size_cells" : 256,
+      "size_bytes" : 4096
+    },
+    {
+      "name" : "iorq-gdg",
+      "file" : "cdl-export_iorq-gdg.cdl",
+      "size_cells" : 256,
+      "size_bytes" : 4096
+    },
+    {
+      "name" : "memext",
+      "file" : "cdl-export_memext.cdl",
+      "size_cells" : 524288,
+      "size_bytes" : 8388608
+    }
+  ]
+}
