@@ -868,6 +868,12 @@ char *replay_media_cmt_state_json(void)
             {
                 json_builder_set_member_name(b, "wav");
                 json_builder_add_boolean_value(b, TRUE);
+                en_CMT_RECORDING_FORMAT format = c->tape->index[i].recording_format;
+                if (format == CMT_RECORDING_FORMAT_LEP || format == CMT_RECORDING_FORMAT_L16)
+                {
+                    json_builder_set_member_name(b, "recording_format");
+                    json_builder_add_int_value(b, format);
+                }
             };
             st_MZTAPE_PULSES_LENGTH p;
             if (cmtext_container_get_block_pulses(c, i, &p) == EXIT_SUCCESS)
@@ -918,7 +924,14 @@ static uint8_t *replay_media_wav_blocks_from_json(JsonNode *bl, uint32_t *count)
         JsonNode *w = json_object_get_member(json_node_get_object(e), "wav");
         if (!w || !JSON_NODE_HOLDS_VALUE(w) || json_node_get_value_type(w) != G_TYPE_BOOLEAN || !json_node_get_boolean(w)) continue;
         if (!flags) flags = (uint8_t *)g_malloc0(n);
-        flags[i] = 1;
+        flags[i] = CMT_RECORDING_FORMAT_WAV;
+        JsonNode *format = json_object_get_member(json_node_get_object(e), "recording_format");
+        if (format && JSON_NODE_HOLDS_VALUE(format) && json_node_get_value_type(format) == G_TYPE_INT64)
+        {
+            gint64 value = json_node_get_int(format);
+            if (value == CMT_RECORDING_FORMAT_LEP || value == CMT_RECORDING_FORMAT_L16)
+                flags[i] = (uint8_t)value;
+        }
     };
     if (flags) *count = (uint32_t)n;
     return flags;

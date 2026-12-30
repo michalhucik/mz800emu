@@ -5,7 +5,7 @@ porty 0xF4-0xF7. Emulátor mz800new podporuje tři režimy:
 
 | Režim    | Popis                                                                         |
 |----------|-------------------------------------------------------------------------------|
-| IMAGE    | obraz QD diskety .MZQ nebo .QDF (typicky 64 kB užitečně)                      |
+| IMAGE    | obraz QD diskety .MZQ, .QDF nebo .QD (typicky 64 kB užitečně)                |
 | VIRTUAL  | adresář s .MZF soubory, dynamicky se prezentuje jako QD obsah                 |
 | UNICARD  | image, který spravuje UNICARD FW (read-only z pohledu emulátoru)              |
 
@@ -88,9 +88,20 @@ přitom ohlásila `OK!`. Takový soubor se v emulátoru načte správně, v jin�
 programu ale nemusí; opravíte ho tím, že ho načtete a uložíte na nový disk.
 Vadný konec ukáže MCP nástroj `emu_qd_dir` (problém `body_tail`).
 
-Nový obraz, který vznikne zadáním nového jména v dialogu Mount Image...,
-je prázdný disk: se jménem .qdf prázdná stopa QDF, jinak prázdný obraz
-MZQ. Naformátovaný disk připraví Create New Image (další oddíl).
+Nové jméno v dialogu **Mount Image...** vytvoří prázdnou stopu QDF pro
+`.qdf`, naformátovaný obraz FlashFloppy pro `.qd` nebo prázdný MZQ
+pro ostatní jména.
+Vložený obraz vyměníte volbou **Re-Mount...**. Při zrušení dialogu, chybě
+otevření nového obrazu nebo chybě uložení zůstane v mechanice původní obraz.
+
+## Obrazy Sharp legacy, HxC a FlashFloppy
+
+Emulátor pozná všechny tři varianty `.qd` podle obsahu a používá pro ně
+logické bloky Quick Disku. Při uložení zachová formát a velikost původního
+obrazu. Pro zápis se používá režim **Cached**. Pokud z načtených bloků
+nelze původní obraz obnovit bajt po bajtu, emulátor ho vloží jen pro
+čtení, aby ochránil jeho formát a data. HxC podporuje jednu stopu, jednu
+stranu a kódování MFM.
 
 ## Nový obraz a kopie obrazu
 
@@ -103,6 +114,7 @@ do mechaniky ho nevloží (vložte ho přes Mount Image...).
 | Blank MZQ... | nenaformátovaný disk, 82 958 bajtů nul |
 | Formatted QDF... | naformátovaný disk jako stopa QDF, 16 + 81 920 bajtů |
 | Blank QDF... | prázdná stopa QDF (nuly), 16 + 81 920 bajtů |
+| Sharp legacy QD..., HxC QD..., FlashFloppy QD... | naformátovaný obraz `.qd` ve vybrané variantě |
 
 Na nenaformátovaném disku monitor nenajde ani prázdný adresář; nejdřív ho
 naformátujte (QF). Emulátor nepřepíše soubor vloženého obrazu ani soubor,
@@ -136,7 +148,7 @@ mz1500emu --qd hra.qdf
 mz800emu --qd adresar-mzf --qd-readonly
 ```
 
-`--qd <soubor>` vloží obraz `.mzq` nebo `.qdf` (formát se pozná podle
+`--qd <soubor>` vloží obraz `.mzq`, `.qdf` nebo `.qd` (formát se pozná podle
 hlavičky jako v dialogu Mount Image...) a přepne mechaniku na **MZ 1F11**;
 `--qd <adresář>` vloží adresář jako virtuální Quick Disk (jako Mount
 Directory...). Médium nahradí médium z INI, i když je mechanika na

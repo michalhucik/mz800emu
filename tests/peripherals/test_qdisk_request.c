@@ -29,6 +29,7 @@
 #include "hw-generic/qdisk/qdisk_request.h"
 #include "hw-generic/unicard/unicard.h"
 #include "libs/qd/qd.h"
+#include "libs/qd/qd_mzq.h"
 
 /** @brief Dočasný adresář testu (zároveň adresář virtuálního QD). */
 static char *s_tmpdir = NULL;
@@ -475,6 +476,124 @@ void test_rejected_while_replay_active(void)
 }
 
 
+static void test_external_image_persistence(void)
+{
+    const en_QDISK_NEW_IMAGE kinds[] = {
+        QDISK_NEW_QD_SHARP, QDISK_NEW_QD_HXC, QDISK_NEW_QD_FLASHFLOPPY
+    };
+    const mz_qd_image_format_t formats[] = {
+        MZ_QD_IMAGE_FORMAT_SHARP_LOGICAL, MZ_QD_IMAGE_FORMAT_HXC, MZ_QD_IMAGE_FORMAT_FLASHFLOPPY
+    };
+    g_qdisk.connected = QDISK_CONNECTED;
+    g_qdisk.type = QDISK_TYPE_IMAGE;
+    qdisk_set_write_protected(0);
+    for (size_t i = 0; i < G_N_ELEMENTS(kinds); ++i) {
+        char *name = g_strdup_printf("external-%zu.qd", i);
+        char *path = g_build_filename(s_tmpdir, name, NULL);
+        char *bad = g_build_filename(s_tmpdir, "invalid.qd", NULL);
+        g_free(name);
+        TEST_ASSERT_TRUE(g_file_set_contents(bad, "bad", 3, NULL));
+        TEST_ASSERT_NOT_EQUAL(0, qdisk_request_create_image_kind(path, kinds[i]));
+        device_request_poll();
+        TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+        TEST_ASSERT_NOT_EQUAL(0, qdisk_request_mount(path, 0));
+        device_request_poll();
+        TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+        TEST_ASSERT_EQUAL_INT(formats[i], g_qdisk.external_profile.format);
+        TEST_ASSERT_FALSE(g_qdisk.readonly);
+
+        TEST_ASSERT_NOT_EQUAL(0, qdisk_request_mount(bad, 0));
+        device_request_poll();
+        TEST_ASSERT_NOT_EQUAL(0, take_one().rc);
+        TEST_ASSERT_EQUAL_INT(formats[i], g_qdisk.external_profile.format);
+
+        /* Commit a logical disk with one file through the normal cached save path. */
+        st_QD_WRITER writer;
+        st_QD_IMAGE image;
+        const uint8_t header[64] = { [0] = 1, [1] = 'A', [20] = 1 };
+        const uint8_t body[] = { 0x5a };
+        TEST_ASSERT_EQUAL_INT(QD_OK, qd_writer_begin(&writer, QD_FORMAT_MZQ, 0));
+        qd_writer_count(&writer, QD_MARKER, 2);
+        qd_writer_block(&writer, QD_MARKER, 0, header, sizeof(header));
+        qd_writer_block(&writer, QD_MARKER, 5, body, sizeof(body));
+        TEST_ASSERT_EQUAL_INT(QD_OK, qd_writer_finish(&writer, 0, &image));
+        memset(g_qdisk.handler.spec.memspec.ptr, 0, g_qdisk.handler.spec.memspec.size);
+        memcpy(g_qdisk.handler.spec.memspec.ptr, image.data, image.size);
+        g_qdisk.handler.spec.memspec.updated = 1;
+        TEST_ASSERT_TRUE(qdisk_sync_drive());
+        TEST_ASSERT_FALSE(g_qdisk.handler.spec.memspec.updated);
+
+        qdisk_umount();
+        TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
+        TEST_ASSERT_EQUAL_INT(formats[i], g_qdisk.external_profile.format);
+        TEST_ASSERT_EQUAL_MEMORY(image.data, g_qdisk.handler.spec.memspec.ptr, image.size);
+        qd_image_free(&image);
+        qdisk_set_write_protected(1);
+        TEST_ASSERT_TRUE(g_qdisk.readonly);
+        qdisk_umount();
+        qdisk_set_write_protected(0);
+        if (formats[i] == MZ_QD_IMAGE_FORMAT_HXC) {
+            gchar *container = NULL;
+            gsize size = 0;
+            TEST_ASSERT_TRUE(g_file_get_contents(path, &container, &size, NULL));
+            TEST_ASSERT_TRUE(size > 40);
+            container[8] = 1; /* A sector-independent header field survives only if the image is read-only. */
+            TEST_ASSERT_TRUE(g_file_set_contents(path, container, (gssize)size, NULL));
+            g_free(container);
+            TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
+            TEST_ASSERT_TRUE(g_qdisk.readonly);
+            qdisk_set_write_protected(0);
+            TEST_ASSERT_TRUE(g_qdisk.readonly);
+            qdisk_umount();
+        }
+        g_remove(path);
+        g_remove(bad);
+        g_free(path);
+        g_free(bad);
+    }
+}
+
+static void test_remount_validates_replacement_before_releasing_disk(void)
+{
+    char *old_path = g_build_filename(s_tmpdir, "remount-old.mzq", NULL);
+    char *new_path = g_build_filename(s_tmpdir, "remount-new.qdf", NULL);
+    g_qdisk.connected = QDISK_CONNECTED;
+    g_qdisk.type = QDISK_TYPE_IMAGE;
+    qdisk_set_write_protected(0);
+    TEST_ASSERT_EQUAL_INT(0, qdisk_create_image_kind(old_path, QDISK_NEW_MZQ_BLANK));
+    TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(old_path, 0));
+    TEST_ASSERT_EQUAL_INT(0, generic_driver_write(&g_qdisk.handler, 0, (void *)"QD", 2));
+    TEST_ASSERT_TRUE(qdisk_drive_has_unsaved_changes());
+
+    /* A QDF signature without a track can be opened as a file, but cannot be mounted. */
+    const uint8_t short_qdf[16] = "-QD format-";
+    TEST_ASSERT_TRUE(g_file_set_contents(new_path, (const gchar *)short_qdf, sizeof(short_qdf), NULL));
+    TEST_ASSERT_NOT_EQUAL(0, qdisk_request_mount(new_path, 0));
+    device_request_poll();
+    TEST_ASSERT_NOT_EQUAL(0, take_one().rc);
+    TEST_ASSERT_EQUAL_STRING(old_path, g_qdisk.filename);
+    TEST_ASSERT_TRUE(qdisk_drive_has_unsaved_changes());
+
+    TEST_ASSERT_EQUAL_INT(0, qdisk_create_image_kind(new_path, QDISK_NEW_QDF_FORMATTED));
+    TEST_ASSERT_NOT_EQUAL(0, qdisk_request_mount(new_path, 0));
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+    TEST_ASSERT_EQUAL_STRING(new_path, g_qdisk.filename);
+    TEST_ASSERT_TRUE(g_qdisk.track);
+
+    gchar *saved = NULL;
+    gsize size = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(old_path, &saved, &size, NULL));
+    TEST_ASSERT_TRUE(size >= 2);
+    TEST_ASSERT_EQUAL_MEMORY("QD", saved, 2);
+    g_free(saved);
+    qdisk_umount();
+    g_remove(old_path);
+    g_remove(new_path);
+    g_free(old_path);
+    g_free(new_path);
+}
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -482,6 +601,8 @@ int main(int argc, char **argv)
     s_tmpdir = g_dir_make_tmp("qdisk_request_XXXXXX", NULL);
 
     UNITY_BEGIN();
+    RUN_TEST(test_external_image_persistence);
+    RUN_TEST(test_remount_validates_replacement_before_releasing_disk);
     RUN_TEST(test_invalid_args_not_queued);
     RUN_TEST(test_wp_and_connection_in_poll);
     RUN_TEST(test_virtual_mount_umount_in_poll);

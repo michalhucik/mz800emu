@@ -111,6 +111,15 @@ extern "C" {
     } un_CMTEXT_TAPE_ITEM;
 
 
+    /** Source of a raw recording that supports playback polarity. */
+    typedef enum en_CMT_RECORDING_FORMAT {
+        CMT_RECORDING_FORMAT_UNKNOWN = 0,
+        CMT_RECORDING_FORMAT_WAV = 1,
+        CMT_RECORDING_FORMAT_LEP = 2,
+        CMT_RECORDING_FORMAT_L16 = 3
+    } en_CMT_RECORDING_FORMAT;
+
+
     /**
      * @brief Položka indexu pásky (jeden blok).
      *
@@ -128,6 +137,7 @@ extern "C" {
         en_CMTEXT_BLOCK_SPEED blspeed; /**< režim rychlosti bloku */
         un_CMTEXT_TAPE_ITEM item;      /**< údaje podle typu */
         uint16_t pause_after;          /**< pauza za blokem v ms, kterou přidává přehrávání (u cmt_tmz 0) */
+        en_CMT_RECORDING_FORMAT recording_format;
     } st_CMTEXT_TAPE_INDEX;
 
 

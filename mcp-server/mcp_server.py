@@ -2787,7 +2787,8 @@ async def emu_cmt_record(path: str | None = None) -> str:
     must be in the STOP state.
 
     With ``path`` the stop additionally writes a file: ``.wav`` = the
-    recording as a 44.1 kHz WAV, ``.tmz``, ``.tzx``, ``.mzt``, ``.mzf``,
+    recording as a 44.1 kHz WAV, ``.lep`` and ``.l16`` = pulse recordings in
+    50 and 16 microsecond units respectively, ``.tmz``, ``.tzx``, ``.mzt``, ``.mzf``,
     ``.m12`` = the whole tape saved (as ``emu_cmt_save``). Nothing is
     written when nothing was recorded. With ``path`` it is refused while
     an input replay is played ("Recording to a file is not allowed while

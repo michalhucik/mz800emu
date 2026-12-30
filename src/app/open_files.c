@@ -49,10 +49,12 @@ en_OPEN_FILE_KIND open_files_kind(const char *path)
     } map[] = {
         { ".dsk", OPEN_FILE_DSK },
         { ".mzq", OPEN_FILE_QD },       { ".qdf", OPEN_FILE_QD },
+        { ".qd", OPEN_FILE_QD },
         { ".tmz", OPEN_FILE_TAPE },     { ".tzx", OPEN_FILE_TAPE },
         { ".mzt", OPEN_FILE_TAPE },     { ".m12", OPEN_FILE_TAPE },
         { ".tap", OPEN_FILE_TAPE },     { ".wav", OPEN_FILE_TAPE },
         { ".wave", OPEN_FILE_TAPE },
+        { ".lep", OPEN_FILE_TAPE },     { ".l16", OPEN_FILE_TAPE },
         { ".mzf", OPEN_FILE_MZF },
         { ".mzs", OPEN_FILE_SNAPSHOT },
         { ".mzr", OPEN_FILE_REPLAY },

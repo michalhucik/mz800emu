@@ -834,7 +834,11 @@ static st_CMT_VIEW_BLOCK cmt_view_block_from_core ( st_CMTEXT_CONTAINER *c, int 
             break;
         case CMTEXT_BLOCK_TYPE_WAV:
             b.kind = CMT_VIEW_KIND_RAW;
-            b.name = _( "WAV recording" );
+            switch ( ix->recording_format ) {
+                case CMT_RECORDING_FORMAT_LEP: b.name = _( "LEP recording" ); break;
+                case CMT_RECORDING_FORMAT_L16: b.name = _( "L16 recording" ); break;
+                default: b.name = _( "WAV recording" ); break;
+            }
             break;
         case CMTEXT_BLOCK_TYPE_TZX:
             if ( ix->item.tzx.id == TZX_BLOCK_ID_CSW_RECORDING ) {

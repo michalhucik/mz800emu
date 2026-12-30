@@ -7,3 +7,9 @@ mz_add_test(qd
     SOURCES  test_qd.c
     LABELS   "lib;libs"
 )
+
+mz_add_test(qd-external
+    TYPE     LIB
+    SOURCES  test_qd_external.c
+    LABELS   "lib;libs;qd"
+)

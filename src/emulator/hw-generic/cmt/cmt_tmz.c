@@ -131,7 +131,8 @@ static char *g_cmt_tmz_fileext[] = {
                                     "tap",
                                     "wav",
                                     "wave",
-                                    NULL
+                                    "lep", "l16",
+    NULL
 };
 
 /** @brief Popis rozšíření v registru (jméno "TMZ", jen přehrávání). */
@@ -404,7 +405,16 @@ static int cmttmz_index_fill_block ( const st_TZX_BLOCK *b, const st_CMTTMZ_BLOC
         }
 
         case TZX_BLOCK_ID_CSW_RECORDING:
-            idx->bltype = ( source == CMTTMZ_SOURCE_WAV || wav_origin ) ? CMTEXT_BLOCK_TYPE_WAV : CMTEXT_BLOCK_TYPE_TZX;
+            switch ( source ) {
+                case CMTTMZ_SOURCE_WAV: idx->recording_format = CMT_RECORDING_FORMAT_WAV; break;
+                case CMTTMZ_SOURCE_LEP: idx->recording_format = CMT_RECORDING_FORMAT_LEP; break;
+                case CMTTMZ_SOURCE_L16: idx->recording_format = CMT_RECORDING_FORMAT_L16; break;
+                default:
+                    if ( wav_origin >= CMT_RECORDING_FORMAT_WAV && wav_origin <= CMT_RECORDING_FORMAT_L16 )
+                        idx->recording_format = (en_CMT_RECORDING_FORMAT)wav_origin;
+                    break;
+            }
+            idx->bltype = idx->recording_format ? CMTEXT_BLOCK_TYPE_WAV : CMTEXT_BLOCK_TYPE_TZX;
             break;
 
         case TZX_BLOCK_ID_PURE_TONE:
@@ -464,7 +474,7 @@ static st_CMTEXT_TAPE_INDEX* cmttmz_index_new ( en_CMTTMZ_SOURCE source, const u
     st_CMTEXT_TAPE_INDEX *index = cmtext_container_tape_index_aloc ( NULL, ( int ) count );
     if ( !index ) return NULL;
     for ( uint32_t i = 0; i < count; i++ ) {
-        int wav = ( wav_blocks && i < wav_count && wav_blocks[i] ) ? 1 : 0;
+        int wav = ( wav_blocks && i < wav_count ) ? wav_blocks[i] : 0;
         if ( EXIT_SUCCESS != cmttmz_index_fill ( i, source, wav, &index[i] ) ) {
             fprintf ( stderr, "%s():%d - Can't allocate memory\n", __func__, __LINE__ );
             cmtext_container_tapeindex_destroy ( index, ( int ) i );
@@ -2517,7 +2527,7 @@ uint8_t* cmttmz_get_wav_blocks ( uint32_t *count ) {
     for ( int i = 0; i < n && !any; i++ ) any = ( ix[i].bltype == CMTEXT_BLOCK_TYPE_WAV );
     if ( !any ) return NULL;
     uint8_t *flags = ( uint8_t* ) g_malloc0 ( ( gsize ) n );
-    for ( int i = 0; i < n; i++ ) flags[i] = ( ix[i].bltype == CMTEXT_BLOCK_TYPE_WAV ) ? 1 : 0;
+    for ( int i = 0; i < n; i++ ) flags[i] = (uint8_t)ix[i].recording_format;
     if ( count ) *count = ( uint32_t ) n;
     return flags;
 }
@@ -3439,7 +3449,14 @@ int cmttmz_replace_block ( int block_id, st_TZX_BLOCK *blocks, const st_CMTTMZ_B
     e.speeds = speeds;
     e.count = count;
     e.recorded = 0;
-    e.source = wav_type ? CMTTMZ_SOURCE_WAV : CMTTMZ_SOURCE_TMZ;
+    e.source = CMTTMZ_SOURCE_TMZ;
+    if ( wav_type ) {
+        switch ( cmttmz_idx ( block_id )->recording_format ) {
+            case CMT_RECORDING_FORMAT_LEP: e.source = CMTTMZ_SOURCE_LEP; break;
+            case CMT_RECORDING_FORMAT_L16: e.source = CMTTMZ_SOURCE_L16; break;
+            default: e.source = CMTTMZ_SOURCE_WAV; break;
+        }
+    }
     return cmttmz_edit_apply ( &e );
 }
 

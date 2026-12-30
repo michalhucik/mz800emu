@@ -99,8 +99,8 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "Open FILES in this new emulator. Without it, an emulator started with "
       "files and no other option hands them over to one that is already "
       "running (started the same way, same machine and configuration "
-      "directory) and exits. FILES: .dsk (floppy drives 0-3), .mzq .qdf "
-      "(Quick Disk), .tmz .tzx .mzt .m12 .tap .wav (tape), .mzf (run the "
+      "directory) and exits. FILES: .dsk (floppy drives 0-3), .mzq .qdf .qd "
+      "(Quick Disk), .tmz .tzx .mzt .m12 .tap .wav .lep .l16 (tape), .mzf (run the "
       "program), .mzs (snapshot), .mzr (replay). Not used in headless mode." },
     { "--run-mzf",          SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
       "Automatically load and run the given MZF file after the emulator boots." },
@@ -489,7 +489,7 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "Write-protect floppy drive N (0-7) for this session only (repeatable); "
       "the INI setting is kept." },
     { "--qd",               SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath|dir>",
-      "Insert a Quick Disk at startup: an .mzq or .qdf image (the drive "
+      "Insert a Quick Disk at startup: an .mzq, .qdf or .qd image (the drive "
       "switches to MZ-1F11) or a directory with MZF files (virtual Quick "
       "Disk). Replaces the medium from the INI and takes the drive from the "
       "Unicard boot loader for this run; the path is saved to the INI like a "

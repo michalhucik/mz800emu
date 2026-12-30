@@ -195,6 +195,7 @@ static const char *qdisk_storage_mode_to_string ( en_QDISK_STORAGE_MODE m ) {
 static void qdisk_image_origin_clear ( void ) {
     g_qdisk.file_backed = 0;
     g_qdisk.replay_image = 0;
+    memset ( &g_qdisk.external_profile, 0, sizeof ( g_qdisk.external_profile ) );
     /* režim stopy patří médiu (qd_track_setup() ho nastaví při vložení) */
     g_qdisk.track = 0;
     g_qdisk.track_base = 0;
@@ -884,6 +885,28 @@ int qdisk_create_image_kind ( const char *filename, en_QDISK_NEW_IMAGE kind ) {
         case QDISK_NEW_QDF_FORMATTED:
             err = qd_qdf_new_formatted ( &img );
             break;
+#ifdef COMPILE_FOR_EMULATOR
+        case QDISK_NEW_QD_SHARP:
+        case QDISK_NEW_QD_HXC:
+        case QDISK_NEW_QD_FLASHFLOPPY: {
+            const mz_qd_image_format_t formats[] = {
+                MZ_QD_IMAGE_FORMAT_SHARP_LOGICAL, MZ_QD_IMAGE_FORMAT_HXC, MZ_QD_IMAGE_FORMAT_FLASHFLOPPY
+            };
+            mz_qd_image_profile_t profile;
+            mz_qd_image_profile_init_default ( &profile, formats[kind - QDISK_NEW_QD_SHARP] );
+            err = qd_mzq_new_formatted ( &img );
+            if ( err != QD_OK ) break;
+            uint8_t *encoded = NULL;
+            size_t size = 0;
+            mz_qd_image_error_t status = mz_qd_image_encode ( img.data, img.size, &profile, &encoded, &size );
+            qd_image_free ( &img );
+            if ( status != MZ_QD_IMAGE_OK )
+                QDISK_CREATE_FAIL ( -1, "can't build the image: %s", mz_qd_image_error_string ( status ) );
+            img.data = encoded;
+            img.size = (uint32_t)size;
+            break;
+        }
+#endif
         default:
             err = QD_ERROR_ARG;
             break;
@@ -1116,7 +1139,7 @@ static int qdisk_qdf_probe ( const char *filepath, const char **out_reason ) {
     if ( FS_LAYER_FR_OK != QDISK_FOPEN ( fp, filepath, FS_LAYER_FMODE_RO ) ) return 0;
     uint8_t head[QD_QDF_HEADER_SIZE];
     size_t got = fread ( head, 1, sizeof ( head ), fp );
-    if ( ( got < sizeof ( head ) ) || ( QD_FORMAT_QDF != qd_detect_format ( head, (uint32_t) got ) ) ) {
+    if ( ( got < QD_QDF_SIGNATURE_SIZE ) || ( QD_FORMAT_QDF != qd_detect_format ( head, (uint32_t) got ) ) ) {
         fclose ( fp );
         return 0;
     };
@@ -1161,6 +1184,32 @@ static void qdisk_mount_state_clear ( void ) {
 }
 
 
+static int qdisk_path_is_external ( const char *path ) {
+    size_t len = strlen ( path );
+    return len >= 3 && g_ascii_strcasecmp ( path + len - 3, ".qd" ) == 0;
+}
+
+
+/* Bound the input before reading it; all supported .qd profiles hold one track. */
+static mz_qd_image_error_t qdisk_read_external ( const char *path, gchar **container, gsize *container_size,
+                                                uint8_t **logical, size_t *logical_size, mz_qd_image_profile_t *profile ) {
+    GStatBuf st;
+    if ( g_stat ( path, &st ) != 0 || !S_ISREG ( st.st_mode ) )
+        return MZ_QD_IMAGE_ERROR_FORMAT;
+    if ( st.st_size > 1024 * 1024 )
+        return MZ_QD_IMAGE_ERROR_UNSUPPORTED;
+    if ( !g_file_get_contents ( path, container, container_size, NULL ) )
+        return MZ_QD_IMAGE_ERROR_FORMAT;
+    if ( *container_size > 1024 * 1024 )
+        return MZ_QD_IMAGE_ERROR_UNSUPPORTED;
+    mz_qd_image_error_t result = mz_qd_image_decode_with_profile (
+        (const uint8_t *)*container, *container_size, logical, logical_size, profile );
+    if ( result == MZ_QD_IMAGE_OK && *logical_size > QDISK_IMAGE_MAX_SIZE )
+        return MZ_QD_IMAGE_ERROR_CAPACITY;
+    return result;
+}
+
+
 /**
  * @brief Interní mount IMAGE / UNICARD souboru s volitelným override storage
  *        mode a user_readonly.
@@ -1172,14 +1221,13 @@ static void qdisk_mount_state_clear ( void ) {
  * toho aby se sahalo do CFGELM - user pref tak zůstane neporušený. Po unmount
  * UNICARD modu nás čeká reopen jako IMAGE, kde se hodnoty zase načtou z INI.
  *
- * @param filepath Cesta k souboru .mzq nebo .qdf. Prázdný string = vyčistit CFGELM
+ * @param filepath Cesta k souboru .mzq, .qdf nebo .qd. Prázdný string = vyčistit CFGELM
  *                 `mz1f11_std_filepath` a skončit. Obraz QDF (pozná se podle
  *                 hlavičky, ne podle přípony) se vloží jako stopa
  *                 (qd_track_setup()) ve stejném režimu uložení a se stejnou
  *                 ochranou jako MZQ; příliš velký soubor nebo soubor bez
- *                 stopy se odmítne (qdisk_qdf_probe()). Když se obraz nevloží
- *                 (chyba QDF nebo otevření), vrátí se ochrana a režim uložení
- *                 do stavu bez obrazu (qdisk_mount_state_clear()).
+ *                 stopy se odmítne (qdisk_qdf_probe()). Při chybě výměny
+ *                 zůstává dosavadní obraz v mechanice.
  * @param mode_override `(en_QDISK_STORAGE_MODE)` hodnota = force, `-1` =
  *                 default (parse `g_elm_storage_mode` z INI).
  * @param force_user_readonly `0` nebo `1` = force, `-1` = default (čti z
@@ -1197,152 +1245,138 @@ static void qdisk_mount_state_clear ( void ) {
  *       `g_qdisk.fs_readonly`, `g_qdisk.readonly`, `g_qdisk.handler*`,
  *       `g_qdisk.file_backed`, `g_qdisk.fileid` a `g_qdisk.status`.
  */
-static void qdisk_open_image_internal ( const char *filepath,
+static int qdisk_open_image_internal ( const char *filepath,
                                         int mode_override,
                                         int force_user_readonly,
                                         int suppress_cfg_write ) {
-
-    if ( g_qdisk.connected == QDISK_CONNECTED ) {
-
-        /* Dosavadní obraz se zavře (uloží) dřív, než se stav nastaví na
-         * "bez disku": qdisk_close() pracuje jen s připraveným obrazem
-         * a jinak by kopii neuložil a soubor nechal otevřený (E27 N21,
-         * chyba i ve 2.0.7). */
+    if ( g_qdisk.connected != QDISK_CONNECTED ) {
+        g_qdisk.status = QDSTS_NO_DISC;
+        return filepath[0] ? -1 : 0;
+    }
+    if ( !filepath[0] ) {
         qdisk_close ( );
         g_qdisk.status = QDSTS_NO_DISC;
-
         qdisk_drive_reset ( );
+        if ( !suppress_cfg_write ) cfgelement_set_text_value ( g_elm_std_fp, "" );
+        return 0;
+    }
+    if ( strlen ( filepath ) >= sizeof ( g_qdisk.filename ) ) {
+        baseui_error ( "The file path is too long:\n%s", filepath );
+        return -1;
+    }
 
-        if ( strlen ( filepath ) != 0 ) {
+    const char *qdf_reason = NULL;
+    const int qdf = qdisk_qdf_probe ( filepath, &qdf_reason );
+    if ( qdf < 0 ) {
+        baseui_error ( "Can't read QDF image '%s': %s", filepath, qdf_reason );
+        goto failed;
+    }
 
-            unsigned read_only_flag;
-            int readonly_effective;
+    /* A cached remount of the same file must read the just-saved content. */
+    if ( g_qdisk.handler_valid && !qdisk_save_before_release ( ) ) return -1;
 
-            /* Faze 2: 3-state R/O model.
-             *   user_readonly = persistentni CFGELM (user pref) NEBO force
-             *   fs_readonly   = runtime W_OK access check
-             *   readonly      = user || fs (effective)
-             * QDSTS_IMG_READONLY i handler.status R/O bit reflektuji effective. */
-            if ( force_user_readonly >= 0 ) {
-                g_qdisk.user_readonly = force_user_readonly ? 1 : 0;
-            } else {
-                g_qdisk.user_readonly = cfgelement_get_bool_value ( g_elm_wrprt ) ? 1 : 0;
-            };
-            /* --qd-readonly (qdisk_cli.h) chrání mechaniku jen pro tento běh,
-             * do INI se nezapisuje (jako --fdd-readonly) */
-            if ( qdisk_cli_readonly ( ) ) g_qdisk.user_readonly = 1;
+    const int external = qdf == 0 && qdisk_path_is_external ( filepath );
+    gchar *container = NULL;
+    gsize container_size = 0;
+    uint8_t *logical = NULL;
+    size_t logical_size = 0;
+    mz_qd_image_profile_t profile = { 0 };
+    int fs_readonly = QDISK_ACCESS ( filepath, W_OK ) == -1;
+    if ( external ) {
+        mz_qd_image_error_t status = qdisk_read_external ( filepath, &container, &container_size,
+                                                          &logical, &logical_size, &profile );
+        if ( status != MZ_QD_IMAGE_OK ) {
+            baseui_error ( "Can't read QD image '%s': %s", filepath, mz_qd_image_error_string ( status ) );
+            g_free ( container );
+            free ( logical );
+            goto failed;
+        }
+        fs_readonly |= !mz_qd_image_can_rewrite ( (const uint8_t *)container, container_size,
+                                                 logical, logical_size, &profile );
+    }
 
-            /* Obraz QDF: vloží se jako soubor (stopa, qd_track_setup() po
-             * otevření); odmítne se jen příliš velký nebo bez stopy. */
-            const char *qdf_reason = NULL;
-            int qdf = qdisk_qdf_probe ( filepath, &qdf_reason );
+    int user_readonly = force_user_readonly >= 0 ? force_user_readonly != 0 : cfgelement_get_bool_value ( g_elm_wrprt );
+    user_readonly |= qdisk_cli_readonly ( ) != 0;
+    en_QDISK_STORAGE_MODE mode = mode_override >= 0 ? (en_QDISK_STORAGE_MODE)mode_override :
+                                 qdisk_parse_storage_mode ( cfgelement_get_text_value ( g_elm_storage_mode ) );
+    if ( external && mode == QDISK_STORAGE_DIRECT ) mode = QDISK_STORAGE_CACHED;
 
-            g_qdisk.fs_readonly = ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ? 1 : 0;
-            /* Jeden zapisovatel na soubor (E25 P2, mediafile_writer.h): do
-             * souboru už zapisuje jiné médium (RAM disk, FDD, druhá mechanika
-             * karty) - obraz se vloží chráněný proti zápisu. */
-            {
-                st_FDC_FILEID wid;
-                memset ( &wid, 0x00, sizeof ( wid ) );
-                fdc_fileid_init ( &wid, filepath );
-                const char *who = mediafile_writer_find ( &wid, MEDIAFILE_SUBSYS_QDISK );
-                if ( !who && s_qdisk_aux.handler_valid && s_qdisk_aux.storage_mode != QDISK_STORAGE_DISCARD
-                     && fdc_fileid_same ( &s_qdisk_aux.fileid, &wid ) ) {
-                    who = "the second Quick Disk drive of the card";
-                };
-                fdc_fileid_clear ( &wid );
-                g_qdisk.shared_readonly = who ? 1 : 0;
-                if ( who ) {
-                    fprintf ( stderr, "Quick Disk: image '%s' is written by %s; it is inserted write-protected\n",
-                              filepath, who );
-                };
-            }
-            g_qdisk.readonly = ( g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.shared_readonly ) ? 1 : 0;
-            readonly_effective = g_qdisk.readonly;
-            read_only_flag = readonly_effective ? QDSTS_IMG_READONLY : 0;
+    st_FDC_FILEID id = { 0 };
+    fdc_fileid_init ( &id, filepath );
+    const char *writer = mediafile_writer_find ( &id, MEDIAFILE_SUBSYS_QDISK );
+    if ( !writer && s_qdisk_aux.handler_valid && s_qdisk_aux.storage_mode != QDISK_STORAGE_DISCARD
+         && fdc_fileid_same ( &s_qdisk_aux.fileid, &id ) ) {
+        writer = "the second Quick Disk drive of the card";
+    }
+    const int readonly = user_readonly || fs_readonly || writer;
 
-            /* Naplnime filename ULOZIT pred open - pro pripadnou diagnostiku
-             * pri selhani a pro pozdejsi flush. */
-            size_t maxlen = sizeof ( g_qdisk.filename ) - 1;
-            strncpy ( g_qdisk.filename, filepath, maxlen );
-            g_qdisk.filename[maxlen] = 0x00;
-
-            /* Faze 3 / Faze 5: volba storage mode. Override (>= 0) ma prednost
-             * pred CFGELM hodnotou - pouziva se z UNICARD branch (force CACHED).
-             * Jinak parse z INI. DIRECT = file_driver (write-through na FILE*);
-             * CACHED / DISCARD = oba memory_driver, rozdil je az v
-             * qdisk_sync_drive() (DISCARD se nikdy nesynchronizuje zpet). */
-            if ( mode_override >= 0 ) {
-                g_qdisk.storage_mode = (en_QDISK_STORAGE_MODE) mode_override;
-            } else {
-                g_qdisk.storage_mode = qdisk_parse_storage_mode ( cfgelement_get_text_value ( g_elm_storage_mode ) );
-            };
-
-            st_DRIVER *driver;
-            st_HANDLER *h;
-            if ( qdf < 0 ) {
-                /* soubor QDF nejde vložit - chyba níže */
-                driver = &g_memory_driver_static;
-                h = NULL;
-            } else if ( g_qdisk.storage_mode == QDISK_STORAGE_DIRECT ) {
-                driver = &g_file_driver;
-                en_FILE_DRIVER_OPEN_MODE om = readonly_effective ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW;
-                h = generic_driver_open_file ( &g_qdisk.handler, driver, (char*) filepath, om );
-            } else {
-                driver = &g_memory_driver_static;
-                h = generic_driver_open_memory_from_file ( &g_qdisk.handler, driver, (char*) filepath );
-            };
-
-            if ( qdf < 0 ) {
-                fprintf ( stderr, "%s(%d): failed to read QDF image '%s': %s\n", __FILE__, __LINE__, filepath, qdf_reason );
-                baseui_error ( "Can't read QDF image '%s': %s", filepath, qdf_reason );
-                g_qdisk.filename[0] = 0x00;
-                qdisk_mount_state_clear ( );
-                if ( ! suppress_cfg_write ) {
-                    cfgelement_set_text_value ( g_elm_std_fp, "" );
-                };
-            } else if ( ( h == NULL ) || ( driver->err != GENERIC_DRIVER_ERROR_NONE ) || ( g_qdisk.handler.err != HANDLER_ERROR_NONE ) ) {
-                fprintf ( stderr, "%s(%d): failed to open QD image '%s': %s\n",
-                          __FILE__, __LINE__, filepath,
-                          generic_driver_error_message ( &g_qdisk.handler, driver ) );
-                baseui_error ( "Can't open file '%s': %s", filepath,
-                               generic_driver_error_message ( &g_qdisk.handler, driver ) );
-                g_qdisk.filename[0] = 0x00;
-                qdisk_mount_state_clear ( );
-                if ( ! suppress_cfg_write ) {
-                    cfgelement_set_text_value ( g_elm_std_fp, "" );
-                };
-            } else {
-                g_qdisk.handler_valid = 1;
-                /* Identita souboru z okamžiku vložení: podle ní se pozná,
-                 * zda `filename` při ukládání pořád označuje tento soubor. */
-                qdisk_image_origin_clear ( );
-                g_qdisk.file_backed = 1;
-                if ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY ) {
-                    fdc_fileprint_data ( &g_qdisk.fileprint, g_qdisk.handler.spec.memspec.ptr, g_qdisk.handler.spec.memspec.size );
-                };
-                qd_track_setup ( &g_qdisk );
-                if ( g_qdisk.track ) {
-                    fprintf ( stderr, "qdisk: QDF image '%s' inserted as a track of %u B\n", filepath, g_qdisk.track_len );
-                };
-                fdc_fileid_init ( &g_qdisk.fileid, filepath );
-                generic_driver_set_handler_readonly_status ( &g_qdisk.handler, readonly_effective );
-                g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | read_only_flag;
-                /* nové vložení (i téže cesty): dřívější souhlas se zahozením neplatí */
-                qd_note_medium_change ( );
-                if ( ! suppress_cfg_write ) {
-                    cfgelement_set_text_value ( g_elm_std_fp, (char*) filepath );
-                };
-            };
-        } else {
-            if ( ! suppress_cfg_write ) {
-                cfgelement_set_text_value ( g_elm_std_fp, "" );
-            };
-        };
-
+    /* Keep the old handler and disk state until the replacement is ready. */
+    st_HANDLER next = { 0 };
+    st_DRIVER *driver = &g_memory_driver_static;
+    st_HANDLER *h;
+    if ( external ) {
+        h = generic_driver_open_memory ( &next, driver, MAX ( (uint32_t)logical_size, QDISK_FORMAT_SIZE ) );
+        if ( h && h->spec.memspec.ptr ) memcpy ( h->spec.memspec.ptr, logical, logical_size );
+    } else if ( mode == QDISK_STORAGE_DIRECT ) {
+        driver = &g_file_driver;
+        h = generic_driver_open_file ( &next, driver, (char *)filepath,
+                                      readonly ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW );
     } else {
-        g_qdisk.status = QDSTS_NO_DISC;
-    };
+        h = generic_driver_open_memory_from_file ( &next, driver, filepath );
+    }
+    free ( logical );
+
+    if ( !h || driver->err != GENERIC_DRIVER_ERROR_NONE || next.err != HANDLER_ERROR_NONE ) {
+        baseui_error ( "Can't open file '%s': %s", filepath, generic_driver_error_message ( &next, driver ) );
+        if ( next.status & HANDLER_STATUS_READY ) generic_driver_close ( &next );
+        fdc_fileid_clear ( &id );
+        g_free ( container );
+        goto failed;
+    }
+
+    if ( writer ) {
+        fprintf ( stderr, "Quick Disk: image '%s' is written by %s; it is inserted write-protected\n",
+                  filepath, writer );
+    }
+    /* The old image was saved above, or the user explicitly discarded its changes. */
+    qdisk_close_internal ( 0 );
+    qdisk_drive_reset ( );
+    qdisk_image_origin_clear ( );
+    g_strlcpy ( g_qdisk.filename, filepath, sizeof ( g_qdisk.filename ) );
+    g_qdisk.handler = next;
+    if ( next.type == HANDLER_TYPE_FILE ) g_qdisk.handler.spec.filespec.filename = g_qdisk.filename;
+    g_qdisk.handler_valid = 1;
+    g_qdisk.file_backed = 1;
+    g_qdisk.fileid = id;
+    g_qdisk.storage_mode = mode;
+    g_qdisk.user_readonly = user_readonly;
+    g_qdisk.fs_readonly = fs_readonly;
+    g_qdisk.shared_readonly = writer != NULL;
+    g_qdisk.readonly = readonly;
+    if ( external ) {
+        g_qdisk.external_profile = profile;
+        fdc_fileprint_data ( &g_qdisk.fileprint, container, container_size );
+    } else if ( next.type == HANDLER_TYPE_MEMORY ) {
+        fdc_fileprint_data ( &g_qdisk.fileprint, next.spec.memspec.ptr, next.spec.memspec.size );
+    }
+    g_free ( container );
+    qd_track_setup ( &g_qdisk );
+    if ( g_qdisk.track ) {
+        fprintf ( stderr, "qdisk: QDF image '%s' inserted as a track of %u B\n", filepath, g_qdisk.track_len );
+    }
+    generic_driver_set_handler_readonly_status ( &g_qdisk.handler, readonly );
+    g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | ( readonly ? QDSTS_IMG_READONLY : 0 );
+    qd_note_medium_change ( );
+    if ( !suppress_cfg_write ) cfgelement_set_text_value ( g_elm_std_fp, (char *)filepath );
+    return 0;
+
+failed:
+    if ( !g_qdisk.handler_valid ) {
+        g_qdisk.filename[0] = 0;
+        qdisk_mount_state_clear ( );
+        if ( !suppress_cfg_write ) cfgelement_set_text_value ( g_elm_std_fp, "" );
+    }
+    return -1;
 }
 
 
@@ -1587,24 +1621,19 @@ int qdisk_mount_path ( const char *path, int is_dir ) {
     int rc = 0;
 
     if ( !is_dir && ( g_qdisk.type == QDISK_TYPE_IMAGE ) ) {
-        if ( ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) && qdisk_path_is_qdf_name ( pathdup ) ) {
-            /* Nový obraz s příponou .qdf: prázdná stopa QDF (od E4b mutanta
-             * qd-lib se QDF čte i zapisuje jako stopa), jako Create New Image
-             * > Blank QDF. Chybu vytvoření hlásí qdisk_create_image_kind(). */
-            if ( 0 == qdisk_create_image_kind ( pathdup, QDISK_NEW_QDF_BLANK ) ) {
-                qdisk_open_image ( pathdup );
-                ui_qdisk_set_std_path ( cfgelement_get_text_value ( g_elm_std_fp ) );
-            } else {
-                rc = -2;
-            };
-        } else {
-            if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
-                /* soubor neexistuje - vyrobime novy */
-                qdisk_create_image ( pathdup );
-            };
-            qdisk_open_image ( pathdup );
-            ui_qdisk_set_std_path ( cfgelement_get_text_value ( g_elm_std_fp ) );
-        };
+        if ( strlen ( pathdup ) >= sizeof ( g_qdisk.filename ) ) {
+            baseui_error ( "The file path is too long:\n%s", pathdup );
+            rc = -1;
+        } else if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
+            en_QDISK_NEW_IMAGE kind = QDISK_NEW_MZQ_BLANK;
+            if ( qdisk_path_is_external ( pathdup ) ) kind = QDISK_NEW_QD_FLASHFLOPPY;
+            else if ( qdisk_path_is_qdf_name ( pathdup ) ) kind = QDISK_NEW_QDF_BLANK;
+            rc = qdisk_create_image_kind ( pathdup, kind );
+        }
+        if ( rc == 0 ) {
+            rc = qdisk_open_image_internal ( pathdup, -1, -1, 0 );
+            ui_qdisk_set_std_path ( g_qdisk.filename );
+        }
     } else if ( is_dir && ( g_qdisk.type == QDISK_TYPE_VIRTUAL ) ) {
         qdisk_virt_open_directory ( pathdup );
         ui_qdisk_set_virt_path ( cfgelement_get_text_value ( g_elm_virt_fp ) );
@@ -1645,10 +1674,11 @@ int qdisk_mount_image_keep_cfg ( const char *path, int readonly, int *switched )
      * CFGELM: mz1f11_std_filepath ani mz1f11_write_protected se nemění
      * (stejná cesta jako zavaděč Unicard, qdisk_open()). Do historie
      * médií se dočasný soubor nezapisuje. Menu ukáže vložený obraz. */
-    qdisk_open_image_internal ( pathdup, -1, readonly ? 1 : 0, 1 );
+    const int external = qdisk_path_is_external ( pathdup );
+    const int rc = qdisk_open_image_internal ( pathdup, -1, readonly ? 1 : 0, 1 );
     ui_qdisk_set_std_path ( g_qdisk.filename );
     g_free ( pathdup );
-    return 0;
+    return external ? rc : 0;
 }
 #endif
 
@@ -1694,8 +1724,9 @@ void qdisk_ui_mount ( void ) {
         /* Filtr (syntaxe ImGuiFileDialog "popis{.přípona,...}"): obrazy MZQ
          * i QDF (QDF jako stopa, od E4b i zapisovatelný), pak jednotlivé
          * přípony. Nové jméno .qdf vytvoří prázdný QDF (qdisk_mount_path()). */
-        fch = baseui_filechooser_open_rw_file(BASEUI_FCHOOSER_CAT_QDISK, _("Select an existing .MZQ or .QDF file or create a new QD image"),
-                                              "Quick Disk (*.mzq *.qdf){.mzq,.qdf}, .mzq, .qdf", NULL, NULL, cfgelement_get_text_value ( g_elm_std_fp ), qdisk_ui_mount_cb, NULL);
+        const char *title = ( g_qdisk.status & QDSTS_IMG_READY ) ? _("Re-Mount...") : _("Mount Image...");
+        fch = baseui_filechooser_open_rw_file(BASEUI_FCHOOSER_CAT_QDISK, title,
+                                              "Quick Disk (*.mzq *.qdf *.qd){.mzq,.qdf,.qd}, .mzq, .qdf, .qd", NULL, NULL, cfgelement_get_text_value ( g_elm_std_fp ), qdisk_ui_mount_cb, NULL);
     } else {
         fch = baseui_filechooser_open_dir(BASEUI_FCHOOSER_CAT_QDISK, _("Select directory to mount as virtual Quick Disk"), NULL, NULL, cfgelement_get_text_value ( g_elm_virt_fp ), qdisk_ui_mount_cb, NULL);
     };
@@ -3573,6 +3604,8 @@ int qdisc_get_write_protected(void)
 
 #ifdef COMPILE_FOR_EMULATOR
 const char *qdisk_get_storage_mode_str ( void ) {
+    if ( g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN )
+        return qdisk_storage_mode_to_string ( g_qdisk.storage_mode );
     /* Faze 3: CFGELM default je "cached", takze get_text_value nikdy nevrati
      * NULL pro existujici klic. Pro extra bezpecnost normalizujeme pres
      * parse + tostring (= fallback na "cached" pri neznamem stringu). */
@@ -3802,17 +3835,36 @@ static int qdisk_save_target_ok ( void ) {
  * @post `g_qdisk.rescue` popisuje výsledek (qdisk_rescue_path()).
  */
 static int qdisk_save_image ( const char *what ) {
+    st_HANDLER output = g_qdisk.handler;
+    uint8_t *encoded = NULL;
+    if ( g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN ) {
+        size_t encoded_size = 0;
+        const mz_qd_image_error_t error = mz_qd_image_encode (
+            output.spec.memspec.ptr, output.spec.memspec.size, &g_qdisk.external_profile, &encoded, &encoded_size );
+        if ( error != MZ_QD_IMAGE_OK ) {
+            const char *reason = mz_qd_image_error_string ( error );
+            baseui_error ( "Can't save QD image '%s': %s", g_qdisk.filename, reason );
+            media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "%s", reason );
+            return 0;
+        }
+        output.spec.memspec.ptr = encoded;
+        output.spec.memspec.size = (uint32_t)encoded_size;
+    }
     char *fallback = media_unsaved_rescue_dir ( );
     const int changed = ( ! media_unsaved_overwrite_allowed ( MEDIA_UNSAVED_KIND_QD, 0 )
                           && fdc_fileprint_file_changed ( &g_qdisk.fileprint, g_qdisk.filename ) ) ? 1 : 0;
     /* cíl prošel qdisk_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
-    if ( EXIT_SUCCESS == generic_driver_save_memory_safe ( &g_qdisk.handler, g_qdisk.filename, fallback,
-                                                           changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY : GENERIC_DRIVER_SAVE_CREATE_MISSING,
-                                                           &g_qdisk.rescue ) ) {
+    const int saved = generic_driver_save_memory_safe ( &output, g_qdisk.filename, fallback,
+                                                          changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY : GENERIC_DRIVER_SAVE_CREATE_MISSING,
+                                                          &g_qdisk.rescue );
+    if ( saved == EXIT_SUCCESS ) {
+        fdc_fileprint_data ( &g_qdisk.fileprint, output.spec.memspec.ptr, output.spec.memspec.size );
+    }
+    free ( encoded );
+    if ( saved == EXIT_SUCCESS ) {
         g_free ( fallback );
         g_qdisk.handler.spec.memspec.updated = 0;
         /* z paměti, ne ze souboru: zápis jiného programu hned po uložení se tak pozná */
-        fdc_fileprint_data ( &g_qdisk.fileprint, g_qdisk.handler.spec.memspec.ptr, g_qdisk.handler.spec.memspec.size );
         return 1;
     };
     if ( changed ) {
@@ -3918,6 +3970,21 @@ int qdisk_check_replace ( const char *new_path ) {
     /* neexistující soubor vložení vytvoří (qdisk_mount_path()); jinak stejné
      * otevření jako vložení (generic_driver_open_*(): g_fopen()) */
     if ( QDISK_ACCESS ( new_path, F_OK ) == -1 ) return 0;
+    const char *reason = NULL;
+    const int qdf = qdisk_qdf_probe ( new_path, &reason );
+    if ( qdf ) return qdf > 0 ? 0 : -1;
+    if ( qdisk_path_is_external ( new_path ) ) {
+        gchar *container = NULL;
+        gsize container_size = 0;
+        uint8_t *logical = NULL;
+        size_t logical_size = 0;
+        mz_qd_image_profile_t profile;
+        const mz_qd_image_error_t result = qdisk_read_external ( new_path, &container, &container_size,
+                                                                 &logical, &logical_size, &profile );
+        g_free ( container );
+        free ( logical );
+        return result == MZ_QD_IMAGE_OK ? 0 : -1;
+    }
     /* adresář zvlášť: v Linuxu ho fopen() pro čtení otevře (EISDIR vrátí až čtení) */
     FILE *fh = NULL;
     if ( g_file_test ( new_path, G_FILE_TEST_IS_DIR ) )

@@ -2116,6 +2116,21 @@ static void cmt_ui_export_tape_chosen(unsigned tape_serial, const char *path)
 }
 
 
+static void cmt_record_file_cb(baseui_fchooser_t *fch)
+{
+    if (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK && fch->selected_filePathName &&
+        !imgui_cmt_replay_playing())
+        replay_host_cmt(REPLAY_CMT_RECORD, 0, fch->selected_filePathName);
+    baseui_filechooser_destroy(fch);
+}
+
+void imgui_cmt_record_to_file(void)
+{
+    baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_CMT, _("Record to file"),
+                                 "WAV{.wav},LEP{.lep},L16{.l16}", NULL,
+                                 _("recording"), NULL, cmt_record_file_cb, NULL);
+}
+
 /**
  * @brief Callback dialogu Export tape as WAV (UI vlákno).
  * @param fch Dialog; callback ho uvolní. user_data = čítač výměn pásky (GUINT_TO_POINTER).

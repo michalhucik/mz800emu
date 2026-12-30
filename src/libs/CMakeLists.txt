@@ -122,6 +122,7 @@ mz_add_lib(mzlib_mzf              SOURCES mzf/mzf.c
 mz_add_lib(mzlib_qd               SOURCES qd/qd.c
                                           qd/qd_mzq.c
                                           qd/qd_qdf.c
+                                          qd/qd_external.c
                                           qd/qd_dir.c
                                   DEPS    mzlib_generic_driver mzlib_mzf)
 

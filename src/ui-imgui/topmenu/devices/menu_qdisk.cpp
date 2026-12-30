@@ -210,9 +210,10 @@ static void qdisk_create_image_cb(baseui_fchooser_t *fch)
 static void imgui_qdisk_create_image_kind(en_QDISK_NEW_IMAGE kind)
 {
     const bool qdf = (kind == QDISK_NEW_QDF_BLANK) || (kind == QDISK_NEW_QDF_FORMATTED);
+    const bool qd = kind >= QDISK_NEW_QD_SHARP;
     baseui_fchooser_t *fch = baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_QDISK, _("Create new QD image"),
-                                                          qdf ? ".qdf" : ".mzq", NULL,
-                                                          qdf ? "qdimage.qdf" : "qdimage.mzq", NULL,
+                                                          qd ? ".qd" : qdf ? ".qdf" : ".mzq", NULL,
+                                                          qd ? "qdimage.qd" : qdf ? "qdimage.qdf" : "qdimage.mzq", NULL,
                                                           qdisk_create_image_cb, GINT_TO_POINTER((int) kind));
 
     if (!fch)
@@ -359,7 +360,7 @@ static void menu_qdisk_message(const char *format, const char *path)
  * podle zjištěného stavu.
  *
  * @param path Zvolená cesta (UTF-8).
- * @pre UI vlákno, mechanika je prázdná (podnabídka je jinak zakázaná).
+ * @pre UI vlákno.
  */
 static void menu_qdisk_recent_insert(const char *path)
 {
@@ -395,8 +396,7 @@ static void menu_qdisk_recent_insert(const char *path)
  *
  * Připojení (Not Connected / MZ 1F11 / Virtual - Mapped Directory / Unicard
  * Boot Loader), podnabídka QD Drive (vložené médium, Mount..., Recent,
- * Unmount), Write Protected, režim ukládání a Save now. Podnabídka Recent
- * je dostupná jen s prázdnou mechanikou, stejně jako Mount...
+ * Re-Mount..., Unmount), Write Protected, režim ukládání a Save now.
  *
  * @pre UI vlákno uvnitř lišty nebo popupu menu ImGui, pod device_state_lock().
  * @post Stav jádra se nemění přímo; změny provede emu vlákno zásahy.
@@ -492,16 +492,20 @@ void imgui_menu_qdisk(void)
 
             ImGui::Separator();
 
-            const char *mount_label = (QDISK_TEST_TYPE_IMAGE) ? _("Mount Image...") : _("Mount Directory...");
+            const bool image_drive = QDISK_TEST_TYPE_IMAGE != 0;
+            const bool can_mount = image_drive || (drive_option == drive_empty);
+            const char *mount_label = image_drive
+                ? (drive_option == drive_empty ? _("Mount Image...") : _("Re-Mount..."))
+                : _("Mount Directory...");
 
-            if (ImGui::MenuItem(mount_label, NULL, false, (drive_option == drive_empty)))
+            if (ImGui::MenuItem(mount_label, NULL, false, can_mount))
             {
                 qdisk_ui_mount();
             };
 
-            /* Naposledy vložené obrazy nebo adresáře: jen do prázdné mechaniky, jako Mount... a overlay menu. */
+            /* Poslední obrazy lze vložit stejnou cestou jako v dialogu Re-Mount. */
             char recent_path[OVERLAY_VIEW_PATH_SIZE];
-            if (imgui_menu_recent(RECENT_MEDIA_QD, (drive_option == drive_empty), menu_qdisk_recent_filter, NULL, recent_path, sizeof(recent_path)))
+            if (imgui_menu_recent(RECENT_MEDIA_QD, can_mount, menu_qdisk_recent_filter, NULL, recent_path, sizeof(recent_path)))
             {
                 menu_qdisk_recent_insert(recent_path);
             };
@@ -523,8 +527,10 @@ void imgui_menu_qdisk(void)
          * menu_qdisk_card_hint(). Zaškrtnuto je i při ochraně po přehrání
          * záznamu; odškrtnutí ruší volbu i ji. */
         bool is_unicard = (QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD);
-        bool wrprot_enabled = (QDISK_TEST_CONNECTED && !QDISK_TEST_TYPE_UNICARD);
-        bool wrprot_shown = is_unicard ? (g_qdisk.readonly != 0) : (qdisc_get_write_protected() != 0 || qdisk_replay_protected() != 0);
+        bool external_readonly = g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN && g_qdisk.fs_readonly;
+        bool wrprot_enabled = (QDISK_TEST_CONNECTED && !QDISK_TEST_TYPE_UNICARD && !external_readonly);
+        bool wrprot_shown = external_readonly || (is_unicard ? (g_qdisk.readonly != 0) :
+            (qdisc_get_write_protected() != 0 || qdisk_replay_protected() != 0));
 
         if (ImGui::MenuItem(_L("Write Protected"), NULL, wrprot_shown, wrprot_enabled))
         {
@@ -626,10 +632,12 @@ void imgui_menu_qdisk(void)
                 if (!mode_cached) try_switch("cached");
             };
 
+            ImGui::BeginDisabled(g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN);
             if (MenuRadioItem(_("Direct (write-through to file)"), mode_direct))
             {
                 if (!mode_direct) try_switch("direct");
             };
+            ImGui::EndDisabled();
 
             if (MenuRadioItem(_("Discard changes (in-RAM, no sync)"), mode_discard))
             {
@@ -667,6 +675,12 @@ void imgui_menu_qdisk(void)
             {
                 imgui_qdisk_create_image_kind(QDISK_NEW_QDF_BLANK);
             };
+            if (ImGui::MenuItem(_L("Sharp legacy QD...")))
+                imgui_qdisk_create_image_kind(QDISK_NEW_QD_SHARP);
+            if (ImGui::MenuItem(_L("HxC QD...")))
+                imgui_qdisk_create_image_kind(QDISK_NEW_QD_HXC);
+            if (ImGui::MenuItem(_L("FlashFloppy QD...")))
+                imgui_qdisk_create_image_kind(QDISK_NEW_QD_FLASHFLOPPY);
             ImGui::EndMenu();
         };
 

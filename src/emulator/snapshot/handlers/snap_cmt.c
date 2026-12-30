@@ -542,6 +542,9 @@ static void snap_cmt_save_tape(snapshot_xml_writer_t *w, bool embed)
         snprintf(name, sizeof(name), "block_%d", i);
         snapshot_xml_open_element(w, name);
         snapshot_xml_write_int(w, "type", (int)cmtext_container_get_block_type(c, i));
+        en_CMT_RECORDING_FORMAT recording_format = c->tape->index[i].recording_format;
+        if (recording_format == CMT_RECORDING_FORMAT_LEP || recording_format == CMT_RECORDING_FORMAT_L16)
+            snapshot_xml_write_int(w, "recording_format", (int)recording_format);
         snapshot_xml_write_int(w, "blspeed", (int)cmtext_container_get_block_speed(c, i));
         snapshot_xml_write_int(w, "speed", (int)cmtext_container_get_block_cmt_speed(c, i));
         st_MZTAPE_PULSES_LENGTH p;
@@ -952,12 +955,15 @@ static uint8_t *snap_cmt_read_wav_blocks(snapshot_xml_reader_t *r, int count)
             continue;
         int type = -1;
         bool ok = snapshot_xml_read_int(r, "type", &type);
+        int recording_format = CMT_RECORDING_FORMAT_WAV;
+        snapshot_xml_read_int(r, "recording_format", &recording_format);
         snapshot_xml_leave_element(r);
         if (!ok || type != (int)CMTEXT_BLOCK_TYPE_WAV)
             continue;
         if (!flags)
             flags = (uint8_t *)g_malloc0((gsize)count);
-        flags[i] = 1;
+        flags[i] = (uint8_t)((recording_format == CMT_RECORDING_FORMAT_LEP || recording_format == CMT_RECORDING_FORMAT_L16)
+                             ? recording_format : CMT_RECORDING_FORMAT_WAV);
     };
     return flags;
 }

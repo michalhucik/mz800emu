@@ -440,6 +440,7 @@ recording is a tape with one block.
 | `.mzf`, `.m12` | one block with the program | only a tape with a single program |
 | `.tap` | one block per TAP block (header or data) | the emulator does not save to TAP |
 | `.wav`, `.wave` | one block with the recording (PCM, IEEE float and WAVE_FORMAT_EXTENSIBLE) | the emulator does not save a tape to WAV, it only exports the signal (see Saving and export) |
+| `.lep`, `.l16` | one pulse recording block | output via **Tape → Record to file…**, in 50 µs and 16 µs units |
 
 The open dialog offers the filter `Tape (*.tmz *.tzx *.mzf *.m12 *.mzt
 *.tap *.wav)`.

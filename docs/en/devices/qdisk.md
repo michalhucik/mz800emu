@@ -5,7 +5,7 @@ ports 0xF4-0xF7. The mz800new emulator supports three modes:
 
 | Mode     | Description                                                                   |
 |----------|-------------------------------------------------------------------------------|
-| IMAGE    | .MZQ or .QDF image of a QD disk (typically 64 kB usable)                      |
+| IMAGE    | .MZQ, .QDF or .QD image of a QD disk (typically 64 kB usable)                 |
 | VIRTUAL  | a directory with .MZF files, dynamically presented as QD content              |
 | UNICARD  | image managed by UNICARD FW (read-only from the emulator's perspective)       |
 
@@ -96,9 +96,20 @@ emulator, but may not in another program; load it and save it to a new disk
 to repair it. The MCP tool `emu_qd_dir` shows the bad end (problem
 `body_tail`).
 
-A new image created by typing a new name in the Mount Image... dialog is
-a blank disk: with the name .qdf a blank QDF track, otherwise a blank MZQ
-image. Create New Image makes a formatted disk (next section).
+A new name in **Mount Image...** creates a blank QDF track for `.qdf`, a
+formatted FlashFloppy image for `.qd`, or a blank MZQ for other names.
+Use **Re-Mount...** to replace an inserted image. If you cancel the
+dialog, the replacement cannot be opened, or saving the current image
+fails, the drive keeps the current image.
+
+## Sharp legacy, HxC and FlashFloppy images
+
+The emulator identifies all three `.qd` variants by their contents and
+uses the Quick Disk logical block interface for them. The original
+container format and size are retained on save. Writes use **Cached**
+mode. If the decoded blocks cannot reproduce the original container
+byte for byte, the emulator mounts the image read-only to protect its
+format or data. HxC support expects one track, one side and MFM encoding.
 
 ## New image and copy of an image
 
@@ -112,6 +123,7 @@ Image...).
 | Blank MZQ... | an unformatted disk, 82 958 zero bytes |
 | Formatted QDF... | a formatted disk as a QDF track, 16 + 81 920 bytes |
 | Blank QDF... | an empty QDF track (zeros), 16 + 81 920 bytes |
+| Sharp legacy QD..., HxC QD..., FlashFloppy QD... | a formatted `.qd` in the selected variant |
 
 On an unformatted disk the monitor does not even find an empty directory;
 format it first (QF). The emulator does not overwrite the file of the
@@ -146,7 +158,7 @@ mz1500emu --qd game.qdf
 mz800emu --qd mzf-directory --qd-readonly
 ```
 
-`--qd <file>` inserts an `.mzq` or `.qdf` image (the format is
+`--qd <file>` inserts an `.mzq`, `.qdf` or `.qd` image (the format is
 recognized by the header, as in the Mount Image... dialog) and switches
 the drive to **MZ 1F11**; `--qd <directory>` inserts the directory as a
 virtual Quick Disk (as Mount Directory...). The medium replaces the one

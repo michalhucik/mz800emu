@@ -59,12 +59,15 @@ DOCUMENTS = (
     ("dsk", "Sharp MZ floppy disk image"),
     ("mzq", "Sharp MZ Quick Disk image (MZQ)"),
     ("qdf", "Sharp MZ Quick Disk image (QDF)"),
+    ("qd", "Sharp MZ Quick Disk image (QD)"),
     ("mzf", "Sharp MZ program"),
     ("tmz", "TapeMZ tape image"),
     ("tzx", "TZX tape image"),
     ("mzt", "Sharp MZ tape image"),
     ("m12", "Sharp MZ program, M12"),
     ("tap", "ZX Spectrum tape image"),
+    ("lep", "Sharp MZ tape pulse recording (LEP)"),
+    ("l16", "Sharp MZ tape pulse recording (L16)"),
     ("mzs", "Sharp MZ emulator snapshot"),
     ("mzr", "Sharp MZ emulator input recording"),
 )
@@ -117,8 +120,8 @@ Go > Go to Folder. Nothing is written into the applications themselves.
 
 Opening files
 -------------
-Drop a DSK, MZQ, QDF, MZF, TMZ, TZX, MZT, M12, TAP, WAV, MZS or MZR file onto
-the window or onto the icon in Finder or the Dock, or use Open With.
+Drop a DSK, MZQ, QDF, QD, MZF, TMZ, TZX, MZT, M12, TAP, WAV, LEP, L16, MZS
+or MZR file onto the window or the icon in Finder or the Dock, or use Open With.
 
 https://github.com/michalhucik/mz800emu
 """

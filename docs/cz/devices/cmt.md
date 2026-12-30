@@ -408,6 +408,7 @@ je páska s jedním blokem.
 | `.mzf`, `.m12` | jeden blok s programem | jen páska s jediným programem |
 | `.tap` | jeden blok na každý blok TAP (hlavička nebo data) | emulátor do TAP neukládá |
 | `.wav`, `.wave` | jeden blok s nahrávkou (PCM, IEEE float i WAVE_FORMAT_EXTENSIBLE) | emulátor do WAV neukládá pásku, jen exportuje signál (viz Uložení a export) |
+| `.lep`, `.l16` | jeden blok s pulzy | výstup přes **Tape → Record to file…**, jednotky 50 µs a 16 µs |
 
 Dialog pro otevření nabízí filtr `Tape (*.tmz *.tzx *.mzf *.m12 *.mzt
 *.tap *.wav)`.

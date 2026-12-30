@@ -54,6 +54,7 @@
 #include "libs/generic_driver/memory_driver.h"
 
 #include "cmt_tmz_import.h"
+#include "cmt_edge.h"
 
 
 /**
@@ -75,6 +76,8 @@ static const st_CMTTMZ_EXT g_cmttmz_ext[] = {
     { "tap", CMTTMZ_SOURCE_TAP },
     { "wav", CMTTMZ_SOURCE_WAV },
     { "wave", CMTTMZ_SOURCE_WAV },
+    { "lep", CMTTMZ_SOURCE_LEP },
+    { "l16", CMTTMZ_SOURCE_L16 },
 };
 
 
@@ -833,6 +836,52 @@ static int cmttmz_wav_bit ( double value, en_CMT_STREAM_POLARITY polarity ) {
 }
 
 
+/* Take ownership of the pulse list when creating a raw tape block. */
+static st_TZX_FILE *cmttmz_import_csw ( uint32_t rate, st_CMTTMZ_PULSES p,
+                                      st_CMTTMZ_IMPORT_REPORT *rep ) {
+    st_TZX_BLOCK block;
+    en_TZX_ERROR terr = tzx_block_create_csw_recording ( rate, 0, p.pulses, p.count, &block );
+    free ( p.pulses );
+    if ( terr != TZX_OK ) {
+        cmttmz_rep_error ( rep, "Can't create CSW block: %s", tzx_error_string ( terr ) );
+        return NULL;
+    }
+    st_TZX_FILE *file = cmttmz_file_new ( );
+    if ( !file || TZX_OK != tzx_file_append_block ( file, &block ) ) {
+        free ( block.data );
+        tzx_free ( file );
+        cmttmz_rep_error ( rep, "Not enough memory" );
+        return NULL;
+    }
+    return file;
+}
+
+
+static st_TZX_FILE *cmttmz_import_edge ( const uint8_t *data, size_t size, uint32_t rate,
+                                       st_CMTTMZ_IMPORT_REPORT *rep ) {
+    st_CMT_STREAM *stream = cmt_edge_stream_from_data ( data, size, rate, CMT_STREAM_POLARITY_NORMAL );
+    if ( !stream ) {
+        cmttmz_rep_error ( rep, "Invalid LEP/L16 pulse stream" );
+        return NULL;
+    }
+    st_CMTTMZ_PULSES p = { 0 };
+    uint64_t units;
+    int level;
+    int ok = 1;
+    while ( ok && EXIT_SUCCESS == cmt_vstream_read_pulse ( stream->str.vstream, &units, &level ) ) {
+        /* Like WAV, a high initial level needs one low sample in a CSW block. */
+        if ( !p.count && level ) ok = ( EXIT_SUCCESS == cmttmz_pulses_push ( &p, 1 ) );
+        if ( ok ) ok = ( units <= UINT32_MAX && EXIT_SUCCESS == cmttmz_pulses_push ( &p, (uint32_t) units ) );
+    }
+    cmt_stream_destroy ( stream );
+    if ( !ok || !p.count ) {
+        free ( p.pulses );
+        cmttmz_rep_error ( rep, "LEP/L16 pulse stream exceeds CSW limits" );
+        return NULL;
+    }
+    return cmttmz_import_csw ( rate, p, rep );
+}
+
 /**
  * @brief Import WAV: první kanál, prahování na 1 bit, jeden blok 0x18 (CSW RLE).
  *
@@ -925,21 +974,7 @@ static st_TZX_FILE* cmttmz_import_wav ( const uint8_t *data, uint32_t size, en_C
         return NULL;
     }
 
-    st_TZX_BLOCK block;
-    en_TZX_ERROR terr = tzx_block_create_csw_recording ( rate, 0, p.pulses, p.count, &block );
-    free ( p.pulses );
-    if ( terr != TZX_OK ) {
-        cmttmz_rep_error ( rep, "Can't create CSW block: %s", tzx_error_string ( terr ) );
-        return NULL;
-    }
-    st_TZX_FILE *file = cmttmz_file_new ( );
-    if ( !file || TZX_OK != tzx_file_append_block ( file, &block ) ) {
-        free ( block.data );
-        tzx_free ( file );
-        cmttmz_rep_error ( rep, "Not enough memory" );
-        return NULL;
-    }
-    return file;
+    return cmttmz_import_csw ( rate, p, rep );
 }
 
 
@@ -1056,6 +1091,10 @@ st_TZX_FILE* cmttmz_import_buffer_speeds ( en_CMTTMZ_SOURCE source, const uint8_
             return cmttmz_import_tap ( data, size, rep, speeds );
         case CMTTMZ_SOURCE_WAV:
             file = cmttmz_import_wav ( data, size, opts->wav_polarity, rep );
+            break;
+        case CMTTMZ_SOURCE_LEP:
+        case CMTTMZ_SOURCE_L16:
+            file = cmttmz_import_edge ( data, size, source == CMTTMZ_SOURCE_LEP ? CMT_EDGE_LEP_RATE : CMT_EDGE_L16_RATE, rep );
             break;
         default:
             cmttmz_rep_error ( rep, "Unknown tape source" );

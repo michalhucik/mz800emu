@@ -742,6 +742,8 @@ nothing (`changed` false).
 | `emu_cmt_tape_set_block_speed` | `block_id`, `speed`, `pulses_us` |
 | `emu_cmt_set_speed` | `property`, `value`, `pulses_us` |
 
+Use a `.lep` or `.l16` path to capture the cassette output as pulse lengths (50 µs and 16 µs per unit). Both can also be opened or imported as raw tape blocks.
+
 `count` and `current_block` in edit results describe the tape after the
 call (`current_block` -1 = no open block). `first_added` is the number
 of the first added file block (`null` when none). `machine` is

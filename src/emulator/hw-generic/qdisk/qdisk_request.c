@@ -270,7 +270,7 @@ uint32_t qdisk_request_create_image(const char *path)
 uint32_t qdisk_request_create_image_kind(const char *path, en_QDISK_NEW_IMAGE kind)
 {
     if (!path || !path[0]) return 0;
-    if ((kind < QDISK_NEW_MZQ_BLANK) || (kind > QDISK_NEW_QDF_FORMATTED)) return 0;
+    if ((kind < QDISK_NEW_MZQ_BLANK) || (kind > QDISK_NEW_QD_FLASHFLOPPY)) return 0;
     st_DEVICE_REQ_ARGS a;
     if (!device_request_args_set_str(&a, path)) return 0; /* delší cestu neořezávat */
     a.i[0] = (int) kind;
@@ -376,6 +376,10 @@ uint32_t qdisk_request_sync(void)
  */
 static int qdisk_request_exec_set_storage_mode(const st_DEVICE_REQ_ARGS *a)
 {
+    if (g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN && strcmp(a->str, "direct") == 0) {
+        baseui_show_message_tr(1, N_("Direct writes are unavailable for .qd images."));
+        return -1;
+    }
     if (a->i[3] && qdisk_drive_has_ram_changes() && !qdisk_drive_force_save_to_file()) return -1;
     /* Bez "Save": nové vložení dosavadní obraz zavře a zavření kopii CACHED
      * ukládá; selhání by tam jen ohlásilo a změny zahodilo. Uloží se proto

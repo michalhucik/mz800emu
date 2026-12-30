@@ -46,6 +46,7 @@
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/qd/qd.h"
 #include "libs/qd/qd_qdf.h"
+#include "libs/qd/qd_external.h"
 #include "../fdc/fdc_fileid.h"
 
 /**
@@ -107,6 +108,9 @@ typedef enum en_QDISK_NEW_IMAGE
     QDISK_NEW_MZQ_FORMATTED,     /**< MZQ naformátovaný jako formátováním ROM MZ-800 (qd_mzq_new_formatted(), 61 454 B), doplněný nulami */
     QDISK_NEW_QDF_BLANK,         /**< QDF: hlavička a stopa samých nul */
     QDISK_NEW_QDF_FORMATTED,     /**< QDF: naformátovaná stopa s kanonickými mezerami (qd_qdf_new_formatted()) */
+    QDISK_NEW_QD_SHARP,
+    QDISK_NEW_QD_HXC,
+    QDISK_NEW_QD_FLASHFLOPPY,
 } en_QDISK_NEW_IMAGE;
 
 #define QDISK_DISCONNECTED 0
@@ -295,6 +299,7 @@ typedef struct st_QDISK
     int replay_image;          /**< 1 = obraz nasadil qdisk_mount_image_buffer() (přehrání vstupů) */
     st_FDC_FILEID fileid;      /**< identita souboru obrazu z okamžiku vložení (fdc_fileid.h); vlastní ji mechanika */
     st_FDC_FILEPRINT fileprint; /**< otisk obsahu souboru z vložení nebo posledního uložení (jen kopie v paměti ze souboru, jinak neplatný; druhá mechanika ho nevede) */
+    mz_qd_image_profile_t external_profile; /**< .qd kontejner mimo emulovanou logickou stopu */
     /** Úplná obnovovací kopie obrazu z posledního neúspěšného uložení (generic_driver_save_memory_safe(),
      *  qdisk_rescue_path()). Patří vloženému obrazu: soubor kopie smaže jen úspěšné uložení téhož obrazu
      *  nebo novější úplná kopie; zavření obrazu (qdisk_image_origin_clear()) cestu zapomene a soubor

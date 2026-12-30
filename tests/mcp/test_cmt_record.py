@@ -83,6 +83,8 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
@@ -756,6 +758,49 @@ def phase_f(exe, tmp):
         emu.close()
 
 
+def phase_edge_files(emu, tmp):
+    """Record both pulse formats and compare the signal after snapshot and replay."""
+    for extension, source in (("lep", 2), ("l16", 3)):
+        path = tmp / f"pulse.{extension}"
+        emu.call("cmt_new_tape")
+        emu.call("cmt_record", {"path": str(path)})
+        _record_edges(emu)
+        emu.call("cmt_transport", {"action": "stop"})
+        check(path.is_file() and len(path.read_bytes()) > 10, f"{extension}: captured a pulse file")
+        emu.call("cmt_open", {"path": str(path), "play_immediately": False})
+        check(emu.call("cmt_tape_list").get("count") == 1, f"{extension}: reopened one pulse block")
+
+        before = tmp / f"{extension}-before.wav"
+        after = tmp / f"{extension}-after.wav"
+        snap = tmp / f"{extension}.mzs"
+        emu.call("cmt_export_block", {"block": 0, "path": str(before)})
+        emu.call("snapshot_save", {"path": str(snap)})
+        with zipfile.ZipFile(snap) as archive:
+            xml = ET.fromstring(archive.read("devices/cmt.xml"))
+        check(xml.findtext(".//recording_format") == str(source),
+              f"{extension}: snapshot retains the source format")
+        emu.call("cmt_transport", {"action": "eject"})
+        emu.call("snapshot_load", {"path": str(snap)})
+        emu.call("cmt_export_block", {"block": 0, "path": str(after)})
+        check(before.read_bytes() == after.read_bytes(), f"{extension}: snapshot restores the signal")
+
+        replay = tmp / f"{extension}.mzr"
+        emu.call("replay_record_start", {"path": str(replay), "hash_interval": 1})
+        emu.call("cmt_transport", {"action": "play"})
+        emu.call("run", {"frames": 5})
+        emu.call("replay_record_stop")
+        with zipfile.ZipFile(replay) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+        check(manifest["cmt"]["blocks"][0].get("recording_format") == source,
+              f"{extension}: replay retains the source format")
+        run_seq = emu.call("get_state")["run_seq"] + 1
+        emu.call("replay_play", {"path": str(replay)})
+        stop = emu.call("wait_stop", {"run_seq": run_seq, "timeout_ms": 15000})
+        status = emu.call("replay_status")
+        check((stop.get("record") or {}).get("reason") == "replay_end" and status.get("deviated") is False,
+              f"{extension}: playback replay reached the end without a deviation")
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--rom-save":
         return main_rom_save(sys.argv[2])
@@ -772,7 +817,8 @@ def main():
         emu = PipeEmu(exe, tmp / "cfg")
         try:
             emu.call("run", {"frames": 350})
-            for label, fn in (("A+B", phase_a_b), ("C", phase_c), ("D", phase_d)):
+            for label, fn in (("A+B", phase_a_b), ("C", phase_c), ("D", phase_d),
+                              ("LEP/L16", phase_edge_files)):
                 try:
                     fn(emu, tmp)
                 except TestFailure as exc:

@@ -73,6 +73,7 @@
 #include "cmt_tmz_meta.h"
 #include <glib/gstdio.h>
 #include "cmt_tmz_record.h"
+#include "cmt_edge.h"
 #include "hw-generic/pio8255/pio8255.h"
 #include "device_request.h"
 #include "libs/cmt_stream/cmt_stream.h"
@@ -1267,10 +1268,19 @@ static void cmt_record_finish(void)
     if (s_record_path)
     {
         const char *fext = cmtext_get_filename_extension(s_record_path);
-        if (fext && (0 == strcasecmp(fext, "wav")))
+        uint32_t edge_rate = cmt_edge_rate_from_filename(s_record_path);
+        if (edge_rate || (fext && 0 == strcasecmp(fext, "wav")))
         {
             if (!rec->count)
                 g_string_append_printf(msg, "; nothing recorded, %s not written", s_record_path);
+            else if (edge_rate)
+            {
+                st_CMT_STREAM *stream = cmt_edge_record_stream(rec->ticks, rec->count, rec->first_level, edge_rate);
+                int write_rc = cmt_edge_stream_write_file(stream, s_record_path);
+                if (stream) cmt_stream_destroy(stream);
+                g_string_append_printf(msg, write_rc == EXIT_SUCCESS ? "; recording saved: %s" : "; can't write recording %s",
+                                       s_record_path);
+            }
             else if (EXIT_SUCCESS == cmt_record_write_wav(s_record_path))
                 g_string_append_printf(msg, "; WAV saved: %s", s_record_path);
             else
@@ -1508,10 +1518,10 @@ int cmt_record_to_file(const char *path)
         return EXIT_FAILURE;
 
     const char *fext = cmtext_get_filename_extension(path);
-    bool is_wav = fext && (0 == strcasecmp(fext, "wav"));
+    bool is_signal_file = (fext && 0 == strcasecmp(fext, "wav")) || cmt_edge_rate_from_filename(path);
     bool is_tape = fext && ((0 == strcasecmp(fext, "tmz")) || (0 == strcasecmp(fext, "tzx")) || (0 == strcasecmp(fext, "mzt")) ||
                             (0 == strcasecmp(fext, "mzf")) || (0 == strcasecmp(fext, "m12")));
-    if (!is_wav && !is_tape)
+    if (!is_signal_file && !is_tape)
     {
         baseui_error("CMT recording: unsupported file type '%s'\n", path);
         return EXIT_FAILURE;
@@ -1538,7 +1548,7 @@ int cmt_record_to_file(const char *path)
 
     if (EXIT_SUCCESS != cmt_record())
     {
-        if (is_wav && !existed)
+        if (is_signal_file && !existed)
             g_remove(path);
         return EXIT_FAILURE;
     };
@@ -1547,7 +1557,7 @@ int cmt_record_to_file(const char *path)
     MEDIA_WRITES_NOTE();
     s_record_path = g_strdup(path);
     /* WAV ze zkoušky smaže zahození nebo konec bez zápisu (cmt_record_probe_remove()) */
-    s_record_probe_created = is_wav && !existed;
+    s_record_probe_created = is_signal_file && !existed;
     return EXIT_SUCCESS;
 }
 
@@ -2385,8 +2395,8 @@ void cmt_init(void)
     /* Filtr dialogu (syntaxe ImGuiFileDialog "popis{.přípona,...}"): první
      * položka nabízí všechny přehratelné pásky (cmtext_is_playable_filename(),
      * .wave jako .wav), pak jednotlivé přípony a všechny soubory. */
-    g_ui_cmt_filters = g_strdup("Tape (*.tmz *.tzx *.mzf *.m12 *.mzt *.tap *.wav){.tmz,.tzx,.mzf,.m12,.mzt,.tap,.wav,.wave}"
-                                ", .tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave, .*");
+    g_ui_cmt_filters = g_strdup("Tape (*.tmz *.tzx *.mzf *.m12 *.mzt *.tap *.wav *.lep *.l16){.tmz,.tzx,.mzf,.m12,.mzt,.tap,.wav,.wave,.lep,.l16}"
+                                ", .tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave,.lep{.lep},.l16{.l16}, .*");
 
     ui_cmt_window_update();
 

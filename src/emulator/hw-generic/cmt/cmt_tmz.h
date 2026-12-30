@@ -538,6 +538,7 @@ extern "C" {
      *         volající g_free()), NULL bez pásky nebo bez bloku WAV.
      * @pre Vlákno emulátoru (nebo pod device_state_lock()).
      */
+    /* Entries use en_CMT_RECORDING_FORMAT. Value 1 remains the original WAV flag. */
     extern uint8_t* cmttmz_get_wav_blocks ( uint32_t *count );
 
     /**

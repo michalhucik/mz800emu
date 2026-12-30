@@ -4771,6 +4771,11 @@ static void cw_tape_menu ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a )
     if ( cw_menu_item ( _L ( "New tape" ), "menu_new", NULL, a->r_new ) ) imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_NEW_TAPE );
     if ( cw_menu_item ( _L ( "Open..." ), "menu_open", "Ctrl+O", a->r_open ) ) imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_OPEN );
     if ( cw_menu_item ( _L ( "Import file..." ), "menu_import", "Ctrl+I", a->r_import ) ) imgui_cmt_tape_import ( -1, cw_import_serial ( v ) );
+    const char *record_reason = a->rec ? _( "Stop the recording first." ) : a->r_record;
+    if ( !record_reason && v->replay_playing )
+        record_reason = _( "Not available while an input replay is played." );
+    if ( cw_menu_item ( _( "Record to file..." ), "menu_record_file", NULL, record_reason ) )
+        imgui_cmt_record_to_file();
     if ( cw_menu_item ( _L ( "Save" ), "menu_save", "Ctrl+S", a->r_save ) ) imgui_cmt_tape_save ( false );
     if ( cw_menu_item ( _L ( "Save as..." ), "menu_save_as", NULL, a->r_save ) ) imgui_cmt_tape_save ( true );
     ImGui::Separator ( );

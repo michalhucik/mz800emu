@@ -512,6 +512,8 @@ extern "C"
      */
     bool imgui_cmt_tape_open_paths(const char *const *paths, int count);
 
+    void imgui_cmt_record_to_file(void);
+
     /**
      * @brief Otevře dialog Export tape as WAV a vybraný soubor předá zásahu cmt_request_export_tape_on_tape().
      *

@@ -40,8 +40,11 @@ static void test_kind(void)
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_DSK, open_files_kind("C:/a/Disk.DSK"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_QD, open_files_kind("a.mzq"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_QD, open_files_kind("a.qdf"));
+    TEST_ASSERT_EQUAL_INT(OPEN_FILE_QD, open_files_kind("a.QD"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_TAPE, open_files_kind("a.tmz"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_TAPE, open_files_kind("a.Wav"));
+    TEST_ASSERT_EQUAL_INT(OPEN_FILE_TAPE, open_files_kind("a.LEP"));
+    TEST_ASSERT_EQUAL_INT(OPEN_FILE_TAPE, open_files_kind("a.L16"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_MZF, open_files_kind("a.b.mzf"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_SNAPSHOT, open_files_kind("a.mzs"));
     TEST_ASSERT_EQUAL_INT(OPEN_FILE_REPLAY, open_files_kind("a.mzr"));

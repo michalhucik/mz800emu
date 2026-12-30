@@ -60,6 +60,8 @@ extern "C" {
         CMTTMZ_SOURCE_MZT, /**< MZF za sebou, případně s hlavičkami CMTSPEED UniCMT (přípona mzt) */
         CMTTMZ_SOURCE_TAP, /**< páska TAP (přípona tap) */
         CMTTMZ_SOURCE_WAV, /**< zvukový záznam WAV (přípony wav, wave) */
+        CMTTMZ_SOURCE_LEP, /**< Edge durations at 20 kHz. */
+        CMTTMZ_SOURCE_L16, /**< Edge durations at 62.5 kHz. */
     } en_CMTTMZ_SOURCE;
 
 

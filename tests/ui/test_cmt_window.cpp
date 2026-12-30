@@ -1501,6 +1501,71 @@ void test_lengths_cheap_wav_block(void)
     TEST_ASSERT_EQUAL_INT(CMT_VIEW_KIND_RAW, v.blocks[0].kind);
     expect_cheap_equals_stream(0, "0x18 WAV import");
     TEST_ASSERT_DOUBLE_WITHIN(1e-3, 2.0, v.blocks[0].length_s);
+    TEST_ASSERT_EQUAL_STRING(_("WAV recording"), v.blocks[0].name.c_str());
+
+    const uint8_t pulses[] = {7, 249, 11, 245};
+    const char *lep = g_getenv("MZ_CMT_TEST_LEP");
+    const char *l16 = g_getenv("MZ_CMT_TEST_L16");
+    if (!lep) {
+        lep = tmp_named(1, "signal.lep");
+        TEST_ASSERT_TRUE(g_file_set_contents(lep, (const gchar *)pulses, sizeof(pulses), NULL));
+    }
+    if (!l16) {
+        l16 = tmp_named(2, "signal.l16");
+        TEST_ASSERT_TRUE(g_file_set_contents(l16, (const gchar *)pulses, sizeof(pulses), NULL));
+    }
+    open_tape(lep);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT(1, v.block_count);
+    TEST_ASSERT_EQUAL_STRING(_("LEP recording"), v.blocks[0].name.c_str());
+    open_tape(l16);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT(1, v.block_count);
+    TEST_ASSERT_EQUAL_STRING(_("L16 recording"), v.blocks[0].name.c_str());
+
+    open_tape(path);
+    device_state_lock();
+    int lep_result = cmttmz_import_file_at(lep, 1, NULL);
+    int l16_result = cmttmz_import_file_at(l16, 2, NULL);
+    device_state_unlock();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, lep_result);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, l16_result);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT(3, v.block_count);
+    TEST_ASSERT_EQUAL_STRING(_("WAV recording"), v.blocks[0].name.c_str());
+    TEST_ASSERT_EQUAL_STRING(_("LEP recording"), v.blocks[1].name.c_str());
+    TEST_ASSERT_EQUAL_STRING(_("L16 recording"), v.blocks[2].name.c_str());
+
+    const uint32_t replacement_pulses[] = {7, 9, 11, 13};
+    st_TZX_BLOCK replacement;
+    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_block_create_csw_recording(62500, 0, replacement_pulses, 4, &replacement));
+    const st_CMTTMZ_BLOCK_SPEED speed = {};
+    device_state_lock();
+    int replace_result = cmttmz_replace_block(2, &replacement, &speed, 1, 1);
+    device_state_unlock();
+    free(replacement.data);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, replace_result);
+    fill(&v);
+    TEST_ASSERT_EQUAL_STRING(_("L16 recording"), v.blocks[2].name.c_str());
+
+    uint8_t *image = NULL;
+    size_t image_size = 0;
+    uint32_t count = 0;
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmttmz_save_image(&image, &image_size));
+    uint8_t *formats = cmttmz_get_wav_blocks(&count);
+    TEST_ASSERT_NOT_NULL(formats);
+    TEST_ASSERT_EQUAL_UINT32(3, count);
+    device_state_lock();
+    int open_result = cmt_open_image(image, image_size, NULL, formats, count);
+    device_state_unlock();
+    g_free(image);
+    g_free(formats);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, open_result);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT(3, v.block_count);
+    TEST_ASSERT_EQUAL_STRING(_("WAV recording"), v.blocks[0].name.c_str());
+    TEST_ASSERT_EQUAL_STRING(_("LEP recording"), v.blocks[1].name.c_str());
+    TEST_ASSERT_EQUAL_STRING(_("L16 recording"), v.blocks[2].name.c_str());
 }
 
 /* Testovací stavy: obsah konceptů v2 a invarianty kopie. */
