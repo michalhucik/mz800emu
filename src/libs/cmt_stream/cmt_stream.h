@@ -1,7 +1,7 @@
 /**
  * @file   cmt_stream.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.3.0
+ * @version 2.3.1
  * @brief  Sjednocující wrapper nad dvěma typy CMT streamů (bitstream a vstream).
  *
  * Poskytuje polymorfní rozhraní — volající nemusí znát konkrétní typ
@@ -14,6 +14,9 @@
  *   (176) a LOW pod střed (80), dřív obráceně. Čtení WAV s normální polaritou
  *   bere kladný vzorek jako HIGH (knihovna wav 2.2.0). Odpovídá vstupu READ
  *   počítačů Sharp MZ.
+ * - 2026-12-30 (2.3.1): BUGFIX: cmt_vstream_new_from_wav() vracela vstream
+ *   s obrácenými úrovněmi (týká se i cmt_stream_new_from_wav() pro typ
+ *   VSTREAM); viz cmt_vstream.c 2.1.2.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -170,7 +173,7 @@ extern "C" {
     extern int cmt_stream_save_wav ( st_CMT_STREAM *stream, uint32_t rate, char *filename );
 
     /** @brief Verze knihovny cmt_stream. */
-#define CMT_STREAM_VERSION "2.3.0"
+#define CMT_STREAM_VERSION "2.3.1"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny cmt_stream.

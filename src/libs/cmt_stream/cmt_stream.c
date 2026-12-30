@@ -1,7 +1,7 @@
 /**
  * @file   cmt_stream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.3.0
+ * @version 2.3.1
  * @brief  Implementace sjednocujícího wrapperu nad bitstream a vstream.
  *
  * Dispatchuje volání na správný typ streamu přes switch/case.
@@ -13,6 +13,9 @@
  *   (176) a LOW pod střed (80), dřív obráceně. Čtení WAV s normální polaritou
  *   bere kladný vzorek jako HIGH (knihovna wav 2.2.0). Odpovídá vstupu READ
  *   počítačů Sharp MZ.
+ * - 2026-12-30 (2.3.1): BUGFIX: cmt_vstream_new_from_wav() vracela vstream
+ *   s obrácenými úrovněmi (týká se i cmt_stream_new_from_wav() pro typ
+ *   VSTREAM); viz cmt_vstream.c 2.1.2.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)

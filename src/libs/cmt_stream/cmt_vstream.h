@@ -1,7 +1,7 @@
 /**
  * @file   cmt_vstream.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Variable-length stream (vstream) — pulzně-délkové kódování CMT signálu.
  *
  * Ukládá délku setrvání signálu v jednom stavu pomocí variabilně-šířkového
@@ -16,6 +16,8 @@
  *              a následuje uint32_t
  *
  * @par Changelog:
+ * - 2026-12-30: BUGFIX: cmt_vstream_new_from_wav() vrací úseky se správnou
+ *   úrovní a délkou (2.1.2).
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
  *
  * @par Licence:
@@ -98,9 +100,19 @@ extern "C" {
 
     /**
      * @brief Vytvoří vstream z WAV souboru (přes handler).
-     * @param h Handler na WAV data
-     * @param polarity Polarita signálu
-     * @return Ukazatel na nový vstream, nebo NULL při selhání
+     *
+     * Každý úsek vzorků stejné úrovně uloží jako jeden event se svou úrovní
+     * a svým počtem vzorků. Počáteční hodnota vstreamu je úroveň prvního
+     * vzorku, součet délek je počet vzorků WAV. Vzorkovací frekvence se
+     * přebírá z WAV, šířka eventu začíná na jednom bajtu.
+     *
+     * @param h Handler na WAV data; funkce ho jen čte, nezavírá ho
+     * @param polarity Polarita signálu: při CMT_STREAM_POLARITY_NORMAL je
+     *        kladný vzorek HIGH, při CMT_STREAM_POLARITY_INVERTED LOW
+     * @return Ukazatel na nový vstream (uvolní volající přes
+     *         cmt_vstream_destroy()), nebo NULL při selhání: neplatná hlavička
+     *         WAV, WAV bez vzorků, chyba čtení vzorku, chyba alokace. Chyba
+     *         se vypíše na stderr.
      */
     extern st_CMT_VSTREAM* cmt_vstream_new_from_wav ( st_HANDLER *h, en_CMT_STREAM_POLARITY polarity );
 

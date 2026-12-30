@@ -246,6 +246,79 @@ void test_bitstream_wav_roundtrip_polarity ( void ) {
 }
 
 
+/**
+ * @brief Porovná vstream přečtený z WAV se vzorem úrovní.
+ *
+ * Vzor zapíše knihovna do WAV v paměti, cmt_vstream_new_from_wav() ho přečte
+ * a vstream se převede zpět na bitstream téže frekvence.
+ *
+ * @param pattern Úrovně jednotlivých vzorků (0 nebo 1).
+ * @param n Počet vzorků, nejméně 1.
+ */
+static void check_vstream_from_wav ( const int *pattern, uint32_t n ) {
+
+    st_CMT_BITSTREAM *bs = cmt_bitstream_new ( 44100, 1, CMT_STREAM_POLARITY_NORMAL );
+    TEST_ASSERT_NOT_NULL ( bs );
+    bs->scans = n;
+    for ( uint32_t i = 0; i < n; i++ ) cmt_bitstream_set_value_on_position ( bs, i, pattern[i] );
+
+    st_HANDLER handler;
+    memset ( &handler, 0, sizeof ( handler ) );
+    st_HANDLER *h = generic_driver_open_memory ( &handler, &g_memory_driver_realloc, 64 );
+    TEST_ASSERT_NOT_NULL ( h );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cmt_bitstream_create_wav ( h, bs ) );
+    cmt_bitstream_destroy ( bs );
+
+    for ( int inverted = 0; inverted <= 1; inverted++ ) {
+        st_CMT_VSTREAM *vs = cmt_vstream_new_from_wav ( h, inverted ? CMT_STREAM_POLARITY_INVERTED : CMT_STREAM_POLARITY_NORMAL );
+        TEST_ASSERT_NOT_NULL ( vs );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( pattern[0] ^ inverted, vs->start_value, "start value of the vstream" );
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE ( n, cmt_vstream_get_count_scans ( vs ), "total length of the vstream" );
+
+        st_CMT_BITSTREAM *rd = cmt_bitstream_new_from_vstream ( vs, 0 );
+        TEST_ASSERT_NOT_NULL ( rd );
+        TEST_ASSERT_EQUAL_UINT32 ( n, rd->scans );
+        for ( uint32_t i = 0; i < n; i++ ) {
+            TEST_ASSERT_EQUAL_INT_MESSAGE ( pattern[i] ^ inverted, cmt_bitstream_get_value_on_position ( rd, i ), "level of the vstream read from WAV" );
+        }
+        cmt_bitstream_destroy ( rd );
+        cmt_vstream_destroy ( vs );
+    }
+
+    generic_driver_close ( h );
+}
+
+
+/**
+ * @brief Vstream z WAV má stejné úrovně a délky úseků jako WAV.
+ *
+ * Hlídá úroveň každého úseku (dřív se úsek ukládal s úrovní následujícího),
+ * délku prvního a posledního úseku, úsek dlouhý jeden vzorek na konci
+ * a WAV bez jediné změny úrovně.
+ */
+void test_vstream_from_wav_levels ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    static const int mixed[] = { 1, 1, 0, 1, 0, 0, 0, 1, 1, 0 };
+    check_vstream_from_wav ( mixed, sizeof ( mixed ) / sizeof ( mixed[0] ) );
+
+    static const int low_first[] = { 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1 };
+    check_vstream_from_wav ( low_first, sizeof ( low_first ) / sizeof ( low_first[0] ) );
+
+    static const int constant_high[] = { 1, 1, 1, 1 };
+    check_vstream_from_wav ( constant_high, sizeof ( constant_high ) / sizeof ( constant_high[0] ) );
+
+    static const int constant_low[] = { 0, 0, 0 };
+    check_vstream_from_wav ( constant_low, sizeof ( constant_low ) / sizeof ( constant_low[0] ) );
+
+    static const int single[] = { 1 };
+    check_vstream_from_wav ( single, 1 );
+
+    static const int two[] = { 0, 1 };
+    check_vstream_from_wav ( two, 2 );
+}
+
+
 /** @brief Testuje change_polarity — invertuje data a aktualizuje polarity pole */
 void test_bitstream_change_polarity ( void ) {
     MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
@@ -1086,6 +1159,7 @@ int main ( int argc, char *argv[] ) {
     /* === chybové stavy === */
     RUN_TEST ( test_bitstream_destroy_null );
     RUN_TEST ( test_bitstream_wav_roundtrip_polarity );
+    RUN_TEST ( test_vstream_from_wav_levels );
     RUN_TEST ( test_vstream_destroy_null );
     RUN_TEST ( test_stream_destroy_null );
     RUN_TEST ( test_stream_new_unknown_type );

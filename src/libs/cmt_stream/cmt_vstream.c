@@ -1,10 +1,14 @@
 /**
  * @file   cmt_vstream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Implementace vstream formátu — pulzně-délkové kódování CMT signálu.
  *
  * @par Changelog:
+ * - 2026-12-30: BUGFIX: cmt_vstream_new_from_wav() ukládala každý úsek s úrovní
+ *   následujícího (obrácený signál), první úsek o vzorek delší a poslední
+ *   o vzorek kratší; úsek jednoho vzorku na konci se ztrácel. Hlavička WAV
+ *   se uvolní i při chybě vytvoření vstreamu (2.1.2).
  * - 2026-12-25: datová oblast roste po mocninách dvou místo realokace po každém
  *   eventu; při chybě alokace zůstává vstream platný (2.1.1).
  * - 2026-11-10: cmt_vstream_add_value_long() - běh delší než jeden event (2.1.0).
@@ -387,7 +391,8 @@ en_CMT_STREAM_POLARITY cmt_vstream_get_polarity ( st_CMT_VSTREAM *vstream ) {
 
 /*
  * Vytvoří vstream z WAV souboru (přes handler).
- * Převede sekvenci WAV vzorků na RLE pulzy.
+ * Převede sekvenci WAV vzorků na RLE pulzy: každý úsek stejné úrovně se
+ * uloží se svou úrovní a se svým počtem vzorků, včetně posledního.
  */
 st_CMT_VSTREAM* cmt_vstream_new_from_wav ( st_HANDLER *h, en_CMT_STREAM_POLARITY polarity ) {
 
@@ -408,48 +413,55 @@ st_CMT_VSTREAM* cmt_vstream_new_from_wav ( st_HANDLER *h, en_CMT_STREAM_POLARITY
     en_WAV_POLARITY wav_polarity = ( polarity == CMT_STREAM_POLARITY_NORMAL ) ? WAV_POLARITY_NORMAL : WAV_POLARITY_INVERTED;
 
     int bit_value = 0;
-    int last_bit_value = 0;
 
     if ( WAV_OK != wav_get_bit_value_of_sample ( h, sh, 0, wav_polarity, &bit_value ) ) {
         fprintf ( stderr, "%s():%d: Error: can't read sample.\n", __func__, __LINE__ );
         wav_simple_header_destroy ( sh );
         return NULL;
     }
-    last_bit_value = bit_value;
 
     st_CMT_VSTREAM* vstream = cmt_vstream_new ( sh->sample_rate, CMT_VSTREAM_BYTELENGTH8, bit_value, polarity );
     if ( !vstream ) {
         fprintf ( stderr, "%s():%d: Error: could not create cmt vstream.\n", __func__, __LINE__ );
+        wav_simple_header_destroy ( sh );
         return NULL;
     }
 
-    uint32_t count_scans = 0;
-    uint32_t i = 0;
-    uint32_t last_saved_scan = 0;
-    for ( i = 0; i < sh->blocks; i++ ) {
+    /* úroveň a délka právě čteného úseku; vzorek 0 už je přečtený */
+    int current_value = bit_value;
+    uint32_t run_length = 1;
+    int add_err = EXIT_SUCCESS;
+
+    for ( uint32_t i = 1; i < sh->blocks; i++ ) {
         if ( WAV_OK != wav_get_bit_value_of_sample ( h, sh, i, wav_polarity, &bit_value ) ) {
             fprintf ( stderr, "%s():%d: Error: can't read sample.\n", __func__, __LINE__ );
             wav_simple_header_destroy ( sh );
             cmt_vstream_destroy ( vstream );
             return NULL;
         }
-        count_scans++;
 
-        if ( last_bit_value == bit_value ) continue;
+        if ( bit_value == current_value ) {
+            run_length++;
+            continue;
+        }
 
-        cmt_vstream_add_value ( vstream, bit_value, count_scans );
-        last_bit_value = bit_value;
-        count_scans = 0;
-        last_saved_scan = i;
+        /* ukončení úseku předchozí úrovně */
+        add_err = cmt_vstream_add_value ( vstream, current_value, run_length );
+        if ( add_err != EXIT_SUCCESS ) break;
+        current_value = bit_value;
+        run_length = 1;
     }
 
-
-    if ( last_saved_scan != ( i - 1 ) ) {
-        if ( !count_scans ) count_scans++;
-        cmt_vstream_add_value ( vstream, bit_value, count_scans );
-    }
+    /* poslední úsek */
+    if ( add_err == EXIT_SUCCESS ) add_err = cmt_vstream_add_value ( vstream, current_value, run_length );
 
     wav_simple_header_destroy ( sh );
+
+    if ( add_err != EXIT_SUCCESS ) {
+        fprintf ( stderr, "%s():%d: Error: can't add value to vstream.\n", __func__, __LINE__ );
+        cmt_vstream_destroy ( vstream );
+        return NULL;
+    }
 
     return vstream;
 }
