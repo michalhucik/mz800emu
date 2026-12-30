@@ -97,11 +97,17 @@ otevření nového obrazu nebo chybě uložení zůstane v mechanice původní o
 ## Obrazy Sharp legacy, HxC a FlashFloppy
 
 Emulátor pozná všechny tři varianty `.qd` podle obsahu a používá pro ně
-logické bloky Quick Disku. Při uložení zachová formát a velikost původního
-obrazu. Pro zápis se používá režim **Cached**. Pokud z načtených bloků
-nelze původní obraz obnovit bajt po bajtu, emulátor ho vloží jen pro
-čtení, aby ochránil jeho formát a data. HxC podporuje jednu stopu, jednu
-stranu a kódování MFM.
+logické bloky Quick Disku. Při uložení zachová formát, velikost a bajty
+mimo zapisovanou část obrazu. V režimu **Cached** mění QF a QS obraz v
+paměti. Na disk změny uloží **Save now**, vysunutí, výměna nebo ukončení
+emulátoru. V režimu **Discard** zůstávají změny v paměti. Ochrana
+nepodporované stopy se vyhodnocuje samostatně od oprávnění souboru.
+HxC podporuje jednu stopu, jednu stranu a kódování MFM.
+
+**Save Copy As → Original QD Format...** uloží kopii ve stejné variantě.
+U obrazu bez změn je kopie shodná bajt po bajtu. V režimu Cached se
+původní soubor nahradí až po úplném zápisu a ověření nového obrazu.
+Při chybě zůstanou změny v paměti.
 
 ## Nový obraz a kopie obrazu
 

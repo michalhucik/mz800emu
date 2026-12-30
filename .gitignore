@@ -20,6 +20,7 @@ __pycache__/
 *.pyc
 # Zkompilované lokalizační soubory (generované z .po)
 *.mo
+/cdl-export/
 
 # Sourcetrail
 *.srctrlprj

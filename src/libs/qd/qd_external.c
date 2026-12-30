@@ -132,6 +132,23 @@ mz_qd_image_format_t mz_qd_image_detect ( const uint8_t *image, size_t image_siz
     return MZ_QD_IMAGE_FORMAT_UNKNOWN;
 }
 
+/* QS overwrites the start of the QF pattern, leaving an unframed suffix. */
+static int format_padding ( const uint8_t *data, size_t size ) {
+    while ( size && data[size - 1] == 0 ) --size;
+    if ( !size ) return 1;
+    if ( size < 4 || memcmp ( data + size - 3, s_logical_crc, 3 ) != 0 ) return 0;
+    size -= 3;
+    if ( size >= 4 && has_logical_start ( data ) ) {
+        data += 4;
+        size -= 4;
+    }
+    if ( !size || ( data[0] != 0x55 && data[0] != 0xaa ) ) return 0;
+    for ( size_t i = 1; i < size; ++i ) {
+        if ( data[i] != (uint8_t)( data[i - 1] ^ 0xffu ) ) return 0;
+    }
+    return 1;
+}
+
 /* An external .qd can represent the Sharp count and paired file blocks.
  * Let the MZQ scanner decode the blocks, then check the container's narrower layout. */
 static mz_qd_image_error_t validate_logical ( const uint8_t *image,
@@ -171,13 +188,7 @@ static mz_qd_image_error_t validate_logical ( const uint8_t *image,
         position = body->end;
     }
     if ( writing && result == MZ_QD_IMAGE_OK ) {
-        /* Physical encoders only preserve the declared file blocks and regenerate padding. */
-        const unsigned expected_blocks = count + 1;
-        if ( qd_layout_stray_bytes ( image, &layout ) != 0
-             || ( layout.n_blocks != expected_blocks
-                  && ( layout.n_blocks != expected_blocks + 1
-                       || layout.blocks[expected_blocks].kind != QD_BLOCK_PATTERN
-                       || layout.blocks[expected_blocks].tail != QD_TAIL_TEXT ) ) )
+        if ( !format_padding ( image + position, image_size - position ) )
             result = MZ_QD_IMAGE_ERROR_UNSUPPORTED;
     }
     if ( result == MZ_QD_IMAGE_OK && content_size ) *content_size = position;
@@ -341,7 +352,6 @@ static mz_qd_image_error_t find_physical_frames ( const uint8_t *track,
                 continue;
             }
 
-            if ( marker != 0x00 && marker != 0x05 ) continue;
             {
                 uint16_t data_size = read_le16 ( decoded + index + 2 );
                 if ( marker == 0x00 && data_size != QD_HEADER_DATA_SIZE ) continue;
@@ -351,7 +361,8 @@ static mz_qd_image_error_t find_physical_frames ( const uint8_t *track,
             if ( !has_valid_crc ( decoded + index, frame_size ) ) continue;
 
             error = frame_list_add ( frames, (size_t) phase + index * 16u,
-                                     marker, decoded + index, frame_size );
+                                     marker == 0x00 || marker == 0x05 ? marker : 0xff,
+                                     decoded + index, frame_size );
             if ( error != MZ_QD_IMAGE_OK ) {
                 free ( decoded );
                 return error;
@@ -520,7 +531,8 @@ static mz_qd_image_error_t decode_physical ( const uint8_t *image,
     window_start = read_le32 ( descriptor + 8u );
     window_end = read_le32 ( descriptor + 12u );
 
-    if ( track_offset < QD_MIN_TRACK_OFFSET || track_length == 0u
+    if ( track_offset < QD_MIN_TRACK_OFFSET || descriptor_offset + QD_DESCRIPTOR_SIZE > track_offset
+      || track_length == 0u
       || track_offset > image_size || track_length > image_size - track_offset
       || window_start > window_end || window_end > track_length ) {
         return MZ_QD_IMAGE_ERROR_CORRUPT;
@@ -539,6 +551,18 @@ static mz_qd_image_error_t decode_physical ( const uint8_t *image,
     } else {
         error = build_logical_from_frames ( &frames, output, output_size );
     }
+    size_t count_copies = 1;
+    while ( count_copies < frames.count && frames.items[0].type == 0x02
+            && frames.items[count_copies].type == 0x02
+            && frames.items[count_copies].bytes[1] == frames.items[0].bytes[1] ) {
+        ++count_copies;
+    }
+    const int complete = frames.count == 0
+        ? is_blank_track ( track, track_length ) &&
+            ( track[0] == 0 || track[0] == 1 || track[0] == 0x11 || track[0] == 0x55 ) &&
+            memcmp ( track, track + 1, track_length - 1 ) == 0
+        : error == MZ_QD_IMAGE_OK && frames.items[0].type == 0x02 &&
+            frames.count == (size_t)(*output)[4] + count_copies;
     frame_list_free ( &frames );
     if ( error == MZ_QD_IMAGE_OK && profile != NULL ) {
         memset ( profile, 0, sizeof ( *profile ) );
@@ -553,6 +577,7 @@ static mz_qd_image_error_t decode_physical ( const uint8_t *image,
         profile->bit_rate = format == MZ_QD_IMAGE_FORMAT_HXC
                           ? read_le32 ( image + 28u ) : 0u;
         profile->blank_filler = format == MZ_QD_IMAGE_FORMAT_HXC ? 0x01u : 0x11u;
+        profile->complete_track = (uint8_t)complete;
     }
     return error;
 }
@@ -1011,7 +1036,8 @@ int mz_qd_image_can_rewrite ( const uint8_t *image, size_t image_size,
     uint8_t *encoded = NULL;
     size_t size = 0;
     mz_qd_image_error_t status = mz_qd_image_encode ( logical, logical_size, profile, &encoded, &size );
-    int exact = status == MZ_QD_IMAGE_OK && size == image_size && memcmp ( encoded, image, size ) == 0;
+    int exact = image && status == MZ_QD_IMAGE_OK && size == image_size &&
+        ( profile->format == MZ_QD_IMAGE_FORMAT_SHARP_LOGICAL || profile->complete_track );
     free ( encoded );
     return exact;
 }

@@ -243,11 +243,12 @@ static void qdisk_save_as_cb(baseui_fchooser_t *fch)
  */
 static void imgui_qdisk_save_as(en_QD_FORMAT format)
 {
-    const bool qdf = (format == QD_FORMAT_QDF);
+    const char *extension = format == QD_FORMAT_QDF ? ".qdf" : format == QD_FORMAT_MZQ ? ".mzq" : ".qd";
+    gchar *name = g_strconcat("qdimage", extension, NULL);
     baseui_fchooser_t *fch = baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_QDISK, _("Save copy of QD image"),
-                                                          qdf ? ".qdf" : ".mzq", NULL,
-                                                          qdf ? "qdimage.qdf" : "qdimage.mzq", NULL,
+                                                          extension, NULL, name, NULL,
                                                           qdisk_save_as_cb, GINT_TO_POINTER((int) format));
+    g_free(name);
     if (!fch)
     {
         fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
@@ -527,7 +528,7 @@ void imgui_menu_qdisk(void)
          * menu_qdisk_card_hint(). Zaškrtnuto je i při ochraně po přehrání
          * záznamu; odškrtnutí ruší volbu i ji. */
         bool is_unicard = (QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD);
-        bool external_readonly = g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN && g_qdisk.fs_readonly;
+        bool external_readonly = g_qdisk.external_readonly != 0;
         bool wrprot_enabled = (QDISK_TEST_CONNECTED && !QDISK_TEST_TYPE_UNICARD && !external_readonly);
         bool wrprot_shown = external_readonly || (is_unicard ? (g_qdisk.readonly != 0) :
             (qdisc_get_write_protected() != 0 || qdisk_replay_protected() != 0));
@@ -581,6 +582,8 @@ void imgui_menu_qdisk(void)
                                  && ((g_qdisk.status & QDSTS_IMG_READY) != 0);
         if (ImGui::BeginMenu(_L("Save Copy As"), save_copy_enabled))
         {
+            if (g_qdisk.external_container && ImGui::MenuItem(_("Original QD Format...")))
+                imgui_qdisk_save_as(QD_FORMAT_UNKNOWN);
             if (ImGui::MenuItem(_L("MZQ Image..."), NULL))
             {
                 imgui_qdisk_save_as(QD_FORMAT_MZQ);

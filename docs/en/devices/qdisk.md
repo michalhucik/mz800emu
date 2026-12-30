@@ -106,10 +106,17 @@ fails, the drive keeps the current image.
 
 The emulator identifies all three `.qd` variants by their contents and
 uses the Quick Disk logical block interface for them. The original
-container format and size are retained on save. Writes use **Cached**
-mode. If the decoded blocks cannot reproduce the original container
-byte for byte, the emulator mounts the image read-only to protect its
-format or data. HxC support expects one track, one side and MFM encoding.
+container format, size, and bytes outside the rewritten section are retained.
+Writes use **Cached** mode. A completed QF or QS operation changes the image
+in memory. Use **Save now** to persist it to disk, or let the emulator save
+it on ejection, replacement or exit. **Discard** keeps changes in memory.
+An unsupported track layout is protected separately from host permissions.
+HxC support expects one track, one side and MFM encoding.
+
+**Save Copy As → Original QD Format...** saves a copy in the same variant.
+With a clean image, the copy is byte-for-byte identical to the mounted file.
+Cached saves replace the host file after the new image has been written
+and checked. A failed save keeps the pending changes in memory.
 
 ## New image and copy of an image
 

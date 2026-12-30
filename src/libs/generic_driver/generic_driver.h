@@ -332,6 +332,7 @@ extern "C" {
         GENERIC_DRIVER_SAVE_FLAGS_NONE = 0,         /**< originál musí existovat (chybí = ENOENT ve fázi ORIG_OPEN) */
         GENERIC_DRIVER_SAVE_CREATE_MISSING = 0x01,  /**< chybí-li originál (ENOENT), vytvořit ho výhradně jako nový soubor (O_CREAT | O_EXCL); soubor, který mezitím vznikl, se nepřepíše (EEXIST) */
         GENERIC_DRIVER_SAVE_RESCUE_ONLY = 0x02,     /**< jen obnovovací kopie (kroky 1 a 1b): originál se neotevře a funkce vrátí chybu, fáze ORIG_OPEN a errno ECANCELED. Pro originál, který volající nesmí přepsat (změnil ho jiný program) */
+        GENERIC_DRIVER_SAVE_ATOMIC_REPLACE = 0x04, /**< Replace with a complete same-directory file. The file identity changes. */
     } en_GENERIC_DRIVER_SAVE_FLAGS;
 
 

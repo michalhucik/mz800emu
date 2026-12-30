@@ -253,7 +253,8 @@ static int qdisk_request_exec_save_as(const st_DEVICE_REQ_ARGS *a)
 uint32_t qdisk_request_save_as(const char *path, en_QD_FORMAT format)
 {
     if (!path || !path[0]) return 0;
-    if ((format != QD_FORMAT_MZQ) && (format != QD_FORMAT_QDF)) return 0;
+    if (format != QD_FORMAT_MZQ && format != QD_FORMAT_QDF
+        && !(format == QD_FORMAT_UNKNOWN && g_qdisk.external_container)) return 0;
     st_DEVICE_REQ_ARGS a;
     if (!device_request_args_set_str(&a, path)) return 0; /* delší cestu neořezávat */
     a.i[0] = (int) format;

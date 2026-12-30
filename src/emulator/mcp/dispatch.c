@@ -29457,8 +29457,9 @@ static en_MCP_DISPATCH_RESULT _handle_qd_save_as(const st_JSONL_MESSAGE *req, ch
     int format;
     if (fmt && g_ascii_strcasecmp(fmt, "mzq") == 0) format = QD_FORMAT_MZQ;
     else if (fmt && g_ascii_strcasecmp(fmt, "qdf") == 0) format = QD_FORMAT_QDF;
+    else if (fmt && g_ascii_strcasecmp(fmt, "qd") == 0) format = QD_FORMAT_UNKNOWN;
     else
-        return _err_response(req_id, "Invalid parameters: format must be \"mzq\" or \"qdf\"",
+        return _err_response(req_id, "Invalid parameters: format must be \"mzq\", \"qdf\" or \"qd\"",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     st_DBGAPI_QD_SAVE_AS_PARAM *p = g_new0(st_DBGAPI_QD_SAVE_AS_PARAM, 1);
     if (strlen(path) >= sizeof(p->path)) {
@@ -29477,7 +29478,7 @@ static en_MCP_DISPATCH_RESULT _handle_qd_save_as(const st_JSONL_MESSAGE *req, ch
     }
     JsonObject *resp = json_object_new();
     json_object_set_string_member(resp, "path", p->path);
-    json_object_set_string_member(resp, "format", (format == QD_FORMAT_QDF) ? "qdf" : "mzq");
+    json_object_set_string_member(resp, "format", format == QD_FORMAT_QDF ? "qdf" : format == QD_FORMAT_MZQ ? "mzq" : "qd");
     json_object_set_int_member(resp, "size", (gint64)p->size);
     json_object_set_boolean_member(resp, "from_qdf", p->from_qdf ? TRUE : FALSE);
     json_object_set_boolean_member(resp, "lossy", p->lossy ? TRUE : FALSE);

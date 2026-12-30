@@ -196,6 +196,8 @@ static void qdisk_image_origin_clear ( void ) {
     g_qdisk.file_backed = 0;
     g_qdisk.replay_image = 0;
     memset ( &g_qdisk.external_profile, 0, sizeof ( g_qdisk.external_profile ) );
+    g_clear_pointer ( &g_qdisk.external_container, g_free );
+    g_qdisk.external_readonly = 0;
     /* režim stopy patří médiu (qd_track_setup() ho nastaví při vložení) */
     g_qdisk.track = 0;
     g_qdisk.track_base = 0;
@@ -962,6 +964,50 @@ int qdisk_create_image_kind ( const char *filename, en_QDISK_NEW_IMAGE kind ) {
 
 
 #ifdef COMPILE_FOR_EMULATOR
+/* QF overwrites a fixed prefix even when the previous image extends beyond it.
+ * Ignore that old suffix only if none of its bytes were changed by the guest. */
+static int qdisk_external_kept_format_suffix ( const uint8_t *data, size_t size ) {
+    const size_t boundary = QD_MZQ_FORMATTED_SIZE;
+    const mz_qd_image_profile_t *profile = &g_qdisk.external_profile;
+    if ( !g_qdisk.external_container || size <= boundary ||
+         memcmp ( data + boundary - 3, "CRC", 3 ) != 0 ) return 0;
+
+    uint8_t *original = NULL;
+    size_t original_size = 0;
+    const mz_qd_image_error_t status = mz_qd_image_decode (
+        g_qdisk.external_container, profile->container_size, &original, &original_size, NULL );
+    int unchanged = 0;
+    if ( status == MZ_QD_IMAGE_OK && original_size > boundary ) {
+        const size_t common = MIN ( original_size, size );
+        unchanged = memcmp ( data + boundary, original + boundary, common - boundary ) == 0;
+        const uint8_t *longer = size > original_size ? data : original;
+        const size_t end = MAX ( original_size, size );
+        for ( size_t i = common; unchanged && i < end; ++i ) {
+            unchanged = longer[i] == 0;
+        }
+    }
+    free ( original );
+    return unchanged;
+}
+
+static mz_qd_image_error_t qdisk_encode_external ( const uint8_t *data, size_t size,
+                                                  uint8_t **encoded, size_t *encoded_size ) {
+    const mz_qd_image_profile_t *profile = &g_qdisk.external_profile;
+    mz_qd_image_error_t error = mz_qd_image_encode ( data, size, profile, encoded, encoded_size );
+    if ( error == MZ_QD_IMAGE_ERROR_UNSUPPORTED && qdisk_external_kept_format_suffix ( data, size ) ) {
+        error = mz_qd_image_encode ( data, QD_MZQ_FORMATTED_SIZE, profile, encoded, encoded_size );
+    }
+    if ( error == MZ_QD_IMAGE_OK && profile->format != MZ_QD_IMAGE_FORMAT_SHARP_LOGICAL
+         && g_qdisk.external_container ) {
+        size_t start = profile->track_offset + profile->window_start;
+        if ( profile->format == MZ_QD_IMAGE_FORMAT_HXC ) start -= MIN ( profile->window_start, 32u );
+        const size_t end = (size_t)profile->track_offset + profile->window_end;
+        memcpy ( *encoded, g_qdisk.external_container, start );
+        memcpy ( *encoded + end, g_qdisk.external_container + end, *encoded_size - end );
+    }
+    return error;
+}
+
 int qdisk_save_image_as ( const char *path, en_QD_FORMAT format, st_QDISK_SAVE_AS_RESULT *res, char **err_text ) {
     st_QDISK_SAVE_AS_RESULT r;
     memset ( &r, 0x00, sizeof ( r ) );
@@ -973,7 +1019,9 @@ int qdisk_save_image_as ( const char *path, en_QD_FORMAT format, st_QDISK_SAVE_A
     st_QD_IMAGE qdf = { QD_FORMAT_UNKNOWN, NULL, 0 };
     char *msg = NULL;
 
-    if ( ( path == NULL ) || ( path[0] == 0x00 ) || ( ( format != QD_FORMAT_MZQ ) && ( format != QD_FORMAT_QDF ) ) ) {
+    /* UNKNOWN requests a copy in the currently mounted .qd container. */
+    const int native = format == QD_FORMAT_UNKNOWN && g_qdisk.external_container != NULL;
+    if ( ( path == NULL ) || ( path[0] == 0x00 ) || ( !native && format != QD_FORMAT_MZQ && format != QD_FORMAT_QDF ) ) {
         ret = QDISK_SAVE_AS_ARG;
         msg = g_strdup ( "invalid file name or format" );
         goto done;
@@ -995,6 +1043,36 @@ int qdisk_save_image_as ( const char *path, en_QD_FORMAT format, st_QDISK_SAVE_A
         goto done;
     };
 
+    if ( native ) {
+        st_HANDLER output = g_qdisk.handler;
+        uint8_t *encoded = NULL;
+        size_t encoded_size = g_qdisk.external_profile.container_size;
+        if ( output.spec.memspec.updated ) {
+            mz_qd_image_error_t status = qdisk_encode_external ( data, size, &encoded, &encoded_size );
+            if ( status != MZ_QD_IMAGE_OK ) {
+                ret = QDISK_SAVE_AS_CONVERT;
+                msg = g_strdup ( mz_qd_image_error_string ( status ) );
+                goto done;
+            }
+        }
+        output.spec.memspec.ptr = encoded ? encoded : g_qdisk.external_container;
+        output.spec.memspec.size = encoded_size;
+        st_GENERIC_DRIVER_RESCUE rescue = { 0 };
+        if ( generic_driver_save_memory_safe ( &output, path, NULL,
+                GENERIC_DRIVER_SAVE_ATOMIC_REPLACE | GENERIC_DRIVER_SAVE_CREATE_MISSING, &rescue ) != EXIT_SUCCESS ) {
+            ret = QDISK_SAVE_AS_WRITE;
+            msg = g_strdup_printf ( "can't write the file: %s", g_strerror ( rescue.fail_errno ) );
+            const char *recovery_path = generic_driver_rescue_path ( &rescue );
+            if ( recovery_path ) {
+                char *with_recovery = g_strdup_printf ( "%s (recovery copy: %s)", msg, recovery_path );
+                g_free ( msg );
+                msg = with_recovery;
+            }
+        } else r.size = (uint32_t)encoded_size;
+        generic_driver_rescue_forget ( &rescue );
+        free ( encoded );
+        goto done;
+    }
     r.from_qdf = g_qdisk.track ? 1 : 0;
     const uint8_t *out = data;
     uint32_t out_size = size;
@@ -1281,7 +1359,8 @@ static int qdisk_open_image_internal ( const char *filepath,
     uint8_t *logical = NULL;
     size_t logical_size = 0;
     mz_qd_image_profile_t profile = { 0 };
-    int fs_readonly = QDISK_ACCESS ( filepath, W_OK ) == -1;
+    const int fs_readonly = QDISK_ACCESS ( filepath, W_OK ) == -1;
+    int external_readonly = 0;
     if ( external ) {
         mz_qd_image_error_t status = qdisk_read_external ( filepath, &container, &container_size,
                                                           &logical, &logical_size, &profile );
@@ -1291,7 +1370,7 @@ static int qdisk_open_image_internal ( const char *filepath,
             free ( logical );
             goto failed;
         }
-        fs_readonly |= !mz_qd_image_can_rewrite ( (const uint8_t *)container, container_size,
+        external_readonly = !mz_qd_image_can_rewrite ( (const uint8_t *)container, container_size,
                                                  logical, logical_size, &profile );
     }
 
@@ -1308,7 +1387,7 @@ static int qdisk_open_image_internal ( const char *filepath,
          && fdc_fileid_same ( &s_qdisk_aux.fileid, &id ) ) {
         writer = "the second Quick Disk drive of the card";
     }
-    const int readonly = user_readonly || fs_readonly || writer;
+    const int readonly = user_readonly || fs_readonly || external_readonly || writer;
 
     /* Keep the old handler and disk state until the replacement is ready. */
     st_HANDLER next = { 0 };
@@ -1351,11 +1430,14 @@ static int qdisk_open_image_internal ( const char *filepath,
     g_qdisk.storage_mode = mode;
     g_qdisk.user_readonly = user_readonly;
     g_qdisk.fs_readonly = fs_readonly;
+    g_qdisk.external_readonly = external_readonly;
     g_qdisk.shared_readonly = writer != NULL;
     g_qdisk.readonly = readonly;
     if ( external ) {
         g_qdisk.external_profile = profile;
+        g_qdisk.external_container = (uint8_t *)container;
         fdc_fileprint_data ( &g_qdisk.fileprint, container, container_size );
+        container = NULL;
     } else if ( next.type == HANDLER_TYPE_MEMORY ) {
         fdc_fileprint_data ( &g_qdisk.fileprint, next.spec.memspec.ptr, next.spec.memspec.size );
     }
@@ -1779,7 +1861,7 @@ void qdisk_umount ( void ) {
  * @return 1 = volba uživatele, soubor jen pro čtení nebo sdílení, jinak 0.
  */
 static int qdisk_own_readonly ( void ) {
-    return ( g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.shared_readonly ) ? 1 : 0;
+    return ( g_qdisk.user_readonly || g_qdisk.fs_readonly || g_qdisk.external_readonly || g_qdisk.shared_readonly ) ? 1 : 0;
 }
 
 
@@ -1953,7 +2035,8 @@ int qdisk_set_write_protected ( int value ) {
         /* Kopie s vlastními neuloženými změnami se nenačítá (E27 N17):
          * zapnutí ochrany je uložilo, takže tu nastanou jen výjimečně
          * (kopie, kterou nešlo uložit dřív) a nové načtení by je zahodilo. */
-        if ( g_qdisk.readonly && !g_qdisk.fs_readonly && g_qdisk.handler_valid && g_qdisk.file_backed
+        if ( g_qdisk.readonly && !g_qdisk.fs_readonly && !g_qdisk.external_readonly
+             && g_qdisk.handler_valid && g_qdisk.file_backed
              && ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY ) && ( g_qdisk.storage_mode == QDISK_STORAGE_CACHED )
              && !g_qdisk.handler.spec.memspec.updated ) {
             st_HANDLER_MEMSPC *ms = &g_qdisk.handler.spec.memspec;
@@ -1965,12 +2048,36 @@ int qdisk_set_write_protected ( int value ) {
                           g_qdisk.filename );
                 return -3;
             };
-            if ( 0 != mediafile_reload_memory_copy ( ms->ptr, ms->size, g_qdisk.filename ) ) {
+            if ( g_qdisk.external_container ) {
+                if ( fdc_fileprint_file_changed ( &g_qdisk.fileprint, g_qdisk.filename ) ) {
+                    gchar *container = NULL;
+                    gsize container_size = 0;
+                    uint8_t *logical = NULL;
+                    size_t logical_size = 0;
+                    mz_qd_image_profile_t profile;
+                    const mz_qd_image_error_t status = qdisk_read_external ( g_qdisk.filename, &container,
+                        &container_size, &logical, &logical_size, &profile );
+                    const int valid = status == MZ_QD_IMAGE_OK && logical_size <= ms->size
+                        && profile.format == g_qdisk.external_profile.format
+                        && mz_qd_image_can_rewrite ( (const uint8_t *)container, container_size,
+                                                     logical, logical_size, &profile );
+                    if ( valid ) {
+                        memset ( ms->ptr, 0, ms->size );
+                        memcpy ( ms->ptr, logical, logical_size );
+                        g_free ( g_qdisk.external_container );
+                        g_qdisk.external_container = (uint8_t *)container;
+                        g_qdisk.external_profile = profile;
+                        fdc_fileprint_data ( &g_qdisk.fileprint, container, container_size );
+                    } else g_free ( container );
+                    free ( logical );
+                    if ( !valid ) return -2;
+                }
+            } else if ( 0 != mediafile_reload_memory_copy ( ms->ptr, ms->size, g_qdisk.filename ) ) {
                 fprintf ( stderr, "Quick Disk: the image '%s' cannot be read again; it stays write-protected\n",
                           g_qdisk.filename );
                 return -2;
             };
-            fdc_fileprint_data ( &g_qdisk.fileprint, ms->ptr, ms->size );
+            if ( !g_qdisk.external_container ) fdc_fileprint_data ( &g_qdisk.fileprint, ms->ptr, ms->size );
             ms->updated = 0;
         };
         /* Převzetí v DIRECT (E27 N18): obraz otevřený jen pro čtení (vložený
@@ -3839,11 +3946,11 @@ static int qdisk_save_image ( const char *what ) {
     uint8_t *encoded = NULL;
     if ( g_qdisk.external_profile.format != MZ_QD_IMAGE_FORMAT_UNKNOWN ) {
         size_t encoded_size = 0;
-        const mz_qd_image_error_t error = mz_qd_image_encode (
-            output.spec.memspec.ptr, output.spec.memspec.size, &g_qdisk.external_profile, &encoded, &encoded_size );
+        const mz_qd_image_error_t error = qdisk_encode_external (
+            output.spec.memspec.ptr, output.spec.memspec.size, &encoded, &encoded_size );
         if ( error != MZ_QD_IMAGE_OK ) {
             const char *reason = mz_qd_image_error_string ( error );
-            baseui_error ( "Can't save QD image '%s': %s", g_qdisk.filename, reason );
+            fprintf ( stderr, "Can't save QD image '%s': %s\n", g_qdisk.filename, reason );
             media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "%s", reason );
             return 0;
         }
@@ -3855,10 +3962,17 @@ static int qdisk_save_image ( const char *what ) {
                           && fdc_fileprint_file_changed ( &g_qdisk.fileprint, g_qdisk.filename ) ) ? 1 : 0;
     /* cíl prošel qdisk_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
     const int saved = generic_driver_save_memory_safe ( &output, g_qdisk.filename, fallback,
-                                                          changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY : GENERIC_DRIVER_SAVE_CREATE_MISSING,
+                                                          changed ? GENERIC_DRIVER_SAVE_RESCUE_ONLY :
+                                                          GENERIC_DRIVER_SAVE_CREATE_MISSING |
+                                                              ( encoded ? GENERIC_DRIVER_SAVE_ATOMIC_REPLACE : 0 ),
                                                           &g_qdisk.rescue );
     if ( saved == EXIT_SUCCESS ) {
         fdc_fileprint_data ( &g_qdisk.fileprint, output.spec.memspec.ptr, output.spec.memspec.size );
+        if ( encoded ) {
+            fdc_fileid_clear ( &g_qdisk.fileid );
+            fdc_fileid_init ( &g_qdisk.fileid, g_qdisk.filename );
+            memcpy ( g_qdisk.external_container, encoded, output.spec.memspec.size );
+        }
     }
     free ( encoded );
     if ( saved == EXIT_SUCCESS ) {

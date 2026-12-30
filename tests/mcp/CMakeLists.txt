@@ -1123,6 +1123,12 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
                    "(Python ${Python3_VERSION})")
 
+    add_test(NAME mcp_qd_external_write
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_external_write.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(mcp_qd_external_write PROPERTIES
+        LABELS "e2e;mcp;pipe;qd" TIMEOUT 300 SKIP_RETURN_CODE 77)
+
     # Vestavěné monitory MZ-700: PAL 1Z-013A, NTSC 1Z-009A.
     # Pipe, bez TCP. Bez binárek 77 (SKIP).
     add_test(

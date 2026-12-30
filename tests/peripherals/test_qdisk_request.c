@@ -496,6 +496,15 @@ static void test_external_image_persistence(void)
         TEST_ASSERT_NOT_EQUAL(0, qdisk_request_create_image_kind(path, kinds[i]));
         device_request_poll();
         TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+        if (formats[i] == MZ_QD_IMAGE_FORMAT_HXC) {
+            gchar *container = NULL;
+            gsize size = 0;
+            TEST_ASSERT_TRUE(g_file_get_contents(path, &container, &size, NULL));
+            TEST_ASSERT_TRUE(size > 40);
+            container[8] = 1;
+            TEST_ASSERT_TRUE(g_file_set_contents(path, container, (gssize)size, NULL));
+            g_free(container);
+        }
         TEST_ASSERT_NOT_EQUAL(0, qdisk_request_mount(path, 0));
         device_request_poll();
         TEST_ASSERT_EQUAL_INT(0, take_one().rc);
@@ -520,6 +529,23 @@ static void test_external_image_persistence(void)
         memset(g_qdisk.handler.spec.memspec.ptr, 0, g_qdisk.handler.spec.memspec.size);
         memcpy(g_qdisk.handler.spec.memspec.ptr, image.data, image.size);
         g_qdisk.handler.spec.memspec.updated = 1;
+#ifdef MZ800EMU_TEST_HOOKS
+        gchar *before = NULL;
+        gchar *after = NULL;
+        gsize before_size = 0;
+        gsize after_size = 0;
+        TEST_ASSERT_TRUE(g_file_get_contents(path, &before, &before_size, NULL));
+        generic_driver_test_save_fault(GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN, 1);
+        const int failed = qdisk_sync_drive();
+        generic_driver_test_save_fault(GENERIC_DRIVER_SAVE_PHASE_NONE, 0);
+        TEST_ASSERT_FALSE(failed);
+        TEST_ASSERT_TRUE(qdisk_drive_has_unsaved_changes());
+        TEST_ASSERT_TRUE(g_file_get_contents(path, &after, &after_size, NULL));
+        TEST_ASSERT_EQUAL_UINT64(before_size, after_size);
+        TEST_ASSERT_EQUAL_MEMORY(before, after, before_size);
+        g_free(before);
+        g_free(after);
+#endif
         TEST_ASSERT_TRUE(qdisk_sync_drive());
         TEST_ASSERT_FALSE(g_qdisk.handler.spec.memspec.updated);
 
@@ -527,24 +553,29 @@ static void test_external_image_persistence(void)
         TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
         TEST_ASSERT_EQUAL_INT(formats[i], g_qdisk.external_profile.format);
         TEST_ASSERT_EQUAL_MEMORY(image.data, g_qdisk.handler.spec.memspec.ptr, image.size);
-        qd_image_free(&image);
         qdisk_set_write_protected(1);
         TEST_ASSERT_TRUE(g_qdisk.readonly);
-        qdisk_umount();
+        TEST_ASSERT_NOT_EQUAL(0, generic_driver_write(&g_qdisk.handler, 0, (void *)"X", 1));
         qdisk_set_write_protected(0);
+        TEST_ASSERT_FALSE(g_qdisk.readonly);
+        TEST_ASSERT_EQUAL_MEMORY(image.data, g_qdisk.handler.spec.memspec.ptr, image.size);
+        qdisk_umount();
+        qdisk_apply_storage_mode_switch("discard");
+        TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
+        TEST_ASSERT_EQUAL_INT(0, generic_driver_write(&g_qdisk.handler, 0, (void *)"X", 1));
+        qdisk_umount();
+        qdisk_apply_storage_mode_switch("cached");
+        TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
+        TEST_ASSERT_EQUAL_MEMORY(image.data, g_qdisk.handler.spec.memspec.ptr, image.size);
+        qdisk_umount();
+        qd_image_free(&image);
         if (formats[i] == MZ_QD_IMAGE_FORMAT_HXC) {
             gchar *container = NULL;
             gsize size = 0;
             TEST_ASSERT_TRUE(g_file_get_contents(path, &container, &size, NULL));
             TEST_ASSERT_TRUE(size > 40);
-            container[8] = 1; /* A sector-independent header field survives only if the image is read-only. */
-            TEST_ASSERT_TRUE(g_file_set_contents(path, container, (gssize)size, NULL));
+            TEST_ASSERT_EQUAL_HEX8(1, container[8]);
             g_free(container);
-            TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(path, 0));
-            TEST_ASSERT_TRUE(g_qdisk.readonly);
-            qdisk_set_write_protected(0);
-            TEST_ASSERT_TRUE(g_qdisk.readonly);
-            qdisk_umount();
         }
         g_remove(path);
         g_remove(bad);

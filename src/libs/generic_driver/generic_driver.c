@@ -62,7 +62,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-#if defined(WINDOWS)
+#if defined(_WIN32)
 #include <windows.h>
 #else
 /* POSIX (Linux, MSYS2/MinGW, ...) */
@@ -1123,6 +1123,58 @@ static int generic_driver_save_failed ( st_GENERIC_DRIVER_RESCUE *rescue, en_GEN
 }
 
 
+static int generic_driver_replace_complete ( const char *filename, const uint8_t *ptr, size_t size, unsigned flags,
+                                             en_GENERIC_DRIVER_SAVE_PHASE *phase ) {
+    char *staging = NULL;
+    if ( generic_driver_rescue_create ( filename, NULL, ptr, size, &staging, phase ) != 0 ) return -1;
+    int rc = -1;
+    if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN ) ) {
+        errno = generic_driver_fault_errno ( EACCES );
+    } else {
+#ifdef _WIN32
+        int src_len = MultiByteToWideChar ( CP_UTF8, MB_ERR_INVALID_CHARS, staging, -1, NULL, 0 );
+        int dst_len = MultiByteToWideChar ( CP_UTF8, MB_ERR_INVALID_CHARS, filename, -1, NULL, 0 );
+        wchar_t *src = src_len > 0 ? malloc ( (size_t)src_len * sizeof ( *src ) ) : NULL;
+        wchar_t *dst = dst_len > 0 ? malloc ( (size_t)dst_len * sizeof ( *dst ) ) : NULL;
+        if ( src && dst && MultiByteToWideChar ( CP_UTF8, MB_ERR_INVALID_CHARS, staging, -1, src, src_len )
+             && MultiByteToWideChar ( CP_UTF8, MB_ERR_INVALID_CHARS, filename, -1, dst, dst_len ) ) {
+            DWORD mode = MOVEFILE_WRITE_THROUGH;
+            HANDLE file = CreateFileW ( dst, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL );
+            if ( file != INVALID_HANDLE_VALUE ) {
+                BY_HANDLE_FILE_INFORMATION info;
+                if ( GetFileInformationByHandle ( file, &info ) && info.nNumberOfLinks == 1
+                     && !( info.dwFileAttributes & ( FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY ) ) ) {
+                    mode |= MOVEFILE_REPLACE_EXISTING;
+                } else mode = 0;
+                CloseHandle ( file );
+            } else if ( GetLastError ( ) != ERROR_FILE_NOT_FOUND || !( flags & GENERIC_DRIVER_SAVE_CREATE_MISSING ) ) mode = 0;
+            if ( mode && MoveFileExW ( src, dst, mode ) ) rc = 0;
+            else errno = EACCES;
+        } else errno = src_len && dst_len ? ENOMEM : EINVAL;
+        free ( src );
+        free ( dst );
+#else
+        struct stat original;
+        if ( lstat ( filename, &original ) == 0 ) {
+            if ( !S_ISREG ( original.st_mode ) || original.st_nlink != 1 ) errno = EACCES;
+            else if ( chmod ( staging, original.st_mode & 0777 ) == 0 ) rc = rename ( staging, filename );
+        } else if ( errno == ENOENT && ( flags & GENERIC_DRIVER_SAVE_CREATE_MISSING ) ) {
+            /* Link without replacing a file that has appeared since the check. */
+            rc = link ( staging, filename );
+        }
+#endif
+    }
+    int err = errno;
+    generic_driver_utils_file_remove ( staging );
+    free ( staging );
+    if ( rc != 0 ) {
+        *phase = GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN;
+        errno = err;
+    }
+    return rc;
+}
+
 int generic_driver_save_memory_safe ( st_HANDLER *h, const char *filename, const char *fallback_dir,
                                       unsigned flags, st_GENERIC_DRIVER_RESCUE *rescue ) {
     if ( !rescue ) {
@@ -1185,7 +1237,10 @@ int generic_driver_save_memory_safe ( st_HANDLER *h, const char *filename, const
     };
 
     /* 2. přepis originálu; při chybě kopie zůstává pro obnovu */
-    if ( generic_driver_orig_overwrite ( filename, ptr, size, flags, &ph ) != 0 ) {
+    const int result = ( flags & GENERIC_DRIVER_SAVE_ATOMIC_REPLACE )
+        ? generic_driver_replace_complete ( filename, ptr, size, flags, &ph )
+        : generic_driver_orig_overwrite ( filename, ptr, size, flags, &ph );
+    if ( result != 0 ) {
         return generic_driver_save_failed ( rescue, ph, errno );
     };
 

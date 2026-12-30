@@ -7029,7 +7029,7 @@ async def emu_qd_dir() -> str:
 
 @mcp.tool()
 async def emu_qd_save_as(path: str, format: str) -> str:
-    """Save a copy of the Quick Disk image in the drive as a new MZQ or QDF file.
+    """Save a copy of the Quick Disk image as MZQ, QDF, or its original QD variant.
 
     The copy holds the image as the drive holds it, unsaved changes included.
     The inserted image, its file and its unsaved-changes state stay; the
@@ -7050,7 +7050,7 @@ async def emu_qd_save_as(path: str, format: str) -> str:
     Args:
         path: The new file, as the emulator process sees it (an absolute
             path is safest).
-        format: ``"mzq"`` or ``"qdf"``.
+        format: ``"mzq"``, ``"qdf"``, or ``"qd"`` for a mounted .qd image.
 
     Returns:
         JSON ``{"path": str, "format": str, "size": int, "from_qdf": bool,
@@ -7062,8 +7062,8 @@ async def emu_qd_save_as(path: str, format: str) -> str:
         ``report`` is null for a copy in the format of the image. Or
         ``{"error": "..."}``.
     """
-    if format not in ("mzq", "qdf"):
-        return json.dumps({"error": 'format must be "mzq" or "qdf"'})
+    if format not in ("mzq", "qdf", "qd"):
+        return json.dumps({"error": 'format must be "mzq", "qdf" or "qd"'})
     if not path:
         return json.dumps({"error": "path must not be empty"})
     resp = await _send_request("qd_save_as", {"path": path, "format": format})

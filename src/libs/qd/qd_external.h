@@ -49,6 +49,7 @@ typedef struct mz_qd_image_profile {
     uint32_t window_end;
     uint32_t bit_rate;
     uint8_t blank_filler;
+    uint8_t complete_track; /**< Import accounted for all recognized physical frames. */
 } mz_qd_image_profile_t;
 
 /** Fill profile with the canonical geometry for a newly-created image. */
@@ -91,7 +92,7 @@ mz_qd_image_error_t mz_qd_image_encode ( const uint8_t *logical_image,
                                          uint8_t **image,
                                          size_t *image_size );
 
-/** Whether the decoded content can reproduce the original container byte for byte. */
+/** Whether all recognized data can be written with this geometry. */
 int mz_qd_image_can_rewrite ( const uint8_t *image, size_t image_size,
                             const uint8_t *logical, size_t logical_size,
                             const mz_qd_image_profile_t *profile );
