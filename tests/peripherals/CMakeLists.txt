@@ -14,6 +14,12 @@ mz_add_test(pio8255
     LABELS   "emu;peripherals"
 )
 
+mz_add_test(cursor556
+    TYPE     EMU
+    SOURCES  test_cursor556.c
+    LABELS   "emu;peripherals"
+)
+
 mz_add_test(keyboard_numpad_joy
     TYPE     EMU
     SOURCES  test_keyboard_numpad_joy.c

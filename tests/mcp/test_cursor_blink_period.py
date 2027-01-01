@@ -4,11 +4,14 @@
 Program v emulovaném stroji čte v krátké smyčce port C (0E002h) a ukládá ho
 do RAM; test po každém snímku přečte bit 6 a změří délku půlperiod.
 
-  PAL  (mz800emu, mz700emu-pal)     18 snímků (360 ms)
-  NTSC (mz700emu-ntsc, mz1500emu)   21 snímků (350 ms)
+Oscilátor 556 je na všech strojích stejný a na obrazu nezávisí (model
+cursor556): 352 ms v nule, 364 ms v jedničce, průměr 358 ms. Ve snímcích to
+není celé číslo, půlperiody se proto střídají:
 
-Oscilátor 556 je na všech strojích stejný; na šesti MZ-800 změřeno 330 až
-368 ms (mz800-knowledge hw/00-clock-domain.md).
+  PAL  (mz800emu, mz700emu-pal)     průměr 17,9 snímku
+  NTSC (mz700emu-ntsc, mz1500emu)   průměr 21,5 snímku
+
+Na šesti MZ-800 změřeno 330 až 368 ms (mz800-knowledge hw/00-clock-domain.md).
 
 Proces izolovaný (dočasný --cfg-dir a --work-dir); zabíjí se jen vlastní PID.
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (chybí binárky).
@@ -24,8 +27,10 @@ import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
 from test_gdg_cksw import TestFailure, check, _find_exe  # noqa: E402
 from test_qd_virtual_rom import Pipe  # noqa: E402
 
-#: Binárka a očekávaná půlperioda ve snímcích.
-_CASES = (("mz800emu", 18), ("mz700emu-pal", 18), ("mz700emu-ntsc", 21), ("mz1500emu", 21))
+#: Binárka a nominální počet snímků za sekundu.
+_CASES = (("mz800emu", 50), ("mz700emu-pal", 50), ("mz700emu-ntsc", 60), ("mz1500emu", 60))
+#: Průměrná půlperioda modelu v sekundách.
+_HALF_S = 0.358
 _CODE, _OUT = 0x3000, 0x3100
 #: DI; LD A,8Fh; LD (0E000h),A (PA7 = 1, časovač běží); smyčka: LD A,(0E002h); LD (3100h),A; JR smyčka
 _PROG = bytes.fromhex("F3" "3E8F" "3200E0" "3A02E0" "320031" "18F8")
@@ -48,12 +53,12 @@ def half_periods(emu, frames):
 def main():
     """Změří půlperiodu na všech strojích. Vrací exit code."""
     emu_test_proc.install(deadline_s=100)
-    found = [(name, _find_exe(name), want) for name, want in _CASES]
+    found = [(name, _find_exe(name), fps) for name, fps in _CASES]
     if not any(exe for _, exe, _ in found):
         print("SKIP: no emulator found")
         return 77
     ok = True
-    for name, exe, want in found:
+    for name, exe, fps in found:
         if exe is None:
             print(f"  SKIP: {name} not found")
             continue
@@ -65,8 +70,11 @@ def main():
                 emu.call("set_speed", {"mode": "max"})
                 emu.call("reset")
                 emu.run(200)
-                got = half_periods(emu, 5 * want + 5)
-                check(len(got) >= 3 and set(got) == {want}, f"{name}: PC6 toggles every {want} frames {got}")
+                want = _HALF_S * fps
+                got = half_periods(emu, int(12 * want) + 5)
+                mean = sum(got) / len(got) if got else 0.0
+                check(len(got) >= 10 and all(abs(g - want) <= 1.5 for g in got) and abs(mean - want) <= 0.6,
+                      f"{name}: PC6 half-period is about {want:.1f} frames {got}")
             finally:
                 emu.close()
         except TestFailure as e:

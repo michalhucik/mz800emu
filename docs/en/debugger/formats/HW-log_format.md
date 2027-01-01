@@ -212,10 +212,13 @@ Payload:
 [2..5] reserved
 ```
 
-The header contains the **CURSOR divider** in
-`subsys_header.chip_dividers.pio8255_cursor_divider_screens` (= 25,
-i.e. CURSOR signal toggles 1x per 25 screens; PA bit 7 = 0 resets
-cursor_timer = blink synchronization).
+The CURSOR signal (PC6) comes from a model of the 556 oscillator, which is
+independent of the picture. In `subsys_header.chip_dividers` the header has
+`pio8255_cursor_low_us` (352377) and `pio8255_cursor_high_us` (363623): how
+long the signal stays low and high. PA bit 7 = 0 resets the oscillator: the
+signal drops low and rises once the timing capacitor has discharged. The key
+`pio8255_cursor_divider_screens` is kept for older readers and has the value 0
+(up to version 2.0.9 the signal toggled after whole screens and the key said 25).
 
 ### CTC8253 (0x11)
 

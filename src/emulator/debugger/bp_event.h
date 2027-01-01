@@ -95,7 +95,7 @@ typedef enum en_BP_EVENT {
     BP_EVENT_IRQ_PIOZ80_B,          /**< Z80 PIO port B interrupt */
     BP_EVENT_IRQ_FDC,               /**< WD279x FDC IRQ linka */
     BP_EVENT_TEMPO,                 /**< GDG TEMPO signal (~32 Hz) */
-    BP_EVENT_CURSOR,                /**< NE556 cursor timer (~2 Hz) */
+    BP_EVENT_CURSOR,                /**< oscilátor blikání kurzoru 556 (asi 1,4 Hz) */
     BP_EVENT_CMT_IN,                /**< CMT vstupni signal (cteni z pasky) */
     BP_EVENT_CMT_OUT,               /**< CMT vystupni signal (zapis na pasku) */
     BP_EVENT_CMT_MSTATE,            /**< CMT motor sense (= simulovany) */

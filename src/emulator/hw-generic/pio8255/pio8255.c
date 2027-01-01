@@ -274,11 +274,10 @@ void pio8255_write(int addr, uint8_t value)
         g_pio8255.signal_PA_joy1_enabled = (!(value & 0x10)) ? 1 : 0;
         g_pio8255.signal_PA_joy2_enabled = (!(value & 0x20)) ? 1 : 0;
 
-        // 7. bit cursor timer reset - aktivni pri L
-        if (!(value & 0x80))
-        {
-            mz800_main_cursor_timer_reset();
-        };
+        // 7. bit: nulování oscilátoru blikání kurzoru (556), aktivní v L.
+        // Předává se úroveň, ne jen sestupná hrana: model rozlišuje krátký
+        // pulz a držení (cursor556.h).
+        mz800_main_cursor_timer_set_reset(!(value & 0x80));
 
         break;
 
