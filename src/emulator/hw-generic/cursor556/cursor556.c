@@ -111,28 +111,59 @@ static uint64_t cursor556_g_inverse(uint32_t value_q16)
 }
 
 /**
+ * @brief Prodloužení první doby v jedničce po podbití 1/3 Vcc.
+ *
+ * @param under Doba, po kterou se kondenzátor vybíjel pod 1/3 Vcc, v taktech.
+ * @param low Doba v nule v taktech.
+ * @param high Doba v jedničce v taktech.
+ * @return (g(under / low) - 1) * high; pro dlouhé podbití hodnota z konce tabulky.
+ */
+static uint64_t cursor556_recharge_extra(uint64_t under, uint64_t low, uint64_t high)
+{
+    const uint64_t max_under = low * (uint64_t)(CURSOR556_G_COUNT / CURSOR556_G_STEPS);
+    if (under > max_under) under = max_under; /* dál už tabulka neroste, a součin nepřeteče */
+    uint64_t y_q16 = (under * CURSOR556_ONE) / low;
+    uint32_t g = cursor556_g(y_q16 + CURSOR556_ONE); /* u = y, tabulka začíná v u = -1 */
+    return ((uint64_t)(g - CURSOR556_ONE) * high) / CURSOR556_ONE;
+}
+
+/**
  * @brief Posune stav oscilátoru v čase přes všechna samovolná překlopení.
  *
- * Při aktivním nulování se stav nemění (výstup drží nulu). Dlouhý skok
- * v čase se zkrátí o celé periody, počet průchodů smyčkou je nejvýš tři.
+ * Při aktivním nulování se stav nemění (výstup drží nulu). Výstup naběhne,
+ * až napětí klesne pod 1/3 Vcc, nejdřív ale CURSOR556_RISE_DELAY_US po
+ * uvolnění nulování; doba v jedničce se prodlouží o dobíjení z podbití.
+ * Dlouhý skok v čase se zkrátí o celé periody.
  *
  * @param s Stav oscilátoru (mění se).
  * @param now_ticks Cílový čas.
  * @param low Doba v nule v taktech.
  * @param high Doba v jedničce v taktech.
- * @post Není-li nulování aktivní, platí s->flip_ticks > now_ticks.
+ * @param delay Zpoždění náběhu po uvolnění nulování v taktech.
+ * @post Není-li nulování aktivní, leží příští překlopení za now_ticks.
  */
-static void cursor556_advance(st_CURSOR556 *s, uint64_t now_ticks, uint64_t low, uint64_t high)
+static void cursor556_advance(st_CURSOR556 *s, uint64_t now_ticks, uint64_t low, uint64_t high, uint64_t delay)
 {
     if (s->reset) return;
-    if (now_ticks < s->flip_ticks) return;
-    uint64_t period = low + high;
-    uint64_t behind = now_ticks - s->flip_ticks;
-    s->flip_ticks += (behind / period) * period;
-    while (now_ticks >= s->flip_ticks)
+    const uint64_t period = low + high;
+    for (;;)
     {
-        s->out = s->out ? 0 : 1;
-        s->flip_ticks += s->out ? high : low;
+        if (s->out)
+        {
+            if (now_ticks < s->flip_ticks) return;
+            s->out = 0;
+            s->flip_ticks += low;
+        }
+        else
+        {
+            uint64_t rise = s->release_ticks ? s->release_ticks + delay : 0;
+            if (rise < s->flip_ticks) rise = s->flip_ticks;
+            if (now_ticks < rise) return;
+            s->out = 1;
+            s->flip_ticks = rise + high + cursor556_recharge_extra(rise - s->flip_ticks, low, high);
+        }
+        /* Za prvním překlopením je běh pravidelný: celé periody lze přeskočit. */
+        if (now_ticks >= s->flip_ticks) s->flip_ticks += ((now_ticks - s->flip_ticks) / period) * period;
     }
 }
 
@@ -140,6 +171,7 @@ void cursor556_init(st_CURSOR556 *s, uint64_t now_ticks, uint32_t ticks_per_sec)
 {
     s->out = 0;
     s->reset = 0;
+    s->release_ticks = 0;
     s->flip_ticks = now_ticks + cursor556_us_to_ticks(CURSOR556_LOW_US, ticks_per_sec);
 }
 
@@ -147,6 +179,7 @@ void cursor556_set_legacy(st_CURSOR556 *s, unsigned out)
 {
     s->out = out ? 1 : 0;
     s->reset = 0;
+    s->release_ticks = 0;
     s->flip_ticks = 0;
 }
 
@@ -155,7 +188,8 @@ unsigned cursor556_peek(const st_CURSOR556 *s, uint64_t now_ticks, uint32_t tick
     st_CURSOR556 copy = *s;
     cursor556_advance(&copy, now_ticks,
                       cursor556_us_to_ticks(CURSOR556_LOW_US, ticks_per_sec),
-                      cursor556_us_to_ticks(CURSOR556_HIGH_US, ticks_per_sec));
+                      cursor556_us_to_ticks(CURSOR556_HIGH_US, ticks_per_sec),
+                      cursor556_us_to_ticks(CURSOR556_RISE_DELAY_US, ticks_per_sec));
     return copy.out;
 }
 
@@ -164,7 +198,9 @@ void cursor556_set_reset(st_CURSOR556 *s, uint64_t now_ticks, uint32_t ticks_per
     const uint64_t low = cursor556_us_to_ticks(CURSOR556_LOW_US, ticks_per_sec);
     const uint64_t high = cursor556_us_to_ticks(CURSOR556_HIGH_US, ticks_per_sec);
 
-    cursor556_advance(s, now_ticks, low, high);
+    const uint64_t delay = cursor556_us_to_ticks(CURSOR556_RISE_DELAY_US, ticks_per_sec);
+
+    cursor556_advance(s, now_ticks, low, high, delay);
 
     if (active && !s->reset)
     {
@@ -193,15 +229,9 @@ void cursor556_set_reset(st_CURSOR556 *s, uint64_t now_ticks, uint32_t ticks_per
     }
     else if (!active && s->reset)
     {
+        /* Výstup nenaběhne hned: o náběhu rozhodne cursor556_advance() podle
+         * času uvolnění a času dosažení 1/3 Vcc. */
         s->reset = 0;
-        if (now_ticks >= s->flip_ticks)
-        {
-            /* Napětí je pod 1/3 Vcc: výstup naběhne hned a nabíjí se déle. */
-            uint64_t y_q16 = ((now_ticks - s->flip_ticks) * CURSOR556_ONE) / low;
-            uint64_t pos_q16 = y_q16 + CURSOR556_ONE; /* u = y, tabulka začíná v u = -1 */
-            uint32_t g = cursor556_g(pos_q16);
-            s->out = 1;
-            s->flip_ticks = now_ticks + high + ((uint64_t)(g - CURSOR556_ONE) * high) / CURSOR556_ONE;
-        }
+        s->release_ticks = now_ticks ? now_ticks : 1; /* 0 znamená "žádné uvolnění" */
     }
 }

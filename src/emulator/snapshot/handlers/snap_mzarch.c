@@ -38,6 +38,7 @@ static en_SNAPSHOT_RESULT snap_mzarch_save(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_write_uint(w, "cursor556_out", g_mzarch_main.cursor556.out);
         snapshot_xml_write_uint(w, "cursor556_reset", g_mzarch_main.cursor556.reset);
         snapshot_xml_write_uint64(w, "cursor556_flip_total_ticks", g_mzarch_main.cursor556.flip_ticks);
+        snapshot_xml_write_uint64(w, "cursor556_release_total_ticks", g_mzarch_main.cursor556.release_ticks);
     }
     snapshot_xml_write_hex16(w, "instruction_addr", g_mzarch_main.instruction_addr);
     snapshot_xml_write_int(w, "instruction_tstates", g_mzarch_main.instruction_tstates);
@@ -132,6 +133,10 @@ static en_SNAPSHOT_RESULT snap_mzarch_load(st_SNAPSHOT_CONTEXT *ctx)
             g_mzarch_main.cursor556.reset = reset ? 1 : 0;
             g_mzarch_main.cursor556.out = (out && !reset) ? 1 : 0;
             g_mzarch_main.cursor556.flip_ticks = flip;
+            /* Čas uvolnění nulování přibyl později; bez něj 0 (náběh bez zpoždění). */
+            uint64_t release = 0;
+            snapshot_xml_read_uint64(r, "cursor556_release_total_ticks", &release);
+            g_mzarch_main.cursor556.release_ticks = release;
         } else if (have_legacy) {
             const unsigned half_frames = (CURSOR556_HALF_PERIOD_US / 1000 * VIDEO_SCREENS_PER_SEC + 500) / 1000;
             cursor556_set_legacy(&g_mzarch_main.cursor556, (legacy / half_frames) & 1);

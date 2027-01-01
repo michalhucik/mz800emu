@@ -13,10 +13,14 @@
  * nuly a kondenzátor se vybíjí, dokud nulování trvá, i pod 1/3 Vcc. Po
  * uvolnění výstup naběhne, jakmile je napětí pod 1/3 Vcc.
  *
- * Doloženo na stroji: nulování při výstupu v nule dobu do náběhu
- * neprodlužuje (BASIC 1Z-016 nuluje při PC6 = 0 každých 0,84 ms a kurzor
- * bliká normálně, 2027-01-01). Chování při nulování s výstupem v jedničce
- * a po dlouhém držení nulování plyne jen z modelu (hypotéza), měřené není.
+ * Změřeno na jednom MZ-800 programem cur556.mzf (2027-01-01): nulování
+ * v osmině až sedmi osminách doby v jedničce dává dobu v nule, která se
+ * od modelu liší nejvýš o 0,4 % běžné doby v nule; první jednička po držení
+ * nulování 100 ms až 1 s je do 0,6 % od modelu, po 3 s je o 1,2 % delší
+ * (1,60 místo nejvýš 1,585 běžné doby).
+ * Nulování opakované každých 92 T (26 us) drží výstup v nule trvale; to
+ * model dává díky zpoždění náběhu CURSOR556_RISE_DELAY_US. BASIC 1Z-016
+ * nuluje při PC6 = 0 každých 0,84 ms a kurzor bliká normálně.
  *
  * Čas je v taktech GDG od startu emulace (gdg_get_total_ticks()). Model se
  * nevyhodnocuje po instrukcích: stav se mění jen při změně PA7, výstup se
@@ -53,11 +57,23 @@ extern "C"
 #define CURSOR556_HIGH_US 363623
 
     /**
+     * @brief Zpoždění náběhu výstupu po uvolnění nulování v mikrosekundách.
+     *
+     * Měření na MZ-800 (program cur556.mzf, 2027-01-01): čtení PC6 10 T
+     * (2,8 us) po uvolnění PA7 vrací nulu i tehdy, když je napětí pod
+     * 1/3 Vcc, čtení asi 84 T (24 us) po uvolnění už jedničku. Zpoždění tedy
+     * leží mezi 2,8 a 24 us; hodnota uvnitř toho rozmezí je zvolená
+     * (hypotéza). Kde zpoždění vzniká (556, 8255, vedení), nevíme.
+     */
+#define CURSOR556_RISE_DELAY_US 10
+
+    /**
      * @brief Stav oscilátoru.
      *
      * Invarianty:
      *  - out je 0 nebo 1, reset je 0 nebo 1,
      *  - při reset = 1 je out = 0,
+     *  - release_ticks je čas posledního uvolnění nulování (0 = žádné nebylo),
      *  - flip_ticks je při out = 1 čas, kdy napětí dosáhne 2/3 Vcc (výstup
      *    spadne), při out = 0 čas, kdy napětí dosáhne 1/3 Vcc (výstup naběhne,
      *    pokud netrvá nulování). Při drženém nulování může ležet v minulosti.
@@ -70,6 +86,7 @@ extern "C"
         uint8_t out;         /**< Výstup (PC6) k času poslední změny stavu. */
         uint8_t reset;       /**< 1 = nulování je aktivní (PA7 = 0). */
         uint64_t flip_ticks; /**< Čas příštího překlopení, viz invarianty. */
+        uint64_t release_ticks; /**< Čas posledního uvolnění nulování (0 = žádné); náběh nenastane dřív než CURSOR556_RISE_DELAY_US po něm. */
     } st_CURSOR556;
 
     /**
@@ -119,8 +136,9 @@ extern "C"
      * Sestupná hrana (active z 0 na 1) při výstupu v jedničce shodí výstup
      * a čas do náběhu určí podle toho, jak dlouho se kondenzátor nabíjel.
      * Při výstupu v nule jen zablokuje náběh po dobu nulování, čas dosažení
-     * 1/3 Vcc nemění. Vzestupná hrana výstup nahodí, pokud je napětí už pod
-     * 1/3 Vcc; první doba v jedničce je pak delší o dobíjení z nižšího napětí.
+     * 1/3 Vcc nemění. Vzestupná hrana jen zapíše čas uvolnění: výstup naběhne
+     * CURSOR556_RISE_DELAY_US po ní, pokud je napětí už pod 1/3 Vcc, jinak až
+     * ho dosáhne; první doba v jedničce je pak delší o dobíjení z nižšího napětí.
      * Volání se stejnou úrovní stav nemění.
      *
      * @param s Stav oscilátoru, nesmí být NULL.
