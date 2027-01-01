@@ -281,6 +281,8 @@ typedef struct st_OVERLAY_VIEW_DISPLAY {
     int color_schema;        /**< barevné schéma */
     bool scanlines;          /**< scanlines CRT zapnuté */
     int scanlines_intensity; /**< intenzita scanlines v procentech */
+    bool partial_border_rows; /**< hlavní okno ukazuje neúplný první a poslední řádek obrazu */
+    bool partial_border_rows_available; /**< obraz stroje neúplné řádky má (VIDEO_DISPLAY_PARTIAL_EDGE_ROWS); false = tab Display přepínač nekreslí */
     int framerate_mode;      /**< řízení snímkové frekvence */
     int custom_fps;          /**< vlastní snímková frekvence v Hz (platí v režimu Custom FPS) */
     int slave_hz;            /**< snímková frekvence emulovaného stroje v Hz (text volby "Slave") */

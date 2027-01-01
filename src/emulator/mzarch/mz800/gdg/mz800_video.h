@@ -157,6 +157,17 @@ extern "C" {
 #define VIDEO_DISPLAY_WIDTH         ( VIDEO_BORDER_LEFT_WIDTH + VIDEO_CANVAS_WIDTH + VIDEO_BORDER_RIGHT_WIDTH )
 #define VIDEO_DISPLAY_HEIGHT        ( VIDEO_BORDER_TOP_HEIGHT + VIDEO_CANVAS_HEIGHT + VIDEO_BORDER_BOTOM_HEIGHT )
 
+/**
+ * @brief Nenulové, pokud má obraz stroje neúplný první a poslední řádek.
+ *
+ * GDG MZ-800 otevírá a zavírá svislé okno borderu uprostřed řádku, ve
+ * sloupci konce canvasu (framebuffer_border_vblank_mask() v
+ * mz800_framebuffer.c): řádek 0 framebufferu má border až od tohoto
+ * sloupce, řádek VIDEO_DISPLAY_HEIGHT - 1 jen do něj. Hlavní okno oba
+ * řádky ve výchozím stavu zakrývá (volba partial_border_rows, display.h).
+ */
+#define VIDEO_DISPLAY_PARTIAL_EDGE_ROWS 1
+
 
 #define VIDEO_BORDER_TOP_WIDTH      VIDEO_DISPLAY_WIDTH
 #define VIDEO_BORDER_LEFT_HEIGHT    VIDEO_CANVAS_HEIGHT

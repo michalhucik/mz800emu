@@ -12,9 +12,11 @@ and NTSC, MZ-1500). Menu **Tools -> Screenshot**:
 | Settings... | | Area, scale and output folder (see below). |
 | Open Output Folder | | Opens the output folder in the file manager. |
 
-The screenshot is exactly the picture the window shows at that moment, without
+The screenshot is the picture the window shows at that moment, without
 the CRT scanlines (menu **Display -> CRT Scanlines**), which only darken the
-picture in the window.
+picture in the window. On the MZ-800 it also contains the partial first and
+last border lines, which the window hides by default (menu **Display -> Show
+Partial Border Lines**).
 
 **Screenshot Control** is a floating window that can stay open while you
 play: it shows the area, the scale, the output folder, the last

@@ -78,7 +78,8 @@ void overlay_tab_machine_draw(const st_OVERLAY_VIEW *v, float u);
  * @brief Vykreslí obsah tabu Display: karty Colors, CRT scanlines, Window a Frame rate.
  *
  * Karty jsou pod sebou v tomto pořadí (nahoře ty, jejichž účinek je vidět
- * na obraze). Colors: barevné schéma. CRT scanlines: zapnutí a intenzita.
+ * na obraze). Colors: barevné schéma. CRT scanlines: zapnutí a intenzita,
+ * u MZ-800 navíc zobrazení neúplného prvního a posledního řádku obrazu.
  * Window: Fullscreen (přepínač se skutečným stavem okna), velikost okna při
  * startu, uzamčení poměru stran, srovnání poměru stran podle šířky a
  * výšky. Frame rate: řízení snímkové frekvence (v režimu Custom FPS navíc

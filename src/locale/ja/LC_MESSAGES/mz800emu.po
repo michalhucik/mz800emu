@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 12:59+0100\n"
+"POT-Creation-Date: 2027-01-01 16:20+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -74,7 +74,7 @@ msgstr "一時停止"
 msgid "Max speed"
 msgstr "最高速度"
 
-#: src/emulator/emulator.c:597 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:597 src/ui-imgui/overlay/overlay_actions.cpp:1279
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "カスタム速度"
@@ -350,13 +350,13 @@ msgid "Select SD root directory for Unicard"
 msgstr "UnicardのSDルートディレクトリを選択"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:42
-#: src/ui-imgui/overlay/overlay_view.cpp:829
-#: src/ui-imgui/overlay/overlay_view.cpp:930
+#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:933
 msgid "Standard Sharp MZ-800 ROM"
 msgstr "標準 Sharp MZ-800 ROM"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:43
-#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:832
 msgid "JSS ROMs"
 msgstr "JSS ROM"
 
@@ -369,42 +369,42 @@ msgid "JSS v1.03 - for Pezik (devel)"
 msgstr "JSS v1.03 - for Pezik (devel)"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:47
-#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:833
 msgid "JSS v1.08C - for MZ-1R18"
 msgstr "JSS v1.08C - for MZ-1R18"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:48
-#: src/ui-imgui/overlay/overlay_view.cpp:832
+#: src/ui-imgui/overlay/overlay_view.cpp:834
 msgid "JSS v1.06A - for Pezik"
 msgstr "JSS v1.06A - for Pezik"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:49
-#: src/ui-imgui/overlay/overlay_view.cpp:833
+#: src/ui-imgui/overlay/overlay_view.cpp:835
 msgid "Willy ROMs"
 msgstr "Willy ROM"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:50
-#: src/ui-imgui/overlay/overlay_view.cpp:834
+#: src/ui-imgui/overlay/overlay_view.cpp:836
 msgid "Willy - English"
 msgstr "Willy - 英語"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:51
-#: src/ui-imgui/overlay/overlay_view.cpp:835
+#: src/ui-imgui/overlay/overlay_view.cpp:837
 msgid "Willy - German"
 msgstr "Willy - ドイツ語"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:52
-#: src/ui-imgui/overlay/overlay_view.cpp:836
+#: src/ui-imgui/overlay/overlay_view.cpp:838
 msgid "Willy - Japanese"
 msgstr "Willy - 日本語"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:53
-#: src/ui-imgui/overlay/overlay_view.cpp:837
+#: src/ui-imgui/overlay/overlay_view.cpp:839
 msgid "User"
 msgstr "ユーザー"
 
 #: src/emulator/mzarch/mz800/memory/mz800_rom.c:54
-#: src/ui-imgui/overlay/overlay_view.cpp:838
+#: src/ui-imgui/overlay/overlay_view.cpp:840
 msgid "User Defined ROM"
 msgstr "ユーザー定義ROM"
 
@@ -715,7 +715,7 @@ msgid "PSG1 noise"
 msgstr "PSG1 noise"
 
 #: src/ui-imgui/audio_window.cpp:185
-#: src/ui-imgui/overlay/overlay_actions.cpp:1292
+#: src/ui-imgui/overlay/overlay_actions.cpp:1300
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:199
 msgid "Master volume"
 msgstr "マスター音量"
@@ -776,7 +776,7 @@ msgid "Level of the mix before the master volume and mute."
 msgstr "マスター音量とミュートの前のミックスのレベル。"
 
 #: src/ui-imgui/audio_window.cpp:276
-#: src/ui-imgui/overlay/overlay_actions.cpp:1294
+#: src/ui-imgui/overlay/overlay_actions.cpp:1302
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:216
 msgid "Hardware output filter"
 msgstr "実機の出力フィルター"
@@ -832,8 +832,8 @@ msgstr "音声キャプチャ操作..."
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:126
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:342
-#: src/ui-imgui/overlay/overlay_actions.cpp:1306
-#: src/ui-imgui/overlay/overlay_actions.cpp:1311
+#: src/ui-imgui/overlay/overlay_actions.cpp:1314
+#: src/ui-imgui/overlay/overlay_actions.cpp:1319
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:126
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:132
@@ -846,8 +846,8 @@ msgstr "設定..."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:129
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
-#: src/ui-imgui/overlay/overlay_actions.cpp:1305
-#: src/ui-imgui/overlay/overlay_actions.cpp:1310
+#: src/ui-imgui/overlay/overlay_actions.cpp:1313
+#: src/ui-imgui/overlay/overlay_actions.cpp:1318
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:124
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:130
@@ -1384,7 +1384,7 @@ msgstr ""
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2348
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:154
 #: src/ui-imgui/maxspeed_bench_window.cpp:158
-#: src/ui-imgui/overlay/overlay_actions.cpp:1229
+#: src/ui-imgui/overlay/overlay_actions.cpp:1236
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:194
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:199
 #: src/ui-imgui/plotter/plotter_window.cpp:614
@@ -1551,7 +1551,7 @@ msgstr "(現在)"
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_window.cpp:2982 src/ui-imgui/cmt/cmt_window.cpp:4591
 #: src/ui-imgui/cmt/cmt_window.cpp:4619
-#: src/ui-imgui/overlay/overlay_actions.cpp:1223
+#: src/ui-imgui/overlay/overlay_actions.cpp:1230
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:269
 #: src/ui-imgui/topmenu/menu_speed.cpp:27
 msgid "Speed"
@@ -1667,7 +1667,7 @@ msgid "Fix automatically next time"
 msgstr "次回から自動修正する"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:592
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:615
 msgid ""
 "An MZF file longer than its header says is truncated\n"
 "to the right size without asking."
@@ -1807,7 +1807,7 @@ msgstr "開くCMTファイルを選択"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1162
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
-#: src/ui-imgui/cmt/cmt_view.cpp:393 src/ui-imgui/cmt/cmt_view.cpp:402
+#: src/ui-imgui/cmt/cmt_view.cpp:394 src/ui-imgui/cmt/cmt_view.cpp:403
 #: src/ui-imgui/cmt/cmt_window.cpp:2146 src/ui-imgui/cmt/cmt_window.cpp:4556
 #: src/ui-imgui/cmt/cmt_window.cpp:4960
 msgid "(new tape)"
@@ -1892,7 +1892,7 @@ msgid "Direct Save: off (a ROM SAVE needs Record)"
 msgstr "ダイレクト保存: オフ (ROMのSAVEには録音が必要)"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1547
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:682
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:683
 #: src/ui-imgui/cmt/cmt_window.cpp:4059
 msgid "The tape state changed; the action was cancelled."
 msgstr "テープの状態が変更されたため、操作をキャンセルしました。"
@@ -2157,98 +2157,98 @@ msgstr "制御ブロック"
 msgid "Checksum error"
 msgstr "チェックサムエラー"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:393
+#: src/ui-imgui/cmt/cmt_view.cpp:394
 #, c-format
 msgid "Opened %s, blocks: %d"
 msgstr "%s を開きました、ブロック数: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:402
+#: src/ui-imgui/cmt/cmt_view.cpp:403
 #, c-format
 msgid "Opened %s, blocks: %d. Use Analyze to find files."
 msgstr ""
 "%s を開きました、ブロック数: %d。ファイルを探すには「解析」を使ってください。"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:556
+#: src/ui-imgui/cmt/cmt_view.cpp:557
 #, c-format
 msgid "Imported %s, blocks: %d"
 msgstr "%s をインポートしました、ブロック数: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:565
+#: src/ui-imgui/cmt/cmt_view.cpp:566
 #, c-format
 msgid "Imported %d file, blocks: %d"
 msgid_plural "Imported %d files, blocks: %d"
 msgstr[0] "%d 個のファイルをインポートしました、ブロック数: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:603
+#: src/ui-imgui/cmt/cmt_view.cpp:604
 msgid "Loading mode: Tape"
 msgstr "読み込みモード: テープ"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:604
+#: src/ui-imgui/cmt/cmt_view.cpp:605
 msgid "Loading mode: Boost"
 msgstr "読み込みモード: Boost"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:605
+#: src/ui-imgui/cmt/cmt_view.cpp:606
 msgid "Loading mode: Direct"
 msgstr "読み込みモード: ダイレクト"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:613
+#: src/ui-imgui/cmt/cmt_view.cpp:614
 msgid "The selected ROM does not support direct loading."
 msgstr "選択したROMはダイレクト読み込みに対応していません。"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:652
+#: src/ui-imgui/cmt/cmt_view.cpp:653
 msgid "The ROM SAVE could not be stored on the tape."
 msgstr "ROMのSAVEをテープに保存できませんでした。"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:657
+#: src/ui-imgui/cmt/cmt_view.cpp:658
 #, c-format
 msgid "ROM SAVE stored \"%s\" (%u bytes) as tape block %d."
 msgstr "ROMのSAVEで \"%s\" (%uバイト) をテープブロック %d として保存しました。"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:727 src/ui-imgui/cmt/cmt_view.cpp:1399
+#: src/ui-imgui/cmt/cmt_view.cpp:728 src/ui-imgui/cmt/cmt_view.cpp:1401
 #: src/ui-imgui/cmt/cmt_window.cpp:3037
 #, c-format
 msgid "Loop start x%u"
 msgstr "ループ開始 x%u"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:730
+#: src/ui-imgui/cmt/cmt_view.cpp:731
 msgid "Loop start"
 msgstr "ループ開始"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:731 src/ui-imgui/cmt/cmt_view.cpp:1405
+#: src/ui-imgui/cmt/cmt_view.cpp:732 src/ui-imgui/cmt/cmt_view.cpp:1407
 msgid "Loop end"
 msgstr "ループ終了"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:734 src/ui-imgui/cmt/cmt_view.cpp:1400
+#: src/ui-imgui/cmt/cmt_view.cpp:735 src/ui-imgui/cmt/cmt_view.cpp:1402
 #, c-format
 msgid "Jump %+d"
 msgstr "ジャンプ %+d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:737
+#: src/ui-imgui/cmt/cmt_view.cpp:738
 msgid "Jump"
 msgstr "ジャンプ"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:738 src/ui-imgui/cmt/cmt_view.cpp:739
-#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:3038
+#: src/ui-imgui/cmt/cmt_view.cpp:739 src/ui-imgui/cmt/cmt_view.cpp:740
+#: src/ui-imgui/cmt/cmt_view.cpp:1439 src/ui-imgui/cmt/cmt_window.cpp:3038
 msgid "Stop the tape"
 msgstr "テープ停止"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:740
+#: src/ui-imgui/cmt/cmt_view.cpp:741
 msgid "Group start"
 msgstr "グループ開始"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:741
+#: src/ui-imgui/cmt/cmt_view.cpp:742
 msgid "Group end"
 msgstr "グループ終了"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:833
+#: src/ui-imgui/cmt/cmt_view.cpp:834
 msgid "ZX data"
 msgstr "ZXデータ"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:838
+#: src/ui-imgui/cmt/cmt_view.cpp:839
 msgid "WAV recording"
 msgstr "WAV録音"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:843 src/ui-imgui/cmt/cmt_view.cpp:1194
+#: src/ui-imgui/cmt/cmt_view.cpp:844 src/ui-imgui/cmt/cmt_view.cpp:1196
 msgid "Raw recording"
 msgstr "生の録音"
 
@@ -2390,13 +2390,13 @@ msgid "Open..."
 msgstr "開く..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1279 src/ui-imgui/cmt/cmt_window.cpp:2130
-#: src/ui-imgui/cmt/cmt_window.cpp:5096
-#: src/ui-imgui/overlay/overlay_actions.cpp:1235
-#: src/ui-imgui/overlay/overlay_actions.cpp:1236
-#: src/ui-imgui/overlay/overlay_actions.cpp:1237
-#: src/ui-imgui/overlay/overlay_actions.cpp:1238
-#: src/ui-imgui/overlay/overlay_actions.cpp:1257
-#: src/ui-imgui/overlay/overlay_actions.cpp:1261
+#: src/ui-imgui/cmt/cmt_window.cpp:5114
+#: src/ui-imgui/overlay/overlay_actions.cpp:1242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1243
+#: src/ui-imgui/overlay/overlay_actions.cpp:1244
+#: src/ui-imgui/overlay/overlay_actions.cpp:1245
+#: src/ui-imgui/overlay/overlay_actions.cpp:1264
+#: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Eject"
 msgstr "取り出し"
 
@@ -2421,7 +2421,7 @@ msgid "Blocks"
 msgstr "ブロック"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1286 src/ui-imgui/cmt/cmt_window.cpp:2700
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:539
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:540
 msgid "Echo"
 msgstr "エコー"
 
@@ -2444,17 +2444,17 @@ msgstr "読み込み"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2900
 #: src/ui-imgui/cmt/cmt_window.cpp:5041
-#: src/ui-imgui/overlay/overlay_actions.cpp:1253
+#: src/ui-imgui/overlay/overlay_actions.cpp:1260
 msgid "Tape"
 msgstr "テープ"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2901
-#: src/ui-imgui/overlay/overlay_actions.cpp:1254
+#: src/ui-imgui/overlay/overlay_actions.cpp:1261
 msgid "Boost"
 msgstr "Boost"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2902
-#: src/ui-imgui/overlay/overlay_actions.cpp:1255
+#: src/ui-imgui/overlay/overlay_actions.cpp:1262
 msgid "Direct"
 msgstr "ダイレクト"
 
@@ -2462,7 +2462,7 @@ msgstr "ダイレクト"
 #: src/ui-imgui/cmt/cmt_window.cpp:1892 src/ui-imgui/cmt/cmt_window.cpp:2492
 #: src/ui-imgui/cmt/cmt_window.cpp:2837 src/ui-imgui/cmt/cmt_window.cpp:2881
 #: src/ui-imgui/cmt/cmt_window.cpp:3295 src/ui-imgui/cmt/cmt_window.cpp:5071
-#: src/ui-imgui/cmt/cmt_window.cpp:5083
+#: src/ui-imgui/cmt/cmt_window.cpp:5085 src/ui-imgui/cmt/cmt_window.cpp:5101
 msgid "Not available while an input replay is recorded."
 msgstr "リプレイの記録中は使用できません。"
 
@@ -2476,7 +2476,7 @@ msgstr "先に録音を停止してください。"
 #: src/ui-imgui/cmt/cmt_window.cpp:1877 src/ui-imgui/cmt/cmt_window.cpp:1893
 #: src/ui-imgui/cmt/cmt_window.cpp:2517 src/ui-imgui/cmt/cmt_window.cpp:2523
 #: src/ui-imgui/cmt/cmt_window.cpp:2534 src/ui-imgui/cmt/cmt_window.cpp:2884
-#: src/ui-imgui/cmt/cmt_window.cpp:3296 src/ui-imgui/cmt/cmt_window.cpp:5084
+#: src/ui-imgui/cmt/cmt_window.cpp:3296 src/ui-imgui/cmt/cmt_window.cpp:5102
 #: src/ui-imgui/overlay/overlay_actions.cpp:335
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 msgid "Stop the tape first."
@@ -2600,7 +2600,7 @@ msgid "Play: start the motor"
 msgstr "再生: モーターを回す"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2607
-#: src/ui-imgui/overlay/overlay_actions.cpp:1249
+#: src/ui-imgui/overlay/overlay_actions.cpp:1256
 msgid "Play"
 msgstr "再生"
 
@@ -2617,7 +2617,7 @@ msgstr "前のブロック"
 #: src/ui-imgui/cmt/cmt_window.cpp:2668
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/overlay/overlay_actions.cpp:1251
+#: src/ui-imgui/overlay/overlay_actions.cpp:1258
 msgid "Stop"
 msgstr "停止"
 
@@ -2626,7 +2626,7 @@ msgid "Next block"
 msgstr "次のブロック"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2680
-#: src/ui-imgui/overlay/overlay_actions.cpp:1252
+#: src/ui-imgui/overlay/overlay_actions.cpp:1259
 msgid "Record"
 msgstr "録音"
 
@@ -2929,7 +2929,7 @@ msgstr "プロパティを表示"
 msgid "Columns"
 msgstr "列"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4834 src/ui-imgui/cmt/cmt_window.cpp:5121
+#: src/ui-imgui/cmt/cmt_window.cpp:4834 src/ui-imgui/cmt/cmt_window.cpp:5139
 msgid "The list of blocks is shown in the Full layout."
 msgstr "ブロック一覧は「フル」レイアウトで表示されます。"
 
@@ -2982,12 +2982,12 @@ msgstr ""
 "知らせます。"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:5072
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:551
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:552
 msgid "External recorder"
 msgstr "外部レコーダー"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:5073
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:558
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:559
 msgid ""
 "A recorder connected to the READ / WRITE jacks: the computer does not "
 "control its motor. The tape moves only by the buttons of the Virtual CMT "
@@ -2998,13 +2998,45 @@ msgstr ""
 "しません。テープは Virtual CMT ウィンドウのボタンだけで動きます。コンピュー"
 "ターのモーター命令は、読み戻すモーター信号を切り替えるだけです。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5085
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:564
+#: src/ui-imgui/cmt/cmt_window.cpp:5087
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:568
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:56
+msgid "Ext. Recorder Polarity (SW4): "
+msgstr "外部レコーダー極性 (SW4): "
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5088
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:569
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:40
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
+msgid "ON (default)"
+msgstr "ON (デフォルト)"
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5088
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:569
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
+msgid "OFF (inverted)"
+msgstr "OFF (反転)"
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5090
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:578
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:65
+msgid ""
+"Rear DIP switch 4 inverts the signal read from the READ jack of an external "
+"recorder.\n"
+"It has an effect only with External recorder on (CMT > CMT Options);\n"
+"the built-in deck bypasses the switch."
+msgstr ""
+"背面DIPスイッチ4は、外部レコーダーのREAD端子から読み取る信号を反転します。\n"
+"外部レコーダーがオンのときのみ有効です (CMT > CMTオプション)。\n"
+"内蔵デッキはこのスイッチを通りません。"
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5103
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:587
 msgid "Invert WAV signal"
 msgstr "WAV信号を反転"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5086
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:571
+#: src/ui-imgui/cmt/cmt_window.cpp:5104
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:594
 msgid ""
 "Inverts the signal of an audio recording opened or imported from a WAV "
 "file,\n"
@@ -3015,32 +3047,32 @@ msgstr ""
 "極性が逆の録音用です。他のブロックには影響しません。\n"
 "テープ停止中のみ変更できます。"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5093
+#: src/ui-imgui/cmt/cmt_window.cpp:5111
 msgid "Tape information..."
 msgstr "テープ情報..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5094
+#: src/ui-imgui/cmt/cmt_window.cpp:5112
 msgid "Check tape"
 msgstr "テープをチェック"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5111
+#: src/ui-imgui/cmt/cmt_window.cpp:5129
 #: src/ui-imgui/debugger/ppi_window.cpp:353
 msgid "View"
 msgstr "表示"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5115
+#: src/ui-imgui/cmt/cmt_window.cpp:5133
 msgid "Compact"
 msgstr "コンパクト"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5116
+#: src/ui-imgui/cmt/cmt_window.cpp:5134
 msgid "Full"
 msgstr "フル"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5120
+#: src/ui-imgui/cmt/cmt_window.cpp:5138
 msgid "Reset column widths"
 msgstr "列幅をリセット"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5403
+#: src/ui-imgui/cmt/cmt_window.cpp:5421
 #, c-format
 msgid "%d blocks selected"
 msgstr "%d 個のブロックを選択中"
@@ -3725,7 +3757,7 @@ msgstr "ログのみ"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
-#: src/ui-imgui/overlay/overlay_actions.cpp:1271
+#: src/ui-imgui/overlay/overlay_actions.cpp:1278
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
 msgstr "カスタム"
@@ -3961,7 +3993,7 @@ msgstr ""
 "ウィンドウ: 許容する SP 範囲の下限。"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1108
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:215
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:216
 msgid "Window"
 msgstr "ウィンドウ"
 
@@ -5676,7 +5708,7 @@ msgstr "属性"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:199
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1207
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:263
 msgid "Colors"
 msgstr "色"
 
@@ -7057,9 +7089,9 @@ msgstr "マゼンタ"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2091
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:269
 #: src/ui-imgui/plotter/plotter_window.cpp:190
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:68
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:73
 msgid "Green"
 msgstr "グリーン"
 
@@ -10804,7 +10836,7 @@ msgstr "RAM"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:101
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:155
-#: src/ui-imgui/overlay/overlay_actions.cpp:1269
+#: src/ui-imgui/overlay/overlay_actions.cpp:1276
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:207
 #: src/ui-imgui/rom/rom_settings_window.cpp:279
 #: src/ui-imgui/topmenu/devices/menu_rom.cpp:25
@@ -10927,12 +10959,12 @@ msgid "Continue emulation"
 msgstr "エミュレーションを続行"
 
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
-#: src/ui-imgui/overlay/overlay_actions.cpp:1250
+#: src/ui-imgui/overlay/overlay_actions.cpp:1257
 msgid "Pause"
 msgstr "一時停止"
 
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:246
-#: src/ui-imgui/overlay/overlay_actions.cpp:1268
+#: src/ui-imgui/overlay/overlay_actions.cpp:1275
 msgid "Pause emulation"
 msgstr "エミュレーションを一時停止"
 
@@ -12230,7 +12262,7 @@ msgstr "すべてのポートのアクティビティカウンタをリセット
 
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1412
 #: src/ui-imgui/joy/joy_setup_window.cpp:725
-#: src/ui-imgui/overlay/overlay_actions.cpp:1300
+#: src/ui-imgui/overlay/overlay_actions.cpp:1308
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:132
 msgid "Device"
 msgstr "デバイス"
@@ -23726,7 +23758,7 @@ msgid "Media"
 msgstr "メディア"
 
 #: src/ui-imgui/overlay/overlay.cpp:121
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:46
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:51
 msgid "Display"
 msgstr "ディスプレイ"
 
@@ -23816,7 +23848,7 @@ msgid "The tape is not playing."
 msgstr "テープは再生されていません。"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:380
-#: src/ui-imgui/overlay/overlay_actions.cpp:1036
+#: src/ui-imgui/overlay/overlay_actions.cpp:1043
 #: src/ui-imgui/overlay/overlay_view.cpp:246
 msgid "Not available while a replay is active."
 msgstr "リプレイが有効な間は使用できません。"
@@ -23833,91 +23865,91 @@ msgstr "先にスキャンラインを有効にしてください。"
 msgid "Select Custom FPS first."
 msgstr "先にカスタムFPSを選択してください。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:923
+#: src/ui-imgui/overlay/overlay_actions.cpp:930
 msgid ""
 "The emulation was paused before the menu was opened. Resume it to listen."
 msgstr ""
 "エミュレーションはメニューを開く前から一時停止していました。試聴するには再開"
 "してください。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:924
+#: src/ui-imgui/overlay/overlay_actions.cpp:931
 msgid "The emulation is running."
 msgstr "エミュレーションは実行中です。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1076
+#: src/ui-imgui/overlay/overlay_actions.cpp:1083
 msgid "The joystick device could not be opened."
 msgstr "ジョイスティックデバイスを開けませんでした。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1128
+#: src/ui-imgui/overlay/overlay_actions.cpp:1135
 msgid "No video recording is running."
 msgstr "ビデオ録画は実行されていません。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1167
+#: src/ui-imgui/overlay/overlay_actions.cpp:1174
 msgid "A replay is already active."
 msgstr "リプレイはすでに有効です。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1174
+#: src/ui-imgui/overlay/overlay_actions.cpp:1181
 msgid "No replay is active."
 msgstr "有効なリプレイはありません。"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1222
+#: src/ui-imgui/overlay/overlay_actions.cpp:1229
 msgid "Resume"
 msgstr "再開"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1224
+#: src/ui-imgui/overlay/overlay_actions.cpp:1231
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:331
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:152
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:148
 msgid "Quick Save"
 msgstr "クイックセーブ"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1225
+#: src/ui-imgui/overlay/overlay_actions.cpp:1232
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:333
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:142
 msgid "Quick Load"
 msgstr "クイックロード"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1226
+#: src/ui-imgui/overlay/overlay_actions.cpp:1233
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:154
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:194
 msgid "Screenshot"
 msgstr "スクリーンショット"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1227
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:217
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:227
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:50
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:107
+#: src/ui-imgui/overlay/overlay_actions.cpp:1234
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:218
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:228
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:55
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:112
 msgid "Fullscreen"
 msgstr "フルスクリーン"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1231
-#: src/ui-imgui/overlay/overlay_actions.cpp:1232
-#: src/ui-imgui/overlay/overlay_actions.cpp:1233
-#: src/ui-imgui/overlay/overlay_actions.cpp:1234
-#: src/ui-imgui/overlay/overlay_actions.cpp:1260
+#: src/ui-imgui/overlay/overlay_actions.cpp:1238
+#: src/ui-imgui/overlay/overlay_actions.cpp:1239
+#: src/ui-imgui/overlay/overlay_actions.cpp:1240
+#: src/ui-imgui/overlay/overlay_actions.cpp:1241
+#: src/ui-imgui/overlay/overlay_actions.cpp:1267
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:568
 msgid "Insert disk"
 msgstr "ディスクを挿入"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1239
-#: src/ui-imgui/overlay/overlay_actions.cpp:1240
-#: src/ui-imgui/overlay/overlay_actions.cpp:1241
-#: src/ui-imgui/overlay/overlay_actions.cpp:1242
-#: src/ui-imgui/overlay/overlay_actions.cpp:1262
+#: src/ui-imgui/overlay/overlay_actions.cpp:1246
+#: src/ui-imgui/overlay/overlay_actions.cpp:1247
+#: src/ui-imgui/overlay/overlay_actions.cpp:1248
+#: src/ui-imgui/overlay/overlay_actions.cpp:1249
+#: src/ui-imgui/overlay/overlay_actions.cpp:1269
 msgid "Save changes"
 msgstr "変更を保存"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1243
-#: src/ui-imgui/overlay/overlay_actions.cpp:1244
-#: src/ui-imgui/overlay/overlay_actions.cpp:1245
-#: src/ui-imgui/overlay/overlay_actions.cpp:1246
-#: src/ui-imgui/overlay/overlay_actions.cpp:1263
+#: src/ui-imgui/overlay/overlay_actions.cpp:1250
+#: src/ui-imgui/overlay/overlay_actions.cpp:1251
+#: src/ui-imgui/overlay/overlay_actions.cpp:1252
+#: src/ui-imgui/overlay/overlay_actions.cpp:1253
+#: src/ui-imgui/overlay/overlay_actions.cpp:1270
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:936
 msgid "Write protect"
 msgstr "書き込み保護"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1248
+#: src/ui-imgui/overlay/overlay_actions.cpp:1255
 #: src/ui-imgui/topmenu/menu_replay.cpp:163
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:590
@@ -23925,156 +23957,161 @@ msgstr "書き込み保護"
 msgid "Rewind"
 msgstr "チェックポイントへ戻る"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1256
+#: src/ui-imgui/overlay/overlay_actions.cpp:1263
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:827
 msgid "Change tape"
 msgstr "テープを交換"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1258
+#: src/ui-imgui/overlay/overlay_actions.cpp:1265
 msgid "Open tape window"
 msgstr "テープウィンドウを開く"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1265
+#: src/ui-imgui/overlay/overlay_actions.cpp:1272
 msgid "Browse files..."
 msgstr "ファイルを参照..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1266
+#: src/ui-imgui/overlay/overlay_actions.cpp:1273
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:1041
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "最近使用したメディアを消去"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1270
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:224
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:266
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:60
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:95
+#: src/ui-imgui/overlay/overlay_actions.cpp:1277
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:225
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:267
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:65
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:100
 msgid "Normal"
 msgstr "標準"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1273
+#: src/ui-imgui/overlay/overlay_actions.cpp:1280
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:290
 msgid "Decrease by 10 %"
 msgstr "10 %下げる"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1274
+#: src/ui-imgui/overlay/overlay_actions.cpp:1281
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:298
 msgid "Increase by 10 %"
 msgstr "10 %上げる"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1275
+#: src/ui-imgui/overlay/overlay_actions.cpp:1282
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:337
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:135
 msgid "Save Snapshot..."
 msgstr "スナップショットを保存..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1276
+#: src/ui-imgui/overlay/overlay_actions.cpp:1283
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:339
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:126
 msgid "Load Snapshot..."
 msgstr "スナップショットを読み込み..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1277
+#: src/ui-imgui/overlay/overlay_actions.cpp:1284
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:343
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:155
 msgid "Snapshot Setup..."
 msgstr "スナップショット設定..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1278
+#: src/ui-imgui/overlay/overlay_actions.cpp:1285
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:375
 msgid "Open classic menu"
 msgstr "クラシックメニューを開く"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1280
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:219
+#: src/ui-imgui/overlay/overlay_actions.cpp:1287
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:220
 msgid "Window size on startup"
 msgstr "起動時のウィンドウサイズ"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1281
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:234
+#: src/ui-imgui/overlay/overlay_actions.cpp:1288
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:235
 msgid "Lock window aspect ratio"
 msgstr "ウィンドウのアスペクト比を固定"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1282
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1289
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:243
 msgid "By width"
 msgstr "幅基準"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1283
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1290
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:243
 msgid "By height"
 msgstr "高さ基準"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1284
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:263
+#: src/ui-imgui/overlay/overlay_actions.cpp:1291
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:264
 msgid "Color schema"
 msgstr "カラースキーマ"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1285
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:296
+#: src/ui-imgui/overlay/overlay_actions.cpp:1292
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:297
 msgid "Enable scanlines"
 msgstr "スキャンラインを有効にする"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1286
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:300
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:188
+#: src/ui-imgui/overlay/overlay_actions.cpp:1293
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:301
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:193
 msgid "Intensity"
 msgstr "強度"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1287
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:332
+#: src/ui-imgui/overlay/overlay_actions.cpp:1294
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:313
+msgid "Show partial border lines"
+msgstr "不完全なボーダー行を表示"
+
+#: src/ui-imgui/overlay/overlay_actions.cpp:1295
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:336
 msgid "Frame rate control"
 msgstr "フレームレート制御"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1288
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:353
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:230
+#: src/ui-imgui/overlay/overlay_actions.cpp:1296
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:357
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:244
 msgid "Custom FPS"
 msgstr "カスタムFPS"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1289
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:382
+#: src/ui-imgui/overlay/overlay_actions.cpp:1297
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:386
 msgid "Forced redraw every screen"
 msgstr "毎画面の強制再描画"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1291
+#: src/ui-imgui/overlay/overlay_actions.cpp:1299
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:153
 msgid "Listen"
 msgstr "試聴"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1293
+#: src/ui-imgui/overlay/overlay_actions.cpp:1301
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:214
 msgid "Mute"
 msgstr "ミュート"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1295
+#: src/ui-imgui/overlay/overlay_actions.cpp:1303
 msgid "Channel volume"
 msgstr "チャンネル音量"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1296
+#: src/ui-imgui/overlay/overlay_actions.cpp:1304
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:270
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:274
 msgid "Reset channels"
 msgstr "チャンネルをリセット"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1298
+#: src/ui-imgui/overlay/overlay_actions.cpp:1306
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:110
 msgid "Virtual keyboard"
 msgstr "仮想キーボード"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1299
+#: src/ui-imgui/overlay/overlay_actions.cpp:1307
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:113
 msgid "Autotype buffer"
 msgstr "Autotypeバッファ"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1301
+#: src/ui-imgui/overlay/overlay_actions.cpp:1309
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:154
 #: src/ui-imgui/topmenu/interface/menu_keyjoy.cpp:36
 msgid "Joystick Setup..."
 msgstr "ジョイスティック設定..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1303
+#: src/ui-imgui/overlay/overlay_actions.cpp:1311
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:163
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:198
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
@@ -24082,20 +24119,20 @@ msgstr "ジョイスティック設定..."
 msgid "Save Screenshot As..."
 msgstr "スクリーンショットに名前を付けて保存..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1304
+#: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:166
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:203
 msgid "Record Changed Frames"
 msgstr "変化したフレームを記録"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1307
+#: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
 #: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Start Recording"
 msgstr "録画を開始"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1308
+#: src/ui-imgui/overlay/overlay_actions.cpp:1316
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:195
 #: src/ui-imgui/videorec/videorec_menu.cpp:136
 #: src/ui-imgui/videorec/videorec_menu.cpp:441
@@ -24103,13 +24140,13 @@ msgstr "録画を開始"
 msgid "Pause Recording"
 msgstr "録画を一時停止"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1309
+#: src/ui-imgui/overlay/overlay_actions.cpp:1317
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:199
 #: src/ui-imgui/videorec/videorec_menu.cpp:452
 msgid "Record in Real Time"
 msgstr "実時間で録画"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1312
+#: src/ui-imgui/overlay/overlay_actions.cpp:1320
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:147
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24118,7 +24155,7 @@ msgstr "実時間で録画"
 msgid "Record Inputs..."
 msgstr "入力を記録..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1313
+#: src/ui-imgui/overlay/overlay_actions.cpp:1321
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:153
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24127,7 +24164,7 @@ msgstr "入力を記録..."
 msgid "Play Replay..."
 msgstr "リプレイを再生..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1314
+#: src/ui-imgui/overlay/overlay_actions.cpp:1322
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:157
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24136,7 +24173,7 @@ msgstr "リプレイを再生..."
 msgid "Stop Replay"
 msgstr "リプレイを停止"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1315
+#: src/ui-imgui/overlay/overlay_actions.cpp:1323
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
 #: src/ui-imgui/topmenu/menu_replay.cpp:176
 msgid "Replay Control..."
@@ -24185,7 +24222,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:456
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:516
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:517
 #, c-format
 msgid ""
 "Another tape dialog is still open. The tape was not changed:\n"
@@ -24384,73 +24421,73 @@ msgstr "状態:"
 msgid "Replay"
 msgstr "リプレイ"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:222
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:87
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:223
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:92
 msgid "Half"
 msgstr "半分"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:223
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:91
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:224
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:96
 msgid "Native"
 msgstr "ネイティブ"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:225
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:99
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:226
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:104
 msgid "Bigger"
 msgstr "より大きい"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:226
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:103
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:227
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:108
 msgid "Big"
 msgstr "大きい"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:236
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:237
 msgid "Fix aspect ratio"
 msgstr "アスペクト比を補正"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:267
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:64
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:69
 msgid "Grayscale"
 msgstr "グレースケール"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:295
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:296
 msgid "CRT scanlines"
 msgstr "CRTスキャンライン"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:331
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:335
 msgid "Frame rate"
 msgstr "フレームレート"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:335
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:205
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:339
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:219
 #, c-format
 msgid "Slave (%dHz)"
 msgstr "Slave (%dHz)"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:212
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:226
 msgid "Swap With V-Sync"
 msgstr "V-Sync同期スワップ"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:218
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:232
 msgid "Swap With V-Sync (Adaptive)"
 msgstr "V-Sync同期スワップ (アダプティブ)"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:224
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:238
 msgid "Immediate Swap"
 msgstr "即時スワップ"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:365
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:369
 msgid "Decrease by 1 Hz"
 msgstr "1 Hz下げる"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:377
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:381
 msgid "Increase by 1 Hz"
 msgstr "1 Hz上げる"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:402
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:406
 msgid "Changes apply immediately."
 msgstr "変更はすぐに反映されます。"
 
@@ -25297,59 +25334,59 @@ msgstr ""
 "先頭に0が付いた数値は使えません。16進数は 0x0200 または 0200h と書いてくださ"
 "い。"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:439
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:440
 msgid "CMT"
 msgstr "CMT"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:455
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:456
 msgid "Use CMT Hack"
 msgstr "CMT Hackを使用"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:467
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:468
 msgid "Set Default CMT MZ Speed"
 msgstr "デフォルトCMT MZ速度を設定"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:469
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:470
 msgid "1:1 - 1200 Bd"
 msgstr "1:1 - 1200 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:474
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:475
 msgid "2:1 - 2 400 Bd"
 msgstr "2:1 - 2 400 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:479
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:480
 msgid "2:1 - 2 400 Bd (cp/m)"
 msgstr "2:1 - 2 400 Bd (cp/m)"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:484
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:485
 msgid "7:3 - 2 800 Bd"
 msgstr "7:3 - 2 800 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:489
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:490
 msgid "8:3 - 3 200 Bd"
 msgstr "8:3 - 3 200 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:494
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:495
 msgid "3:1 - 3 600 Bd"
 msgstr "3:1 - 3 600 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:504
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:505
 msgid "Fast Open CMT File & Play..."
 msgstr "CMTファイルを素早く開いて再生..."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:522
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:523
 msgid "Show Virtual CMT"
 msgstr "仮想CMTを表示"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:529
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:530
 msgid "CMT Options"
 msgstr "CMTオプション"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:531
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:532
 msgid "Enable CPU Boost"
 msgstr "CPUブーストを有効化"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:546
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:547
 msgid ""
 "Plays the tape signal through the speaker while the tape\n"
 "is playing or recording. Direct loading and saving have no signal."
@@ -25357,37 +25394,37 @@ msgstr ""
 "テープの再生中または録音中に、テープの信号をスピーカーから鳴らします。\n"
 "ダイレクト読み込みとダイレクト保存には信号がありません。"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:576
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:599
 msgid "MZF"
 msgstr "MZF"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:578
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:601
 msgid "Enable MZF Size Check"
 msgstr "MZFサイズチェックを有効化"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:584
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:607
 msgid "Fix MZF Size Automatically"
 msgstr "MZFサイズを自動修正"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:596
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:619
 msgid "Fix FNAME Terminator"
 msgstr "FNAMEターミネータを修正"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:605
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:628
 msgid "Direct Save"
 msgstr "ダイレクト保存"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:613
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:636
 msgid "Direct Save works only with Direct loading: turn on Use CMT Hack first."
 msgstr ""
 "ダイレクト保存はダイレクト読み込みでのみ使えます。先に「CMT Hackを使用」をオ"
 "ンにしてください。"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:615
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:638
 msgid "The selected ROM does not support direct saving."
 msgstr "選択したROMはダイレクト保存に対応していません。"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:617
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:640
 msgid ""
 "Without Record, a ROM SAVE stores the file at once as a new block at the end "
 "of the tape.\n"
@@ -26150,30 +26187,6 @@ msgstr "700互換モード: "
 msgid "OFF"
 msgstr "OFF"
 
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:40
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
-msgid "ON (default)"
-msgstr "ON (デフォルト)"
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:56
-msgid "Ext. Recorder Polarity (SW4): "
-msgstr "外部レコーダー極性 (SW4): "
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
-msgid "OFF (inverted)"
-msgstr "OFF (反転)"
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:65
-msgid ""
-"Rear DIP switch 4 inverts the signal read from the READ jack of an external "
-"recorder.\n"
-"It has an effect only with External recorder on (CMT > CMT Options);\n"
-"the built-in deck bypasses the switch."
-msgstr ""
-"背面DIPスイッチ4は、外部レコーダーのREAD端子から読み取る信号を反転します。\n"
-"外部レコーダーがオンのときのみ有効です (CMT > CMTオプション)。\n"
-"内蔵デッキはこのスイッチを通りません。"
-
 #: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:81
 msgid "Printer Standard: "
 msgstr "プリンタ規格: "
@@ -26928,27 +26941,27 @@ msgstr "言語"
 msgid "System default"
 msgstr "システムデフォルト"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:58
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:63
 msgid "Color Schema"
 msgstr "カラースキーマ"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:77
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:82
 msgid "Custom Colormap..."
 msgstr "カスタムカラーマップ..."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:85
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:90
 msgid "Window Size on Startup"
 msgstr "起動時のウィンドウサイズ"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:117
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:122
 msgid "Windows HDR"
 msgstr "Windows HDR"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:119
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:124
 msgid "Forced Auto Reset HDR After Fullscreen"
 msgstr "フルスクリーン後にHDRを強制自動リセット"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:121
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:126
 msgid ""
 "Windows sometimes switches to HDR mode when application is in fullscreen and "
 "does not reset after leaving FS mode.\n"
@@ -26959,35 +26972,35 @@ msgstr ""
 "にリセットされないことがあります。\n"
 "このオプションはフルスクリーン終了後にHDRモードを強制的にリセットします。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:125
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:130
 msgid "Reset HDR Mode Now..."
 msgstr "今すぐHDRモードをリセット..."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:127
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:132
 msgid "Try reset HDR mode now."
 msgstr "今すぐHDRモードのリセットを試みます。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:143
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:148
 msgid "Fix Window Aspect Ratio by Width"
 msgstr "幅でウィンドウのアスペクト比を修正"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:155
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:160
 msgid "Fix Window Aspect Ratio by Height"
 msgstr "高さでウィンドウのアスペクト比を修正"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:167
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:172
 msgid "Lock Window Aspect Ratio"
 msgstr "ウィンドウのアスペクト比をロック"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:175
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:180
 msgid "CRT Scanlines"
 msgstr "CRTスキャンライン"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:177
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:182
 msgid "Enable Scanlines"
 msgstr "スキャンラインを有効化"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:181
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:186
 msgid ""
 "Darkens the gaps between raster lines like a CRT screen.\n"
 "Display only - screenshots and video recordings are not affected."
@@ -26995,27 +27008,38 @@ msgstr ""
 "CRT画面のように走査線の間の隙間を暗くします。\n"
 "表示のみ - スクリーンショットとビデオ録画は変わりません。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:192
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:197
 #, c-format
 msgid "How much the gap between raster lines is darkened (100 %% = black)."
 msgstr "走査線の間の隙間を暗くする度合い (100 %% = 黒)。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:202
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:207
+msgid "Show Partial Border Lines"
+msgstr "不完全なボーダー行を表示"
+
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:211
+msgid ""
+"Shows the first and the last picture line, where the machine draws the "
+"border only in a part of the line.\n"
+"Display only - screenshots and video recordings always contain both lines."
+msgstr "マシンが行の一部にしかボーダーを描かない、画面の最初と最後の行を表示します。\n表示のみ - スクリーンショットとビデオ録画には常に両方の行が含まれます。"
+
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:216
 msgid "Frame Rate Control"
 msgstr "フレームレート制御"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:210
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:224
 msgid ""
 "The interface will attempt to refresh the image at the frequency set by the "
 "emulator."
 msgstr ""
 "インターフェースはエミュレータが設定した周波数で画像を更新しようとします。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:216
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:230
 msgid "Synchronized swap interval with the vertical retrace."
 msgstr "垂直帰線と同期したスワップ間隔。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:222
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:236
 msgid ""
 "Adaptive vsync works the same as Vsync, but if is already missed the "
 "vertical retrace for a given frame,\n"
@@ -27029,21 +27053,21 @@ msgstr ""
 "感が軽減されます。\n"
 "この機能はシステムでサポートされている必要があります。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:228
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:242
 msgid "Immediate swap interval using a maximum available refresh rate."
 msgstr "最大利用可能なリフレッシュレートでの即時スワップ間隔。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:234
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:248
 msgid ""
 "The interface will attempt to refresh the image at the frequency set by the "
 "user."
 msgstr "インターフェースはユーザーが設定した周波数で画像を更新しようとします。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:261
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:275
 msgid "Forced Redraw Every Screen"
 msgstr "毎画面強制再描画"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:265
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:279
 msgid ""
 "A frame redraw will be forced regardless of whether the framebuffer has "
 "changed.\n"
@@ -27054,7 +27078,7 @@ msgstr ""
 "す。\n"
 "このモードはGPUへの負荷が若干増加し、インターフェースのFPSが低下します。"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:269
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:283
 msgid "FPS Measurement..."
 msgstr "FPS測定..."
 

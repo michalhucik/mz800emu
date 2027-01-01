@@ -10,6 +10,7 @@
 #include "i18n.h"
 
 #include "ui-imgui/topmenu/topmenu.h"
+#include "emulator/display.h"
 #include "ui-imgui/plotter/plotter_window.h"
 #include "iface/iface_keyboard.h"
 #include "hw-generic/pio8255/pio8255.h"
@@ -157,7 +158,8 @@ static void main_window_global_shortcuts(void)
 /**
  * @brief Hlavní okno emulátoru: obraz přes celý hlavní viewport, klávesnice stroje, kontextové menu, zkratky.
  *
- * Vykreslí texturu obrazu a indikátory nad ní, vyhodnotí, zda emulovaná
+ * Vykreslí texturu obrazu (výřez řádků podle display_get_visible_rows())
+ * a indikátory nad ní, vyhodnotí, zda emulovaná
  * klávesnice dostává klávesy (main_window_keyboard_enabled()), při ztrátě
  * tohoto stavu pošle klidovou matici a při čekajících událostech kláves
  * naskenuje klávesnici hostitele do matice stroje. Pravé tlačítko myši
@@ -320,7 +322,12 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
         ImGui::OpenPopup("EmulatorPopupMenu");
     };
 
-    ImGui::Image(texture, ImVec2(viewport->Size.x, viewport->Size.y));
+    /* Výřez řádků obrazu: bez neúplného prvního a posledního řádku, pokud je volba nechce (display.h). */
+    int first_row = 0, row_count = 1, total_rows = 1;
+    display_get_visible_rows(&first_row, &row_count, &total_rows);
+    ImGui::Image(texture, ImVec2(viewport->Size.x, viewport->Size.y),
+                 ImVec2(0.0f, (float)first_row / (float)total_rows),
+                 ImVec2(1.0f, (float)(first_row + row_count) / (float)total_rows));
     /* Scanlines CRT přes obraz (jen zobrazení; indikátory níže i ostatní okna zůstávají nad nimi) */
     imgui_scanlines_overlay();
     /* REC indikátor v pravém horním rohu obrazu (jen UI, do nahrávky se nedostane) */

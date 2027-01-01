@@ -10,6 +10,9 @@ neopravuje (dřív se s ním v Linuxu během tahu přetahoval a okno skákalo). 
   2. ``settings_set DISPLAY/locked_window_aspect_ratio`` false hint zruší, true ho vrátí;
   3. zapnutí zámku srovná okno, které mělo jiný poměr stran (potřebuje xdotool, jinak se krok vynechá).
 
+Okno se zkouší s celým obrazem (``partial_border_rows = 1``, 928 x 576); pro okno bez neúplných řádků
+(928 x 572) zlomek odolný proti dělení měřítkem není a krok 1 by neprošel.
+
 Samotný tah myší test nedělá. Jen Linux a BSD s X11 nebo XWaylandem (xwininfo, xprop); jinde SKIP.
 
 Protože otevírá okno, běží jen na vyžádání: proměnná ``MZ_GUI_TESTS=1``, jinak skončí kódem 77
@@ -128,7 +131,7 @@ def main():
     port = emu_test_proc.mcp_test_port("MZ_GUI_TEST_PORT")
     tmp = Path(tempfile.mkdtemp(prefix="mz_gui_window_aspect_"))
     ini = tmp / "mz800emu.ini"
-    ini.write_text(_INI_TEXT + "[DISPLAY]\nlocked_window_aspect_ratio = 1\nstartup_size = NORMAL\n", encoding="utf-8")
+    ini.write_text(_INI_TEXT + "[DISPLAY]\nlocked_window_aspect_ratio = 1\nstartup_size = NORMAL\npartial_border_rows = 1\n", encoding="utf-8")
     log_path = tmp / "emu.log"
     print(f"Main window aspect ratio lock ({exe}, port {port or 'auto'})")
     emu = None

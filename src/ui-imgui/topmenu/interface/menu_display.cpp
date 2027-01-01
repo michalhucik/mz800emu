@@ -25,6 +25,11 @@
 #include "iface/iface_video.h"
 #include "emulator/hw-generic/gdg/video.h"
 
+/* Příznak neúplných řádků obrazu musí být znám: nedefinované makro by se v #if tiše vyhodnotilo jako 0. */
+#ifndef VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+#error "VIDEO_DISPLAY_PARTIAL_EDGE_ROWS is not defined (hw-generic/gdg/video.h)"
+#endif
+
 extern "C"
 {
     void imgui_menu_display(void);
@@ -196,6 +201,15 @@ void imgui_menu_display(void)
 
             ImGui::EndMenu();
         };
+
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+        /* Neúplný první a poslední řádek obrazu - jen vrstva zobrazení (display.h). */
+        if (ImGui::MenuItem(_L("Show Partial Border Lines"), NULL, DISPLAY_TEST_PARTIAL_BORDER_ROWS))
+        {
+            display_set_partial_border_rows(!DISPLAY_TEST_PARTIAL_BORDER_ROWS);
+        };
+        ui_tooltipf(_("Shows the first and the last picture line, where the machine draws the border only in a part of the line.\nDisplay only - screenshots and video recordings always contain both lines."));
+#endif
 
         ImGui::Separator();
 

@@ -33,6 +33,11 @@
 
 #include "cfgmain.h"
 
+/* Příznak neúplných řádků obrazu musí být znám: nedefinované makro by se v #if tiše vyhodnotilo jako 0. */
+#ifndef VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+#error "VIDEO_DISPLAY_PARTIAL_EDGE_ROWS is not defined (hw-generic/gdg/video.h)"
+#endif
+
 uint32_t g_display_predef_colors[DISPLAY_MZCOLORS] = {
     0x000000, 0x4040ac, 0xd03400, 0xb40c8c,
     0x406c00, 0x24ccff, 0xe8d430, 0xd0d0d0,
@@ -95,6 +100,9 @@ static void display_print_current_settings(void)
     {
         g_print("         CRT Scanlines:       No\n");
     };
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+    g_print("         Partial Border Rows: %s\n", g_display.partial_border_rows ? "Shown" : "Hidden");
+#endif
     g_print("         Framerate mode:      %s", display_predef_framerate_mode_name[g_display.framerate_mode]);
     if (g_display.framerate_mode == DISPLAY_FRAMERATE_MODE_CUSTOM)
     {
@@ -211,6 +219,10 @@ void display_init(void)
     elm = cfgmodule_register_new_element(cmod, "scanlines_intensity", CFGENTYPE_UNSIGNED, DISPLAY_SCANLINES_INTENSITY_DEFAULT,
                                          DISPLAY_SCANLINES_INTENSITY_MIN, DISPLAY_SCANLINES_INTENSITY_MAX);
     cfgelement_set_handlers(elm, (void *)&g_display.scanlines_intensity, (void *)&g_display.scanlines_intensity);
+
+    /* Výchozí 0: neúplný první a poslední řádek obrazu hlavní okno neukazuje. */
+    elm = cfgmodule_register_new_element(cmod, "partial_border_rows", CFGENTYPE_BOOL, 0);
+    cfgelement_set_handlers(elm, (void *)&g_display.partial_border_rows, (void *)&g_display.partial_border_rows);
 
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);
@@ -399,6 +411,31 @@ void display_set_scanlines(int value)
 {
     g_display.scanlines = (value) ? 1 : 0;
     display_print_current_settings();
+}
+
+void display_set_partial_border_rows(int value)
+{
+    g_display.partial_border_rows = (value) ? 1 : 0;
+    display_print_current_settings();
+}
+
+void display_get_visible_rows(int *first_row, int *row_count, int *total_rows)
+{
+    int first = 0;
+    int count = VIDEO_DISPLAY_HEIGHT;
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+    if (!g_display.partial_border_rows)
+    {
+        first = 1;
+        count = VIDEO_DISPLAY_HEIGHT - 2;
+    };
+#endif
+    if (first_row)
+        *first_row = first;
+    if (row_count)
+        *row_count = count;
+    if (total_rows)
+        *total_rows = VIDEO_DISPLAY_HEIGHT;
 }
 
 void display_set_scanlines_intensity(int percent)

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 12:56+0100\n"
+"POT-Creation-Date: 2027-01-01 16:20+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -75,7 +75,7 @@ msgstr "IN PAUSA"
 msgid "Max speed"
 msgstr "Velocità massima"
 
-#: src/emulator/emulator.c:597 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:597 src/ui-imgui/overlay/overlay_actions.cpp:1279
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "Velocità personalizzata"
@@ -366,12 +366,12 @@ msgid "Standard Sharp MZ-700 JP ROM (9A)"
 msgstr "ROM standard Sharp MZ-700 JP (9A)"
 
 #: src/emulator/mzarch/mz700/memory/mz700_rom.c:21
-#: src/ui-imgui/overlay/overlay_view.cpp:837
+#: src/ui-imgui/overlay/overlay_view.cpp:839
 msgid "User"
 msgstr "Utente"
 
 #: src/emulator/mzarch/mz700/memory/mz700_rom.c:22
-#: src/ui-imgui/overlay/overlay_view.cpp:838
+#: src/ui-imgui/overlay/overlay_view.cpp:840
 msgid "User Defined ROM"
 msgstr "ROM definita dall'utente"
 
@@ -683,7 +683,7 @@ msgid "PSG1 noise"
 msgstr "PSG1 noise"
 
 #: src/ui-imgui/audio_window.cpp:185
-#: src/ui-imgui/overlay/overlay_actions.cpp:1292
+#: src/ui-imgui/overlay/overlay_actions.cpp:1300
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:199
 msgid "Master volume"
 msgstr "Volume generale"
@@ -746,7 +746,7 @@ msgid "Level of the mix before the master volume and mute."
 msgstr "Livello del mix prima del volume generale e del muto."
 
 #: src/ui-imgui/audio_window.cpp:276
-#: src/ui-imgui/overlay/overlay_actions.cpp:1294
+#: src/ui-imgui/overlay/overlay_actions.cpp:1302
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:216
 msgid "Hardware output filter"
 msgstr "Filtro di uscita dell'hardware reale"
@@ -805,8 +805,8 @@ msgstr "Controllo cattura audio..."
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:126
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:342
-#: src/ui-imgui/overlay/overlay_actions.cpp:1306
-#: src/ui-imgui/overlay/overlay_actions.cpp:1311
+#: src/ui-imgui/overlay/overlay_actions.cpp:1314
+#: src/ui-imgui/overlay/overlay_actions.cpp:1319
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:126
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:132
@@ -819,8 +819,8 @@ msgstr "Impostazioni..."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:129
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
-#: src/ui-imgui/overlay/overlay_actions.cpp:1305
-#: src/ui-imgui/overlay/overlay_actions.cpp:1310
+#: src/ui-imgui/overlay/overlay_actions.cpp:1313
+#: src/ui-imgui/overlay/overlay_actions.cpp:1318
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:124
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:130
@@ -1362,7 +1362,7 @@ msgstr ""
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2348
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:154
 #: src/ui-imgui/maxspeed_bench_window.cpp:158
-#: src/ui-imgui/overlay/overlay_actions.cpp:1229
+#: src/ui-imgui/overlay/overlay_actions.cpp:1236
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:194
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:199
 #: src/ui-imgui/plotter/plotter_window.cpp:614
@@ -1534,7 +1534,7 @@ msgstr "(attuale)"
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_window.cpp:2982 src/ui-imgui/cmt/cmt_window.cpp:4591
 #: src/ui-imgui/cmt/cmt_window.cpp:4619
-#: src/ui-imgui/overlay/overlay_actions.cpp:1223
+#: src/ui-imgui/overlay/overlay_actions.cpp:1230
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:269
 #: src/ui-imgui/topmenu/menu_speed.cpp:27
 msgid "Speed"
@@ -1649,7 +1649,7 @@ msgid "Fix automatically next time"
 msgstr "Correggi automaticamente la prossima volta"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:452
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:592
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:615
 msgid ""
 "An MZF file longer than its header says is truncated\n"
 "to the right size without asking."
@@ -1789,7 +1789,7 @@ msgstr "Seleziona file CMT da aprire"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1162
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
-#: src/ui-imgui/cmt/cmt_view.cpp:393 src/ui-imgui/cmt/cmt_view.cpp:402
+#: src/ui-imgui/cmt/cmt_view.cpp:394 src/ui-imgui/cmt/cmt_view.cpp:403
 #: src/ui-imgui/cmt/cmt_window.cpp:2146 src/ui-imgui/cmt/cmt_window.cpp:4556
 #: src/ui-imgui/cmt/cmt_window.cpp:4960
 msgid "(new tape)"
@@ -1880,7 +1880,7 @@ msgid "Direct Save: off (a ROM SAVE needs Record)"
 msgstr "Salvataggio diretto: disattivato (un SAVE della ROM richiede Registra)"
 
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1547
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:682
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2109 src/ui-imgui/cmt/cmt_view.cpp:683
 #: src/ui-imgui/cmt/cmt_window.cpp:4059
 msgid "The tape state changed; the action was cancelled."
 msgstr "Lo stato del nastro è cambiato; l'azione è stata annullata."
@@ -2156,99 +2156,99 @@ msgstr "Blocco di controllo"
 msgid "Checksum error"
 msgstr "Errore della somma di controllo"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:393
+#: src/ui-imgui/cmt/cmt_view.cpp:394
 #, c-format
 msgid "Opened %s, blocks: %d"
 msgstr "Aperto: %s, blocchi: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:402
+#: src/ui-imgui/cmt/cmt_view.cpp:403
 #, c-format
 msgid "Opened %s, blocks: %d. Use Analyze to find files."
 msgstr "Aperto: %s, blocchi: %d. Usa Analizza per trovare i file."
 
-#: src/ui-imgui/cmt/cmt_view.cpp:556
+#: src/ui-imgui/cmt/cmt_view.cpp:557
 #, c-format
 msgid "Imported %s, blocks: %d"
 msgstr "Importato: %s, blocchi: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:565
+#: src/ui-imgui/cmt/cmt_view.cpp:566
 #, c-format
 msgid "Imported %d file, blocks: %d"
 msgid_plural "Imported %d files, blocks: %d"
 msgstr[0] "%d file importato, blocchi: %d"
 msgstr[1] "%d file importati, blocchi: %d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:603
+#: src/ui-imgui/cmt/cmt_view.cpp:604
 msgid "Loading mode: Tape"
 msgstr "Modalità di caricamento: Nastro"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:604
+#: src/ui-imgui/cmt/cmt_view.cpp:605
 msgid "Loading mode: Boost"
 msgstr "Modalità di caricamento: Boost"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:605
+#: src/ui-imgui/cmt/cmt_view.cpp:606
 msgid "Loading mode: Direct"
 msgstr "Modalità di caricamento: Diretto"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:613
+#: src/ui-imgui/cmt/cmt_view.cpp:614
 msgid "The selected ROM does not support direct loading."
 msgstr "La ROM selezionata non supporta il caricamento diretto."
 
-#: src/ui-imgui/cmt/cmt_view.cpp:652
+#: src/ui-imgui/cmt/cmt_view.cpp:653
 msgid "The ROM SAVE could not be stored on the tape."
 msgstr "Non è stato possibile memorizzare il SAVE della ROM sul nastro."
 
-#: src/ui-imgui/cmt/cmt_view.cpp:657
+#: src/ui-imgui/cmt/cmt_view.cpp:658
 #, c-format
 msgid "ROM SAVE stored \"%s\" (%u bytes) as tape block %d."
 msgstr ""
 "Il SAVE della ROM ha memorizzato \"%s\" (%u byte) come blocco %d del nastro."
 
-#: src/ui-imgui/cmt/cmt_view.cpp:727 src/ui-imgui/cmt/cmt_view.cpp:1399
+#: src/ui-imgui/cmt/cmt_view.cpp:728 src/ui-imgui/cmt/cmt_view.cpp:1401
 #: src/ui-imgui/cmt/cmt_window.cpp:3037
 #, c-format
 msgid "Loop start x%u"
 msgstr "Inizio ciclo x%u"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:730
+#: src/ui-imgui/cmt/cmt_view.cpp:731
 msgid "Loop start"
 msgstr "Inizio ciclo"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:731 src/ui-imgui/cmt/cmt_view.cpp:1405
+#: src/ui-imgui/cmt/cmt_view.cpp:732 src/ui-imgui/cmt/cmt_view.cpp:1407
 msgid "Loop end"
 msgstr "Fine ciclo"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:734 src/ui-imgui/cmt/cmt_view.cpp:1400
+#: src/ui-imgui/cmt/cmt_view.cpp:735 src/ui-imgui/cmt/cmt_view.cpp:1402
 #, c-format
 msgid "Jump %+d"
 msgstr "Salto %+d"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:737
+#: src/ui-imgui/cmt/cmt_view.cpp:738
 msgid "Jump"
 msgstr "Salto"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:738 src/ui-imgui/cmt/cmt_view.cpp:739
-#: src/ui-imgui/cmt/cmt_view.cpp:1437 src/ui-imgui/cmt/cmt_window.cpp:3038
+#: src/ui-imgui/cmt/cmt_view.cpp:739 src/ui-imgui/cmt/cmt_view.cpp:740
+#: src/ui-imgui/cmt/cmt_view.cpp:1439 src/ui-imgui/cmt/cmt_window.cpp:3038
 msgid "Stop the tape"
 msgstr "Arresto del nastro"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:740
+#: src/ui-imgui/cmt/cmt_view.cpp:741
 msgid "Group start"
 msgstr "Inizio gruppo"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:741
+#: src/ui-imgui/cmt/cmt_view.cpp:742
 msgid "Group end"
 msgstr "Fine gruppo"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:833
+#: src/ui-imgui/cmt/cmt_view.cpp:834
 msgid "ZX data"
 msgstr "Dati ZX"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:838
+#: src/ui-imgui/cmt/cmt_view.cpp:839
 msgid "WAV recording"
 msgstr "Registrazione WAV"
 
-#: src/ui-imgui/cmt/cmt_view.cpp:843 src/ui-imgui/cmt/cmt_view.cpp:1194
+#: src/ui-imgui/cmt/cmt_view.cpp:844 src/ui-imgui/cmt/cmt_view.cpp:1196
 msgid "Raw recording"
 msgstr "Registrazione grezza"
 
@@ -2390,13 +2390,13 @@ msgid "Open..."
 msgstr "Apri..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1279 src/ui-imgui/cmt/cmt_window.cpp:2130
-#: src/ui-imgui/cmt/cmt_window.cpp:5096
-#: src/ui-imgui/overlay/overlay_actions.cpp:1235
-#: src/ui-imgui/overlay/overlay_actions.cpp:1236
-#: src/ui-imgui/overlay/overlay_actions.cpp:1237
-#: src/ui-imgui/overlay/overlay_actions.cpp:1238
-#: src/ui-imgui/overlay/overlay_actions.cpp:1257
-#: src/ui-imgui/overlay/overlay_actions.cpp:1261
+#: src/ui-imgui/cmt/cmt_window.cpp:5114
+#: src/ui-imgui/overlay/overlay_actions.cpp:1242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1243
+#: src/ui-imgui/overlay/overlay_actions.cpp:1244
+#: src/ui-imgui/overlay/overlay_actions.cpp:1245
+#: src/ui-imgui/overlay/overlay_actions.cpp:1264
+#: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Eject"
 msgstr "Espelli"
 
@@ -2421,7 +2421,7 @@ msgid "Blocks"
 msgstr "Blocchi"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1286 src/ui-imgui/cmt/cmt_window.cpp:2700
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:539
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:540
 msgid "Echo"
 msgstr "Eco"
 
@@ -2444,17 +2444,17 @@ msgstr "Caricamento"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2900
 #: src/ui-imgui/cmt/cmt_window.cpp:5041
-#: src/ui-imgui/overlay/overlay_actions.cpp:1253
+#: src/ui-imgui/overlay/overlay_actions.cpp:1260
 msgid "Tape"
 msgstr "Nastro"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2901
-#: src/ui-imgui/overlay/overlay_actions.cpp:1254
+#: src/ui-imgui/overlay/overlay_actions.cpp:1261
 msgid "Boost"
 msgstr "Boost"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:1301 src/ui-imgui/cmt/cmt_window.cpp:2902
-#: src/ui-imgui/overlay/overlay_actions.cpp:1255
+#: src/ui-imgui/overlay/overlay_actions.cpp:1262
 msgid "Direct"
 msgstr "Diretto"
 
@@ -2462,7 +2462,7 @@ msgstr "Diretto"
 #: src/ui-imgui/cmt/cmt_window.cpp:1892 src/ui-imgui/cmt/cmt_window.cpp:2492
 #: src/ui-imgui/cmt/cmt_window.cpp:2837 src/ui-imgui/cmt/cmt_window.cpp:2881
 #: src/ui-imgui/cmt/cmt_window.cpp:3295 src/ui-imgui/cmt/cmt_window.cpp:5071
-#: src/ui-imgui/cmt/cmt_window.cpp:5083
+#: src/ui-imgui/cmt/cmt_window.cpp:5085 src/ui-imgui/cmt/cmt_window.cpp:5101
 msgid "Not available while an input replay is recorded."
 msgstr "Non disponibile durante la registrazione di un replay."
 
@@ -2476,7 +2476,7 @@ msgstr "Prima ferma la registrazione."
 #: src/ui-imgui/cmt/cmt_window.cpp:1877 src/ui-imgui/cmt/cmt_window.cpp:1893
 #: src/ui-imgui/cmt/cmt_window.cpp:2517 src/ui-imgui/cmt/cmt_window.cpp:2523
 #: src/ui-imgui/cmt/cmt_window.cpp:2534 src/ui-imgui/cmt/cmt_window.cpp:2884
-#: src/ui-imgui/cmt/cmt_window.cpp:3296 src/ui-imgui/cmt/cmt_window.cpp:5084
+#: src/ui-imgui/cmt/cmt_window.cpp:3296 src/ui-imgui/cmt/cmt_window.cpp:5102
 #: src/ui-imgui/overlay/overlay_actions.cpp:335
 #: src/ui-imgui/overlay/overlay_actions.cpp:350
 msgid "Stop the tape first."
@@ -2600,7 +2600,7 @@ msgid "Play: start the motor"
 msgstr "Play: avvia il motore"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2607
-#: src/ui-imgui/overlay/overlay_actions.cpp:1249
+#: src/ui-imgui/overlay/overlay_actions.cpp:1256
 msgid "Play"
 msgstr "Riproduci"
 
@@ -2617,7 +2617,7 @@ msgstr "Blocco precedente"
 #: src/ui-imgui/cmt/cmt_window.cpp:2668
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/overlay/overlay_actions.cpp:1251
+#: src/ui-imgui/overlay/overlay_actions.cpp:1258
 msgid "Stop"
 msgstr "Ferma"
 
@@ -2626,7 +2626,7 @@ msgid "Next block"
 msgstr "Blocco successivo"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2680
-#: src/ui-imgui/overlay/overlay_actions.cpp:1252
+#: src/ui-imgui/overlay/overlay_actions.cpp:1259
 msgid "Record"
 msgstr "Registra"
 
@@ -2930,7 +2930,7 @@ msgstr "Mostra le proprietà"
 msgid "Columns"
 msgstr "Colonne"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:4834 src/ui-imgui/cmt/cmt_window.cpp:5121
+#: src/ui-imgui/cmt/cmt_window.cpp:4834 src/ui-imgui/cmt/cmt_window.cpp:5139
 msgid "The list of blocks is shown in the Full layout."
 msgstr "L'elenco dei blocchi è visibile nel layout Completo."
 
@@ -2983,12 +2983,12 @@ msgstr ""
 "vengono cercati in background e segnalati quando si ferma."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:5072
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:551
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:552
 msgid "External recorder"
 msgstr "Registratore esterno"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:5073
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:558
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:559
 msgid ""
 "A recorder connected to the READ / WRITE jacks: the computer does not "
 "control its motor. The tape moves only by the buttons of the Virtual CMT "
@@ -3000,49 +3000,84 @@ msgstr ""
 "Virtual CMT; i comandi motore del computer commutano solo il segnale motore "
 "che esso rilegge."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5085
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:564
+#: src/ui-imgui/cmt/cmt_window.cpp:5087
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:568
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:56
+msgid "Ext. Recorder Polarity (SW4): "
+msgstr "Polarità registr. esterno (SW4): "
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5088
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:569
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:40
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
+msgid "ON (default)"
+msgstr "ON (predefinito)"
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5088
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:569
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
+msgid "OFF (inverted)"
+msgstr "OFF (invertita)"
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5090
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:578
+#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:65
+msgid ""
+"Rear DIP switch 4 inverts the signal read from the READ jack of an external "
+"recorder.\n"
+"It has an effect only with External recorder on (CMT > CMT Options);\n"
+"the built-in deck bypasses the switch."
+msgstr ""
+"L'interruttore DIP posteriore 4 inverte il segnale letto dalla presa READ di "
+"un registratore esterno.\n"
+"Ha effetto solo con Registratore esterno attivo (CMT > Opzioni CMT);\n"
+"il registratore integrato non passa per l'interruttore."
+
+#: src/ui-imgui/cmt/cmt_window.cpp:5103
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:587
 msgid "Invert WAV signal"
 msgstr "Inverti segnale WAV"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5086
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:571
+#: src/ui-imgui/cmt/cmt_window.cpp:5104
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:594
 msgid ""
 "Inverts the signal of an audio recording opened or imported from a WAV "
 "file,\n"
 "for a recording with reversed polarity. Other blocks are not affected.\n"
 "Changed only with the tape stopped."
 msgstr ""
-"Inverte il segnale di una registrazione audio aperta o importata da un file WAV,\n"
-"per una registrazione con polarità invertita. Gli altri blocchi non sono interessati.\n"
+"Inverte il segnale di una registrazione audio aperta o importata da un file "
+"WAV,\n"
+"per una registrazione con polarità invertita. Gli altri blocchi non sono "
+"interessati.\n"
 "Modificabile solo a nastro fermo."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5093
+#: src/ui-imgui/cmt/cmt_window.cpp:5111
 msgid "Tape information..."
 msgstr "Informazioni del nastro..."
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5094
+#: src/ui-imgui/cmt/cmt_window.cpp:5112
 msgid "Check tape"
 msgstr "Controlla nastro"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5111
+#: src/ui-imgui/cmt/cmt_window.cpp:5129
 #: src/ui-imgui/debugger/ppi_window.cpp:353
 msgid "View"
 msgstr "Visualizza"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5115
+#: src/ui-imgui/cmt/cmt_window.cpp:5133
 msgid "Compact"
 msgstr "Compatto"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5116
+#: src/ui-imgui/cmt/cmt_window.cpp:5134
 msgid "Full"
 msgstr "Completo"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5120
+#: src/ui-imgui/cmt/cmt_window.cpp:5138
 msgid "Reset column widths"
 msgstr "Ripristina larghezza colonne"
 
-#: src/ui-imgui/cmt/cmt_window.cpp:5403
+#: src/ui-imgui/cmt/cmt_window.cpp:5421
 #, c-format
 msgid "%d blocks selected"
 msgstr "%d blocchi selezionati"
@@ -3739,7 +3774,7 @@ msgstr "Solo log"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:444
-#: src/ui-imgui/overlay/overlay_actions.cpp:1271
+#: src/ui-imgui/overlay/overlay_actions.cpp:1278
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
 msgstr "Personalizzato"
@@ -3984,7 +4019,7 @@ msgstr ""
 "Finestra: limite inferiore dell'intervallo di SP consentito."
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1108
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:215
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:216
 msgid "Window"
 msgstr "Finestra"
 
@@ -5730,7 +5765,7 @@ msgstr "Attributo"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_doc.cpp:199
 #: src/ui-imgui/debugger/vram_viewer/vram_viewer_view.cpp:1207
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:263
 msgid "Colors"
 msgstr "Colori"
 
@@ -7143,9 +7178,9 @@ msgstr "Magenta"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2091
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:269
 #: src/ui-imgui/plotter/plotter_window.cpp:190
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:68
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:73
 msgid "Green"
 msgstr "Verde"
 
@@ -10940,7 +10975,7 @@ msgstr "RAM"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:101
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:155
-#: src/ui-imgui/overlay/overlay_actions.cpp:1269
+#: src/ui-imgui/overlay/overlay_actions.cpp:1276
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:207
 #: src/ui-imgui/rom/rom_settings_window.cpp:279
 #: src/ui-imgui/topmenu/devices/menu_rom.cpp:25
@@ -11064,12 +11099,12 @@ msgid "Continue emulation"
 msgstr "Continua emulazione"
 
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
-#: src/ui-imgui/overlay/overlay_actions.cpp:1250
+#: src/ui-imgui/overlay/overlay_actions.cpp:1257
 msgid "Pause"
 msgstr "Pausa"
 
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:246
-#: src/ui-imgui/overlay/overlay_actions.cpp:1268
+#: src/ui-imgui/overlay/overlay_actions.cpp:1275
 msgid "Pause emulation"
 msgstr "Metti in pausa emulazione"
 
@@ -12376,7 +12411,7 @@ msgstr "Azzera i contatori di attività di tutte le porte."
 
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1412
 #: src/ui-imgui/joy/joy_setup_window.cpp:725
-#: src/ui-imgui/overlay/overlay_actions.cpp:1300
+#: src/ui-imgui/overlay/overlay_actions.cpp:1308
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:132
 msgid "Device"
 msgstr "Dispositivo"
@@ -24033,7 +24068,7 @@ msgid "Media"
 msgstr "Supporti"
 
 #: src/ui-imgui/overlay/overlay.cpp:121
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:46
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:51
 msgid "Display"
 msgstr "Schermo"
 
@@ -24123,7 +24158,7 @@ msgid "The tape is not playing."
 msgstr "Il nastro non è in riproduzione."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:380
-#: src/ui-imgui/overlay/overlay_actions.cpp:1036
+#: src/ui-imgui/overlay/overlay_actions.cpp:1043
 #: src/ui-imgui/overlay/overlay_view.cpp:246
 msgid "Not available while a replay is active."
 msgstr "Non disponibile mentre un replay è attivo."
@@ -24140,91 +24175,91 @@ msgstr "Attiva prima le scanline."
 msgid "Select Custom FPS first."
 msgstr "Seleziona prima FPS personalizzato."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:923
+#: src/ui-imgui/overlay/overlay_actions.cpp:930
 msgid ""
 "The emulation was paused before the menu was opened. Resume it to listen."
 msgstr ""
 "L'emulazione era in pausa prima dell'apertura del menu. Riprendila per "
 "ascoltare."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:924
+#: src/ui-imgui/overlay/overlay_actions.cpp:931
 msgid "The emulation is running."
 msgstr "L'emulazione è in esecuzione."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1076
+#: src/ui-imgui/overlay/overlay_actions.cpp:1083
 msgid "The joystick device could not be opened."
 msgstr "Impossibile aprire il dispositivo joystick."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1128
+#: src/ui-imgui/overlay/overlay_actions.cpp:1135
 msgid "No video recording is running."
 msgstr "Nessuna registrazione video in corso."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1167
+#: src/ui-imgui/overlay/overlay_actions.cpp:1174
 msgid "A replay is already active."
 msgstr "Un replay è già attivo."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1174
+#: src/ui-imgui/overlay/overlay_actions.cpp:1181
 msgid "No replay is active."
 msgstr "Nessun replay attivo."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1222
+#: src/ui-imgui/overlay/overlay_actions.cpp:1229
 msgid "Resume"
 msgstr "Riprendi"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1224
+#: src/ui-imgui/overlay/overlay_actions.cpp:1231
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:331
 #: src/ui-imgui/snapshot/snapshot_setup_dialog.cpp:152
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:148
 msgid "Quick Save"
 msgstr "Salvataggio rapido"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1225
+#: src/ui-imgui/overlay/overlay_actions.cpp:1232
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:333
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:142
 msgid "Quick Load"
 msgstr "Caricamento rapido"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1226
+#: src/ui-imgui/overlay/overlay_actions.cpp:1233
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:154
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:194
 msgid "Screenshot"
 msgstr "Screenshot"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1227
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:217
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:227
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:50
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:107
+#: src/ui-imgui/overlay/overlay_actions.cpp:1234
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:218
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:228
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:55
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:112
 msgid "Fullscreen"
 msgstr "Schermo intero"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1231
-#: src/ui-imgui/overlay/overlay_actions.cpp:1232
-#: src/ui-imgui/overlay/overlay_actions.cpp:1233
-#: src/ui-imgui/overlay/overlay_actions.cpp:1234
-#: src/ui-imgui/overlay/overlay_actions.cpp:1260
+#: src/ui-imgui/overlay/overlay_actions.cpp:1238
+#: src/ui-imgui/overlay/overlay_actions.cpp:1239
+#: src/ui-imgui/overlay/overlay_actions.cpp:1240
+#: src/ui-imgui/overlay/overlay_actions.cpp:1241
+#: src/ui-imgui/overlay/overlay_actions.cpp:1267
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:568
 msgid "Insert disk"
 msgstr "Inserisci disco"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1239
-#: src/ui-imgui/overlay/overlay_actions.cpp:1240
-#: src/ui-imgui/overlay/overlay_actions.cpp:1241
-#: src/ui-imgui/overlay/overlay_actions.cpp:1242
-#: src/ui-imgui/overlay/overlay_actions.cpp:1262
+#: src/ui-imgui/overlay/overlay_actions.cpp:1246
+#: src/ui-imgui/overlay/overlay_actions.cpp:1247
+#: src/ui-imgui/overlay/overlay_actions.cpp:1248
+#: src/ui-imgui/overlay/overlay_actions.cpp:1249
+#: src/ui-imgui/overlay/overlay_actions.cpp:1269
 msgid "Save changes"
 msgstr "Salva modifiche"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1243
-#: src/ui-imgui/overlay/overlay_actions.cpp:1244
-#: src/ui-imgui/overlay/overlay_actions.cpp:1245
-#: src/ui-imgui/overlay/overlay_actions.cpp:1246
-#: src/ui-imgui/overlay/overlay_actions.cpp:1263
+#: src/ui-imgui/overlay/overlay_actions.cpp:1250
+#: src/ui-imgui/overlay/overlay_actions.cpp:1251
+#: src/ui-imgui/overlay/overlay_actions.cpp:1252
+#: src/ui-imgui/overlay/overlay_actions.cpp:1253
+#: src/ui-imgui/overlay/overlay_actions.cpp:1270
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:936
 msgid "Write protect"
 msgstr "Protezione da scrittura"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1248
+#: src/ui-imgui/overlay/overlay_actions.cpp:1255
 #: src/ui-imgui/topmenu/menu_replay.cpp:163
 #: src/ui-imgui/topmenu/replay_window.cpp:569
 #: src/ui-imgui/topmenu/replay_window.cpp:590
@@ -24232,156 +24267,161 @@ msgstr "Protezione da scrittura"
 msgid "Rewind"
 msgstr "Torna al checkpoint"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1256
+#: src/ui-imgui/overlay/overlay_actions.cpp:1263
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:827
 msgid "Change tape"
 msgstr "Cambia nastro"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1258
+#: src/ui-imgui/overlay/overlay_actions.cpp:1265
 msgid "Open tape window"
 msgstr "Apri finestra nastro"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1265
+#: src/ui-imgui/overlay/overlay_actions.cpp:1272
 msgid "Browse files..."
 msgstr "Sfoglia file..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1266
+#: src/ui-imgui/overlay/overlay_actions.cpp:1273
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:1041
 #: src/ui-imgui/topmenu/menu_recent.cpp:203
 msgid "Clear recent media"
 msgstr "Cancella supporti recenti"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1270
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:224
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:266
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:60
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:95
+#: src/ui-imgui/overlay/overlay_actions.cpp:1277
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:225
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:267
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:65
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:100
 msgid "Normal"
 msgstr "Normale"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1273
+#: src/ui-imgui/overlay/overlay_actions.cpp:1280
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:290
 msgid "Decrease by 10 %"
 msgstr "Riduci del 10 %"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1274
+#: src/ui-imgui/overlay/overlay_actions.cpp:1281
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:298
 msgid "Increase by 10 %"
 msgstr "Aumenta del 10 %"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1275
+#: src/ui-imgui/overlay/overlay_actions.cpp:1282
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:337
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:135
 msgid "Save Snapshot..."
 msgstr "Salva istantanea..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1276
+#: src/ui-imgui/overlay/overlay_actions.cpp:1283
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:339
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:126
 msgid "Load Snapshot..."
 msgstr "Carica istantanea..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1277
+#: src/ui-imgui/overlay/overlay_actions.cpp:1284
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:343
 #: src/ui-imgui/topmenu/menu_snapshot.cpp:155
 msgid "Snapshot Setup..."
 msgstr "Configurazione istantanea..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1278
+#: src/ui-imgui/overlay/overlay_actions.cpp:1285
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:375
 msgid "Open classic menu"
 msgstr "Apri menu classico"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1280
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:219
+#: src/ui-imgui/overlay/overlay_actions.cpp:1287
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:220
 msgid "Window size on startup"
 msgstr "Dimensione finestra all'avvio"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1281
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:234
+#: src/ui-imgui/overlay/overlay_actions.cpp:1288
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:235
 msgid "Lock window aspect ratio"
 msgstr "Blocca proporzioni della finestra"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1282
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1289
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:243
 msgid "By width"
 msgstr "Per larghezza"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1283
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:242
+#: src/ui-imgui/overlay/overlay_actions.cpp:1290
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:243
 msgid "By height"
 msgstr "Per altezza"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1284
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:263
+#: src/ui-imgui/overlay/overlay_actions.cpp:1291
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:264
 msgid "Color schema"
 msgstr "Schema colori"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1285
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:296
+#: src/ui-imgui/overlay/overlay_actions.cpp:1292
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:297
 msgid "Enable scanlines"
 msgstr "Attiva scanline"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1286
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:300
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:188
+#: src/ui-imgui/overlay/overlay_actions.cpp:1293
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:301
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:193
 msgid "Intensity"
 msgstr "Intensità"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1287
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:332
+#: src/ui-imgui/overlay/overlay_actions.cpp:1294
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:313
+msgid "Show partial border lines"
+msgstr "Mostra righe del bordo incomplete"
+
+#: src/ui-imgui/overlay/overlay_actions.cpp:1295
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:336
 msgid "Frame rate control"
 msgstr "Controllo frequenza fotogrammi"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1288
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:353
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:230
+#: src/ui-imgui/overlay/overlay_actions.cpp:1296
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:357
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:244
 msgid "Custom FPS"
 msgstr "FPS personalizzato"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1289
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:382
+#: src/ui-imgui/overlay/overlay_actions.cpp:1297
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:386
 msgid "Forced redraw every screen"
 msgstr "Ridisegno forzato di ogni schermata"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1291
+#: src/ui-imgui/overlay/overlay_actions.cpp:1299
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:153
 msgid "Listen"
 msgstr "Ascolta"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1293
+#: src/ui-imgui/overlay/overlay_actions.cpp:1301
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:214
 msgid "Mute"
 msgstr "Disattiva audio"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1295
+#: src/ui-imgui/overlay/overlay_actions.cpp:1303
 msgid "Channel volume"
 msgstr "Volume dei canali"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1296
+#: src/ui-imgui/overlay/overlay_actions.cpp:1304
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:270
 #: src/ui-imgui/overlay/overlay_tab_sound.cpp:274
 msgid "Reset channels"
 msgstr "Ripristina canali"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1298
+#: src/ui-imgui/overlay/overlay_actions.cpp:1306
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:110
 msgid "Virtual keyboard"
 msgstr "Tastiera virtuale"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1299
+#: src/ui-imgui/overlay/overlay_actions.cpp:1307
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:113
 msgid "Autotype buffer"
 msgstr "Buffer Autotype"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1301
+#: src/ui-imgui/overlay/overlay_actions.cpp:1309
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:154
 #: src/ui-imgui/topmenu/interface/menu_keyjoy.cpp:36
 msgid "Joystick Setup..."
 msgstr "Configurazione joystick..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1303
+#: src/ui-imgui/overlay/overlay_actions.cpp:1311
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:163
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:198
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
@@ -24389,20 +24429,20 @@ msgstr "Configurazione joystick..."
 msgid "Save Screenshot As..."
 msgstr "Salva screenshot come..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1304
+#: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:166
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:203
 msgid "Record Changed Frames"
 msgstr "Registra fotogrammi modificati"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1307
+#: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
 #: src/ui-imgui/videorec/videorec_menu.cpp:116
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Start Recording"
 msgstr "Avvia registrazione"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1308
+#: src/ui-imgui/overlay/overlay_actions.cpp:1316
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:195
 #: src/ui-imgui/videorec/videorec_menu.cpp:136
 #: src/ui-imgui/videorec/videorec_menu.cpp:441
@@ -24410,13 +24450,13 @@ msgstr "Avvia registrazione"
 msgid "Pause Recording"
 msgstr "Metti in pausa la registrazione"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1309
+#: src/ui-imgui/overlay/overlay_actions.cpp:1317
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:199
 #: src/ui-imgui/videorec/videorec_menu.cpp:452
 msgid "Record in Real Time"
 msgstr "Registra in tempo reale"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1312
+#: src/ui-imgui/overlay/overlay_actions.cpp:1320
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:147
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24425,7 +24465,7 @@ msgstr "Registra in tempo reale"
 msgid "Record Inputs..."
 msgstr "Registra input..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1313
+#: src/ui-imgui/overlay/overlay_actions.cpp:1321
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:153
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24434,7 +24474,7 @@ msgstr "Registra input..."
 msgid "Play Replay..."
 msgstr "Riproduci replay..."
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1314
+#: src/ui-imgui/overlay/overlay_actions.cpp:1322
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:157
 #: src/ui-imgui/topmenu/replay_window.cpp:569
@@ -24443,7 +24483,7 @@ msgstr "Riproduci replay..."
 msgid "Stop Replay"
 msgstr "Ferma replay"
 
-#: src/ui-imgui/overlay/overlay_actions.cpp:1315
+#: src/ui-imgui/overlay/overlay_actions.cpp:1323
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
 #: src/ui-imgui/topmenu/menu_replay.cpp:176
 msgid "Replay Control..."
@@ -24492,7 +24532,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:456
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:516
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:517
 #, c-format
 msgid ""
 "Another tape dialog is still open. The tape was not changed:\n"
@@ -24689,73 +24729,73 @@ msgstr "Stato:"
 msgid "Replay"
 msgstr "Replay"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:222
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:87
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:223
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:92
 msgid "Half"
 msgstr "Metà"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:223
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:91
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:224
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:96
 msgid "Native"
 msgstr "Nativo"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:225
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:99
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:226
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:104
 msgid "Bigger"
 msgstr "Più grande"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:226
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:103
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:227
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:108
 msgid "Big"
 msgstr "Grande"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:236
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:237
 msgid "Fix aspect ratio"
 msgstr "Correggi proporzioni"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:267
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:64
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:69
 msgid "Grayscale"
 msgstr "Scala di grigi"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:295
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:296
 msgid "CRT scanlines"
 msgstr "Scanline CRT"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:331
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:335
 msgid "Frame rate"
 msgstr "Frequenza fotogrammi"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:335
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:205
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:339
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:219
 #, c-format
 msgid "Slave (%dHz)"
 msgstr "Slave (%dHz)"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:212
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:226
 msgid "Swap With V-Sync"
 msgstr "Scambio con V-Sync"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:218
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:232
 msgid "Swap With V-Sync (Adaptive)"
 msgstr "Scambio con V-Sync (adattivo)"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:337
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:224
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:341
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:238
 msgid "Immediate Swap"
 msgstr "Scambio immediato"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:365
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:369
 msgid "Decrease by 1 Hz"
 msgstr "Riduci di 1 Hz"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:377
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:381
 msgid "Increase by 1 Hz"
 msgstr "Aumenta di 1 Hz"
 
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:402
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:406
 msgid "Changes apply immediately."
 msgstr "Le modifiche si applicano subito."
 
@@ -24905,36 +24945,36 @@ msgstr ""
 "Attiva Ascolta per sentire le modifiche mentre il menu è aperto. Il computer "
 "emulato continua a funzionare senza input da tastiera."
 
-#: src/ui-imgui/overlay/overlay_view.cpp:829
-#: src/ui-imgui/overlay/overlay_view.cpp:930
+#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:933
 msgid "Standard Sharp MZ-800 ROM"
 msgstr "ROM standard Sharp MZ-800"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:830
+#: src/ui-imgui/overlay/overlay_view.cpp:832
 msgid "JSS ROMs"
 msgstr "JSS ROMs"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:831
+#: src/ui-imgui/overlay/overlay_view.cpp:833
 msgid "JSS v1.08C - for MZ-1R18"
 msgstr "JSS v1.08C - for MZ-1R18"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:832
+#: src/ui-imgui/overlay/overlay_view.cpp:834
 msgid "JSS v1.06A - for Pezik"
 msgstr "JSS v1.06A - for Pezik"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:833
+#: src/ui-imgui/overlay/overlay_view.cpp:835
 msgid "Willy ROMs"
 msgstr "Willy ROMs"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:834
+#: src/ui-imgui/overlay/overlay_view.cpp:836
 msgid "Willy - English"
 msgstr "Willy - Inglese"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:835
+#: src/ui-imgui/overlay/overlay_view.cpp:837
 msgid "Willy - German"
 msgstr "Willy - Tedesco"
 
-#: src/ui-imgui/overlay/overlay_view.cpp:836
+#: src/ui-imgui/overlay/overlay_view.cpp:838
 msgid "Willy - Japanese"
 msgstr "Willy - Giapponese"
 
@@ -25635,59 +25675,59 @@ msgstr ""
 "Un numero con zero iniziale non è accettato: in esadecimale scrivere 0x0200 "
 "o 0200h."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:439
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:440
 msgid "CMT"
 msgstr "CMT"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:455
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:456
 msgid "Use CMT Hack"
 msgstr "Usa CMT Hack"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:467
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:468
 msgid "Set Default CMT MZ Speed"
 msgstr "Imposta velocità MZ CMT predefinita"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:469
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:470
 msgid "1:1 - 1200 Bd"
 msgstr "1:1 - 1200 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:474
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:475
 msgid "2:1 - 2 400 Bd"
 msgstr "2:1 - 2 400 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:479
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:480
 msgid "2:1 - 2 400 Bd (cp/m)"
 msgstr "2:1 - 2 400 Bd (cp/m)"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:484
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:485
 msgid "7:3 - 2 800 Bd"
 msgstr "7:3 - 2 800 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:489
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:490
 msgid "8:3 - 3 200 Bd"
 msgstr "8:3 - 3 200 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:494
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:495
 msgid "3:1 - 3 600 Bd"
 msgstr "3:1 - 3 600 Bd"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:504
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:505
 msgid "Fast Open CMT File & Play..."
 msgstr "Apri rapido file CMT e riproduci..."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:522
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:523
 msgid "Show Virtual CMT"
 msgstr "Mostra CMT virtuale"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:529
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:530
 msgid "CMT Options"
 msgstr "Opzioni CMT"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:531
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:532
 msgid "Enable CPU Boost"
 msgstr "Attiva accelerazione CPU"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:546
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:547
 msgid ""
 "Plays the tape signal through the speaker while the tape\n"
 "is playing or recording. Direct loading and saving have no signal."
@@ -25696,37 +25736,37 @@ msgstr ""
 "è in riproduzione o in registrazione. Caricamento e salvataggio diretti non "
 "hanno segnale."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:576
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:599
 msgid "MZF"
 msgstr "MZF"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:578
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:601
 msgid "Enable MZF Size Check"
 msgstr "Attiva controllo dimensione MZF"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:584
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:607
 msgid "Fix MZF Size Automatically"
 msgstr "Correggi dimensione MZF automaticamente"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:596
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:619
 msgid "Fix FNAME Terminator"
 msgstr "Correggi terminatore FNAME"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:605
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:628
 msgid "Direct Save"
 msgstr "Salvataggio diretto"
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:613
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:636
 msgid "Direct Save works only with Direct loading: turn on Use CMT Hack first."
 msgstr ""
 "Il salvataggio diretto funziona solo con il caricamento diretto: attiva "
 "prima Usa CMT Hack."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:615
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:638
 msgid "The selected ROM does not support direct saving."
 msgstr "La ROM selezionata non supporta il salvataggio diretto."
 
-#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:617
+#: src/ui-imgui/topmenu/devices/menu_cmt.cpp:640
 msgid ""
 "Without Record, a ROM SAVE stores the file at once as a new block at the end "
 "of the tape.\n"
@@ -26492,30 +26532,6 @@ msgstr "Modalità 700 compat.: "
 #: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:36
 msgid "OFF"
 msgstr "OFF"
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:40
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
-msgid "ON (default)"
-msgstr "ON (predefinito)"
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:56
-msgid "Ext. Recorder Polarity (SW4): "
-msgstr "Polarità registr. esterno (SW4): "
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:57
-msgid "OFF (inverted)"
-msgstr "OFF (invertita)"
-
-#: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:65
-msgid ""
-"Rear DIP switch 4 inverts the signal read from the READ jack of an external "
-"recorder.\n"
-"It has an effect only with External recorder on (CMT > CMT Options);\n"
-"the built-in deck bypasses the switch."
-msgstr ""
-"L'interruttore DIP posteriore 4 inverte il segnale letto dalla presa READ di un registratore esterno.\n"
-"Ha effetto solo con Registratore esterno attivo (CMT > Opzioni CMT);\n"
-"il registratore integrato non passa per l'interruttore."
 
 #: src/ui-imgui/topmenu/devices/menu_rear_dip_switch.cpp:81
 msgid "Printer Standard: "
@@ -27285,27 +27301,27 @@ msgstr "Lingua"
 msgid "System default"
 msgstr "Predefinito di sistema"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:58
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:63
 msgid "Color Schema"
 msgstr "Schema colori"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:77
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:82
 msgid "Custom Colormap..."
 msgstr "Mappa colori personalizzata..."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:85
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:90
 msgid "Window Size on Startup"
 msgstr "Dimensione finestra all'avvio"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:117
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:122
 msgid "Windows HDR"
 msgstr "Windows HDR"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:119
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:124
 msgid "Forced Auto Reset HDR After Fullscreen"
 msgstr "Reset automatico HDR forzato dopo schermo intero"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:121
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:126
 msgid ""
 "Windows sometimes switches to HDR mode when application is in fullscreen and "
 "does not reset after leaving FS mode.\n"
@@ -27317,35 +27333,35 @@ msgstr ""
 "Questa opzione forzerà Windows a resettare la modalità HDR dopo l'uscita "
 "dalla modalità schermo intero."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:125
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:130
 msgid "Reset HDR Mode Now..."
 msgstr "Resetta modalità HDR ora..."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:127
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:132
 msgid "Try reset HDR mode now."
 msgstr "Prova a resettare la modalità HDR ora."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:143
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:148
 msgid "Fix Window Aspect Ratio by Width"
 msgstr "Fissa rapporto d'aspetto per larghezza"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:155
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:160
 msgid "Fix Window Aspect Ratio by Height"
 msgstr "Fissa rapporto d'aspetto per altezza"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:167
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:172
 msgid "Lock Window Aspect Ratio"
 msgstr "Blocca rapporto d'aspetto finestra"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:175
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:180
 msgid "CRT Scanlines"
 msgstr "Scanline CRT"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:177
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:182
 msgid "Enable Scanlines"
 msgstr "Attiva scanline"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:181
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:186
 msgid ""
 "Darkens the gaps between raster lines like a CRT screen.\n"
 "Display only - screenshots and video recordings are not affected."
@@ -27353,17 +27369,28 @@ msgstr ""
 "Scurisce gli spazi tra le linee di scansione come su uno schermo CRT.\n"
 "Solo visualizzazione - screenshot e registrazioni video non cambiano."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:192
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:197
 #, c-format
 msgid "How much the gap between raster lines is darkened (100 %% = black)."
 msgstr ""
 "Quanto viene scurito lo spazio tra le linee di scansione (100 %% = nero)."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:202
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:207
+msgid "Show Partial Border Lines"
+msgstr "Mostra righe del bordo incomplete"
+
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:211
+msgid ""
+"Shows the first and the last picture line, where the machine draws the "
+"border only in a part of the line.\n"
+"Display only - screenshots and video recordings always contain both lines."
+msgstr "Mostra la prima e l'ultima riga dell'immagine, in cui il computer disegna il bordo solo in una parte della riga.\nSolo visualizzazione - screenshot e registrazioni video contengono sempre entrambe le righe."
+
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:216
 msgid "Frame Rate Control"
 msgstr "Controllo frequenza fotogrammi"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:210
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:224
 msgid ""
 "The interface will attempt to refresh the image at the frequency set by the "
 "emulator."
@@ -27371,11 +27398,11 @@ msgstr ""
 "L'interfaccia tenterà di aggiornare l'immagine alla frequenza impostata "
 "dall'emulatore."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:216
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:230
 msgid "Synchronized swap interval with the vertical retrace."
 msgstr "Intervallo di scambio sincronizzato con il ritracciamento verticale."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:222
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:236
 msgid ""
 "Adaptive vsync works the same as Vsync, but if is already missed the "
 "vertical retrace for a given frame,\n"
@@ -27389,13 +27416,13 @@ msgstr ""
 "durante cali occasionali di FPS.\n"
 "Questa funzione deve essere supportata dal sistema."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:228
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:242
 msgid "Immediate swap interval using a maximum available refresh rate."
 msgstr ""
 "Intervallo di scambio immediato usando la massima frequenza di aggiornamento "
 "disponibile."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:234
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:248
 msgid ""
 "The interface will attempt to refresh the image at the frequency set by the "
 "user."
@@ -27403,11 +27430,11 @@ msgstr ""
 "L'interfaccia tenterà di aggiornare l'immagine alla frequenza impostata "
 "dall'utente."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:261
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:275
 msgid "Forced Redraw Every Screen"
 msgstr "Ridisegno forzato ad ogni schermata"
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:265
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:279
 msgid ""
 "A frame redraw will be forced regardless of whether the framebuffer has "
 "changed.\n"
@@ -27419,7 +27446,7 @@ msgstr ""
 "Questa modalità caricherà un po' di più la GPU e ridurrà gli FPS "
 "dell'interfaccia."
 
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:269
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:283
 msgid "FPS Measurement..."
 msgstr "Misurazione FPS..."
 

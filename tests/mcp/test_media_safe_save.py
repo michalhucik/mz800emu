@@ -147,7 +147,9 @@ def case_fallback_kept(exe, tmp, fails):
         expect(side == [], f"no copy next to the image: {side}", fails)
         expect(len(prof) == 1, f"one copy in the profile: {prof}", fails)
         if prof:
-            expect(str(prof[0]) in err, f"the error names the profile copy: {err!r}", fails)
+            # Oddělovače se nesrovnávají: emulátor skládá cestu se zpětnými lomítky, Python z MSYS2
+            # s nastaveným MSYSTEM píše cesty s lomítky dopřednými.
+            expect(str(prof[0]).replace("\\", "/") in err.replace("\\", "/"), f"the error names the profile copy: {err!r}", fails)
             expect(prof[0].read_bytes() == repaired(orig), "the profile copy equals the memory image", fails)
         expect(a.read_bytes() == orig, "the read-only image is unchanged", fails)
         emu.call("media_eject", {"slot": "fdc0_fd0"})

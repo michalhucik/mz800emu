@@ -227,11 +227,21 @@ roluje.
 | Karta | Obsah |
 |-------|-------|
 | Colors | **Color schema** Normal / Grayscale / Green |
-| CRT scanlines | **Enable scanlines** a **Intensity** (jde měnit jen při zapnutých scanlines) |
+| CRT scanlines | **Enable scanlines** a **Intensity** (jde měnit jen při zapnutých scanlines); v emulátoru MZ-800 navíc **Show partial border lines** (viz níže) |
 | Window | **Fullscreen** (v klasickém menu Interface > Display > Fullscreen), **Window size on startup** (Half, Native, Normal, Bigger, Big, Fullscreen), **Lock window aspect ratio**, **Fix aspect ratio** By width / By height |
 | Frame rate | **Frame rate control** (Slave, Swap With V-Sync, Swap With V-Sync (Adaptive), Immediate Swap, Custom FPS), v režimu Custom FPS řádek **Custom FPS** s hodnotou v Hz a tlačítky po 1 Hz, a **Forced redraw every screen** |
 
 Změny se projeví hned ("Changes apply immediately.").
+
+**Show partial border lines** (v klasickém menu Interface > Display > Show
+Partial Border Lines, v .ini `[DISPLAY] partial_border_rows`): MZ-800 začíná
+kreslit border na prvním řádku obrazu až u pravého okraje a na posledním
+řádku ho tam končí, zbytek obou řádků je černý. Okno emulátoru tyto dva
+řádky ve výchozím stavu neukazuje, obraz v něm má 286 řádků místo 288
+a základní rozměr okna je 928 x 572 bodů. Zapnutá volba oba řádky ukáže
+tak, jak je počítač kreslí (okno 928 x 576). Přepnutí upraví výšku okna
+i zamčený poměr stran. Volba mění jen zobrazení v okně, screenshoty
+a nahrávání videa obsahují oba řádky vždy.
 
 Se zapnutým **Lock window aspect ratio** (výchozí stav) drží poměr stran
 okenní systém už při tahu za hranu nebo roh okna. Zapnutí volby hned srovná

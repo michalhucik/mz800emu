@@ -141,6 +141,7 @@ typedef enum en_OVL_ACTION {
     OVL_ACTION_COLORS,         /**< barevné schéma (display_set_colors()); hodnota = en_DISPLAY_COLOR_SCHEMA */
     OVL_ACTION_SCANLINES,      /**< přepnout scanlines CRT (display_set_scanlines()) */
     OVL_ACTION_SCANLINES_INTENSITY, /**< intenzita scanlines (display_set_scanlines_intensity()); hodnota = procenta */
+    OVL_ACTION_PARTIAL_BORDER_ROWS, /**< přepnout zobrazení neúplného prvního a posledního řádku obrazu (display_set_partial_border_rows()) */
     OVL_ACTION_FRAMERATE,      /**< řízení snímkové frekvence (display_set_framerate_mode()); hodnota = en_DISPLAY_FRAMERATE_MODE */
     OVL_ACTION_CUSTOM_FPS,     /**< vlastní snímková frekvence (g_display.custom_fps a display_set_framerate_mode(CUSTOM), jako posuvník klasického menu); hodnota = Hz */
     OVL_ACTION_FORCED_REDRAW,  /**< přepnout vynucené překreslení každého snímku (display_set_forced_redrawing()) */

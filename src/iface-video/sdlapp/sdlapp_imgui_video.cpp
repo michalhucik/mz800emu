@@ -41,6 +41,11 @@
 /* žádost o fokus hlavního okna (main_window_focus_request()) */
 #include "ui-imgui/main_window_focus.h"
 
+/* Příznak neúplných řádků obrazu musí být znám: nedefinované makro by se v #if tiše vyhodnotilo jako 0. */
+#ifndef VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+#error "VIDEO_DISPLAY_PARTIAL_EDGE_ROWS is not defined (hw-generic/gdg/video.h)"
+#endif
+
 // #include "imgui_impl_sdl3.h"
 // #include "imgui_impl_sdlrenderer3.h"
 // #include "imgui_impl_opengl3.h"
@@ -54,6 +59,7 @@
 #define IFACE_WINDOW_SCALE 1.0f
 
 #define IFACE_WINDOW_WIDTH VIDEO_DISPLAY_WIDTH
+/** @brief Základní výška okna s celým obrazem; výšku pro zobrazený výřez řádků dává iface_window_base_height(). */
 #define IFACE_WINDOW_HEIGHT (VIDEO_DISPLAY_HEIGHT * 2)
 #define IFACE_SCREEN_ASPECT_RATIO ((float)IFACE_WINDOW_WIDTH / IFACE_WINDOW_HEIGHT)
 
@@ -75,6 +81,51 @@
 #define IFACE_ASPECT_LOCK_DIFF (IFACE_WINDOW_WIDTH * IFACE_ASPECT_LOCK_DEN - IFACE_WINDOW_HEIGHT * IFACE_ASPECT_LOCK_NUM)
 static_assert(((IFACE_ASPECT_LOCK_DIFF < 0) ? -IFACE_ASPECT_LOCK_DIFF : IFACE_ASPECT_LOCK_DIFF) * 10000 < IFACE_WINDOW_HEIGHT * IFACE_ASPECT_LOCK_NUM,
               "IFACE_ASPECT_LOCK_NUM / IFACE_ASPECT_LOCK_DEN neodpovídá poměru stran okna (tolerance 0,01 %)");
+
+/**
+ * @brief Základní výška hlavního okna (měřítko 1) pro právě zobrazený výřez řádků obrazu.
+ *
+ * Dva body okna na jeden zobrazený řádek framebufferu (display_get_visible_rows()):
+ * IFACE_WINDOW_HEIGHT, u stroje s neúplnými řádky obrazu a vypnuté volbě
+ * partial_border_rows o čtyři body méně.
+ *
+ * @return Výška v bodech, kladná.
+ * @par Vlákna Čte nastavení displeje bez zámku; volá UI vlákno.
+ */
+static int iface_window_base_height(void)
+{
+    int row_count = VIDEO_DISPLAY_HEIGHT;
+    display_get_visible_rows(NULL, &row_count, NULL);
+    return row_count * 2;
+}
+
+/**
+ * @brief Poměr stran obrazu v hlavním okně (šířka / výška) pro právě zobrazený výřez řádků.
+ * @return IFACE_WINDOW_WIDTH / iface_window_base_height().
+ */
+static float iface_screen_aspect_ratio(void)
+{
+    return (float)IFACE_WINDOW_WIDTH / (float)iface_window_base_height();
+}
+
+/**
+ * @brief Poměr stran předávaný okennímu systému při zamčeném poměru.
+ *
+ * Pro celý obraz IFACE_ASPECT_LOCK_RATIO (zlomek vybraný kvůli Mutteru, viz
+ * výše). Pro obraz bez neúplných řádků (MZ-800, okno 928 x 572) přesný poměr
+ * 232/143: zlomek, který by vydržel dělení měřítkem a neměnil násobky základní
+ * velikosti okna, pro tento rozměr není (emu-experiments,
+ * border-edge-rows/README.md). Pod X11 s Mutterem při měřítku monitoru 200 %
+ * a víc se tak poměr zamčeného okna může lišit až o 1,1 % [neověřeno na Linuxu].
+ *
+ * @return Poměr stran pro SDL_SetWindowAspectRatio().
+ */
+static float iface_aspect_lock_ratio(void)
+{
+    if (iface_window_base_height() == IFACE_WINDOW_HEIGHT)
+        return IFACE_ASPECT_LOCK_RATIO;
+    return iface_screen_aspect_ratio();
+}
 
 typedef struct SdlappMyImGuiVideo_t
 {
@@ -126,8 +177,68 @@ static void sdlapp_win32_force_foreground(SDL_Window *sdl_window)
 }
 #endif
 
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+static void sdlapp_imgui_video_visible_rows_changed_cb(SdlAppWindow *win, SDL_Event *event);
+
+/**
+ * @brief Přepíše v textuře obrazu neúplný první a poslední řádek kopií sousedního řádku.
+ *
+ * Hlavní okno bez neúplných řádků kreslí výřez textury od řádku 1 do řádku
+ * VIDEO_DISPLAY_HEIGHT - 2 (display_get_visible_rows()). Textura se zvětšuje
+ * s GL_LINEAR, takže krajní body výřezu by se mísily s řádky za jeho hranou;
+ * ty proto dostanou obsah krajního zobrazeného řádku (stejný účinek jako
+ * GL_CLAMP_TO_EDGE na hraně textury). Mění jen texturu: surface, framebuffer
+ * emulátoru, snímky obrazovky ani nahrávání videa se nemění.
+ *
+ * @param texture Textura obrazu z SDL_SurfaceToTexture() (RGBA, rozměr surface); 0 = nic.
+ * @param surface Surface obrazu INDEX8 s paletou, VIDEO_DISPLAY_WIDTH x VIDEO_DISPLAY_HEIGHT.
+ * @pre Vlákno UI, aktivní OpenGL kontext hlavního okna.
+ * @post Řádek 0 textury je kopie řádku 1, řádek VIDEO_DISPLAY_HEIGHT - 1 kopie
+ *       řádku VIDEO_DISPLAY_HEIGHT - 2; vázaná textura GL_TEXTURE_2D je 0.
+ *       Bez palety nebo při jiném rozměru surface nedělá nic.
+ */
+static void video_sdlapp_imgui_pad_cropped_rows(GLuint texture, SDL_Surface *surface)
+{
+    if ((!texture) || (!surface) || (surface->w != VIDEO_DISPLAY_WIDTH) || (surface->h != VIDEO_DISPLAY_HEIGHT))
+        return;
+    SDL_Palette *palette = SDL_GetSurfacePalette(surface);
+    if (!palette)
+        return;
+
+    static Uint8 row[VIDEO_DISPLAY_WIDTH * 4];
+    /* dvojice: řádek surface, který se kopíruje, a řádek textury, který se přepíše */
+    const int rows[2][2] = {{1, 0}, {VIDEO_DISPLAY_HEIGHT - 2, VIDEO_DISPLAY_HEIGHT - 1}};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    for (int i = 0; i < 2; i++)
+    {
+        const Uint8 *src = (const Uint8 *)surface->pixels + (size_t)rows[i][0] * surface->pitch;
+        for (int x = 0; x < VIDEO_DISPLAY_WIDTH; x++)
+        {
+            SDL_Color c = {0, 0, 0, 255};
+            if (src[x] < palette->ncolors)
+                c = palette->colors[src[x]];
+            row[x * 4 + 0] = c.r;
+            row[x * 4 + 1] = c.g;
+            row[x * 4 + 2] = c.b;
+            row[x * 4 + 3] = 255;
+        };
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, rows[i][1], VIDEO_DISPLAY_WIDTH, 1, GL_RGBA, GL_UNSIGNED_BYTE, row);
+    };
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+#endif
+
 /**
  * @brief Obsah snímku ImGui hlavního okna: odložené zvednutí okna po startu, textura obrazu, UI, Custom FPS.
+ *
+ * Textura obrazu se vyrábí znovu při novém snímku emulátoru, při vynuceném
+ * překreslování a po změně volby neúplných řádků (DISPLAY_TEST_PARTIAL_BORDER_ROWS);
+ * je-li volba vypnutá, první a poslední řádek textury dostane obsah sousedního
+ * (video_sdlapp_imgui_pad_cropped_rows()). Změna volby za běhu navíc pošle oknu
+ * žádost o úpravu výšky a zámku poměru stran
+ * (sdlapp_imgui_video_visible_rows_changed_cb()).
  *
  * Třetí snímek po vytvoření okna (raise_pending_frames) okno systému zvedne
  * a zapíše žádost o fokus hlavního okna (main_window_focus_request()), kterou
@@ -166,12 +277,26 @@ static void video_sdlapp_imgui_render_cb(SdlAppWindow *win, gpointer user_data)
 #endif
 
     static GLuint imageTexture = 0;
-    if ((have_new_screen) || (DISPLAY_TEST_FORCED_FULL_SCREEN_REDRAWING))
+    /* stav volby neúplných řádků, se kterým vznikla současná textura (-1 = žádná textura) */
+    static int texture_partial_rows = -1;
+    const int partial_rows = DISPLAY_TEST_PARTIAL_BORDER_ROWS ? 1 : 0;
+    if ((have_new_screen) || (DISPLAY_TEST_FORCED_FULL_SCREEN_REDRAWING) || (partial_rows != texture_partial_rows))
     {
         // g_print("Redrawing screen fb: %u, ren_id: %u\n", g_iface_video->fbsnapshot_screen_id, g_iface_video->renderer_screen_id);
         if (imageTexture)
             glDeleteTextures(1, &imageTexture);
         imageTexture = SDL_SurfaceToTexture(surface);
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+        if (!partial_rows)
+            video_sdlapp_imgui_pad_cropped_rows(imageTexture, surface);
+        /* volba se změnila za běhu: okno dostane výšku a poměr stran nového výřezu (mimo snímek ImGui) */
+        if ((texture_partial_rows >= 0) && (partial_rows != texture_partial_rows))
+        {
+            const int old_base_h = (VIDEO_DISPLAY_HEIGHT - (texture_partial_rows ? 0 : 2)) * 2;
+            sdlapp_send_message_for_SDL_windowID(SDL_GetWindowID(win->sdl_window), SDLAPP_WINDOW_EVENT_WINDOW_CALLBACK_REQUEST, 1, (gpointer)sdlapp_imgui_video_visible_rows_changed_cb, GINT_TO_POINTER(old_base_h));
+        };
+#endif
+        texture_partial_rows = partial_rows;
     };
 
     imgui_main_window(imageTexture);
@@ -690,7 +815,7 @@ static void sdlapp_imgui_video_set_main_window_focus_request(void)
 static void sdlapp_imgui_video_lock_window_aspect_ratio_cb(SdlAppWindow *win, SDL_Event *event)
 {
     SDL_Window *sdl_window = win->sdl_window;
-    const float aspect = (GPOINTER_TO_INT(event->user.data2)) ? IFACE_ASPECT_LOCK_RATIO : 0.0f;
+    const float aspect = (GPOINTER_TO_INT(event->user.data2)) ? iface_aspect_lock_ratio() : 0.0f;
 
     float min_aspect = 0.0f, max_aspect = 0.0f;
     if (SDL_GetWindowAspectRatio(sdl_window, &min_aspect, &max_aspect) && (min_aspect == aspect) && (max_aspect == aspect))
@@ -727,6 +852,57 @@ static void sdlapp_imgui_video_lock_window_aspect_ratio_request(bool locked)
     sdlapp_send_message_for_SDL_windowID(SDL_GetWindowID(sdl_window), SDLAPP_WINDOW_EVENT_WINDOW_CALLBACK_REQUEST, 1, (gpointer)sdlapp_imgui_video_lock_window_aspect_ratio_cb, GINT_TO_POINTER(locked ? 1 : 0));
 }
 
+#if VIDEO_DISPLAY_PARTIAL_EDGE_ROWS
+/**
+ * @brief Přizpůsobí hlavní okno změněnému výřezu řádků obrazu (volba partial_border_rows).
+ *
+ * Okno v běžném stavu dostane při stejné šířce výšku přepočtenou poměrem
+ * nové a staré základní výšky, takže měřítko obrazu zůstane. Zamčený poměr
+ * stran se před změnou velikosti uvolní a po ní nastaví na poměr nového
+ * výřezu (iface_aspect_lock_ratio()); SDL_SetWindowAspectRatio() by jinak
+ * sama upravila šířku. Maximalizované okno a fullscreen velikost nemění,
+ * jen zámek poměru stran.
+ *
+ * @param win Hlavní okno sdlapp.
+ * @param event Událost; user.data2 = základní výška okna před změnou (iface_window_base_height()).
+ * @pre Vlákno UI (hlavní smyčka sdlapp), mimo snímek ImGui; g_display.partial_border_rows už má novou hodnotu.
+ * @post Vyžádáno překreslení celého obrazu.
+ */
+static void sdlapp_imgui_video_visible_rows_changed_cb(SdlAppWindow *win, SDL_Event *event)
+{
+    SDL_Window *sdl_window = win->sdl_window;
+    const int old_base_h = GPOINTER_TO_INT(event->user.data2);
+    const int new_base_h = iface_window_base_height();
+    const bool locked = DISPLAY_TEST_LOCKED_ASPECT_RATIO != 0;
+    const bool resizable = !(SDL_GetWindowFlags(sdl_window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED));
+
+    SDL_SyncWindow(sdl_window);
+    if (locked && !SDL_SetWindowAspectRatio(sdl_window, 0.0f, 0.0f))
+        SDLAPP_ERROR("Could not reset window aspect ratio: %s", SDL_GetError());
+
+    int32_t w = 0, h = 0;
+    if (resizable && (old_base_h > 0) && SDL_GetWindowSize(sdl_window, &w, &h))
+    {
+        const int32_t new_h = (int32_t)(((int64_t)h * new_base_h + old_base_h / 2) / old_base_h);
+        if ((new_h > 0) && (new_h != h))
+        {
+            if (!SDL_SetWindowSize(sdl_window, w, new_h))
+                SDLAPP_ERROR("Could not set window size: %s", SDL_GetError());
+            SDL_SyncWindow(sdl_window);
+        };
+    };
+
+    if (locked)
+    {
+        const float aspect = iface_aspect_lock_ratio();
+        if (!SDL_SetWindowAspectRatio(sdl_window, aspect, aspect))
+            SDLAPP_ERROR("Could not set window aspect ratio: %s", SDL_GetError());
+    };
+
+    iface_video_create_redraw_full_screen_request();
+}
+#endif
+
 /*******************************************************************************
  *
  *
@@ -753,11 +929,11 @@ static void sdlapp_fix_window_aspect_ratio(SDL_Window *sdl_window, char correcti
 
     if (correction_by == 'W')
     {
-        wsizeY = (1.f / IFACE_SCREEN_ASPECT_RATIO) * wsizeX;
+        wsizeY = (1.f / iface_screen_aspect_ratio()) * wsizeX;
     }
     else
     {
-        wsizeX = IFACE_SCREEN_ASPECT_RATIO * wsizeY;
+        wsizeX = iface_screen_aspect_ratio() * wsizeY;
     };
 
 
@@ -960,7 +1136,7 @@ static void sdlapp_set_window_size_by_scale(SDL_Window *sdl_window, float scale)
     };
 
     int32_t w = IFACE_WINDOW_WIDTH * scale;
-    int32_t h = IFACE_WINDOW_HEIGHT * scale;
+    int32_t h = iface_window_base_height() * scale;
 
     g_print("Setting window size to %d x %d, by scale: %f\n", w, h, scale);
 

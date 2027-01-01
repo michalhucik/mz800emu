@@ -71,6 +71,7 @@ typedef enum en_DISPLAY_FRAMERATE_MODE
  * @invariant scanlines_intensity je v rozsahu DISPLAY_SCANLINES_INTENSITY_MIN až
  *            DISPLAY_SCANLINES_INTENSITY_MAX (zajišťuje display_init() a
  *            display_set_scanlines_intensity()).
+ * @invariant partial_border_rows je 0 nebo 1.
  */
 typedef struct st_DISPLAY
 {
@@ -84,6 +85,7 @@ typedef struct st_DISPLAY
     en_DISPLAY_STARTUP_SIZE startup_window_size;
     int scanlines;           /**< Emulace scanlines CRT zapnuta (0/1, klíč INI `scanlines`). */
     int scanlines_intensity; /**< Ztmavení mezery mezi rastrovými řádky v procentech (klíč INI `scanlines_intensity`). */
+    int partial_border_rows; /**< Hlavní okno ukazuje i neúplný první a poslední řádek obrazu (0/1, klíč INI `partial_border_rows`; účinek jen u stroje s VIDEO_DISPLAY_PARTIAL_EDGE_ROWS). */
 } st_DISPLAY;
 
 extern st_DISPLAY g_display;
@@ -129,6 +131,9 @@ extern st_DISPLAY g_display;
 #define DISPLAY_TEST_FORCED_FULL_SCREEN_REDRAWING (g_display.forced_full_screen_redrawing)
 /** @brief Nenulové, pokud je zapnutá emulace scanlines CRT. */
 #define DISPLAY_TEST_SCANLINES (g_display.scanlines)
+
+/** @brief Nenulové, pokud má hlavní okno ukazovat i neúplný první a poslední řádek obrazu. */
+#define DISPLAY_TEST_PARTIAL_BORDER_ROWS (g_display.partial_border_rows)
 
 #define DISPLAY_TEST_FRAMERATE_MODE_ADAPTIVE (g_display.framerate_mode == DISPLAY_FRAMERATE_MODE_ADAPTIVE)
 #define DISPLAY_TEST_FRAMERATE_MODE_IMMEDIATE (g_display.framerate_mode == DISPLAY_FRAMERATE_MODE_IMMEDIATE)
@@ -181,6 +186,41 @@ extern "C"
      * @par Vlákna Volá UI vlákno (menu Display).
      */
     void display_set_scanlines_intensity(int percent);
+
+    /**
+     * @brief Zapne nebo vypne zobrazení neúplného prvního a posledního řádku obrazu v hlavním okně.
+     *
+     * Na těchto dvou řádcích kreslí stroj border jen v části šířky (makro
+     * VIDEO_DISPLAY_PARTIAL_EDGE_ROWS v hlavičce videa stroje; u stroje
+     * bez takových řádků volba nemá účinek). Ve výchozím stavu je hlavní okno
+     * neukazuje: obraz v okně je o dva řádky nižší (display_get_visible_rows())
+     * a s ním i základní rozměr a poměr stran okna. Volba je jen vrstva
+     * zobrazení: framebuffer emulátoru, snímky obrazovky ani nahrávání videa
+     * se nemění. Hodnota se uloží do INI spolu s ostatním nastavením [DISPLAY].
+     *
+     * @param value Nenulové = řádky ukázat, 0 = skrýt.
+     * @pre display_init() už proběhl.
+     * @post g_display.partial_border_rows je 0 nebo 1; aktuální nastavení
+     *       vypsáno na stdout. Hlavní okno změnu převezme při příštím snímku UI
+     *       (upraví výšku okna a zámek poměru stran).
+     * @par Vlákna Volá UI vlákno (menu Display).
+     */
+    void display_set_partial_border_rows(int value);
+
+    /**
+     * @brief Vrátí výřez řádků framebufferu, který ukazuje hlavní okno.
+     *
+     * U stroje s neúplnými řádky obrazu (VIDEO_DISPLAY_PARTIAL_EDGE_ROWS)
+     * a vypnuté volbě partial_border_rows je to obraz bez prvního a posledního
+     * řádku, jinak celý framebuffer.
+     *
+     * @param first_row  Výstup: první zobrazený řádek framebufferu (0 nebo 1); smí být NULL.
+     * @param row_count  Výstup: počet zobrazených řádků (total_rows nebo total_rows - 2); smí být NULL.
+     * @param total_rows Výstup: výška framebufferu v řádcích (VIDEO_DISPLAY_HEIGHT); smí být NULL.
+     * @post first_row + row_count <= total_rows, row_count > 0.
+     * @par Vlákna Čte g_display.partial_border_rows bez zámku; volá UI vlákno.
+     */
+    void display_get_visible_rows(int *first_row, int *row_count, int *total_rows);
 
 #ifdef __cplusplus
 }
