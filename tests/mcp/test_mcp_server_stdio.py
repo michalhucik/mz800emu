@@ -753,6 +753,31 @@ def main():
             print(f"Test 9 EVENT_E2E_ROUNDTRIP: FAIL "
                   f"(sub_resp={resp_sub}, poll_resp={resp})")
 
+        # Exercise the actual wrapper, including virtual RRD keys and the
+        # compatible FDC resource URI.
+        checks = (
+            ("tools/call", {"name": "emu_settings_get", "arguments": {"key": "RRD11/jumpers"}},
+             lambda data: data.get("key") == "RRD11/jumpers" and len(data.get("value", "").split(",")) == 3),
+            ("tools/call", {"name": "emu_settings_set", "arguments": {"key": "RRD11/jp3", "value": "8"}},
+             lambda data: "error" in data),
+            ("resources/read", {"uri": "emulator://periph/wd1793"},
+             lambda data: set(data.get("controllers", [])) == {"wd279x", "sfd800"}),
+        )
+        for req_id, (method, params, valid) in enumerate(checks, 100):
+            total += 1
+            _send_jsonrpc({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
+            reply = _read_jsonrpc_response(timeout_sec=15.0) or {}
+            result = reply.get("result") or {}
+            content = result.get("content", result.get("contents", []))
+            try:
+                body = json.loads(content[0]["text"])
+                ok = reply.get("id") == req_id and valid(body)
+            except (IndexError, KeyError, TypeError, ValueError):
+                ok = False
+            if ok:
+                passed += 1
+            print(f"MCP peripheral check {req_id}: {'PASS' if ok else f'FAIL ({reply})'}")
+
         print(f"\n{passed}/{total} tests PASSED")
         return 0 if passed == total else 1
 

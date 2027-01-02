@@ -187,7 +187,7 @@ void version_info_print(FILE *out)
 
     /* ---- Program a verze ---- */
     fprintf(out, "%s - %s emulator (%s)\n", VERSION_INFO_PROGRAM, VERSION_INFO_MACHINE, MZTVSYS_NAME);
-    fprintf(out, "Version:      %s %s\n", CFGMAIN_EMULATOR_VERSION_NUM_STRING, CFGMAIN_EMULATOR_VERSION_TAG);
+    fprintf(out, "Version:      %s\n", EMULATOR_VERSION);
 
     int rev = build_revision_get_int();
     if (rev >= 0)

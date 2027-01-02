@@ -114,3 +114,24 @@ Podklady zahrnují `zal_ramdisk_v33.pdf`, `netlist.txt` a `pinlist.txt`
 z uživatelského archivu, [AMD Am29F040, tab. 5](https://robotics.ee.uwa.edu.au/eyebot5/doc/DataSheets/29F040.pdf#page=8),
 [Analog Devices ADM691](https://www.analog.com/static/imported-files/Data_Sheets/ADM690_691_692_693_694_695.pdf)
 a [UNIUTIL](https://www.sharpwiki.cz/doku.php?id=unicard%3Auniutil).
+
+## Konfigurace přes MCP
+
+Pozastavte MZ-800 příkazem `emu_pause`. Nastavte `RRD11/enabled=1` nebo
+vložte RAW přes `emu_media_insert(slot="rrd11", path=..., ro=True)`.
+Například `emu_settings_set(key="RRD11/jumpers", value="default")` obnoví
+jumpery bez změny typu IC13. Pro atomický zápis všech poloh použijte
+desítkové `jp3,options,chip_map`. V mapě jsou čtyři 3bitová pole IC10 až
+IC13 od nejnižších bitů. Hodnoty 0–3 vybírají Y0–Y3, 4 znamená neosazený
+nebo nezapojený čip. Stejné hodnoty přijímají jednotlivé klíče
+`RRD11/jp4` až `RRD11/jp7`. JP3 má rozsah 0–7. U JP1 a JP8 znamená 1
+alias A4, respektive obrácení latch, u JP2 a JP11 vynucení preset/clear,
+u JP9 zálohování SRAM a u JP10 zapojení kaskády čítače. JP12 vrací
+`unmodeled`, protože nemá samostatný digitální účinek.
+
+Změna jumperů resetuje příkazový automat a adresové registry RRD,
+obsah pamětí zachovává. Duplicitní výběr čipu, současný preset a clear
+nebo rozpracovaná operace Flash změnu odmítnou. Kolize s jinými
+periferiemi jsou povolené. `emu_media_state` je uvede v `rrd11.conflict`
+a u každého portu ukáže dekódované a efektivní směry. Stav dále obsahuje
+logickou banku, offset v čipu a číselný stav Flash automatu.

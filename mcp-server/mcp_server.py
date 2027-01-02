@@ -6570,7 +6570,17 @@ async def emu_settings_set(key: str, value: str) -> str:
                                                frame rate mode)
         RRD11/flash_type            - am29f040, mx29f040 or sst39sf040.
                                      Changes the chip profile, preserves
-                                     image bytes, and requires idle Flash.
+                                     image bytes, and requires pause and idle Flash.
+        RRD11/enabled, RRD11/readonly - bool, requires pause.
+        RRD11/jumpers               - "jp3,options,chip_map" (decimal), or
+                                     "default". Applies all jumpers atomically.
+        RRD11/jp1 through jp11      - individual jumper, requires pause.
+                                     JP3 uses 0..7, JP4..7 use 0..4, and
+                                     other JP keys use 0 or 1. JP12 is read-only.
+        FDC/controller             - wd279x or sfd800 on MZ-800.
+                                     Applies on the next launch.
+        FDC/wd279x_fdd0_readonly through wd279x_fdd3_readonly
+                                   - bool, requires pause.
         TRACE_CPUTRACK/pc_range_lo - cputrack PC-range filter low bound (0..65535)
         TRACE_CPUTRACK/pc_range_hi - cputrack PC-range filter high bound (0..65535)
         CMT/rec_autostop_s         - stop a tape recording automatically after

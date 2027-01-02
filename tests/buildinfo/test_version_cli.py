@@ -60,11 +60,11 @@ def _expected_version():
     """Vrátí "<číslo> <tag>" z aktivních #define v cfgmain.h."""
     text = _CFGMAIN_H.read_text(encoding="utf-8")
     num = re.search(r'^\s*#define\s+CFGMAIN_EMULATOR_VERSION_NUM_STRING\s+"([^"]+)"', text, re.M)
-    tag = re.search(r'^\s*#define\s+CFGMAIN_EMULATOR_VERSION_TAG\s+"([^"]+)"', text, re.M)
+    tag = re.search(r'^\s*#define\s+CFGMAIN_EMULATOR_VERSION_TAG\s+"([^"]*)"', text, re.M)
     if not num or not tag:
         print("ERROR: cannot parse version from cfgmain.h", file=sys.stderr)
         sys.exit(1)
-    return f"{num.group(1)} {tag.group(1)}"
+    return f"{num.group(1)} {tag.group(1)}".strip()
 
 
 def _generated_values():

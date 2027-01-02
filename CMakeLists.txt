@@ -55,7 +55,7 @@ file(STRINGS "${CMAKE_SOURCE_DIR}/src/emulator/cfgmain.h" _mz_ver_tag_line
 string(REGEX REPLACE ".*\"([^\"]+)\".*" "\\1"
     MZ_DISPLAY_VERSION_TAG "${_mz_ver_tag_line}")
 
-set(MZ_DISPLAY_VERSION "${MZ_DISPLAY_VERSION_NUM} ${MZ_DISPLAY_VERSION_TAG}")
+string(STRIP "${MZ_DISPLAY_VERSION_NUM} ${MZ_DISPLAY_VERSION_TAG}" MZ_DISPLAY_VERSION)
 
 # ----------------------------------------------------------------------------
 # Volby

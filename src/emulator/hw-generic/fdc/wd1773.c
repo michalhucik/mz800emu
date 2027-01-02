@@ -465,11 +465,16 @@ uint8_t wd1773_status(st_WD279X *chip)
     if (chip->status_mode == WD279X_STATUS_MODE_TYPE_I) {
         status &= (uint8_t)~(WDST_T1_TRACK0 | WDST_T1_INDEX | WDST_T1_WP);
         if (sfd800_drive(&chip->sfd800) >= 0 && !wd1773_physical_track(chip)) status |= WDST_T1_TRACK0;
-        if (drive_is_ready(chip) && wd1773_phase(chip) < WD1773_INDEX_US) status |= WDST_T1_INDEX;
+        if (wd1773_index(chip)) status |= WDST_T1_INDEX;
         const struct st_FDDrive *drive = current_drive(chip);
         if (drive && drive->mounted && drive->readonly) status |= WDST_T1_WP;
     }
     return status;
+}
+
+bool wd1773_index(st_WD279X *chip)
+{
+    return drive_is_ready(chip) && wd1773_phase(chip) < WD1773_INDEX_US;
 }
 
 uint8_t wd1773_read(st_WD279X *chip, unsigned port)

@@ -120,3 +120,24 @@ References include `zal_ramdisk_v33.pdf`, `netlist.txt` and `pinlist.txt`
 from the supplied board archive, [AMD Am29F040, Table 5](https://robotics.ee.uwa.edu.au/eyebot5/doc/DataSheets/29F040.pdf#page=8),
 [Analog Devices ADM691](https://www.analog.com/static/imported-files/Data_Sheets/ADM690_691_692_693_694_695.pdf)
 and [UNIUTIL](https://www.sharpwiki.cz/doku.php?id=en%3Aunicard%3Auniutil).
+
+## MCP configuration
+
+Pause the MZ-800 with `emu_pause`. Enable RRD with
+`emu_settings_set(key="RRD11/enabled", value="1")` or mount a RAW image
+with `emu_media_insert(slot="rrd11", path=..., ro=True)`.
+`RRD11/jumpers=default` restores jumper defaults and keeps the selected
+Flash type. To set all jumpers atomically, pass decimal
+`jp3,options,chip_map`, as in the INI. The map has four 3-bit fields, from
+the least significant bits, for IC10 through IC13. Values 0–3 select
+Y0–Y3 and 4 disconnects a chip. Individual keys `RRD11/jp4` through
+`jp7` accept the same values. JP3 accepts 0–7. A value of 1 enables the
+A4 alias (JP1), forced preset (JP2), latch inversion (JP8), SRAM
+retention (JP9), counter cascade (JP10), or forced clear (JP11).
+JP12 reads as `unmodeled` because it has no separate digital effect.
+
+Jumper changes reset RRD address and command state and preserve memory.
+The operation rejects invalid maps, simultaneous preset and clear, and
+busy Flash. Port conflicts are allowed. `emu_media_state` reports the
+conflict, decoded and effective port directions, current logical bank,
+chip offset and Flash command sequence.

@@ -277,6 +277,7 @@ enum wd1773_stage {
     extern void wd1773_write(st_WD279X *chip, unsigned port, uint8_t value);
     extern void wd1773_board_write(st_WD279X *chip, unsigned select, uint8_t value);
     extern void wd1773_media_removed(st_WD279X *chip, unsigned drive);
+    extern bool wd1773_index(st_WD279X *chip);
 
     /**
      * @brief Reset chipu (HW reset emulovaného systému).

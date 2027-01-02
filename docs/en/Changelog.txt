@@ -1,4 +1,4 @@
-2.1.0-bales0
+2.1.0
 
 - Updated from upstream ea305d08 (2.0.9 development), including external tape, border and cursor fixes.
 - RRD 1.1 adds three Flash profiles with distinct JEDEC IDs, erase geometries and command timing. Old RRD snapshots load as AMD.

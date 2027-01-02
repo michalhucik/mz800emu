@@ -3943,7 +3943,9 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
         unsigned base, options, counter, page, dirty, mapping;
         const char *flash_type, *flash_operation;
         unsigned flash_manufacturer, flash_device, flash_bytes, erase_bytes, sram_bytes;
-        unsigned flash_ticks;
+        unsigned flash_ticks, flash_sequence, bank, offset;
+        uint8_t decoded_ports[256], effective_ports[256];
+        const char *conflict;
         int chip;
         char path[1024];
     } rrd;
@@ -5289,6 +5291,7 @@ typedef struct st_DBGAPI_PERIPH_WD1793_PARAM
     uint8_t  timed_stage;
     uint8_t  motor_running;
     uint8_t  drq;
+    bool     index_pulse;
     uint8_t  head_track[4];
     uint32_t time_us;
     uint32_t deadline_us;

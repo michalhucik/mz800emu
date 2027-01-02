@@ -1,4 +1,4 @@
-2.1.0-bales0
+2.1.0
 
 - Aktualizace z upstreamu ea305d08 (vývojová 2.0.9) přináší úpravy externího magnetofonu, okraje obrazu a kurzoru.
 - RRD 1.1 přidává tři profily Flash s vlastními JEDEC ID, geometrií mazání a časováním příkazů. Starší snapshoty RRD se načtou jako AMD.

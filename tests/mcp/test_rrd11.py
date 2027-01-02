@@ -152,6 +152,66 @@ def check_debugger(emu):
           "debugger port probe does not increment the RRD counter")
 
 
+def check_jumper_settings(emu):
+    def set_value(key, value):
+        return emu.call("settings_set", {"key": f"RRD11/{key}", "value": str(value)})
+
+    def get_value(key):
+        return int(emu.call("settings_get", {"key": f"RRD11/{key}"})["value"])
+
+    set_value("enabled", 1)
+    check(state(emu)["connected"], "MCP enables RRD without a file")
+    set_value("jumpers", "default")
+    for jp in (1, 2, 8, 9, 10, 11):
+        key = f"jp{jp}"
+        old = get_value(key)
+        set_value(key, 1 - old)
+        check(get_value(key) == 1 - old, f"JP{jp} changed on the device")
+        set_value(key, old)
+    for jp in (4, 5, 6, 7):
+        set_value(f"jp{jp}", 4)
+        check(get_value(f"jp{jp}") == 4, f"JP{jp} disconnects its chip")
+    check(state(emu)["sram_bytes"] == 0 and not state(emu)["flash"]["present"],
+          "all four memory positions can be disconnected")
+    set_value("jumpers", "default")
+    set_value("jp1", 0)
+    ports = {p["low_byte"]: p for p in state(emu)["ports"]}
+    check(0xfa not in ports and ports[0xea]["effective_write"], "JP1 removes the high alias")
+    set_value("jp3", 5)
+    ports = {p["low_byte"]: p for p in state(emu)["ports"]}
+    check(0xea not in ports and 0xaa in ports, "JP3 changes the decoded base")
+    set_value("jumpers", "default")
+    original = state(emu)["chip_map"]
+    for key, value in (("jumpers", "7,0,0"), ("jp12", "1"), ("jp3", "8")):
+        try:
+            set_value(key, value)
+        except TestFailure:
+            check(state(emu)["chip_map"] == original, f"invalid {key} keeps the whole map")
+        else:
+            raise TestFailure(f"{key} unexpectedly accepted")
+    run_code(emu, seek(0x55, 0) + output(0xea, 0x55))
+    set_value("readonly", 1)
+    run_code(emu, seek(0x55, 0) + output(0xea, 0xaa) +
+             seek(0x55, 0) + input_to_memory(BUFFER))
+    check(memory(emu, 1) == b"\x55", "MCP write protection gates actual Z80 writes")
+    set_value("readonly", 0)
+    pattern = bytes([0, 0xff, 0x55, 0xaa] +
+                    [1 << bit for bit in range(8)] +
+                    [0xff ^ (1 << bit) for bit in range(8)])
+    emu.call("mem_write", {"addr": BUFFER, "data_hex": pattern.hex()})
+    for bank in (0, 7, 8, 15, 16, 23):
+        page, address = divmod(bank, 16)
+        address = (address << 16) | (0x10000 - len(pattern))
+        bulk_out = bytes.fromhex("21004001ea14edb3")
+        bulk_in = bytes.fromhex("21804001e914edb2")
+        run_code(emu, seek(address, page) + bulk_out + seek(address, page) + bulk_in)
+        result = emu.call("mem_read", {"addr": BUFFER + 0x80, "len": len(pattern)})
+        check(base64.b64decode(result["data_b64"]) == pattern,
+              f"SRAM bank {bank}: fixed and walking patterns reach the last byte")
+    emu.call("settings_set", {"key": "RRD11/enabled", "value": "0"})
+    check(not state(emu)["connected"], "MCP disables RRD")
+
+
 def main():
     emu_test_proc.install(deadline_s=180)
     exe = _find_exe("mz800emu")
@@ -237,6 +297,11 @@ def main():
         finally:
             emu.close()
         check_profiles(exe, root)
+        emu = start(exe, root / "jumpers", discard=True)
+        try:
+            check_jumper_settings(emu)
+        finally:
+            emu.close()
     return 0
 
 

@@ -668,9 +668,9 @@ int fdc_set_sfd800(int enabled)
                 if (g_fdc[f].drive[i].handler_valid && !fdc_drive_save_before_release(&g_fdc[f], i)) return 0;
         primary->wd279x.wd1773 = enabled != 0;
         wd279x_reset(&primary->wd279x);
-        CFGMOD *module = cfgroot_get_module_by_name(g_cfgmain, "FDC");
-        cfgelement_set_keyword_value(cfgmodule_get_element_by_name(module, "controller"), enabled ? 1 : 0);
     }
+    CFGMOD *module = cfgroot_get_module_by_name(g_cfgmain, "FDC");
+    cfgelement_set_keyword_value(cfgmodule_get_element_by_name(module, "controller"), enabled ? 1 : 0);
     primary->connected = FDC_CONNECTED;
     return 1;
 #else

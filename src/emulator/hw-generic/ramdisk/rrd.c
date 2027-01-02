@@ -309,6 +309,41 @@ int rrd_mount_path(const char *path, int protect)
     return rc;
 }
 
+int rrd_set_enabled(bool enabled)
+{
+    if (enabled == (g_rrd.image != NULL)) return 0;
+    if (!enabled) return rrd_eject();
+    const char *path = cfgelement_get_text_value(s_path);
+    if (path && *path) return rrd_mount_path(path, -1);
+    if (!ramdisk_flush_user_media()) return -2;
+    const int result = image_action(RRD_ENABLE, NULL);
+    if (!result) {
+        ramdisk_disconnect_all_presaved();
+        persist_config();
+    }
+    return result;
+}
+
+void rrd_set_protection(bool enabled)
+{
+    s_user_protect = enabled;
+    g_rrd.readonly = s_user_protect || s_file_protect;
+    persist_config();
+}
+
+int rrd_configure(unsigned group, unsigned options, unsigned mapping)
+{
+    rrd_config config = unpack_config(group, options, mapping);
+    config.flash_type = g_rrd.config.flash_type;
+    rrd_tick();
+    if (mapping > 4095 || !rrd_config_valid(&config)) return -1;
+    if (busy()) return -2;
+    g_rrd.config = config;
+    rrd_power_on(&g_rrd, true);
+    persist_config();
+    return 0;
+}
+
 int rrd_eject(void)
 {
     const int rc = image_action(RRD_DISABLE, NULL);
@@ -378,23 +413,14 @@ static int request_execute(const st_DEVICE_REQ_ARGS *args)
         if (!rrd_flush()) result = -1;
         break;
     case RRD_PROTECT:
-        s_user_protect = args->i[1] != 0;
-        g_rrd.readonly = s_user_protect || s_file_protect;
+        rrd_set_protection(args->i[1] != 0);
         break;
     case RRD_DISCARD:
         s_discard_mode = args->i[1] != 0;
         break;
-    case RRD_CONFIGURE: {
-        rrd_config config = unpack_config((unsigned)args->i[1], (unsigned)args->i[2], (unsigned)args->i[3]);
-        config.flash_type = g_rrd.config.flash_type;
-        if (!rrd_config_valid(&config) || busy()) {
-            result = -1;
-            break;
-        }
-        g_rrd.config = config;
-        rrd_power_on(&g_rrd, true);
+    case RRD_CONFIGURE:
+        result = rrd_configure((unsigned)args->i[1], (unsigned)args->i[2], (unsigned)args->i[3]) ? -1 : 0;
         break;
-    }
     case RRD_POWER_CYCLE:
         if (!busy() || flush_for_change()) {
             rrd_power_on(&g_rrd, !!(g_rrd.config.options & RRD_BACKUP));

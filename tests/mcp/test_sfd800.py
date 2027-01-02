@@ -150,6 +150,12 @@ def main():
         try:
             emu.call("pause")
             emu.call("set_speed", {"mode": "max"})
+            config = emu.call("settings_set", {"key": "FDC/controller", "value": "wd279x"})
+            check(config["applies"] == "on_restart" and state()["chip"] == "WD1773",
+                  "controller change is staged and leaves the active WD1773 alone")
+            emu.call("settings_set", {"key": "FDC/controller", "value": "sfd800"})
+            emu.call("settings_set", {"key": "RRD11/enabled", "value": "1"})
+            check(emu.call("media_state")["rrd11"]["connected"], "RRD and SFD800 are both connected")
             emu.call("media_insert", {"slot": "fdc0_fd0", "path": str(image)})
             run_code(emu, output(0x12dc, 0x84) + output(0x34dd, 0) + output(0x56de, 0)
                      + wd(0xaad9, 0x5a) + wd(0xbbda, 1) + output(0xccdf, 1))
@@ -234,7 +240,8 @@ def main():
             run_code(emu, wd(0xd8, 0x80), frames=12)
             check(state()["reg_status"] & 4 and state()["intrq_active"], "unserviced DRQ reports Lost Data")
             run_code(emu, wd(0xda, 99) + wd(0xd8, 0x80))
-            check(state()["reg_status"] & 1, "missing ID starts a timed search")
+            check(state()["busy"] and state()["remaining_us"] > 0, "missing ID starts a timed search")
+            check(state() == state(), "repeated WD1773 diagnostics preserve the pending command")
             snap = root / "search.zip"
             emu.call("snapshot_save", {"path": str(snap)})
             recording = root / "search.mzr"

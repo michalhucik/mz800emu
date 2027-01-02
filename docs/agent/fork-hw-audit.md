@@ -1,6 +1,6 @@
 # Audit hardwaru forku mz800emu
 
-Výchozí stav `20cda07c`. Do místních souborů je zapracováno šest upstream commitů z rozsahu `52f14af5..ea305d08`. Zahrnují řízení externího magnetofonu, převíjení, polaritu WAV, částečné krajní řádky obrazu a model časovače 556. Verze forku je `2.1.0 bales0`, odvozená ze společných konstant pro GUI a CLI.
+Výchozí stav `20cda07c`. Do místních souborů je zapracováno šest upstream commitů z rozsahu `52f14af5..ea305d08`. Zahrnují řízení externího magnetofonu, převíjení, polaritu WAV, částečné krajní řádky obrazu a model časovače 556. Verze forku je `2.1.0`, odvozená ze společných konstant pro GUI a CLI.
 
 ## WD1773 a WD279x
 
@@ -52,3 +52,23 @@ DSK vzorky: Z80 přes SFD800 přečetl první běžný sektor z `CPMv41 Hry COM 
 Výchozí výběr `ctest --test-dir build -R "rrd|sfd800|cmt|qd" -LE full --output-on-failure -j8` prošel v 60 z 61 případů. Test QDF chybně čekal prázdnou mechaniku při startu MZ-1500 s vloženým zavaděčem. Finální rozšířená sada `-R "rrd|sfd800|fdc|dsk|cmt|qd|cursor_blink|version_cli|mcp_server_stdio|mcp_dispatch"` prošla v 72 z 72 případů. Test ochrany DSK ověřuje zápis sektoru z reálného kódu Z80 na WD279x místo očekávání automatické opravy vadného obrazu. Sada zahrnuje MCP přes PIPE i TCP. Všechny čtyři varianty se sestavily také bez debuggeru a MCP. Ruční kontrola českého GUI a fyzické měření signálů zůstávají otevřené.
 
 Pro případné upstream návrhy dávají smysl oddělené změny Flash jádra a testů, formátu snapshotu a konfigurace, UI a lokalizace, rozšíření MCP a samostatná změna verze forku.
+
+## MCP rozšíření nad 7d6bb3a6
+
+Zachováno je stávající rozhraní `settings_get/set`, `media_state`,
+`media_insert/eject`, `regions_list/region_read` a zdroj
+`emulator://periph/wd1793`. Nové jsou klíče a stavová pole v těchto
+rozhraních. Python wrapper předává požadavky stejnou cestou jako ostatní
+nastavení. Formát snapshotů a oddělení příkazových automatů se nemění.
+
+| Oblast | Výsledek | Ověření a omezení |
+| --- | --- | --- |
+| MCP přes stdio | PASS | Test čte atomický stav jumperů, odmítá JP3 mimo rozsah a čte seznam řadičů ze stávajícího zdroje FDC. Doplněné i dosavadní kontroly wrapperu prošly 15/15. |
+| RRD nastavení | PASS | Atomický zápis i výchozí profil, jednotlivé klíče JP1–JP11, platné odpojení všech pozic, ochrana zápisu přes Z80 a závislost dekódování na JP1/JP3. JP12 má pouze analogový účinek a vrací `unmodeled`. Tabulka poloh a zapojení je v [RRD 1.1](../cz/devices/rrd.md). |
+| SRAM a Flash | PASS | Testy jádra a MCP pokrývají kapacity, mapování, Z80 I/O, identifikaci a operace všech tří profilů Flash. Místní diagnostika `rrd11-test.mzf` prošla plným RAM a Flash testem na profilu AMD s výsledkem `A5h`. |
+| Rozšířená matice RRD | PARTIAL | Aktuální automatizace nezkouší všechny kombinace jumperů s každým datovým vzorem ani úplný průchod MZF na všech profilech Flash. |
+| SFD800 a WD279x | PASS | Nastavení řadiče se uplatní po novém spuštění se stejným INI. Ověřena ochrana FDD, stavové čtení bez vedlejšího účinku, přenosy Z80, časování, snapshoty a replay. K příkazovému automatu WD1773 se přistupuje přes desku SFD800. |
+| CP/M 4.2 a souběh | PASS | Boot z kopie `generatedCOM.dsk` se současně aktivním RRD zobrazil CP/M 4.2, geometrii jednotky A 720 KiB a adresář s `FLAPPY.COM`. Zápis a formát přes WD1773 jsou ověřeny syntetickými Z80 programy. |
+| Windows a CLI | PASS | Čtyři varianty v MSYS2 UCRT64, verze `2.1.0`, 72 cílených regresí. |
+| Linux a macOS | NOT TESTED | Lokální relace běží na Windows, přístup k WSL je odmítnut a macOS prostředí není k dispozici. |
+| RRDTools, ruční GUI a fyzická deska | NOT TESTED | V tomto běhu k dispozici byla místní diagnostika MZF a headless MCP. Zobrazení menu a elektrické signály fyzických desek vyžadují samostatnou kontrolu. |

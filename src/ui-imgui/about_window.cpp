@@ -701,8 +701,8 @@ void imgui_ShowAboutWindow(bool *p_open)
 
     /* celý řádek jedním formátem, aby šel slovosled přeložit (V270) */
     char version[512];
-    snprintf(version, sizeof(version), _("Version: %s %s, Rev.: %d, Build: %s (%s)"), CFGMAIN_EMULATOR_VERSION_NUM_STRING,
-             CFGMAIN_EMULATOR_VERSION_TAG, build_revision_get_int(), cfgmain_get_build_datetime(), SDL_GetPlatform());
+    snprintf(version, sizeof(version), _("Version: %s, Rev.: %d, Build: %s (%s)"), EMULATOR_VERSION,
+             build_revision_get_int(), cfgmain_get_build_datetime(), SDL_GetPlatform());
     CenteredText(version);
 
     /* Verze knihovny SDL za běhu a ovladače videa a zvuku (v tomto pořadí), pro hlášení chyb:

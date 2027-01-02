@@ -10998,8 +10998,26 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
         json_object_set_int_member(rrd, "dirty_mask", param->rrd.dirty);
         json_object_set_string_member(rrd, "path", param->rrd.path);
         json_object_set_int_member(rrd, "sram_bytes", param->rrd.sram_bytes);
+        json_object_set_int_member(rrd, "logical_bank", param->rrd.bank);
+        json_object_set_int_member(rrd, "chip_offset", param->rrd.offset);
+        json_object_set_string_member(rrd, "conflict", param->rrd.conflict ? param->rrd.conflict : "");
+        JsonArray *ports = json_array_new();
+        for (unsigned low = 0; low < 256; ++low) {
+            const unsigned decoded = param->rrd.decoded_ports[low];
+            if (!decoded) continue;
+            const unsigned effective = param->rrd.effective_ports[low];
+            JsonObject *port = json_object_new();
+            json_object_set_int_member(port, "low_byte", low);
+            json_object_set_boolean_member(port, "decoded_read", decoded & 1);
+            json_object_set_boolean_member(port, "decoded_write", decoded & 2);
+            json_object_set_boolean_member(port, "effective_read", effective & 1);
+            json_object_set_boolean_member(port, "effective_write", effective & 2);
+            json_array_add_object_element(ports, port);
+        }
+        json_object_set_array_member(rrd, "ports", ports);
         JsonObject *flash = json_object_new();
         json_object_set_string_member(flash, "type", param->rrd.flash_type);
+        json_object_set_int_member(flash, "sequence", param->rrd.flash_sequence);
         json_object_set_string_member(flash, "operation", param->rrd.flash_operation);
         json_object_set_boolean_member(flash, "present", param->rrd.flash_bytes != 0);
         json_object_set_int_member(flash, "bytes", param->rrd.flash_bytes);
@@ -11113,6 +11131,28 @@ static en_MCP_DISPATCH_RESULT _handle_media_state(const st_JSONL_MESSAGE *req,
  */
 static const char *const g_settings_live_keys[] = {
     "RRD11/flash_type",
+    "RRD11/jumpers",
+    "RRD11/options",
+    "RRD11/chip_map",
+    "RRD11/enabled",
+    "RRD11/readonly",
+    "RRD11/jp1",
+    "RRD11/jp2",
+    "RRD11/jp3",
+    "RRD11/jp4",
+    "RRD11/jp5",
+    "RRD11/jp6",
+    "RRD11/jp7",
+    "RRD11/jp8",
+    "RRD11/jp9",
+    "RRD11/jp10",
+    "RRD11/jp11",
+    "RRD11/jp12",
+    "FDC/controller",
+    "FDC/wd279x_fdd0_readonly",
+    "FDC/wd279x_fdd1_readonly",
+    "FDC/wd279x_fdd2_readonly",
+    "FDC/wd279x_fdd3_readonly",
     /* AUDIO - volume per chip */
     "AUDIO/volume_8253",
     "AUDIO/volume_psg0",
@@ -11566,7 +11606,7 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
                        : (rc == -3) ? "Element not found in module"
                        : (strncmp(key, "GIDE/", 5) == 0 && rc == DBGAPI_SETTINGS_ERR_REPLAY)
                                 ? "The GIDE card cannot be changed while an input replay is recorded or played."
-                       : ((strncmp(key, "GIDE/", 5) == 0 || !strcmp(key, "RRD11/flash_type")) && param.out_detail) ? param.out_detail
+                       : (param.out_detail && (!strncmp(key, "GIDE/", 5) || !strncmp(key, "RRD11/", 6) || !strncmp(key, "FDC/", 4))) ? param.out_detail
                        : (rc == -4 && strcmp(key, "GIDE/base") == 0)
                                 ? "Invalid GIDE port base: use hexadecimal 10h, 20h, 30h, 40h, 80h, 90h or B0h, "
                                   "on the MZ-700 also A0h."
@@ -16709,6 +16749,12 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_wd1793(
                              MCP_DISPATCH_EMU_ERROR, out_response);
     }
     JsonObject *resp = json_object_new();
+#if MZARCH == 800
+    JsonArray *controllers = json_array_new();
+    json_array_add_string_element(controllers, "wd279x");
+    json_array_add_string_element(controllers, "sfd800");
+    json_object_set_array_member(resp, "controllers", controllers);
+#endif
     if (!param.available) {
         json_object_set_boolean_member(resp, "available", FALSE);
         json_object_set_string_member(resp, "reason",
@@ -16737,7 +16783,18 @@ static en_MCP_DISPATCH_RESULT _handle_get_periph_wd1793(
     json_object_set_int_member(resp, "data_counter",        (gint64)param.data_counter);
     json_object_set_int_member(resp, "current_sector_size", (gint64)param.current_sector_size);
     json_object_set_string_member(resp, "controller", param.wd1773 ? "sfd800" : "wd279x");
+    json_object_set_string_member(resp, "chip", param.wd1773 ? "WD1773" : "WD279x");
     if (param.wd1773) {
+        const unsigned status = param.reg_status;
+        const bool data_command = param.status_mode != 0;
+        const int32_t time_left = (int32_t)(param.deadline_us - param.time_us);
+        json_object_set_boolean_member(resp, "busy", status & 1);
+        json_object_set_boolean_member(resp, "ready", !(status & 0x80));
+        json_object_set_boolean_member(resp, "index", param.index_pulse);
+        json_object_set_boolean_member(resp, "crc_error", status & 8);
+        json_object_set_boolean_member(resp, "lost_data", data_command && (status & 4));
+        json_object_set_boolean_member(resp, "record_not_found", data_command && (status & 0x10));
+        json_object_set_int_member(resp, "remaining_us", param.timed_stage && time_left > 0 ? time_left : 0);
         JsonObject *bus = json_object_new();
         json_object_set_int_member(bus, "status", param.reg_status ^ 0xff);
         json_object_set_int_member(bus, "command", param.reg_command ^ 0xff);

@@ -3143,6 +3143,81 @@ static bool dbgapi_settings_set_devbus_core ( st_DBGAPI_SETTINGS_PARAM *p, st_CF
  * @param size Velikost @p out v bajtech (> 0).
  * @pre Emu vlákno pod device_state_lock().
  */
+
+#if MZARCH == 800
+static bool dbgapi_rrd_number(const char *text, unsigned max, unsigned *out)
+{
+    char *end;
+    if (!g_ascii_isdigit(text[0])) return false;
+    const guint64 parsed = g_ascii_strtoull(text, &end, 10);
+    if (*end || parsed > max) return false;
+    *out = (unsigned)parsed;
+    return true;
+}
+
+/* Values follow the wiring table in docs/cz/devices/rrd.md. */
+static bool dbgapi_rrd_jumpers(st_DBGAPI_SETTINGS_PARAM *p, bool set)
+{
+    const char *key = p->element;
+    unsigned group = g_rrd.config.group;
+    unsigned options = g_rrd.config.options;
+    unsigned mapping = rrd_pack_mapping(&g_rrd.config);
+    const bool batch = !strcmp(key, "jumpers");
+    unsigned jp = 0;
+    if (!batch && strncmp(key, "jp", 2) != 0 && strcmp(key, "options") && strcmp(key, "chip_map"))
+        return false;
+    if (!batch && !strncmp(key, "jp", 2) &&
+        (!dbgapi_rrd_number(key + 2, 12, &jp) || !jp))
+        return false;
+    static const unsigned masks[] = {0, RRD_ALIAS_A4, RRD_PRESET_LATCH, 0,
+        0, 0, 0, 0, RRD_INVERT_LATCH, RRD_BACKUP, RRD_CASCADE, RRD_CLEAR_LATCH};
+    const bool chip = jp >= 4 && jp <= 7;
+    const unsigned shift = chip ? 3 * (jp - 4) : 0;
+    unsigned old = jp == 3 ? group : chip ? (mapping >> shift) & 7 :
+        jp == 12 ? 0 : jp ? !!(options & masks[jp]) : !strcmp(key, "options") ? options : mapping;
+    p->out_type = (batch || jp == 12) ? DBGAPI_SETTINGS_TYPE_TEXT : DBGAPI_SETTINGS_TYPE_UNSIGNED;
+    p->out_value = batch ? g_strdup_printf("%u,%u,%u", group, options, mapping) :
+        jp == 12 ? g_strdup("unmodeled") : g_strdup_printf("%u", old);
+    p->out_result = 0;
+    if (!set) return true;
+    if (!EMULATOR_TEST_PAUSED || replay_is_active() || jp == 12) {
+        p->out_result = -4;
+        p->out_detail = jp == 12 ? "JP12 has no independently emulated digital setting" :
+            "Pause the emulator and stop input replay before changing RRD jumpers";
+        return true;
+    }
+    bool valid = true;
+    if (batch && !strcmp(p->new_value, "default")) {
+        group = rrd_default_config.group;
+        options = rrd_default_config.options;
+        mapping = rrd_pack_mapping(&rrd_default_config);
+    } else if (batch) {
+        char **parts = g_strsplit(p->new_value, ",", 4);
+        valid = g_strv_length(parts) == 3 &&
+            dbgapi_rrd_number(parts[0], 7, &group) &&
+            dbgapi_rrd_number(parts[1], 63, &options) &&
+            dbgapi_rrd_number(parts[2], 4095, &mapping);
+        g_strfreev(parts);
+    } else if (jp == 3) valid = dbgapi_rrd_number(p->new_value, 7, &group);
+    else if (!jp && !strcmp(key, "options")) valid = dbgapi_rrd_number(p->new_value, 63, &options);
+    else if (!jp) valid = dbgapi_rrd_number(p->new_value, 4095, &mapping);
+    else {
+        unsigned value = 0;
+        valid = dbgapi_rrd_number(p->new_value, chip ? 4 : 1, &value);
+        if (chip) mapping = (mapping & ~(7u << shift)) | (value << shift);
+        else options = (options & ~masks[jp]) | (value ? masks[jp] : 0);
+    }
+    const bool acquire = !device_state_lock_held();
+    if (acquire) device_state_lock();
+    const int result = valid ? rrd_configure(group, options, mapping) : -1;
+    if (acquire) device_state_unlock();
+    p->out_result = result ? -4 : 0;
+    p->out_detail = result == -2 ? "RRD Flash is busy" :
+                    result ? "Invalid RRD jumper settings or duplicate chip selection" : NULL;
+    return true;
+}
+#endif
+
 static void dbgapi_unicard_ramdisk_warning ( char *out, size_t size )
 {
     out[0] = '\0';
@@ -8161,6 +8236,19 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 g_rrd.erase_suspended ? "suspended" : g_rrd.erase_window ? "erase-select" :
                 rrd_erasing(&g_rrd) ? "erase" : g_rrd.program_error ? "program-error" :
                 g_rrd.flash_seq == RRD_FLASH_ID ? "id" : "ready";
+            const unsigned page = g_rrd.latch ^ !!(g_rrd.config.options & RRD_INVERT_LATCH);
+            p->rrd.bank = (page << 4) | (g_rrd.counter >> 16);
+            p->rrd.offset = g_rrd.counter & (RRD_CHIP_SIZE - 1);
+            p->rrd.flash_sequence = g_rrd.flash_seq;
+            p->rrd.conflict = rrd_conflicting_device();
+            for (unsigned port = 0; port < 256; ++port) {
+                for (unsigned write = 0; write <= 1; ++write) {
+                    const enum rrd_operation op = rrd_decode(&g_rrd.config, port, true, false, write);
+                    if (op != RRD_NONE && op != RRD_SELECTED_IDLE)
+                        p->rrd.decoded_ports[port] |= 1u << write;
+                    if (rrd_owns_port(port, write)) p->rrd.effective_ports[port] |= 1u << write;
+                }
+            }
             p->rrd.chip = g_rrd.image ? rrd_chip(&g_rrd) : -1;
             g_strlcpy(p->rrd.path, rrd_path(), sizeof(p->rrd.path));
 #endif
@@ -8209,6 +8297,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->out_live = NULL;
             p->out_ui_elm = NULL;
             p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
+#if MZARCH == 800
+            if (!strcmp(p->module, "RRD11") && dbgapi_rrd_jumpers(p, false)) {
+                rq->success = true;
+                break;
+            }
+#endif
             CFGMOD *mod =
                 cfgroot_get_module_by_name ( g_cfgmain, (char *) p->module );
             if ( !mod )
@@ -8290,6 +8384,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->out_value = NULL;
             p->out_detail = NULL;
             p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
+#if MZARCH == 800
+            if (!strcmp(p->module, "RRD11") && dbgapi_rrd_jumpers(p, true)) {
+                rq->success = p->out_result == 0;
+                break;
+            }
+#endif
             CFGMOD *mod =
                 cfgroot_get_module_by_name ( g_cfgmain, (char *) p->module );
             if ( !mod )
@@ -8401,13 +8501,71 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 break;
             };
 #if MZARCH == 800
+            if (!strcmp(p->module, "FDC") && strlen(p->element) == 20 &&
+                !strncmp(p->element, "wd279x_fdd", 10) && p->element[10] >= '0' && p->element[10] <= '3' &&
+                !strcmp(p->element + 11, "_readonly")) {
+                const bool on = !strcmp(p->new_value, "1") || !g_ascii_strcasecmp(p->new_value, "true");
+                p->out_type = DBGAPI_SETTINGS_TYPE_BOOL;
+                p->out_value = g_strdup(cfgelement_get_bool_value(elm) ? "1" : "0");
+                p->out_result = -4;
+                if (!EMULATOR_TEST_PAUSED || replay_is_active()) {
+                    p->out_detail = "Pause the emulator and stop input replay before changing FDD protection";
+                } else if (on || !strcmp(p->new_value, "0") || !g_ascii_strcasecmp(p->new_value, "false")) {
+                    const bool acquire = !device_state_lock_held();
+                    if (acquire) device_state_lock();
+                    const int rc = fdc_drive_set_write_protect(&g_fdc[FDC0], p->element[10] - '0', on, NULL);
+                    if (acquire) device_state_unlock();
+                    p->out_result = rc ? -4 : 0;
+                    if (rc) p->out_detail = "FDD protection change refused; check file access and other writers";
+                }
+                rq->success = p->out_result == 0;
+                break;
+            }
+            if (!strcmp(p->module, "FDC") && !strcmp(p->element, "controller")) {
+                const bool sfd = !g_ascii_strcasecmp(p->new_value, "sfd800");
+                p->out_type = DBGAPI_SETTINGS_TYPE_KEYWORD;
+                p->out_value = g_strdup(cfgelement_get_keyword_by_value(elm));
+                p->out_result = -4;
+                if (sfd || !g_ascii_strcasecmp(p->new_value, "wd279x")) {
+                    cfgelement_set_keyword_value(elm, sfd ? 1 : 0);
+                    p->out_applies = "on_restart";
+                    p->out_result = 0;
+                } else p->out_detail = "Expected sfd800 or wd279x";
+                rq->success = p->out_result == 0;
+                break;
+            }
+            if (!strcmp(p->module, "RRD11") &&
+                (!strcmp(p->element, "enabled") || !strcmp(p->element, "readonly"))) {
+                const bool enable_key = !strcmp(p->element, "enabled");
+                const bool on = !strcmp(p->new_value, "1") || !g_ascii_strcasecmp(p->new_value, "true");
+                p->out_type = DBGAPI_SETTINGS_TYPE_BOOL;
+                p->out_value = g_strdup(cfgelement_get_bool_value(elm) ? "1" : "0");
+                p->out_result = -4;
+                if (!EMULATOR_TEST_PAUSED || replay_is_active()) {
+                    p->out_detail = "Pause the emulator and stop input replay before changing RRD";
+                } else if (on || !strcmp(p->new_value, "0") || !g_ascii_strcasecmp(p->new_value, "false")) {
+                    const bool acquire = !device_state_lock_held();
+                    if (acquire) device_state_lock();
+                    if (enable_key) p->out_result = rrd_set_enabled(on) ? -4 : 0;
+                    else {
+                        rrd_set_protection(on);
+                        p->out_result = 0;
+                    }
+                    if (acquire) device_state_unlock();
+                    if (p->out_result) p->out_detail = "RRD connection change refused; check the image and unsaved data";
+                }
+                rq->success = p->out_result == 0;
+                break;
+            }
             if (!strcmp(p->module, "RRD11") && !strcmp(p->element, "flash_type")) {
                 const int type = rrd_flash_type_for_key(p->new_value);
                 p->out_type = DBGAPI_SETTINGS_TYPE_TEXT;
                 p->out_value = g_strdup(rrd_flash_profiles[g_rrd.config.flash_type].key);
                 if (type < 0) p->out_result = -4;
-                else if (replay_is_active()) p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
-                else {
+                else if (!EMULATOR_TEST_PAUSED || replay_is_active()) {
+                    p->out_result = -4;
+                    p->out_detail = "Pause the emulator and stop input replay before changing RRD Flash";
+                } else {
                     const bool acquire = !device_state_lock_held();
                     if (acquire) device_state_lock();
                     const int rc = rrd_set_flash_type((unsigned)type);
@@ -10278,6 +10436,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 p->hd_patch = 0;
                 p->selected_drive = (int8_t)sfd800_drive(&chip->sfd800);
                 p->motor_running = sfd800_motor(&chip->sfd800);
+                p->index_pulse = wd1773_index(chip);
                 p->timed_stage = chip->timed_stage;
                 p->drq = chip->status_mode == WD279X_STATUS_MODE_TYPE_II_III && (chip->regSTATUS & 2);
                 memcpy(p->head_track, chip->head_track, sizeof(p->head_track));
