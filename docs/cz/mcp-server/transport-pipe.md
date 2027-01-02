@@ -48,7 +48,7 @@ jinou odmítne hláškou `Unknown option: <volba>` na stderr a nespustí se:
 | `--config <soubor>` | cesta k hlavnímu INI |
 | `--no-save-ini`, `--no-version-check` | neukládat INI při ukončení, při tomto startu žádná kontrola nových verzí |
 | `--no-first-run-windows` | zastaralá, totéž co `--no-version-check` |
-| `--cmt <soubor\|adresář>` (opakovatelná), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | páska ve virtuálním kazetofonu od startu (více souborů nebo adresář = nová páska ze všech souborů) |
+| `--cmt <soubor\|adresář>` (opakovatelná), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot`, `--cmt-external` | páska ve virtuálním kazetofonu od startu (více souborů nebo adresář = nová páska ze všech souborů) |
 | `--fdd <N>=<soubor>`, `--fdd0` až `--fdd7`, `--fdd-readonly <N>` | obrazy DSK v disketových mechanikách od startu |
 | `--qd <soubor\|adresář>`, `--qd-readonly` | Quick Disk (obraz `.mzq` nebo `.qdf`, nebo adresář jako virtuální Quick Disk) od startu |
 

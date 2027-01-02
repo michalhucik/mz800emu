@@ -46,7 +46,7 @@ static st_SCANLINES_TEX s_scanlines = {0, false};
  * @brief Vytvoří texturu vzoru, pokud ještě neexistuje.
  *
  * Wrap GL_REPEAT ve svislém směru umožní jednou texturou pokrýt všechny
- * řádky (souřadnice v jde 0 až VIDEO_DISPLAY_HEIGHT), GL_LINEAR dá při
+ * řádky (souřadnice v jde 0 až počet zobrazených řádků), GL_LINEAR dá při
  * neceločíselném zvětšení plynulý přechod místo nerovnoměrně širokých čar.
  *
  * @return Identifikátor textury, nebo 0 při chybě (pak nastaví s_scanlines.failed).
@@ -182,8 +182,10 @@ void imgui_scanlines_overlay(void)
     ImVec2 p_min = ImGui::GetItemRectMin();
     ImVec2 p_max = ImGui::GetItemRectMax();
 
-    /* Jedna perioda vzoru na jeden řádek framebufferu (= jeden rastrový řádek). */
-    const float v_max = (float)VIDEO_DISPLAY_HEIGHT;
+    /* Jedna perioda vzoru na jeden zobrazený řádek framebufferu (= jeden rastrový řádek). */
+    int row_count = VIDEO_DISPLAY_HEIGHT;
+    display_get_visible_rows(NULL, &row_count, NULL);
+    const float v_max = (float)row_count;
     const int alpha = (g_display.scanlines_intensity * 255 + 50) / 100;
 
     /* Vzor potřebuje svislé GL_REPEAT textury, sampler rendereru by ho přebil

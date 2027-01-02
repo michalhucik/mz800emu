@@ -128,7 +128,7 @@ from memory; when it does not fit into the rest of the 64 MB, the start
 of the recording is refused with `Tape with unsaved changes is too large
 for an input recording; save the tape first` (only a hash would be
 stored and the playback could not get the tape). The 0x18 blocks of an
-opened WAV file keep their WAV type (polarity switch) in the playback. Going back to a checkpoint returns the tape exactly: it
+opened WAV file keep their WAV type (Invert WAV signal option) in the playback. Going back to a checkpoint returns the tape exactly: it
 removes the blocks a recording to tape appended after it, restores the
 previous last block byte for byte, the unsaved-changes flag and the file
 name (a recording with a tape file extension saves the tape at STOP), and

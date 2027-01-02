@@ -143,7 +143,7 @@ extern "C" {
         unsigned tape_serial;  /**< čítač výměn pásky při kopii (cmttmz_get_tape_serial()) */
         int block_id;          /**< číslo bloku na pásce při kopii */
         int unsaved;           /**< příznak neuloženo bloku při kopii (cmttmz_block_is_unsaved()) */
-        int wav_type;          /**< 1 = blok má v indexu typ WAV (z importu WAV; na takový blok působí přepínač polarity, analýza ho neuplatňuje) */
+        int wav_type;          /**< 1 = blok má v indexu typ WAV (z importu WAV; na takový blok působí volba polarity WAV, analýza ho neuplatňuje) */
         uint64_t total_us;     /**< délka pulzů v µs (bez pauzy) */
         uint32_t block_length; /**< délka dat bloku na pásce při kopii (st_TZX_BLOCK::length) */
         uint32_t block_hash;   /**< otisk dat bloku při kopii (FNV-1a 32 bitů); uplatnění jím ověří, že blok je týž */

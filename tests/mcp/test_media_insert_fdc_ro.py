@@ -6,9 +6,9 @@ Do mz800new ``147e6b11b`` (i ve 2.0.8) větev FDC příkazu
 vložená s ``"ro": true`` se emulovanému systému nabídla se zápisem a změny
 se uložily do původního souboru obrazu. Quick Disk ``ro`` dodržoval.
 
-Změna bez programu jako v ``test_media_discard_unsaved.py``: DSK s chybnou
-délkou stopy v hlavičce, emulátor ji při vložení opraví v kopii v paměti
-(režim cached) a při vysunutí ji uloží, pokud mechanika není chráněná.
+V případech 1 a 2 zapíše program na Z80 celý sektor platného DSK obrazu.
+Po vysunutí se ověří obsah původního sektoru na chráněném obrazu
+a nového sektoru na zapisovatelném obrazu.
 
 Emulátor běží v režimu MCP pipe **bez** ``--no-save-ini`` (vlastní
 ``--cfg-dir`` a ``--config`` pro každý případ), po ukončení se čte INI:
@@ -16,7 +16,7 @@ Emulátor běží v režimu MCP pipe **bez** ``--no-save-ini`` (vlastní
   1  ``path``, ``ro: true``: ``media_state`` ukáže ``ro``, po vysunutí je
      soubor bajtově beze změny, INI ``wd279x_fdd0_readonly = 1``;
   2  ``path``, ``ro: false`` nad INI s ochranou: bez ochrany, vysunutí
-     opravený obraz uloží, INI ``wd279x_fdd0_readonly = 0``;
+     uloží zapsaný sektor, INI ``wd279x_fdd0_readonly = 0``;
   3  ``path`` bez ``ro`` nad INI s ochranou: ochrana podle INI, INI se
      nemění (chování před opravou);
   4  ``bytes_b64``, ``ro: true``: ochrana jen pro vložený obraz, INI bez
@@ -43,14 +43,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emu_test_proc  # noqa: E402 - úklid spuštěných procesů
 from gide_programs import make_image  # noqa: E402
 from test_cli_cmt import PipeEmu  # noqa: E402
-from test_media_discard_unsaved import make_dirty_dsk, slot  # noqa: E402
+from test_media_discard_unsaved import slot  # noqa: E402
 from test_media_insert_ini import _find_exe, _ini_value, _INI_HEAD  # noqa: E402
 from test_replay_media import make_dsk  # noqa: E402
+from test_sfd800 import output, run_code, wd, write_sector  # noqa: E402
 from test_run_mzf_state import TestFailure  # noqa: E402
 
 #: Slot a klíč ochrany v INI (fdc_readonly_keyname()).
 _SLOT = "fdc0_fd0"
 _KEY = ("FDC", "wd279x_fdd0_readonly")
+_PAYLOAD = bytes([0x36]) * 256
 
 
 def _ini(cfg, protected):
@@ -71,7 +73,7 @@ def _check(cond, msg, fails):
 
 
 def _run(exe, tmp, name, protected, insert_args, image, expect_ro, expect_saved, expect_ini, fails,
-         expect_ok=True):
+         expect_ok=True, write=False):
     """Jeden případ: vložení, ``media_state``, vysunutí, ukončení, INI a soubor.
 
     @param protected    Ochrana FD0 v INI před během (None = klíč chybí).
@@ -79,7 +81,7 @@ def _run(exe, tmp, name, protected, insert_args, image, expect_ro, expect_saved,
                         k obrazu -> dict).
     @param image        Funkce (složka případu) -> (cesta, obsah před vložením).
     @param expect_ro    Očekávané ``ro`` v ``media_state`` po vložení.
-    @param expect_saved True = vysunutí zapíše opravený obraz, False = soubor
+    @param expect_saved True = vysunutí zapíše změněný obraz, False = soubor
                         beze změny, None = nekontroluje se.
     @param expect_ini   Očekávaná hodnota klíče ochrany v INI po ukončení
                         (``None`` = klíč chybí nebo 0).
@@ -104,6 +106,13 @@ def _run(exe, tmp, name, protected, insert_args, image, expect_ro, expect_saved,
             st = slot(emu, _SLOT)
             _check(bool(st and st.get("inserted")) and st.get("ro") is expect_ro,
                    f"{name}: media_state ro = {st and st.get('ro')!r}, expected {expect_ro!r}", fails)
+            if write:
+                emu.call("mem_write", {"addr": 0x4000, "data_hex": _PAYLOAD.hex()})
+                code = output(0xdc, 0x84) + wd(0xd9, 0) + wd(0xda, 1) + wd(0xd8, 0xa0)
+                run_code(emu, code + write_sector(), frames=12)
+                status = emu.call("get_periph_wd1793")["reg_status"]
+                _check(status == (0x40 if expect_ro else 0),
+                       f"{name}: Write Sector status {status:02X}h", fails)
             emu.call("media_eject", {"slot": _SLOT})
     finally:
         emu.close()
@@ -112,6 +121,9 @@ def _run(exe, tmp, name, protected, insert_args, image, expect_ro, expect_saved,
         changed = after != before
         _check(changed == expect_saved,
                f"{name}: image file {'changed' if changed else 'unchanged'} after eject", fails)
+        if expect_saved:
+            _check(after[0x200:0x300] == _PAYLOAD,
+                   f"{name}: sector 1 holds the bytes written by the Z80", fails)
     got = _ini_value(ini, *_KEY)
     if expect_ini is None:
         good = got in (None, "0")
@@ -119,12 +131,6 @@ def _run(exe, tmp, name, protected, insert_args, image, expect_ro, expect_saved,
         good = (got == expect_ini)
     _check(good, f"{name}: INI [{_KEY[0]}] {_KEY[1]} = {got!r}, expected {expect_ini or 'missing or 0'!r}",
            fails)
-
-
-def _dirty(cfg):
-    """Obraz s chybnou hlavičkou: emulátor ho opraví a má co ukládat."""
-    p = cfg / "a.dsk"
-    return p, make_dirty_dsk(p)
 
 
 def _clean(cfg):
@@ -194,10 +200,10 @@ def main():
     fails = []
     with tempfile.TemporaryDirectory(prefix="mz-fdc-ro-") as td:
         tmp = Path(td)
-        _run(exe, tmp, "1-path-ro", None, lambda p: {"path": str(p), "ro": True}, _dirty,
-             True, False, "1", fails)
-        _run(exe, tmp, "2-path-rw", True, lambda p: {"path": str(p), "ro": False}, _dirty,
-             False, True, "0", fails)
+        _run(exe, tmp, "1-path-ro", None, lambda p: {"path": str(p), "ro": True}, _clean,
+             True, False, "1", fails, write=True)
+        _run(exe, tmp, "2-path-rw", True, lambda p: {"path": str(p), "ro": False}, _clean,
+             False, True, "0", fails, write=True)
         _run(exe, tmp, "3-path-no-ro", True, lambda p: {"path": str(p)}, _clean,
              True, False, "1", fails)
         _run(exe, tmp, "4-b64-ro", None, lambda p: {"bytes_b64": _b64(p), "ro": True}, _clean,

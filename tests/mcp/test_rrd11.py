@@ -2,12 +2,16 @@
 """Use real Z80 I/O to exercise the optional RRD 1.1."""
 
 import base64
+import hashlib
+import re
+import struct
 import tempfile
+import zipfile
 from pathlib import Path
 
 import emu_test_proc
 from test_gdg_cksw import _find_exe, check
-from test_cmt_snapshot import PipeEmu
+from test_cmt_snapshot import PipeEmu, TestFailure
 
 CHIP = 0x80000
 CODE = 0x3000
@@ -67,6 +71,69 @@ def memory(emu, size):
 
 def state(emu):
     return emu.call("media_state")["rrd11"]
+
+
+def check_profiles(exe, root):
+    image = root / "profiles.rrd"
+    original = b"\0" * (4 * CHIP)
+    image.write_bytes(original)
+    emu = start(exe, root / "profiles")
+    key = "RRD11/flash_type"
+    try:
+        emu.call("media_insert", {"slot": "rrd11", "path": str(image), "ro": True})
+        check(state(emu)["readonly"], "MCP mounts RAW RRD read-only")
+        emu.call("media_eject", {"slot": "rrd11"})
+        emu.call("media_insert", {"slot": "rrd11", "path": str(image), "ro": False})
+        for profile, expected, size in (("am29f040", b"\x01\xa4", 65536),
+                                         ("mx29f040", b"\xc2\xa4", 65536),
+                                         ("sst39sf040", b"\xbf\xb7", 4096)):
+            emu.call("settings_set", {"key": key, "value": profile})
+            run_code(emu, command(0x90) + seek(CHIP, 1)
+                     + input_to_memory(BUFFER) + input_to_memory(BUFFER + 1))
+            st = state(emu)["flash"]
+            check(memory(emu, 2) == expected and st["type"] == profile
+                  and st["erase_sector_bytes"] == size and st["erase_sector_count"] == CHIP // size,
+                  f"{profile}: matching Z80 ID and MCP sector geometry")
+            run_code(emu, flash(0, 0xf0))
+        target = 127 * 4096
+        code = command(0x80) + flash(0x5555, 0xaa) + flash(0x2aaa, 0x55) + flash(target + 255, 0x30)
+        bp = emu.call("bp_create_with_init", {"fields": ["type", "addr", "action", "enabled"],
+                     "type": "PC_EXEC", "addr": CODE + 1 + len(code),
+                     "action": 'stop "SST erase"', "enabled": True})["id"]
+        run_code(emu, code)
+        check(state(emu)["flash"]["operation"] == "erase", "SST sector 127 is erasing")
+        try:
+            emu.call("settings_set", {"key": key, "value": "mx29f040"})
+        except TestFailure:
+            check(state(emu)["flash"]["type"] == "sst39sf040", "busy change leaves the Flash profile")
+        else:
+            raise TestFailure("profile change was accepted during erase")
+        snap = root / "sst-erase.zip"
+        emu.call("snapshot_save", {"path": str(snap)})
+        emu.call("bp_remove", {"id": bp})
+        emu.call("run", {"frames": 2})
+        emu.call("media_eject", {"slot": "rrd11"})
+        check(image.read_bytes() == original[:-4096] + b"\xff" * 4096, "only sector 127 persisted")
+        emu.call("snapshot_load", {"path": str(snap)})
+        check(state(emu)["busy"] and state(emu)["path"] == "", "SST snapshot restores erase without file binding")
+        emu.call("run", {"frames": 2})
+        run_code(emu, seek(CHIP + target - 1, 1) + input_to_memory(BUFFER) + input_to_memory(BUFFER + 1))
+        check(memory(emu, 2) == b"\x00\xff", "restored bitmap erases only sector 127")
+    finally:
+        emu.close()
+
+
+def make_legacy_snapshot(source, destination):
+    with zipfile.ZipFile(source) as src:
+        entries = {name: src.read(name) for name in src.namelist()}
+    fields = entries.pop("devices/rrd11-state-v2.bin")
+    entries["devices/rrd11-state.bin"] = struct.pack("<I", 1) + fields[4:19 * 4]
+    checksum = hashlib.sha256(b"".join(entries[n] for n in sorted(entries) if n != "manifest.xml")).hexdigest()
+    entries["manifest.xml"], count = re.subn(rb"[0-9a-f]{64}", checksum.encode(), entries["manifest.xml"])
+    check(count == 1, "v1 fixture has a recomputed snapshot checksum")
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as dst:
+        for entry, contents in entries.items():
+            dst.writestr(entry, contents)
 
 
 def check_debugger(emu):
@@ -143,10 +210,13 @@ def main():
         check(contents[CHIP + 0x101] == 0x55, "IC11 persisted")
         check(contents[2 * CHIP + 0x204] == 0x66, "IC12 persisted")
         check(contents[3 * CHIP + 0x23] == 0xFF, "erase persisted")
+        legacy = root / "amd-v1.zip"
+        make_legacy_snapshot(snapshot, legacy)
         emu = start(exe, root / "restore", discard=True)
         try:
-            emu.call("snapshot_load", {"path": str(snapshot)})
-            check(state(emu)["busy"], "snapshot restored a busy Flash operation")
+            emu.call("snapshot_load", {"path": str(legacy)})
+            check(state(emu)["busy"] and state(emu)["flash"]["type"] == "am29f040",
+                  "v1 snapshot restored a busy Flash operation as AMD")
             emu.call("run", {"frames": 75})
             run_code(emu, seek(CHIP + 0x23, 1) + input_to_memory(BUFFER))
             check(memory(emu, 1) == b"\xff" and not state(emu)["busy"], "restored erase completes")
@@ -166,6 +236,7 @@ def main():
             check(memory(emu, 1) == b"\x11", "restarted emulator reads saved SRAM")
         finally:
             emu.close()
+        check_profiles(exe, root)
     return 0
 
 

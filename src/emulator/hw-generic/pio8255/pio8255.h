@@ -221,8 +221,9 @@ extern "C" {
     extern int pio8255_pc2_get ( void );
     /**
      * @brief Stav PC4 8255 (motor kazety), jak ho čte program.
-     * @return Podvržený bit CMT hacku (signal_pc04), když hack motor
-     *         podvrhuje (CMTHACK_TEST_FAKES_MOTOR); jinak, i s hackem při
+     * @return Klopný obvod motoru (signal_pc04), když hack motor
+     *         podvrhuje (CMTHACK_TEST_FAKES_MOTOR) nebo je zapnutý externí
+     *         magnetofon (CMT_TEST_PC4_FLIPFLOP); jinak, i s hackem při
      *         nahrávání, 1 = deck se pohybuje (není ve STOP ani v pauze), 0 = stojí.
      */
     extern int pio8255_pc4_get ( void );

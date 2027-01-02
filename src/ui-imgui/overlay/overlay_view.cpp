@@ -336,7 +336,6 @@ static void overlay_view_fill_cmt(st_OVERLAY_VIEW *v)
     o->modified = c->modified;
     o->state = (c->state == CMT_VIEW_STATE_PLAY) ? OVERLAY_CMT_PLAY : ((c->state == CMT_VIEW_STATE_RECORD) ? OVERLAY_CMT_RECORD : OVERLAY_CMT_STOP);
     o->paused = c->paused;
-    o->user_paused = c->user_paused;
     o->block_count = c->block_count;
     o->current_block = c->current_block;
     o->elapsed_s = c->tape_elapsed_s;
@@ -674,6 +673,8 @@ static void overlay_view_fill_display(st_OVERLAY_VIEW *v)
     d->color_schema = (int)g_display.color_schema;
     d->scanlines = DISPLAY_TEST_SCANLINES != 0;
     d->scanlines_intensity = g_display.scanlines_intensity;
+    d->partial_border_rows = DISPLAY_TEST_PARTIAL_BORDER_ROWS != 0;
+    d->partial_border_rows_available = VIDEO_DISPLAY_PARTIAL_EDGE_ROWS != 0;
     d->framerate_mode = (int)g_display.framerate_mode;
     d->custom_fps = g_display.custom_fps;
     d->slave_hz = VIDEO_SCREENS_PER_SEC;
@@ -847,6 +848,7 @@ static void overlay_view_fixture_concept(st_OVERLAY_VIEW *v)
     dsp->color_schema = (int)DISPLAY_NORMAL;
     dsp->scanlines = true;
     dsp->scanlines_intensity = 35;
+    dsp->partial_border_rows_available = true;
     dsp->framerate_mode = (int)DISPLAY_FRAMERATE_MODE_VSYNC;
     dsp->custom_fps = DISPLAY_CUSTOM_FPS_DEFAULT;
     dsp->slave_hz = 50;

@@ -106,6 +106,8 @@ typedef struct st_REPLAY_MEDIA_CMT_ORIG
     st_MZTAPE_PULSES_LENGTH pulses;  /**< Výchozí vlastní pulzy. */
     en_CMT_STREAM_POLARITY polarity; /**< Polarita. */
     unsigned rec_autostop_s;         /**< Automatické ukončení záznamu (INI [CMT] rec_autostop_s). */
+    unsigned external;               /**< Externí magnetofon (INI [CMT] external_recorder). */
+    unsigned sw4_on;                 /**< Zadní přepínač SW4 (INI [CMT] rear_sw4_on). */
     char *tape;                      /**< Vložená páska (cesta, g_free), NULL = žádná. */
     uint8_t *image;                  /**< Obraz pásky Modified nebo bez cesty (g_free), NULL = páska ze souboru. */
     size_t image_size;               /**< Délka obrazu. */
@@ -835,6 +837,21 @@ char *replay_media_cmt_state_json(void)
     json_builder_add_int_value(b, (gint64)g_cmt.rec_autostop_s);
     json_builder_set_member_name(b, "polarity");
     json_builder_add_int_value(b, (gint64)g_cmt.polarity);
+    /* externí magnetofon mění, co dělá hrana PC3 a co čte PC4. Klíč jen se
+     * zapnutou volbou: text je i součást otisku stroje (machine_hash.c)
+     * a otisky záznamů z verzí bez volby se nesmí změnit */
+    if (CMT_TEST_EXTERNAL)
+    {
+        json_builder_set_member_name(b, "external");
+        json_builder_add_boolean_value(b, TRUE);
+    };
+    /* účinek přepínače SW4 (obrácení úrovně čtené na PC5), ne jeho poloha:
+     * klíč jen když obrací, tedy jen s externím magnetofonem */
+    if (g_cmt.read_invert)
+    {
+        json_builder_set_member_name(b, "read_inverted");
+        json_builder_add_boolean_value(b, TRUE);
+    };
     json_builder_set_member_name(b, "block");
     json_builder_add_int_value(b, (CMT_TEST_FILLED && g_cmt.ext->block) ? cmtext_block_get_block_id(g_cmt.ext->block) : -1);
     /* páska v záznamu je obraz z paměti (replay_media_capture()); Modified
@@ -1022,6 +1039,8 @@ static const char *replay_media_prepare_cmt_unlocked(const st_REPLAY_DATA *d, ch
     s_orig_cmt.pulses = g_cmt.mz_custom_pulses;
     s_orig_cmt.polarity = g_cmt.polarity;
     s_orig_cmt.rec_autostop_s = g_cmt.rec_autostop_s;
+    s_orig_cmt.external = g_cmt.external;
+    s_orig_cmt.sw4_on = g_cmt.sw4_on;
     g_free(s_orig_cmt.tape);
     s_orig_cmt.tape = NULL;
     g_free(s_orig_cmt.image);
@@ -1070,7 +1089,22 @@ static const char *replay_media_prepare_cmt_unlocked(const st_REPLAY_DATA *d, ch
     /* starší záznam bez klíče: automatické ukončení tehdy neexistovalo (0) */
     gint64 autostop = replay_media_json_int(o, "rec_autostop_s", 0);
     g_cmt.rec_autostop_s = (autostop >= 0 && autostop <= (gint64)CMT_REC_AUTOSTOP_MAX_S) ? (unsigned)autostop : 0u;
-    cmt_rear_dip_switch_cmt_inverted_polarity((unsigned)replay_media_json_int(o, "polarity", (gint64)g_cmt.polarity));
+    cmt_wav_polarity_set((unsigned)replay_media_json_int(o, "polarity", (gint64)g_cmt.polarity));
+    {
+        /* externí magnetofon: záznam bez klíče vznikl s vypnutou volbou (nebo ve verzi bez ní).
+         * Přímo, bez převzetí PC4 do klopného obvodu: ten nese počáteční stav záznamu. */
+        JsonNode *ext = json_object_get_member(o, "external");
+        g_cmt.external = (ext && JSON_NODE_HOLDS_VALUE(ext) && json_node_get_value_type(ext) == G_TYPE_BOOLEAN
+                          && json_node_get_boolean(ext)) ? 1u : 0u;
+        /* SW4: záznam nese jen účinek. S externím magnetofonem se poloha nastaví tak,
+         * aby obracela právě tehdy, když záznam má klíč; bez něj poloha účinek nemá a nemění se. */
+        JsonNode *inv = json_object_get_member(o, "read_inverted");
+        bool inverted = inv && JSON_NODE_HOLDS_VALUE(inv) && json_node_get_value_type(inv) == G_TYPE_BOOLEAN
+                        && json_node_get_boolean(inv);
+        if (g_cmt.external)
+            g_cmt.sw4_on = ((CMT_SW4_INVERTS(1) ? true : false) == inverted) ? 1u : 0u;
+        cmt_read_invert_update();
+    }
 
     const st_REPLAY_MEDIA *m = replay_data_find_media(d, "cmt");
     if (m)
@@ -1275,8 +1309,11 @@ static void replay_media_restore_cmt_unlocked(void)
     cmt_eject();
     g_cmt.mz_custom_pulses = s_orig_cmt.pulses;
     g_cmt.mz_cmtspeed = s_orig_cmt.speed;
-    cmt_rear_dip_switch_cmt_inverted_polarity((unsigned)s_orig_cmt.polarity);
+    cmt_wav_polarity_set((unsigned)s_orig_cmt.polarity);
     g_cmt.rec_autostop_s = s_orig_cmt.rec_autostop_s;
+    g_cmt.external = s_orig_cmt.external;
+    g_cmt.sw4_on = s_orig_cmt.sw4_on;
+    cmt_read_invert_update();
     bool from_image = false;
     if (s_orig_cmt.image)
     {
@@ -1339,6 +1376,15 @@ static bool replay_media_cmt_execute_unlocked(en_REPLAY_CMT_OP op, int32_t arg, 
             /* bez cesty jen do pásky (tlačítko RECORD, MCP bez path) */
             return (path ? cmt_record_to_file(path) : cmt_record()) == EXIT_SUCCESS;
         case REPLAY_CMT_NEW_TAPE: return cmt_new_tape() == EXIT_SUCCESS;
+        case REPLAY_CMT_POSITION:
+        {
+            /* pozice v otevřeném bloku (ms); blok se nemění, takže se
+             * g_cmt.ext->block nenahrazuje. Běžící páska a nahrávání: selže. */
+            int block_id = -1;
+            uint64_t ticks = 0;
+            if (arg < 0 || cmt_tape_get_position(&block_id, &ticks) != EXIT_SUCCESS) return false;
+            return cmt_tape_set_position(block_id, cmt_ms_to_ticks((uint32_t)arg)) == EXIT_SUCCESS;
+        };
         default: break;
     };
     return false;
@@ -1375,6 +1421,7 @@ bool replay_media_cmt_guard_holds(const st_REPLAY_CMT_GUARD *guard, int32_t arg)
     if ((guard->flags & REPLAY_CMT_GUARD_NOT_PLAYING_ARG) && CMT_TEST_FILLED && CMT_TEST_PLAY && !CMT_TEST_PAUSED
         && g_cmt.ext->block && (cmtext_block_get_block_id(g_cmt.ext->block) == arg))
         return false;
+    if ((guard->flags & REPLAY_CMT_GUARD_STANDING) && !(CMT_TEST_STOP || (CMT_TEST_PLAY && CMT_TEST_PAUSED))) return false;
     return true;
 }
 

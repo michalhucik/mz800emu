@@ -241,11 +241,22 @@ smaller window the tab content scrolls vertically.
 | Card | Contents |
 |------|----------|
 | Colors | **Color schema** Normal / Grayscale / Green |
-| CRT scanlines | **Enable scanlines** and **Intensity** (can be changed only while scanlines are enabled) |
+| CRT scanlines | **Enable scanlines** and **Intensity** (can be changed only while scanlines are enabled); in the MZ-800 emulator also **Show partial border lines** (see below) |
 | Window | **Fullscreen** (in the classic menu Interface > Display > Fullscreen), **Window size on startup** (Half, Native, Normal, Bigger, Big, Fullscreen), **Lock window aspect ratio**, **Fix aspect ratio** By width / By height |
 | Frame rate | **Frame rate control** (Slave, Swap With V-Sync, Swap With V-Sync (Adaptive), Immediate Swap, Custom FPS), in the Custom FPS mode a **Custom FPS** row with the value in Hz and 1 Hz step buttons, and **Forced redraw every screen** |
 
 Changes apply immediately.
+
+**Show partial border lines** (in the classic menu Interface > Display > Show
+Partial Border Lines, `[DISPLAY] partial_border_rows` in the .ini file): the
+MZ-800 starts drawing the border on the first picture line only near the right
+edge and ends it there on the last line, the rest of both lines is black. By
+default the emulator window does not show these two lines, its picture has 286
+lines instead of 288 and the base size of the window is 928 x 572 pixels. With
+the option on the window shows both lines as the computer draws them (window
+928 x 576). Switching the option adjusts the height of the window and the
+locked aspect ratio. The option changes only what the window shows, screenshots
+and video recordings always contain both lines.
 
 With **Lock window aspect ratio** on (the default) the window system keeps the
 aspect ratio while you drag an edge or a corner of the window. Turning the

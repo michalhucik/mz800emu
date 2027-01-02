@@ -146,7 +146,9 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_cmt_load_directly` | **ANO** | Vybere blok pásky a zapne cmthack jedním krokem jako "Load directly" v okně (deck ve STOP) |
 | `emu_cmt_set_cpu_boost` | **ANO** | Zapne / vypne zrychlení CPU během běhu pásky |
 | `emu_cmt_set_mzfsize_check` | **ANO** | Zapne / vypne kontrolu velikosti MZF při nahrávání |
-| `emu_cmt_set_polarity` | **ANO** | Polarita signálu pásky (zadní DIP přepínač) |
+| `emu_cmt_set_external_recorder` | **ANO** | Vestavěný kazetofon / externí magnetofon (program motor neovládá) |
+| `emu_cmt_set_polarity` | **ANO** | Obrácení signálu zvukových záznamů ze souborů WAV (volba Invert WAV signal) |
+| `emu_cmt_set_sw4` | **ANO** | Zadní DIP přepínač 4: polarita externího magnetofonu |
 | `emu_cmt_set_speed` | **ANO** | Výchozí rychlost přehrávání virtuálního kazetofonu (poměr nebo vlastní pulzy) |
 | `emu_cmt_tape_seek` | **ANO** | Posune pásku na zvolený blok (každou pásku, i samotné MZF nebo WAV) |
 | `emu_cmt_tape_step` | **ANO** | Přejde na další, předchozí nebo první přehratelný blok jako tlačítka Next / Previous / Rewind decku |
@@ -4079,11 +4081,11 @@ Returns: `{"ok": true, "action": "play"}`; se zapnutým CMT hackem navíc
 
 ### `emu_cmt_play_paused` (sensitive)
 
-Jako `emu_cmt_play`, ale páska čeká na motor (PLAY, `paused` true,
-`user_paused` false): rozjede ji příkaz motoru emulovaného programu (dělá
+Jako `emu_cmt_play`, ale se stojícím motorem (PLAY, `paused` true):
+pásku rozjede příkaz motoru emulovaného programu (dělá
 ho načítání ROM), takže stačí vlastní povel programu k načtení;
-`emu_cmt_pause(paused=False)` ji rozjede bez motoru. Se zapnutým CMT
-hackem čekající pásku příkaz motoru programu nikdy nerozjede (jen
+`emu_cmt_pause(paused=False)` motor rozběhne bez programu. Se zapnutým CMT
+hackem stojící pásku příkaz motoru programu nikdy nerozjede (jen
 `emu_cmt_pause(paused=False)`); výsledek nese stejné `warning` jako
 `emu_cmt_play`.
 
@@ -4106,19 +4108,20 @@ decoded, stored as a raw block`).
 
 ### `emu_cmt_pause` (sensitive)
 
-Pauzne (`paused=True`, default) nebo odpauzne (`paused=False`) běžící
-transport bez resetu pozice. Zastavená páska se s `paused=True` spustí
-a čeká na motor (jako `emu_cmt_play_paused`; se zapnutým CMT hackem ji
+Zastaví (`paused=True`, default) nebo rozběhne (`paused=False`) motor
+kazetofonu. V PLAY a RECORD má kazetofon jediný stav motoru (`paused` =
+motor stojí, páska stojí); pozice pásky se nemění a páska pokračuje
+z místa, kde stála. Stejný motor přepíná emulovaný program (každý jeho
+příkaz motoru stav obrátí): pásku, kterou zastavil program, rozjede
+`paused=False`, a pásku zastavenou tímto nástrojem rozjede příští příkaz
+motoru programu. Zastavená páska (STOP) se s `paused=True` spustí
+se stojícím motorem (jako `emu_cmt_play_paused`; se zapnutým CMT hackem ji
 příkaz motoru programu nerozjede a výsledek nese stejné `warning` jako
-`emu_cmt_play`). U běžící pásky je pauza
-pauzou uživatele: dokud trvá, povely programu pro motor pásku nerozjedou
-(jen přepínají motor). `paused=False` pauzu uživatele zruší a motor nechá,
-jak ho nastavil program (stojí-li, páska na něj dál čeká); bez pauzy
-uživatele motor rozběhne, takže se rozjede páska nebo nahrávání čekající
-na motor. `emulator://periph/cmt` ukazuje `user_paused` a `motor_on`.
+`emu_cmt_play`); `paused=False` ve STOP nedělá nic.
+`emulator://periph/cmt` ukazuje `paused` a `motor_on`.
 
 Args:
-- `paused` (default true): true = pauznout, false = odpauznout.
+- `paused` (default true): true = zastavit motor, false = rozběhnout.
 
 Returns: `{"ok": true, "action": "pause"}`; `warning`, když `paused=True`
 se zapnutým CMT hackem spustil zastavenou pásku.
@@ -4293,12 +4296,43 @@ Returns: `{"ok": true, "property": "speed", "value": <int>}`, pro
 
 ### `emu_cmt_set_polarity` (sensitive)
 
-Nastaví polaritu páskového signálu (zadní DIP přepínač). Obrací signál
+Nastaví volbu Invert WAV signal (do verze 2.0.9 vedenou jako zadní DIP
+přepínač CMT Polarity; je to vlastnost nahrávky, ne přepínač počítače).
+Obrací signál
 bloků importovaných ze souboru WAV (`type` 0); ostatní bloky ani
 nahrávání neovlivní. Odráží se v `polarity_inverted`.
 
 Args:
 - `inverted` (required): true = invertovaná, false = normální.
+
+### `emu_cmt_set_external_recorder` (sensitive)
+
+Přepíná mezi vestavěným kazetofonem (výchozí) a externím magnetofonem
+na konektorech READ / WRITE. S externím magnetofonem program motor
+neovládá: páska se pohybuje jen podle `emu_cmt_play`, `emu_cmt_pause`,
+`emu_cmt_stop` a `emu_cmt_record` (blok zastavení pásky ji zastaví dál)
+a nahrávání běží hned. Program dál přepíná klopný obvod motoru a čte ho
+na PC4 v každém stavu decku; `motor_on` je pak tento klopný obvod a zda
+páska stojí, říká jen `paused`. Pro načítání s CMT hackem se nic nemění.
+Odráží se v `external_recorder`; při záznamu a přehrávání vstupů se
+odmítne.
+
+Args:
+- `enabled` (required): true = externí magnetofon, false = vestavěný kazetofon.
+
+### `emu_cmt_set_sw4` (sensitive)
+
+Nastaví zadní DIP přepínač 4, polaritu externího magnetofonu. Účinek má
+jen se zapnutým externím magnetofonem (`emu_cmt_set_external_recorder`):
+v poloze OFF je úroveň, kterou program čte na PC5, obrácená u všech druhů
+bloků. ON (výchozí) neobrací. Na vestavěný kazetofon, na zapisovaný
+signál ani na načítání s CMT hackem nepůsobí. Změřeno na MZ-800: SW4 ON
+a kladný vzorek WAV na konektoru READ se čte jako PC5 = 1; s SW4 OFF
+se tatáž páska čte obráceně (změřeno). Odráží se
+v `sw4_on` a `read_inverted`; při záznamu a přehrávání vstupů se odmítne.
+
+Args:
+- `on` (required): true = poloha ON, false = OFF.
 
 ### `emu_cmt_set_cpu_boost` (sensitive)
 
@@ -4363,10 +4397,12 @@ naloženou pásku. Seznam bloků viz `emulator://periph/cmt/tape`.
 
 Args:
 - `block_id` (required): index bloku (0-based) jako celé číslo JSON (řetězec nebo desetinné číslo je neplatný parametr).
+- `position_ms` (optional): pozice uvnitř bloku v milisekundách od jeho začátku (celé číslo 0 až 2147483647), jako převíjení na magnetofonu. Blok pak pokračuje od tohoto času místo od začátku. Jde jen se stojící páskou: ve STOP (platí pro příští PLAY) nebo v PLAY se stojícím motorem (`paused` true). Při běžící pásce se odmítne celé volání a blok se nezmění. Pozice za koncem bloku znamená jeho konec.
 
-Returns: `{"ok": true, "block_id": <int>}`. Při chybě (bez pásky, blok
-mimo rozsah, blok, který nejde otevřít) chyba; páska i transport zůstanou
-beze změny.
+Returns: `{"ok": true, "block_id": <int>}`, s `position_ms` navíc
+`"position_ms": <int>`. Při chybě (bez pásky, blok mimo rozsah, blok,
+který nejde otevřít, `position_ms` při běžící pásce) chyba; páska
+i transport zůstanou beze změny.
 
 ### `emu_cmt_tape_step` (sensitive)
 

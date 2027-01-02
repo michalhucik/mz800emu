@@ -35,7 +35,8 @@ jak je program ukazuje anglicky.
    čeká a páska se nerozjede (viz CMT hack a páska).
 5. V režimu Tape nebo Boost stiskněte **Play** (Ctrl+Space). Páska hraje,
    dokud ji program nezastaví vypnutím motoru; stavový řádek dole v okně
-   ukazuje Playing, po vypnutí motoru Waiting for motor. V režimu Direct je Play zakázané:
+   ukazuje Playing, po vypnutí motoru Paused (tlačítko **Play** ji pak
+   rozjede z místa, kde stojí). V režimu Direct je Play zakázané:
    program se nahraje rovnou z bloku, na kterém páska stojí.
 
 Páska s více programy: další program nahraje další příkaz pro nahrání.
@@ -123,7 +124,8 @@ Shora dolů:
    jméno bloku (blok bez jména ukazuje svůj druh, například `Raw
    recording`), průběh aktuálního bloku a stav motoru (**Motor on** /
    **Motor off**). Stav kazetofonu displej neukazuje; ten je ve stavovém
-   řádku.
+   řádku. Vpravo vedle čísla bloku je přepínač **Rew/Fwd** (viz Ruční
+   převíjení pásky).
 3. **Transport**, vše od levého okraje: **Rewind** (na první přehratelný
    blok, stav přehrávání se nemění), **Previous block**, **Play / Pause**
    (jedno tlačítko ukazuje akci, kterou provede), **Stop**, **Next
@@ -145,6 +147,28 @@ Shora dolů:
 
 Okno čísluje bloky od 1 (displej, seznam bloků, zprávy). Nástroje MCP
 číslují bloky od 0: blok 3 v okně je v MCP blok 2.
+
+### Ruční převíjení pásky
+
+Skutečný kazetofon má klávesy převíjení vzad a vpřed; tady totéž uvnitř
+aktuálního bloku dělá tlačítko **Rew/Fwd** v displeji. Když je zapnuté,
+průběh bloku je vyšší pruh s jezdcem a vedle něj je pole s pozicí v bloku
+ve tvaru `min:s.ms` (například `01:23.250`).
+
+- Táhněte jezdec (nebo klikněte do pruhu); páska se přesune, když pustíte
+  tlačítko myši.
+- Nebo klikněte do pole času, napište čas a stiskněte Enter. Platí
+  `1:23.25`, `83.25` i `83`; Esc pozici nechá. Čas za koncem bloku znamená
+  konec bloku.
+
+Pozici jde změnit, jen když páska stojí: při zastaveném kazetofonu (příští
+Play pak začne odtud) nebo v Play se stojícím motorem (stav Paused; páska
+odtud pokračuje, až se motor rozběhne). Dokud páska běží, pruh a pole
+pozici jen ukazují a jejich bublina říká `Pause or stop the tape first.`.
+Nejdou použít při nahrávání, v režimu Direct a při přehrávání záznamu
+vstupů. Jiný blok se volí tlačítky **Previous block** / **Next block**
+nebo v seznamu bloků. Takhle se převíjí dlouhý záznam WAV, který je jediný
+blok.
 
 ### Počítadlo
 
@@ -179,26 +203,103 @@ Stav kazetofonu je vlevo ve stavovém řádku (vždy kontrolka i text):
 | **No tape** | dutý kroužek | v kazetofonu není páska |
 | **Stopped** | dutý kroužek | páska je vložená a stojí |
 | **Playing** | zelená | páska hraje a motor běží |
-| **Waiting for motor** | jantarová (oranžová) | přehrávání nebo nahrávání čeká, až program zapne motor kazetofonu |
-| **Paused** | jantarová (oranžová) | pauza tlačítkem Pause |
+| **Paused** | jantarová (oranžová) | přehrávání nebo nahrávání stojí, protože stojí motor: zastavil ho program, blok zastavení pásky nebo tlačítko Pause |
 | **Recording** | červená | nahrávání a motor běží |
-| **Direct load** | dutý kroužek | režim načítání Direct (má přednost před ostatními stavy, i před No tape; při nahrávání kazetofon ukazuje Recording, Waiting for motor nebo Paused jako v ostatních režimech) |
+| **Direct load** | dutý kroužek | režim načítání Direct (má přednost před ostatními stavy, i před No tape; při nahrávání kazetofon ukazuje Recording nebo Paused jako v ostatních režimech) |
 
 Displej kazetofonu ukazuje **Motor on** nebo **Motor off**, když emulátor
 stav motoru
 zná (ne u zastavené pásky, bez pásky a v režimu Direct mimo nahrávání).
 
-Motor kazetofonu zapíná a vypíná program v počítači. Datarekordéry
-MZ-821 a MZ-1T04 tlačítko pauzy nemají; kazetofon v emulátoru ho má
-navíc, aby šlo pásku podržet nezávisle na programu. Pauza tlačítkem
-**Pause** je na motoru nezávislá: dokud pauza trvá, povely programu pro
-motor pásku nerozjedou. **Play** pauzu zruší a motor nechá tak, jak ho
-nastavil program: když program motor vypnul, páska dál čeká na motor
-(Waiting for motor) a rozjede se, až ho program zapne. Pauza
-a pokračování nad páskou čekající na motor ji tedy nechají čekat. Pásku
-čekající na motor rozjede program zapnutím motoru, nebo **Stop** a **Play**
-(aktuální blok pak hraje od začátku). Nahrávání čekající na motor (program,
-který motor sám nezapne) rozjede **Play**.
+Motor kazetofonu má pod kontrolou uživatel i program, jako na
+skutečném magnetofonu: počítač umí stav motoru jen přečíst a obrátit,
+uživatel ho tlačítky kdykoli zvrátí (na magnetofonu STOP a znovu PLAY).
+V emulátoru k tomu slouží tlačítko **Play / Pause** (Ctrl+Space). Dokud
+je stisknuté Play nebo Record, obrací motor:
+
+- páska běží: tlačítko ukazuje **Pause** a motor zastaví; páska zůstane
+  stát na místě (stav Paused),
+- páska stojí (Paused): tlačítko ukazuje **Play** a motor rozběhne; páska
+  pokračuje z místa, kde stála. Je jedno, kdo motor zastavil: program,
+  blok zastavení pásky, nebo vy.
+
+Stejný motor přepíná i program. Pásku, kterou jste zastavili tlačítkem
+Pause, tedy rozjede také příští povel programu pro zapnutí motoru (třeba
+další `LOAD`), a pásku, kterou zastavil program po dočtení, rozjedete
+tlačítkem Play. To se hodí u programů, které si zbytek nahrávají vlastní
+rutinou a motor samy nezapnou. Totéž platí při nahrávání: nahrávání se
+stojícím motorem (program, který motor sám nezapne) rozjede **Play**.
+
+Datarekordéry MZ-821 a MZ-1T04 samostatné tlačítko pauzy nemají; tlačítko
+**Play / Pause** emulátoru nahrazuje stisk STOP a znovu PLAY bez ztráty
+místa na pásce.
+
+### Externí magnetofon
+
+Počítače bez vestavěného kazetofonu mají v jeho konektoru propojku
+a zvuk vedou přes konektory READ a WRITE do běžného magnetofonu. Motor
+takového přehrávače počítač neovládá, i když si to myslí: svůj signál
+motoru dál přepíná a čte zpět. Tento stav zapíná volba **External
+recorder** (menu **Tape** v okně Virtual CMT, nebo **CMT > CMT
+Options** v hlavním menu). Výchozí stav je vypnuto, tedy vestavěný
+kazetofon popsaný výše.
+
+Se zapnutou volbou:
+
+- Páska se pohybuje jen podle tlačítek okna (**Play / Pause**,
+  **Stop**, **Record**). Povel motoru z programu ji nezastaví ani
+  nerozjede. Blok zastavení pásky ji zastaví dál (patří k pásce, ne
+  k počítači); pokračuje se tlačítkem Play.
+- **Record** pásku rozjede hned, nečeká na motor.
+- Program svůj signál motoru přepíná a čte v každém stavu, i při
+  stojící pásce. Displej místo **Motor on / Motor off** ukazuje
+  **External, motor signal on / off**: je to signál, který vidí
+  program, o pohybu pásky nic neříká.
+- Volba **Play (paused)** při startu (`--cmt-play-pause`) nechá pásku
+  stát, dokud nestisknete Play: program ji nerozjede. `--cmt-play` pustí
+  pásku od startu emulátoru, ROM ji nezastaví.
+- U `--cmt-boot` stiskne Play emulátor za vás: páska čeká, až ROM zapne
+  signál motoru, a pak běží až do konce bez ohledu na to, co program
+  dělá s motorem.
+
+Volba příkazové řádky `--cmt-external` zapne externí magnetofon na jedno
+spuštění a .ini nemění. Pásku, jejíž zavaděč čte dál, i když ROM motor
+vypnula (některé rychlé zavaděče), tak jde nahrát rovnou z příkazové
+řádky:
+
+```
+mz800emu --cmt paska.wav --cmt-boot --cmt-external
+```
+
+V režimu **Direct** (CMT hack) se volbou při načítání nic nemění; při
+nahrávání platí, co je popsáno zde. Volba se ukládá do .ini, snapshot ji
+nemění a záznam vstupů si ji nese s sebou; při záznamu a přehrávání
+vstupů ji přepnout nejde.
+
+#### Zadní přepínač 4: polarita externího magnetofonu
+
+MZ-800 má zadní DIP přepínač 4 pro magnetofony s opačnou polaritou.
+Obrací jen signál, který přichází z konektoru READ externího magnetofonu;
+vestavěný kazetofon jde mimo něj a na zapisovaný signál nepůsobí.
+V emulátoru je to **HW & Devices > Rear DIP Switch > Ext. Recorder
+Polarity (SW4)** (jen MZ-800). Stejná položka je i hned pod **External
+recorder** v menu **Tape** okna Virtual CMT a v **CMT > CMT Options**;
+všechna tři místa nastavují týž přepínač:
+
+- **ON** (výchozí, tovární poloha): signál se neobrací.
+- **OFF**: úroveň, kterou počítač čte z pásky, je obrácená, u všech
+  druhů bloků.
+
+Přepínač má účinek jen se zapnutou volbou **External recorder**.
+S vestavěným kazetofonem nedělá nic a nedělá nic ani při načítání
+v režimu **Direct**, kde se žádný signál nečte. S volbou **Invert WAV
+signal** se skládá: s oběma je signál záznamu z WAV obrácený dvakrát.
+Program přepínač přečíst nemůže.
+
+Co je změřené: na MZ-800 s přepínačem 4 v poloze ON a se zvukem z PC
+v konektoru READ se kladný vzorek WAV čte jako vysoká úroveň, stejně jak
+emulátor čte soubory WAV. S přepínačem 4 v poloze OFF se
+tatáž páska čte obráceně (změřeno na témže stroji).
 
 ### Seznam bloků
 
@@ -237,8 +338,8 @@ Ovládání:
   aktuálního bloku). **Ctrl+klik** řádek k výběru přidá nebo ho z výběru
   ubere, **Shift+klik** vybere rozsah řádků a **Ctrl+A** vybere všechny
   bloky. **Šipky** posouvají výběr.
-- **Dvojklik** pásku přesune na blok a pustí ho; je-li páska pozastavená
-  tlačítkem Pause, přesune ji na začátek bloku a pauza zůstane.
+- **Dvojklik** pásku přesune na blok a pustí ho; stojí-li motor (stav
+  Paused), přesune ji na začátek bloku a motor stojí dál.
 - **Ctrl+Enter** přesune pásku na vybraný blok a stav přehrávání nemění.
 - **Tažení řádku** myší a soubor přetažený nad seznam - viz Úpravy
   pásky.
@@ -524,10 +625,9 @@ u TAP 350 ms za hlavičkou a 1000 ms za daty, za posledním blokem žádná;
 u TMZ a TZX podle souboru.
 
 **Zastavení pásky** (blok Pause 0 nebo blok "stop the tape" v TMZ / TZX)
-kazetofon pozastaví: páska stojí na bloku za příkazem a čeká na motor
-(Waiting for motor), dokud ho program znovu nezapne. Z okna ji rozjede
-**Stop** a **Play** (aktuální blok hraje od začátku); tlačítko **Pause**
-ji jen pozastaví (viz Stav kazetofonu a motor).
+zastaví motor: páska stojí na začátku bloku za příkazem (Paused), dokud
+motor znovu nezapne program nebo tlačítko **Play** v okně (viz Stav
+kazetofonu a motor).
 
 **Konec pásky**: kazetofon se zastaví (Stopped) a zůstane na posledním
 bloku. S volbou `autorewind = 1` v sekci `[CMT]` souboru `.ini` se páska
@@ -634,8 +734,8 @@ pásku do souboru WAV (44,1 kHz, 8 bitů, mono) tak, jak by ji kazetofon
 přehrál od začátku: bloky s pauzami, smyčky, skoky a volání, bloky
 s vlastní rychlostí touto rychlostí. Bloky, které emulátor přehrát neumí,
 se přeskočí s varováním; zastavení pásky (blok Pause 0, "stop the tape")
-export nepřeruší. Páska delší než 4 hodiny se neexportuje. Přepínač
-polarity na bloky ze souboru WAV v exportu nepůsobí. Dialog souboru
+export nepřeruší. Páska delší než 4 hodiny se neexportuje. Volba
+Invert WAV signal na bloky ze souboru WAV v exportu nepůsobí. Dialog souboru
 nabídne jméno pásky s příponou `.wav` (u pásky bez souboru `tape.wav`).
 Když se páska během otevřeného dialogu souboru změní nebo rozjede, nic se
 neexportuje (viz Zprávy). Páska, která nedá vůbec žádný signál (například
@@ -654,8 +754,8 @@ kazetofon. Postup je v Rychlém startu.
   novou prázdnou pásku, zobrazenou jako **(new tape)**; s páskou se záznam
   přidá za její poslední blok. Kazetofon čeká, až program zapne motor
   kazetofonu (SAVE to udělá sám); doba se zastaveným motorem se
-  nenahrává. U programu, který motor sám nezapne, rozjede nahrávání
-  čekající na motor (Waiting for motor) tlačítko **Play**.
+  nenahrává. U programu, který motor sám nezapne, rozjede stojící
+  nahrávání (Paused) tlačítko **Play**; běžící nahrávání podrží **Pause**.
 - Při nahrávání se vše, co počítač zapisuje, nahrává jako signál,
   v režimu Direct i uložení rutinami ROM: Direct Save platí jen bez
   Record (viz CMT hack a páska).
@@ -667,7 +767,7 @@ kazetofon. Postup je v Rychlém startu.
     i tělo,
   - cokoli jiného (jiný formát, chyba, nahrávání zastavené uprostřed,
     hlavička bez programu) se stane **surovým záznamem**: signálem přesně
-    tak, jak se nahrál. Přehraje se stejně, přepínač polarity ho
+    tak, jak se nahrál. Přehraje se stejně, volba Invert WAV signal ho
     neobrací a rychlost mu změnit nejde. Velmi krátký záznam (méně než
     64 pulzů signálu) žádný blok nepřidá.
 
@@ -787,7 +887,7 @@ soubor WAV jako jeden blok s nahrávkou).
 - Nový import během jiného ještě neskončeného importu se neprovede
   (`Another import is still in progress.`). Když výsledek importu nepřijde,
   import skončí zprávou `The import could not be completed.`.
-- Na importovaný blok WAV působí přepínač polarity jako na otevřený soubor
+- Na importovaný blok WAV působí volba Invert WAV signal jako na otevřený soubor
   WAV jen do uložení (viz Polarita).
 
 ## Nástroje nad páskou
@@ -1173,14 +1273,27 @@ pak neuložené změny (viz Neuložené změny).
 
 ### Polarita
 
-Přepínač **HW & Devices > Rear DIP Switch > CMT Polarity** (Normal /
-Inverted, mění se jen při zastavené pásce) obrací signál zvukového záznamu
-ze souboru WAV, takže digitální ticho se při obrácené polaritě čte jako
-vysoká úroveň. Na ostatní bloky, na surový záznam pořízený nahráváním ani
-na export celé pásky nepůsobí. Na importovaný blok WAV působí jen do
-uložení: páska uložená do TMZ nebo TZX je obyčejná páska a po jejím
-otevření přepínač na zvukový záznam už nepůsobí. Snapshot a záznam vstupů
-působení přepínače u otevřeného souboru WAV zachovají.
+Soubor WAV se čte tak, jak ho čte vstup READ počítače: kladný vzorek je
+vysoká úroveň, záporný vzorek a ticho nízká. Soubory WAV zapsané
+emulátorem (export bloku nebo pásky) používají stejné pravidlo, takže se
+načtou zpět beze změny. Do verze 2.0.9 to bylo obráceně: nově otevřený
+nebo importovaný soubor WAV má opačnou polaritu než dřív a soubor WAV
+exportovaný starší verzí se čte obráceně. Dřívější čtení vrátí volba
+popsaná níže. Bloky už uložené v souboru TMZ nebo TZX si úrovně nechávají.
+
+Volba **Invert WAV signal** (menu **Tape** okna Virtual CMT, nebo
+**CMT > CMT Options** v hlavním menu; mění se jen při zastavené pásce)
+obrací signál zvukového záznamu ze souboru WAV, takže digitální ticho se
+se zapnutou volbou čte jako vysoká úroveň. Je určená pro nahrávku
+s obrácenou polaritou. Na ostatní bloky, na surový záznam pořízený
+nahráváním ani na export celé pásky nepůsobí. Na importovaný blok WAV
+působí jen do uložení: páska uložená do TMZ nebo TZX je obyčejná páska
+a po jejím otevření volba na zvukový záznam už nepůsobí. Snapshot a záznam
+vstupů působení volby u otevřeného souboru WAV zachovají.
+
+Do verze 2.0.9 byla tato volba položkou **CMT Polarity** v nabídce
+**HW & Devices > Rear DIP Switch**. Přepínačem počítače není: patří
+k nahrávce. Nastavení v souboru .ini je stejné jako dřív.
 
 ### Echo
 
@@ -1288,7 +1401,9 @@ neuložené změny. Kontrola pásky jde i během záznamu vstupů.
 |--------------|--------|---------|
 | `[CMT] mz_cmtspeed` | výchozí rychlost (Signal speed), hodnoty jako v okně: `SPEED_1/1`, `SPEED_2/1`, `SPEED_2/1_CPM`, `SPEED_7/3`, `SPEED_8/3`, `SPEED_3/1`, `SPEED_CUSTOM` | `SPEED_1/1` |
 | `[CMT] mz_custom_pulse_long_high_us`, `mz_custom_pulse_long_low_us`, `mz_custom_pulse_short_high_us`, `mz_custom_pulse_short_low_us` | vlastní délky pulzů v µs (Custom pulses) | 470, 494, 240, 278 |
-| `[CMT] cmt_polarity_inverted` | CMT Polarity: 1 = Inverted | 0 |
+| `[CMT] cmt_polarity_inverted` | Invert WAV signal: 1 = signál zvukových záznamů ze souborů WAV se obrací | 0 |
+| `[CMT] rear_sw4_on` | Zadní DIP přepínač 4, polarita externího magnetofonu: 1 = ON (neobrací), 0 = OFF (obrací); účinek jen s `external_recorder` | 1 |
+| `[CMT] external_recorder` | External recorder: 1 = externí magnetofon, počítač motor neovládá | 0 |
 | `[CMT] cpu_boost` | Enable CPU Boost (režim Boost) | 1 |
 | `[CMT] mzfsize_check` | Enable MZF Size Check | 1 |
 | `[CMT] mzfsize_autofix` | Fix MZF Size Automatically: 1 = soubor delší, než udává hlavička, se zkrátí bez dotazu | 0 |
@@ -1308,7 +1423,7 @@ neuložené změny. Kontrola pásky jde i během záznamu vstupů.
 ## Příkazová řádka
 
 Volby `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
-`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` a `--run-mzf-device` popisuje
+`--cmt-play-pause`, `--cmt-boot`, `--cmt-external`, `--run-mzf` a `--run-mzf-device` popisuje
 [README](../README.md#volby-z-příkazové-řádky).
 
 `--cmt` jde zadat víckrát a může jmenovat adresář. Jeden soubor se otevře
@@ -1343,6 +1458,6 @@ a běží se soubory před ním.
   přetažený soubor přijmout nemusí.
 - **CMT hack** funguje jen s nahráváním přes rutiny ROM; rychlost bloku
   se v něm neuplatní.
-- **Polarita** působí jen na zvukový záznam ze souboru WAV.
+- **Invert WAV signal** působí jen na zvukový záznam ze souboru WAV.
 - **Texty z jádra emulátoru** (důvody v analýze, nálezy kontroly, popisy
   profilů, některá varování) jsou anglicky ve všech jazycích.

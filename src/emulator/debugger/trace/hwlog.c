@@ -746,8 +746,15 @@ static char *build_subsys_header_json ( void )
      * změřeno; MZ-700 a MZ-1500 0). */
     json_builder_set_member_name ( b, "ctc0_clk1m1_phase_pxclk" );
     json_builder_add_int_value ( b, (gint64) GDG_CTC0_CLK_PHASE_TICKS );
+    /* Blikání kurzoru už není dělička snímků: dává ho model oscilátoru 556
+     * (cursor556.h). Klíč zůstává kvůli čtenářům formátu, hodnota 0 značí
+     * "neplatí"; doby v nule a v jedničce jsou v mikrosekundách. */
     json_builder_set_member_name ( b, "pio8255_cursor_divider_screens" );
-    json_builder_add_int_value ( b, 25 );
+    json_builder_add_int_value ( b, 0 );
+    json_builder_set_member_name ( b, "pio8255_cursor_low_us" );
+    json_builder_add_int_value ( b, (gint64) CURSOR556_LOW_US );
+    json_builder_set_member_name ( b, "pio8255_cursor_high_us" );
+    json_builder_add_int_value ( b, (gint64) CURSOR556_HIGH_US );
     json_builder_end_object ( b );
 
     char initial_state_file[256];

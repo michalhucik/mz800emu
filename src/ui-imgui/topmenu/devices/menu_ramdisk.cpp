@@ -186,15 +186,36 @@ static void rrd_options()
         }
         ImGui::EndMenu();
     }
+    const rrd_flash_profile &flash = rrd_flash_profiles[g_rrd.config.flash_type];
+    char flash_menu[96];
+    snprintf(flash_menu, sizeof(flash_menu), "%s %s %s", _("Flash device:"), flash.manufacturer, flash.model);
+    if (ImGui::BeginMenu(flash_menu)) {
+        ImGui::TextDisabled("%s", _("Changing Flash type keeps the image data."));
+        for (unsigned i = 0; i < RRD_FLASH_TYPE_COUNT; ++i) {
+            const rrd_flash_profile &entry = rrd_flash_profiles[i];
+            char label[64];
+            snprintf(label, sizeof(label), "%s %s", entry.manufacturer, entry.model);
+            if (ImGui::MenuItem(label, nullptr, i == g_rrd.config.flash_type,
+                                !rrd_erasing(&g_rrd) && !g_rrd.program_ticks))
+                rrd_request(RRD_SET_FLASH_TYPE, nullptr, (int)i);
+        }
+        ImGui::EndMenu();
+    }
     rrd_jumpers();
     {
         if (rrd_path()[0]) ImGui::TextUnformatted(rrd_path());
-        const int chip = rrd_chip(&g_rrd);
-        ImGui::Text(_("RRD 1.1 · 2 MiB · counter %05X · page %u"), g_rrd.counter, g_rrd.latch);
-        if (chip >= 0) ImGui::Text(_("Selected chip IC%u"), 10 + chip);
-        else ImGui::TextUnformatted(_("No chip selected"));
-        ImGui::TextUnformatted(g_rrd.erase_suspended ? _("Flash erase suspended") :
-            (g_rrd.erase_sectors || g_rrd.program_ticks) ? _("Flash busy") : _("Flash ready"));
+        const bool present = g_rrd.config.select[3] < 4;
+        ImGui::Text(_("SRAM %u KiB | Flash %u KiB"), rrd_sram_capacity(&g_rrd.config) / 1024,
+                    present ? RRD_CHIP_SIZE / 1024 : 0);
+        if (present)
+            ImGui::Text(_("%02X/%02X | erase %u KiB | %s"), flash.manufacturer_id, flash.device_id,
+                        flash.sector_size / 1024, g_rrd.erase_suspended ? _("Suspended") :
+                        (rrd_erasing(&g_rrd) || g_rrd.program_ticks) ? _("Busy") : _("Ready"));
+        else ImGui::TextUnformatted(_("Flash not fitted"));
+        const unsigned base = (g_rrd.config.group << 5) | 8;
+        if (g_rrd.config.options & RRD_ALIAS_A4)
+            ImGui::Text("I/O %02X–%02X, %02X–%02X", base, base + 3, base + 16, base + 19);
+        else ImGui::Text("I/O %02X–%02X", base, base + 3);
         if (const char *conflict = rrd_conflicting_device())
             ImGui::TextDisabled(_("Port conflict with %s"), _(conflict));
         if (g_rrd.config.options & RRD_BACKUP) {

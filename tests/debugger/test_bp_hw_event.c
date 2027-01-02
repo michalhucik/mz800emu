@@ -810,7 +810,7 @@ void test_cmt_in_no_duplicate_on_stable_level ( void ) {
 
 /**
  * V1.5 fáze 2.2: BP_EVENT_CURSOR edge fire pri změně cursor blink state.
- * Cursor state = (g_mzarch_main.cursor_timer / MZARCH_CURSOR_HALF_PERIOD_FRAMES) & 1, fire nyní z
+ * Cursor state dává model oscilátoru 556 (cursor556.h), fire nyní z
  * mz800_gdg_event.c po každém screen_done.
  *
  * Tento test ověřuje že edge detection v enforce vrstvě správně rozliší

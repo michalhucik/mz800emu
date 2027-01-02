@@ -417,7 +417,9 @@ void imgui_menu_cmt_bootdev_popup(void)
  * klik otevře pásku obvyklým postupem s dotazy na nahrávání a neuložené
  * změny, imgui_cmt_tape_open_path(); běží-li jiný dotaz automatu, páska se
  * nezmění a ohlásí se to zprávou), Show Virtual CMT, CMT Options (CPU
- * Boost, Echo, kontrola velikosti MZF a její automatická oprava, Fix FNAME
+ * Boost, Echo, External recorder (zásah cmt_request_set_external()), na MZ-800 přepínač SW4
+ * (zásah cmt_request_set_sw4(), táž položka jako v Rear DIP Switch), Invert WAV signal
+ * (zásah cmt_request_set_polarity(), jen ve STOP), kontrola velikosti MZF a její automatická oprava, Fix FNAME
  * Terminator, Direct Save, Device for Direct MZF Start). Echo
  * (cmt_echo_set()) a Fix MZF Size Automatically (cmt_mzfsize_autofix_set(),
  * jen se zapnutou kontrolou) jen přepnou příznak jádra. Direct Save přepíná zásah
@@ -544,6 +546,54 @@ void imgui_menu_cmt(void)
             {
                 ui_tooltip_show(_("Plays the tape signal through the speaker while the tape\n"
                                           "is playing or recording. Direct loading and saving have no signal."));
+            };
+
+            /* externí magnetofon: zásah emu vlákna (při záznamu a přehrávání vstupů se odmítne) */
+            if (ImGui::MenuItem(_L("External recorder"), NULL, CMT_TEST_EXTERNAL))
+            {
+                cmt_request_set_external(!CMT_TEST_EXTERNAL);
+            };
+            menu_cmt_test_record("external");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                ui_tooltip_show(_("A recorder connected to the READ / WRITE jacks: the computer does not control its motor. "
+                                  "The tape moves only by the buttons of the Virtual CMT window; the computer's motor commands "
+                                  "only switch the motor signal it reads back."));
+            };
+
+#if MZARCH == 800
+            /* zadní přepínač SW4: táž položka jako v Rear DIP Switch (tytéž texty, zásah
+             * cmt_request_set_sw4(), při záznamu a přehrávání vstupů se odmítne); jen MZ-800 */
+            {
+                GString *str4 = g_string_new(_("Ext. Recorder Polarity (SW4): "));
+                g_string_append(str4, g_cmt.sw4_on ? _("ON (default)") : _("OFF (inverted)"));
+                g_string_append(str4, "###CmtOptSw4");
+                if (ImGui::MenuItem(str4->str, NULL, g_cmt.sw4_on != 0))
+                {
+                    cmt_request_set_sw4(g_cmt.sw4_on == 0);
+                };
+                menu_cmt_test_record("sw4");
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                {
+                    ui_tooltip_show(_("Rear DIP switch 4 inverts the signal read from the READ jack of an external recorder.\n"
+                                      "It has an effect only with External recorder on (CMT > CMT Options);\n"
+                                      "the built-in deck bypasses the switch."));
+                };
+                g_string_free(str4, TRUE);
+            }
+#endif /* MZARCH == 800 */
+
+            /* obrácení signálu WAV: vlastnost nahrávky (do 2.0.9 v nabídce Rear DIP Switch), jen ve STOP */
+            if (ImGui::MenuItem(_L("Invert WAV signal"), NULL, CMT_TEST_POLARITY_INVERTED, CMT_TEST_STOP))
+            {
+                cmt_request_set_polarity(!CMT_TEST_POLARITY_INVERTED);
+            };
+            menu_cmt_test_record("wav_invert");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                ui_tooltip_show(_("Inverts the signal of an audio recording opened or imported from a WAV file,\n"
+                                  "for a recording with reversed polarity. Other blocks are not affected.\n"
+                                  "Changed only with the tape stopped."));
             };
 
             ImGui::SeparatorText(_("MZF"));

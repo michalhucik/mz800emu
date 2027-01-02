@@ -338,11 +338,12 @@ static inline void gdg_process_events(void)
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
             /* V1.5 fáze 2.2: HWE BP_EVENT_CURSOR edge-based fire.
-             * Cursor blink state = (cursor_timer / MZARCH_CURSOR_HALF_PERIOD_FRAMES) & 1, cursor_timer
-             * inkrementován v gdg_on_screen_done_event makru per snímek.
-             * Fire po každém screen_done = zaručené zachycení edge nezávisle
-             * na CPU PortC pollingu. Edge detection samotná je v
-             * breakpoints_enforce_hw_event přes g_bp_event_state. */
+             * Stav blikání dává model oscilátoru 556 (cursor556.h) podle času,
+             * nezávisle na obrazu. Vyhodnocení po každém screen_done zachytí
+             * změnu i bez čtení portu C procesorem, s rozlišením na snímek:
+             * událost přijde na konci snímku, ve kterém se PC6 překlopil,
+             * a dvě překlopení uvnitř jednoho snímku se nezachytí. Hranu
+             * rozpozná breakpoints_enforce_hw_event přes g_bp_event_state. */
             if ( g_bp_event_active[ BP_EVENT_CURSOR ] ) {
                 bp_event_fire ( BP_EVENT_CURSOR,
                                 (int32_t) ( mz800_main_get_cursor_timer_state ( ) & 1 ) );

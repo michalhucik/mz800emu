@@ -182,8 +182,7 @@ typedef struct st_OVERLAY_VIEW_CMT {
     char path[OVERLAY_VIEW_PATH_SIZE]; /**< celá cesta pásky; prázdná bez souboru */
     bool modified;                     /**< páska má neuložené změny */
     en_OVERLAY_CMT_STATE state;        /**< stav transportu */
-    bool paused;                       /**< páska stojí v PLAY nebo RECORD (pauza uživatele nebo stojící motor) */
-    bool user_paused;                  /**< pauza uživatele */
+    bool paused;                       /**< v PLAY nebo RECORD stojí motor a s ním páska */
     int block_count;                   /**< počet bloků pásky */
     int current_block;                 /**< otevřený blok (index od 0), -1 bez bloku; při RECORD block_count */
     double elapsed_s;                  /**< pozice od začátku pásky v s; záporná = neznámá */
@@ -282,6 +281,8 @@ typedef struct st_OVERLAY_VIEW_DISPLAY {
     int color_schema;        /**< barevné schéma */
     bool scanlines;          /**< scanlines CRT zapnuté */
     int scanlines_intensity; /**< intenzita scanlines v procentech */
+    bool partial_border_rows; /**< hlavní okno ukazuje neúplný první a poslední řádek obrazu */
+    bool partial_border_rows_available; /**< obraz stroje neúplné řádky má (VIDEO_DISPLAY_PARTIAL_EDGE_ROWS); false = tab Display přepínač nekreslí */
     int framerate_mode;      /**< řízení snímkové frekvence */
     int custom_fps;          /**< vlastní snímková frekvence v Hz (platí v režimu Custom FPS) */
     int slave_hz;            /**< snímková frekvence emulovaného stroje v Hz (text volby "Slave") */

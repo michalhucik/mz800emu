@@ -12,6 +12,7 @@
 #include "libs/cpu-z80/z80.h"
 #include "hw-generic/gdg/gdg.h"
 #include "mzarch/mzevent.h"
+#include "hw-generic/cursor556/cursor556.h"
 #include "mzarch/bootstrap_device.h"
 
 /**
@@ -41,6 +42,14 @@ typedef struct st_mzarch_main
 {
     z80_t *cpu; /* Model cpu-z80 */
 
+    /** Oscilátor blikání kurzoru (556): výstup na PC6, nulování z PA7. Viz cursor556.h. */
+    st_CURSOR556 cursor556;
+    /**
+     * Dřívější časovač kurzoru: počet snímků od posledního zápisu PA7 = 0.
+     * Chování stroje už neřídí. Vede se jen proto, že je součástí otisku
+     * stavu (prvek cursor_timer ve snapshotu): otisky v záznamech vstupů
+     * pořízených staršími verzemi by jinak nesouhlasily.
+     */
     unsigned cursor_timer;
 
     uint16_t instruction_addr; /* posledni adresa na ktere se nabirala instrukce */
@@ -437,30 +446,39 @@ extern "C"
 
 #define mz800_main_get_instruction_start_ticks() (g_gdg.total_elapsed.ticks - g_mzarch_main.instruction_insideop_sync_ticks) /* muze legalne vracet i zaporne cislo! */
 
-#define mz800_main_cursor_timer_reset() \
-    {                                   \
-        g_mzarch_main.cursor_timer = 0; \
+/**
+ * @brief Uvede oscilátor blikání kurzoru do stavu po zapnutí a po resetu stroje.
+ *
+ * @pre GDG je inicializovaný (čte gdg_get_total_ticks()).
+ * @post PC6 je v nule a naběhne po CURSOR556_LOW_US.
+ */
+#define mz800_main_cursor_timer_init()                                                \
+    {                                                                                 \
+        g_mzarch_main.cursor_timer = 0;                                               \
+        cursor556_init(&g_mzarch_main.cursor556, gdg_get_total_ticks(), GDGCLK_BASE); \
     }
 
 /**
- * @brief Půlperioda signálu blikání kurzoru (PC6 obvodu 8255) v milisekundách.
+ * @brief Nastaví úroveň nulování oscilátoru blikání kurzoru (PA7 obvodu 8255).
  *
- * Signál dělá oscilátor 556 nezávislý na obrazu, na všech strojích stejný.
- * Změřeno na šesti MZ-800: 330 až 368 ms, průměr asi 358 ms
- * (mz800-knowledge, hw/00-clock-domain.md).
+ * @param active Nenulová hodnota = nulování aktivní (PA7 = 0).
+ * @pre Volá jen emulační vlákno.
+ * @post Při aktivním nulování je čítač snímků pro otisk (cursor_timer) nulový.
  */
-#define MZARCH_CURSOR_HALF_PERIOD_MS 358
+#define mz800_main_cursor_timer_set_reset(active)                                                    \
+    {                                                                                                \
+        const unsigned cursor_reset_active_ = (active);                                              \
+        if (cursor_reset_active_) g_mzarch_main.cursor_timer = 0;                                    \
+        cursor556_set_reset(&g_mzarch_main.cursor556, gdg_get_total_ticks(), GDGCLK_BASE, cursor_reset_active_); \
+    }
 
 /**
- * @brief Počet snímků, po kterých se signál blikání kurzoru překlopí.
+ * @brief Stav signálu blikání kurzoru (PC6 obvodu 8255) v současném čase: 0 nebo 1.
  *
- * MZARCH_CURSOR_HALF_PERIOD_MS zaokrouhlené na celé snímky podle nominální
- * snímkové frekvence MZTVSYS: PAL 18 (360 ms), NTSC 21 (350 ms).
+ * Stav oscilátoru nemění.
  */
-#define MZARCH_CURSOR_HALF_PERIOD_FRAMES ((MZARCH_CURSOR_HALF_PERIOD_MS * MZTVSYS + 500) / 1000)
-
-/** @brief Stav signálu blikání kurzoru (0 nebo 1); po nulování časovače začíná nulou. */
-#define mz800_main_get_cursor_timer_state() ((g_mzarch_main.cursor_timer / MZARCH_CURSOR_HALF_PERIOD_FRAMES) & 1)
+#define mz800_main_get_cursor_timer_state() \
+    cursor556_peek(&g_mzarch_main.cursor556, gdg_get_total_ticks(), GDGCLK_BASE)
 
 #define MZ800_MAIN_SET_EVENT(e, t)          \
     {                                       \

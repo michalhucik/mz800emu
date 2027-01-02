@@ -409,7 +409,7 @@ static const char *const g_pipe_cmt_order_values[] = { "name", "time", NULL };
  *  - --no-save-ini / --no-version-check (= chování v CI; zastaralý alias
  *    --no-first-run-windows má stejný účinek jako --no-version-check)
  *  - --cmt (víckrát, i adresář), --cmt-recursive, --cmt-order, --cmt-play,
- *    --cmt-play-pause, --cmt-boot (= páska ve virtuálním CMT od startu, pro
+ *    --cmt-play-pause, --cmt-boot, --cmt-external (= páska ve virtuálním CMT od startu, pro
  *    AI klienty i testy; viz cmt_cli.h)
  *  - --fdd, --fdd0 .. --fdd7, --fdd-readonly (= DSK obrazy v disketových
  *    mechanikách od startu; viz fdc_cli.h)
@@ -458,9 +458,12 @@ static const st_SDLAPP_OPTION_DEF g_pipe_known_options[] = {
     { "--cmt-play",             SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
       "With --cmt: press PLAY after inserting the tape." },
     { "--cmt-play-pause",       SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
-      "With --cmt: PLAY waiting for the motor; the tape moves when the ROM starts the motor." },
+      "With --cmt: PLAY with the motor off (Paused); the tape moves when the ROM starts the motor." },
     { "--cmt-boot",             SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
       "With --cmt (MZ-800): hold C until the ROM starts the motor (boot from tape)." },
+    { "--cmt-external",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
+      "External tape recorder for this start only (the computer does not control its motor; "
+      "INI [CMT] external_recorder is kept)." },
     { "--fdd",                  SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<N>=<filepath>",
       "Insert a DSK image into floppy drive N (0-3 FDC0, 4-7 FDC1) at startup "
       "(repeatable; the path is saved to the INI unless --no-save-ini)." },

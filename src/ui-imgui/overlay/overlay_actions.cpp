@@ -285,8 +285,8 @@ static const char *reason_cmt_rewind(const st_OVERLAY_VIEW *v, int arg)
  * @brief Dostupnost Play (overlay_action_reason_fn).
  *
  * Okno Virtual CMT má jedno tlačítko Play / Pause; overlay má podle
- * konceptu dvě. Play platí tam, kde okno ukazuje "Play": páska stojí,
- * je v pauze uživatele, nebo stojí nahrávání.
+ * konceptu dvě. Play platí tam, kde okno ukazuje "Play": transport je ve
+ * STOP, nebo v PLAY / RECORD stojí motor (akce ho rozběhne).
  */
 static const char *reason_cmt_play(const st_OVERLAY_VIEW *v, int arg)
 {
@@ -298,19 +298,19 @@ static const char *reason_cmt_play(const st_OVERLAY_VIEW *v, int arg)
     if (!v->cmt.has_tape) return _("No tape inserted.");
     if (rec) return v->cmt.paused ? NULL : _("Not available while recording.");
     if (v->cmt.block_count == 0) return _("The tape is empty.");
-    if (v->cmt.state == OVERLAY_CMT_PLAY && !v->cmt.user_paused) return _("The tape is already playing.");
+    if (v->cmt.state == OVERLAY_CMT_PLAY && !v->cmt.paused) return _("The tape is already playing.");
     return NULL;
 }
 
-/** @brief Dostupnost Pause (overlay_action_reason_fn): jen při přehrávání bez pauzy uživatele. */
+/** @brief Dostupnost Pause (overlay_action_reason_fn): jen když páska v PLAY / RECORD běží (akce zastaví motor). */
 static const char *reason_cmt_pause(const st_OVERLAY_VIEW *v, int arg)
 {
     (void)arg;
     const char *r = reason_media(v);
     if (r) return r;
-    if (v->cmt.mode == OVERLAY_CMT_MODE_DIRECT) return _("Not used in Direct mode");
+    if (v->cmt.mode == OVERLAY_CMT_MODE_DIRECT && !cmt_recording(v)) return _("Not used in Direct mode");
     if (!v->cmt.has_tape) return _("No tape inserted.");
-    if (v->cmt.state != OVERLAY_CMT_PLAY || v->cmt.user_paused) return _("The tape is not playing.");
+    if (v->cmt.state == OVERLAY_CMT_STOP || v->cmt.paused) return _("The tape is not playing.");
     return NULL;
 }
 
@@ -608,7 +608,7 @@ static void run_cmt_rewind(const st_OVERLAY_VIEW *v, int arg)
  * @brief Play jako okno Virtual CMT (cw_do_play_pause()).
  *
  * Ze STOP REPLAY_CMT_PLAY; při nahrávání REPLAY_CMT_PAUSE 0 s podmínkou
- * REPLAY_CMT_GUARD_RECORD; jinak (pauza uživatele) REPLAY_CMT_PAUSE 0.
+ * REPLAY_CMT_GUARD_RECORD; jinak (PLAY se stojícím motorem) REPLAY_CMT_PAUSE 0.
  */
 static void run_cmt_play(const st_OVERLAY_VIEW *v, int arg)
 {
@@ -870,6 +870,13 @@ static void run_scanlines(const st_OVERLAY_VIEW *v, int arg)
 {
     (void)arg;
     display_set_scanlines(v->display.scanlines ? 0 : 1);
+}
+
+/** @brief Přepnutí "Show Partial Border Lines" jako položka klasického menu. */
+static void run_partial_border_rows(const st_OVERLAY_VIEW *v, int arg)
+{
+    (void)arg;
+    display_set_partial_border_rows(v->display.partial_border_rows ? 0 : 1);
 }
 
 /** @brief Intenzita scanlines jako posuvník "Intensity" (arg = procenta; rozsah omezí display_set_scanlines_intensity()). */
@@ -1284,6 +1291,7 @@ static const st_OVL_ACTION_DEF s_actions[OVL_ACTION_COUNT] = {
     {OVL_ACTION_COLORS, N_("Color schema"), NULL, 0, NULL, run_colors, OVL_ACTION_ARG_VALUE, NULL, OVL_ACTION_CLOSE_NO},
     {OVL_ACTION_SCANLINES, N_("Enable scanlines"), NULL, 0, NULL, run_scanlines, 0, NULL, OVL_ACTION_CLOSE_NO},
     {OVL_ACTION_SCANLINES_INTENSITY, N_("Intensity"), NULL, 0, NULL, run_scanlines_intensity, OVL_ACTION_ARG_VALUE, reason_scanlines_intensity, OVL_ACTION_CLOSE_NO},
+    {OVL_ACTION_PARTIAL_BORDER_ROWS, N_("Show partial border lines"), NULL, 0, NULL, run_partial_border_rows, 0, NULL, OVL_ACTION_CLOSE_NO},
     {OVL_ACTION_FRAMERATE, N_("Frame rate control"), NULL, 0, NULL, run_framerate, OVL_ACTION_ARG_VALUE, NULL, OVL_ACTION_CLOSE_NO},
     {OVL_ACTION_CUSTOM_FPS, N_("Custom FPS"), NULL, 0, NULL, run_custom_fps, OVL_ACTION_ARG_VALUE, reason_custom_fps, OVL_ACTION_CLOSE_NO},
     {OVL_ACTION_FORCED_REDRAW, N_("Forced redraw every screen"), NULL, 0, NULL, run_forced_redraw, 0, NULL, OVL_ACTION_CLOSE_NO},

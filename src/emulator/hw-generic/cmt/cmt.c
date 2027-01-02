@@ -121,7 +121,8 @@ static void cmt_bp_event_mstate_fire ( void ) {
     if ( !g_bp_event_active[ BP_EVENT_CMT_MSTATE ] ) return;
     /* tichý režim: cache hrany srovná cmt_quiet_end() */
     if ( s_cmt_quiet ) return;
-    if ( CMTHACK_TEST_FAKES_MOTOR ) {
+    /* PC4 čte klopný obvod (hack, externí magnetofon): jeho přepnutí odpaluje pio8255_write() */
+    if ( CMT_TEST_PC4_FLIPFLOP ) {
         cmt_bp_event_mstate_fire_if_changed ( );
         return;
     }
@@ -273,8 +274,6 @@ static void cmt_reset_transport_without_tape(void)
 
     g_cmt.state = CMT_STATE_STOP;
     g_cmt.paused = 0;
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = 0;
     g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_STOP;
     g_cmt.output = 0;
     g_cmt.start_time = 0;
@@ -368,7 +367,7 @@ static void cmt_record_probe_remove(void)
  * úspěch.
  *
  * @pre Voláno z emulátorového vlákna.
- * @post CMT_TEST_STOP, paused == user_paused == motor_off == 0, playsts == STOP, output == 0.
+ * @post CMT_TEST_STOP, paused == 0, playsts == STOP, output == 0.
  */
 void cmt_stop(void)
 {
@@ -390,8 +389,6 @@ void cmt_stop(void)
 
     g_cmt.state = CMT_STATE_STOP;
     g_cmt.paused = 0;
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = 0;
     g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_STOP;
     g_cmt.output = 0;
     g_cmt.recording_to_stream = 0;
@@ -406,99 +403,45 @@ void cmt_stop(void)
 }
 
 /**
- * @brief Srovná zdroje pauzy s příznakem paused před změnou jednoho z nich.
+ * @brief Vedlejší efekty změny pohybu pásky (motor stop / start) po nastavení paused.
  *
- * Bez pauzy uživatele nese stav motoru přímo paused (motor_off se odvodí:
- * motor stojí == paused); tak zůstávají platné i stavy nastavené jen přes
- * paused (snapshot bez nových elementů, testy, cmt_play_paused()). Ve STOP
- * se oba zdroje nulují. Při pauze uživatele se nic nemění (motor_off je
- * tehdy jediný nositel stavu motoru).
- *
- * @pre Vlákno emulátoru.
- * @post Ve STOP user_paused == motor_off == 0; při user_paused == 0
- *       motor_off == paused.
- */
-static void cmt_pause_sources_sync(void)
-{
-    if (CMT_TEST_STOP)
-    {
-        g_cmt.user_paused = 0;
-        g_cmt.motor_off = 0;
-        return;
-    };
-    if (!g_cmt.user_paused)
-        g_cmt.motor_off = g_cmt.paused ? 1 : 0;
-}
-
-/**
- * @brief Vedlejší efekty změny pohybu pásky (pauza / pokračování) po nastavení paused.
- *
- * CPU boost, výpis, při pokračování nová časová základna (start_time
+ * CPU boost, výpis, při rozběhu nová časová základna (start_time
  * a recording_last_event = teď - paused_time), BP eventy a obnova okna.
  *
- * @pre Vlákno emulátoru; paused a při pauze paused_time už nastavené.
+ * @pre Vlákno emulátoru; paused a při zastavení paused_time už nastavené.
  */
 static void cmt_pause_changed(void);
-
-/**
- * @brief Nastaví paused podle zdrojů (pauza uživatele, motor) a při změně provede vedlejší efekty.
- *
- * @pre Vlákno emulátoru, !CMT_TEST_STOP.
- * @post paused == (user_paused || motor_off).
- */
-static void cmt_pause_apply_sources(void)
-{
-    int value = (g_cmt.user_paused || g_cmt.motor_off) ? 1 : 0;
-    if (value == g_cmt.paused)
-        return;
-    g_cmt.paused = value;
-    if (value)
-        g_cmt.paused_time = gdg_get_total_ticks() - g_cmt.start_time;
-    cmt_pause_changed();
-}
 
 /* Doxygen viz cmt.h. */
 void cmt_motor_toggle(void)
 {
     if (CMT_TEST_STOP)
         return;
-    cmt_pause_sources_sync();
-    g_cmt.motor_off = g_cmt.motor_off ? 0 : 1;
-    cmt_pause_apply_sources();
+    cmt_pause(CMT_TEST_PAUSED ? 0 : 1);
 }
 
 /* Doxygen viz cmt.h. */
 void cmt_pause(int value)
 {
-    if (!value)
-    {
-        if (CMT_TEST_STOP)
-            return;
-        cmt_pause_sources_sync();
-        if (g_cmt.user_paused)
-        {
-            /* pauza uživatele pryč, motor zůstane, jak ho nastavil počítač */
-            g_cmt.user_paused = 0;
-        }
-        else
-        {
-            /* bez pauzy uživatele = dosavadní "rozjeď čekající pásku": motor se rozběhne */
-            g_cmt.motor_off = 0;
-        };
-        cmt_pause_apply_sources();
-        return;
-    };
+    value = value ? 1 : 0;
 
     if (!CMT_TEST_STOP)
     {
-        cmt_pause_sources_sync();
-        g_cmt.user_paused = 1;
-        cmt_pause_apply_sources();
+        /* PLAY / RECORD: jediný stav motoru, obrací ho uživatel i hrana PC3 */
+        if (value == (g_cmt.paused ? 1 : 0))
+            return;
+        g_cmt.paused = value;
+        if (value)
+            g_cmt.paused_time = gdg_get_total_ticks() - g_cmt.start_time;
+        cmt_pause_changed();
         return;
     };
 
-    /* STOP: PLAY čekající na motor (cmt_play_paused(): motor_off = 1, bez
-     * pauzy uživatele), jako dřív - první hrana PC3 pásku rozjede */
+    if (!value)
+        return;
+
+    /* STOP: PLAY se stojícím motorem (cmt_play_paused()); rozjede ho
+     * hrana PC3 nebo cmt_pause(0) */
     cmt_play_paused();
     if (CMT_TEST_STOP)
         g_cmt.paused = 0;
@@ -665,12 +608,10 @@ bool cmt_has_unsaved_changes(void)
  * - RECORD bez aktivního bufferu záznamu (cmttmz_rec_is_active(); snapshot
  *   pořízený během nahrávání buffer hran nenese).
  *
- * Klidový stav: state = STOP, paused = user_paused = motor_off = 0,
+ * Klidový stav: state = STOP, paused = 0,
  * playsts = STOP, output = 0, start_time = paused_time = 0,
  * recording_to_stream = 0. Ve stavu STOP (i bez přepnutí) se navíc srovná
- * paused = 0 a playsts = STOP. Zdroje pauzy se srovnají s paused (pauza
- * uživatele jen s paused, motor_off bez pauzy uživatele = paused,
- * cmt_pause_sources_sync()).
+ * paused = 0 a playsts = STOP.
  *
  * Funkce záměrně nevolá cb_stop rozšíření, nemění rychlost emulace (to po
  * načtení snapshotu dělá cmt_cpu_boost_apply()), nevolá BP eventy
@@ -681,8 +622,7 @@ bool cmt_has_unsaved_changes(void)
  * @return true, pokud byl transport z PLAY/RECORD přepnut do STOP; jinak false.
  *
  * @pre Emulace je pozastavená nebo voláno z emulátorového vlákna.
- * @post Platí invarianty st_CMT (bez pásky STOP, ve STOP paused == user_paused == motor_off == 0,
- *       user_paused => paused).
+ * @post Platí invarianty st_CMT (bez pásky STOP, ve STOP paused == 0).
  */
 bool cmt_sanitize_state(void)
 {
@@ -717,10 +657,6 @@ bool cmt_sanitize_state(void)
         g_cmt.paused = 0;
         g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_STOP;
     };
-    /* zdroje pauzy: pauza uživatele jen s paused, ve STOP nuly */
-    if (!g_cmt.paused)
-        g_cmt.user_paused = 0;
-    cmt_pause_sources_sync();
     /* stav transportu ze snapshotu: patch zápisu jen mimo RECORD */
     cmthack_save_patch_sync();
 
@@ -793,35 +729,17 @@ void cmt_play(void)
 }
 
 /**
- * @brief Spustí přehrávání v pauze se zadanými zdroji pauzy (jádro cmt_play_paused()).
+ * @brief Spustí přehrávání se stojícím motorem (PLAY + paused, páska stojí).
  *
- * Jako cmt_play_paused(), ale pauza uživatele a stav motoru se nastaví
- * na @p user_paused a @p motor_off (výměna bloku v pauze je zachová,
- * cmt_tape_step_block(), cmt_tape_select_block()). Aspoň jeden z nich má
- * být 1, jinak by páska stála s motorem běžícím a bez pauzy uživatele.
- *
- * @param user_paused Pauza uživatele (0/1).
- * @param motor_off Motor stojí (0/1).
- * @pre Voláno z emulátorového vlákna.
- * @post Jako cmt_play_paused(); po startu user_paused a motor_off podle parametrů.
- */
-static void cmt_play_paused_keep(int user_paused, int motor_off);
-
-/**
- * @brief Spustí přehrávání v pauze (PLAY + paused, páska stojí, motor stojí).
- *
- * Páska čeká na motor (motor_off = 1, user_paused = 0): rozjede ji hrana
- * PC3 (cmt_motor_toggle()) nebo cmt_pause(0). Volá cmt_play_paused_keep(0, 1).
+ * Pásku rozjede hrana PC3 (cmt_motor_toggle()) nebo uživatel (cmt_pause(0)).
  *
  * Nastaví paused = 1 a zavolá cmt_play(). Pokud cmt_play() přehrávání
  * nespustí, příznak pauzy se vrátí:
- * - transport zůstal ve STOP (bez pásky, nepřehratelná páska) -> paused =
- *   user_paused = motor_off = 0;
+ * - transport zůstal ve STOP (bez pásky, nepřehratelná páska) -> paused = 0;
  *   jinak by vznikl stav STOP + paused, který porušuje invariant st_CMT
  *   a následný stop/eject by ho považoval za aktivní transport,
  * - transport už předtím nebyl ve STOP (PLAY/RECORD, cmt_play je no-op)
- *   -> původní hodnoty paused, user_paused a motor_off
- *   (cmt_play_paused_keep(); bez přepočtu paused_time by vynucená pauza
+ *   -> původní hodnota paused (bez přepočtu paused_time by vynucená pauza
  *   rozbila pozici pásky).
  *
  * @pre Voláno z emulátorového vlákna.
@@ -830,34 +748,16 @@ static void cmt_play_paused_keep(int user_paused, int motor_off);
  */
 void cmt_play_paused(void)
 {
-    cmt_play_paused_keep(0, 1);
-}
-
-/* Doxygen viz výše (deklarace). */
-static void cmt_play_paused_keep(int user_paused, int motor_off)
-{
     bool was_stop = CMT_TEST_STOP;
     int prev_paused = g_cmt.paused;
-    int prev_user = g_cmt.user_paused;
-    int prev_motor_off = g_cmt.motor_off;
 
     g_cmt.paused = 1;
-    g_cmt.user_paused = user_paused ? 1 : 0;
-    g_cmt.motor_off = motor_off ? 1 : 0;
     cmt_play();
 
     if (CMT_TEST_STOP)
-    {
         g_cmt.paused = 0;
-        g_cmt.user_paused = 0;
-        g_cmt.motor_off = 0;
-    }
     else if (!was_stop)
-    {
         g_cmt.paused = prev_paused;
-        g_cmt.user_paused = prev_user;
-        g_cmt.motor_off = prev_motor_off;
-    };
 }
 
 /** @brief Frekvence WAV, který zapisuje cmt_record_to_file() s příponou .wav (Hz). */
@@ -916,10 +816,9 @@ int cmt_record(void)
     cmt_record_path_clear();
     cmttmz_rec_begin();
 
-    /* začíná v pauze se stojícím motorem, rozběh motoru (PC3) ji zruší */
-    g_cmt.paused = 1;
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = 1;
+    /* začíná se stojícím motorem; rozběhne ho hrana PC3 nebo uživatel (cmt_pause(0)).
+     * Externí magnetofon počítač neovládá: Record pásku rozjede hned. */
+    g_cmt.paused = CMT_TEST_EXTERNAL ? 0 : 1;
     g_cmt.state = CMT_STATE_RECORD;
     /* Record = nahrát signál i rutinami ROM: patch zápisu (Direct Save)
      * z ROM pryč, hlavička WHEAD bez těla se zapomene */
@@ -933,9 +832,11 @@ int cmt_record(void)
     /* PC4 teď čte stav decku (0) i se zapnutým CMT hackem: změna proti
      * podvrženému bitu = hrana cmt:mstate */
     cmt_bp_event_mstate_fire_if_changed();
+    if (!CMT_TEST_PAUSED)
+        cmt_cpu_boost_apply();
     ui_cmt_window_update();
 
-    printf("Virtual CMT - recording is paused.\n");
+    printf(CMT_TEST_PAUSED ? "Virtual CMT - recording is paused.\n" : "Virtual CMT is recording.\n");
     return EXIT_SUCCESS;
 }
 
@@ -1340,9 +1241,6 @@ int cmt_tape_step_block(int forward)
 
     gboolean fl_play = CMT_TEST_PLAY;
     gboolean fl_paused = CMT_TEST_PAUSED;
-    cmt_pause_sources_sync();
-    int user_paused = g_cmt.user_paused;
-    int motor_off = g_cmt.motor_off;
     int pos_block = -1;
     uint64_t pos_ticks = 0;
     if (fl_play && (EXIT_SUCCESS != cmt_tape_get_position(&pos_block, &pos_ticks)))
@@ -1352,13 +1250,13 @@ int cmt_tape_step_block(int forward)
     if (EXIT_FAILURE == step())
     {
         /* krok nejde (tím směrem není blok): přehrávání na původním místě
-         * pokračuje, pauza uživatele ani stav motoru se neztratí */
+         * pokračuje, stav motoru se neztratí */
         if (fl_play)
         {
             if (pos_block >= 0)
                 (void)cmt_tape_set_position(pos_block, pos_ticks);
             if (fl_paused)
-                cmt_play_paused_keep(user_paused, motor_off);
+                cmt_play_paused();
             else
                 cmt_play();
         };
@@ -1367,7 +1265,7 @@ int cmt_tape_step_block(int forward)
     if (fl_play)
     {
         if (fl_paused)
-            cmt_play_paused_keep(user_paused, motor_off);
+            cmt_play_paused();
         else
             cmt_play();
     };
@@ -1388,9 +1286,6 @@ int cmt_tape_select_block(int block_id, int forced)
     int old_block = cmtext_block_get_block_id(g_cmt.ext->block);
     gboolean fl_play = CMT_TEST_PLAY;
     gboolean fl_paused = CMT_TEST_PAUSED;
-    cmt_pause_sources_sync();
-    int user_paused = g_cmt.user_paused;
-    int motor_off = g_cmt.motor_off;
 
     if (old_block != block_id)
     {
@@ -1400,9 +1295,9 @@ int cmt_tape_select_block(int block_id, int forced)
             return EXIT_FAILURE;
         if (forced)
         {
-            /* dvojklik na jiný blok: v pauze zůstane pauza (oba její zdroje), jinak play */
+            /* dvojklik na jiný blok: stojící motor stojí dál, jinak play */
             if (fl_paused)
-                cmt_play_paused_keep(user_paused, motor_off);
+                cmt_play_paused();
             else
                 cmt_play();
         };
@@ -1411,22 +1306,20 @@ int cmt_tape_select_block(int block_id, int forced)
     {
         if (!forced)
             return EXIT_SUCCESS;
-        /* dvojklik na stejný blok v pauze uživatele: blok znovu od začátku
-         * a pauza zůstane (oba její zdroje), jako dvojklik na jiný blok
-         * (dřív pokračoval z místa pauzy) */
-        if (fl_play && fl_paused && user_paused)
+        /* dvojklik na stejný blok se stojícím motorem: blok znovu od začátku
+         * a motor stojí dál, jako dvojklik na jiný blok (z místa pauzy
+         * pokračuje cmt_pause(0), tlačítko Play okna) */
+        if (fl_play && fl_paused)
         {
             cmt_stop();
             if (EXIT_SUCCESS != g_cmt.ext->container->cb_open_block(block_id))
                 return EXIT_FAILURE;
-            cmt_play_paused_keep(user_paused, motor_off);
+            cmt_play_paused();
             ui_cmt_window_update();
             return EXIT_SUCCESS;
         };
-        /* jinak: čekání na motor -> rozjede (cmt_pause(0)), play -> pauza, stop -> play */
-        if (fl_paused)
-            cmt_pause(0);
-        else if (fl_play)
+        /* jinak: play -> motor stop, stop -> play */
+        if (fl_play)
             cmt_pause(1);
         else
             cmt_play();
@@ -2252,7 +2145,30 @@ static void cmt_propagatecfg_custom_pulses(void *e, void *data)
 }
 
 /**
- * @brief Save callback modulu CMT: před zápisem INI srovná zrcadlo vlastních pulzů.
+ * @brief Hodnota klíče INI [CMT] external_recorder, jak se uloží (save handler elementu).
+ *
+ * Běžně zrcadlí g_cmt.external. Po cmt_external_recorder_session_on()
+ * (volba --cmt-external) drží hodnotu, kterou mělo INI při startu, takže
+ * se volba příkazové řádky ani změny za běhu do INI nezapíšou.
+ * Udržuje cmt_cfg_external_sync().
+ */
+static unsigned s_cmt_cfg_external_save = 0;
+
+/** @brief true = externí magnetofon zapnula volba --cmt-external jen pro tento běh (cmt_external_recorder_session_on()). */
+static bool s_cmt_external_session = false;
+
+/**
+ * @brief Srovná s_cmt_cfg_external_save s g_cmt.external; při zapnutí jen pro běh ho nechá být.
+ * @pre Vlákno emulátoru nebo ukládání INI (save callback modulu).
+ */
+static void cmt_cfg_external_sync(void)
+{
+    if (!s_cmt_external_session)
+        s_cmt_cfg_external_save = g_cmt.external ? 1u : 0u;
+}
+
+/**
+ * @brief Save callback modulu CMT: před zápisem INI srovná zrcadlo vlastních pulzů a hodnotu external_recorder.
  *
  * @param m Modul (nepoužívá se).
  * @param data Nepoužívá se.
@@ -2262,9 +2178,10 @@ static void cmt_cfg_save_cb(void *m, void *data)
     (void)m;
     (void)data;
     cmt_cfg_custom_pulses_sync();
+    cmt_cfg_external_sync();
 }
 
-void cmt_rear_dip_switch_cmt_inverted_polarity(unsigned value)
+void cmt_wav_polarity_set(unsigned value)
 {
     value &= 1;
     if (value == g_cmt.polarity)
@@ -2275,6 +2192,53 @@ void cmt_rear_dip_switch_cmt_inverted_polarity(unsigned value)
         return;
     if (g_cmt.ext->block->cb_set_polarity != NULL)
         g_cmt.ext->block->cb_set_polarity(g_cmt.ext, value);
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_external_recorder_session_on(void)
+{
+    cmt_cfg_external_sync(); /* hodnota z INI, dokud ji volba nepřekryla */
+    s_cmt_external_session = true;
+    cmt_external_recorder_set(1);
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_external_recorder_set(unsigned value)
+{
+    value = value ? 1u : 0u;
+    if (value == g_cmt.external)
+        return;
+    /* zapnutí: klopný obvod převezme hodnotu, kterou PC4 četl dosud, program
+     * tedy změnu nepozná [neověřeno na stroji]. Vypnutí: PC4 čte zase deck. */
+    unsigned pc4 = (unsigned)(pio8255_pc4_get() & 1);
+    g_cmt.external = value;
+    cmt_read_invert_update(); /* SW4 má účinek jen s externím magnetofonem */
+    if (value)
+        g_pio8255.signal_pc04 = pc4;
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    cmt_bp_event_mstate_fire_if_changed();
+#endif
+    cmt_cfg_external_sync();
+    printf("Virtual CMT - external recorder: %s\n", value ? "on (the computer does not control the motor)" : "off");
+    ui_cmt_window_update();
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_read_invert_update(void)
+{
+    g_cmt.read_invert = (CMT_TEST_EXTERNAL && CMT_SW4_INVERTS(g_cmt.sw4_on)) ? 1 : 0;
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_sw4_set(unsigned on)
+{
+    on = on ? 1u : 0u;
+    if (on == g_cmt.sw4_on)
+        return;
+    g_cmt.sw4_on = on;
+    cmt_read_invert_update();
+    printf("Rear dip switch - SW4 (external recorder polarity): %s\n", on ? "ON" : "OFF");
+    ui_cmt_window_update();
 }
 
 void cmt_propagatecfg_inverted_polarity(void *e, void *data)
@@ -2359,6 +2323,17 @@ void cmt_init(void)
     elm = cfgmodule_register_new_element(cmod, "autorewind", CFGENTYPE_BOOL, CMT_AUTOREWIND_DISABLED);
     cfgelement_set_handlers(elm, (void *)&g_cmt.autorewind, (void *)&g_cmt.autorewind);
 
+    /* externí magnetofon: počítač motor neovládá (cmt_external_recorder_set()), výchozí vypnuto;
+     * klopný obvod motoru (signal_pc04) začíná po startu emulátoru v 0 [neověřeno na stroji] */
+    elm = cfgmodule_register_new_element(cmod, "external_recorder", CFGENTYPE_BOOL, 0);
+    /* ukládá se přes s_cmt_cfg_external_save: --cmt-external platí jen pro běh (cmt_external_recorder_session_on()) */
+    cfgelement_set_handlers(elm, (void *)&g_cmt.external, (void *)&s_cmt_cfg_external_save);
+
+    /* zadní přepínač SW4 (polarita externího magnetofonu): 1 = ON (výchozí, tovární poloha), 0 = OFF;
+     * účinek jen s external_recorder (cmt_sw4_set(), CMT_SW4_INVERTS()) */
+    elm = cfgmodule_register_new_element(cmod, "rear_sw4_on", CFGENTYPE_BOOL, 1);
+    cfgelement_set_handlers(elm, (void *)&g_cmt.sw4_on, (void *)&g_cmt.sw4_on);
+
     /* automatické ukončení záznamu po N s ticha (cmt_screen_done_period()), výchozí vypnuto */
     elm = cfgmodule_register_new_element(cmod, "rec_autostop_s", CFGENTYPE_UNSIGNED, CMT_REC_AUTOSTOP_DEFAULT_S, 0,
                                          CMT_REC_AUTOSTOP_MAX_S);
@@ -2377,13 +2352,13 @@ void cmt_init(void)
 
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);
+    cmt_cfg_external_sync();
+    cmt_read_invert_update();
 
     g_cmt.output = 0;
     g_cmt.start_time = 0;
     g_cmt.state = CMT_STATE_STOP;
     g_cmt.paused = 0;
-    g_cmt.user_paused = 0;
-    g_cmt.motor_off = 0;
     g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_STOP;
     g_cmt.ext = NULL;
     g_cmt.last_filename = baseui_tools_mem_alloc0(1);
@@ -2505,13 +2480,10 @@ const char *cmt_ui_open_filters(void)
  *   přesah za koncem předchozího bloku (transferred_ticks) patřil novému,
  * - CMTTMZ_ADVANCE_STOP_TAPE: páska stojí na bloku za příkazem zastavení
  *   (Pause 0, 0x2A) - start_time = teď (blok od začátku) a zastavení
- *   motoru (motor_off = 1, cmt_pause_apply_sources()), ne pauza uživatele:
- *   stav zůstane PLAY, paused = 1 (Waiting for motor), PC4 (motor sense)
- *   čte 0, CPU boost se vypne, odpálí se BP eventy CMT_MSTATE
+ *   motoru (cmt_pause(1)): stav zůstane PLAY, paused = 1, PC4 (motor
+ *   sense) čte 0, CPU boost se vypne, odpálí se BP eventy CMT_MSTATE
  *   a CMT_STATE_CHANGE; pokračuje náběžná hrana PC3 (motor) nebo
- *   cmt_pause(0) bez pauzy uživatele (Stop a Play okna blok přehraje od
- *   začátku); tlačítko Pause okna pásku jen pozastaví (pauza uživatele),
- *   nerozjede ji,
+ *   uživatel (cmt_pause(0), tlačítko Play okna),
  * - CMTTMZ_ADVANCE_END: cmt_stop(); při g_cmt.autorewind navíc
  *   cmttmz_rewind() (první blok se signálem, stav STOP),
  * - CMTTMZ_ADVANCE_ERROR: cmt_stop() (příčinu vypsal cmt_tmz do logu).
@@ -2537,10 +2509,8 @@ static void cmt_tape_advance(uint64_t transferred_ticks)
         g_cmt.playsts = CMTEXT_BLOCK_PLAYSTS_BODY;
         g_cmt.start_time = gdg_get_total_ticks();
         printf("Virtual CMT: the tape stopped (stop-the-tape block).\n");
-        /* jako zastavení motoru: pokračuje hrana PC3 nebo cmt_pause(0) */
-        cmt_pause_sources_sync();
-        g_cmt.motor_off = 1;
-        cmt_pause_apply_sources();
+        /* zastavení motoru: pokračuje hrana PC3 nebo cmt_pause(0) */
+        cmt_pause(1);
         break;
 
     case CMTTMZ_ADVANCE_END:
@@ -2675,7 +2645,7 @@ void cmt_update_output(void)
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     if ( ( g_cmt.output != prev_output ) && g_bp_event_active[ BP_EVENT_CMT_IN ] ) {
-        bp_event_fire ( BP_EVENT_CMT_IN, (int32_t) ( g_cmt.output & 1 ) );
+        bp_event_fire ( BP_EVENT_CMT_IN, (int32_t) cmt_pc5_peek ( ) ); /* úroveň, jak ji čte PC5 (po SW4) */
     }
 #endif
 
@@ -2799,7 +2769,8 @@ void cmt_screen_done_period(void)
 int cmt_read_data(void)
 {
     cmt_update_output();
-    return g_cmt.output;
+    /* SW4 s externím magnetofonem: předpočítané obrácení, bez podmínky */
+    return g_cmt.output ^ g_cmt.read_invert;
 }
 
 /**
@@ -2936,18 +2907,19 @@ void cmt_motor_get_state(bool *known, bool *on)
 {
     bool k = false;
     bool o = false;
-    if (CMTHACK_TEST_FAKES_MOTOR)
+    if (CMT_TEST_PC4_FLIPFLOP)
     {
-        /* hack mimo nahrávání: hrana PC3 přepíná PC4 (pio8255_write()), PC4 = stav motoru */
+        /* hack mimo nahrávání a externí magnetofon: hrana PC3 přepíná klopný
+         * obvod (pio8255_write()), PC4 ho čte; o pohybu pásky s externím
+         * magnetofonem nic neříká */
         k = true;
         o = (g_pio8255.signal_pc04 & 1) ? true : false;
     }
     else if (CMT_TEST_FILLED && !CMT_TEST_STOP)
     {
-        /* hrana PC3 přepíná motor (cmt_motor_toggle()): bez pauzy uživatele
-         * motor běží = bez pauzy, s ní nese stav motoru motor_off */
+        /* motor běží = páska nestojí (hrana PC3 i uživatel obracejí paused) */
         k = true;
-        o = g_cmt.user_paused ? !g_cmt.motor_off : !CMT_TEST_PAUSED;
+        o = !CMT_TEST_PAUSED;
     };
     if (known)
         *known = k;

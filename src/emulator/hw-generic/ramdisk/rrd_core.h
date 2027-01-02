@@ -35,10 +35,22 @@ enum rrd_flash_sequence {
     RRD_FLASH_PROGRAM_DATA, RRD_FLASH_ERASE_1, RRD_FLASH_ERASE_2, RRD_FLASH_ERASE_3
 };
 
+enum rrd_flash_type { RRD_FLASH_AMD, RRD_FLASH_MACRONIX, RRD_FLASH_SST, RRD_FLASH_TYPE_COUNT };
+enum { RRD_ERASE_WORDS = 4 };
+
+typedef struct rrd_flash_profile {
+    const char *key, *manufacturer, *model;
+    unsigned manufacturer_id, device_id, sector_size;
+    unsigned unlock_mask, unlock_aa, unlock_55;
+    unsigned program_ticks, sector_ticks, chip_ticks, erase_window;
+    bool suspend, dq5;
+} rrd_flash_profile;
+
 typedef struct rrd_config {
     unsigned group;       /* JP3, IC8 output Y0–Y7 */
     unsigned options;
     unsigned select[4];   /* JP4–JP7, IC14 outputs Y0–Y3; 4 = no shunt */
+    unsigned flash_type;
 } rrd_config;
 
 typedef struct rrd_state {
@@ -50,11 +62,16 @@ typedef struct rrd_state {
     bool readonly;
     unsigned flash_seq;
     unsigned program_ticks, program_address, program_data, program_error;
-    unsigned erase_ticks, erase_window, erase_sectors, erase_chip, erase_suspended;
+    unsigned erase_ticks, erase_window, erase_chip, erase_suspended;
+    uint32_t erase_sectors[RRD_ERASE_WORDS];
     unsigned toggle;
 } rrd_state;
 
 extern const rrd_config rrd_default_config;
+extern const rrd_flash_profile rrd_flash_profiles[RRD_FLASH_TYPE_COUNT];
+bool rrd_erasing(const rrd_state *state);
+void rrd_flash_reset(rrd_state *state);
+unsigned rrd_sram_capacity(const rrd_config *config);
 bool rrd_config_valid(const rrd_config *config);
 enum rrd_operation rrd_decode(const rrd_config *config, uint16_t port, bool iorq, bool m1, bool write);
 int rrd_chip(const rrd_state *state);

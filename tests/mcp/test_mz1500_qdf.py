@@ -145,6 +145,8 @@ def run(exe):
         emu.call("set_speed", {"mode": "max"})
 
         # 0 - chybné obrazy QDF: příliš velký a bez stopy
+        # MZ-1500 can start with the built-in MZF loader in the drive.
+        emu.call("media_eject", {"slot": "qd"})
         big = tmp / "toolarge.qdf"
         good = make_qdf()
         big.write_bytes(good + bytes(_QDF_MAX + 1 - len(good)))   # platné bloky, jen dlouhý

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""E2E test CLI voleb virtuální kazety: --cmt, --cmt-play, --cmt-play-pause, --cmt-boot.
+"""E2E test CLI voleb virtuální kazety: --cmt, --cmt-play, --cmt-play-pause, --cmt-boot,
+--cmt-external.
 
 Pro binárky mz700emu-pal, mz700emu-ntsc, mz800emu a mz1500emu v kořeni repa
 (MCP pipe, izolovaný dočasný ``--cfg-dir``/``--work-dir``, vlastní INI):
@@ -22,6 +23,16 @@ Pro binárky mz700emu-pal, mz700emu-ntsc, mz800emu a mz1500emu v kořeni repa
   E  CMT hack vypnutý volbou ``--cmt`` platí jen pro běh: proces s ukládáním
      INI po ``shutdown`` zapíše ``[CMTHACK] enable = 1`` (jak bylo před
      startem);
+  G  ``--cmt-external`` (i bez ``--cmt``) zapne externí magnetofon jen pro
+     běh: proces s ukládáním INI po ``shutdown`` nechá
+     ``[CMT] external_recorder = 0``;
+  H  ``--cmt-play`` a ``--cmt-play-pause`` s externím magnetofonem: první
+     páska běží od startu (inicializace ROM ji nezastaví), druhá stojí
+     v PLAY se zastaveným motorem;
+  I  jen MZ-800: ``--cmt-boot`` s externím magnetofonem (volbou
+     ``--cmt-external`` i z INI, SW1 700 i 800): páska se rozjede, až ROM
+     zapne signál motoru, program se nahraje a spustí, klávesa C je
+     uvolněná, páska nestojí v pauze;
   F  chybné použití skončí před startem nenulovým kódem a anglickou
      zprávou: chybějící soubor, neznámá přípona, modifikátor bez --cmt,
      --cmt-play spolu s --cmt-play-pause, --cmt-boot s --run-mzf nebo
@@ -327,6 +338,87 @@ def _phase_ini_session_only(exe, tmp):
     check(enable == ["1"], f"E: INI keeps [CMTHACK] enable = 1 ({enable})")
 
 
+def _ini_value(ini, section, key):
+    """Hodnoty klíče ``key`` v sekci ``section`` souboru INI (seznam textů)."""
+    text = ini.read_text(encoding="utf-8", errors="replace")
+    mark = f"[{section}]"
+    body = text.split(mark, 1)[1].split("[", 1)[0] if mark in text else ""
+    return [ln.split("=", 1)[1].strip() for ln in body.splitlines()
+            if "=" in ln and ln.split("=", 1)[0].strip() == key]
+
+
+def _phase_external_option(exe, tmp):
+    """G: --cmt-external platí jen pro běh, i bez --cmt; INI se nemění."""
+    d = tmp / "g"
+    d.mkdir()
+    ini = d / "emu.ini"
+    _write_ini(ini, "[CMT]\nexternal_recorder = 0\n")
+    emu = PipeEmu(exe, d, ini, ("--cmt-external",), save_ini=True)
+    try:
+        emu.call("pause")
+        st = _cmt(emu)
+        check(st["external_recorder"] is True and not st["filled"],
+              "G: --cmt-external without --cmt turns the external recorder on")
+    finally:
+        emu.close()
+    val = _ini_value(ini, "CMT", "external_recorder")
+    check(val == ["0"], f"G: INI keeps [CMT] external_recorder = 0 ({val})")
+
+
+def _phase_external_play(exe, tmp):
+    """H: --cmt-play a --cmt-play-pause s externím magnetofonem (boot z ROM)."""
+    for opt, paused in (("--cmt-play", False), ("--cmt-play-pause", True)):
+        d = tmp / ("h" + opt.replace("-", "_"))
+        d.mkdir()
+        wav = d / "tone.wav"
+        _make_wav(wav)
+        ini = d / "emu.ini"
+        _write_ini(ini, "[CMT]\ncpu_boost = 0\n")
+        emu = PipeEmu(exe, d, ini, ("--cmt", str(wav), opt, "--cmt-external"))
+        try:
+            emu.call("pause")
+            emu.call("run", {"frames": 100})   # inicializace ROM je pak jistě za námi
+            _wait_paused(emu, f"H {opt}")
+            st = _cmt(emu)
+            check(st["external_recorder"] is True and st["state"] == "play" and st["paused"] == paused,
+                  f"H: {opt} with the external recorder: PLAY, paused={paused} "
+                  f"({st['state']}, paused={st['paused']})")
+        finally:
+            emu.close()
+
+
+def _phase_boot_external(exe, tmp, bpt_name, mode, by_ini):
+    """I: --cmt-boot s externím magnetofonem nahraje a spustí MZF z pásky (jen MZ-800)."""
+    d = tmp / f"i{mode}{'ini' if by_ini else 'opt'}"
+    d.mkdir()
+    mzf = d / "prog.mzf"
+    _make_mzf(mzf)
+    ini = d / "emu.ini"
+    _write_ini(ini, "[BREAKPOINTS]\nauto_load=1\nauto_save=0\n"
+               f"[MZ800]\nmode_switch = MZ{mode}\n"
+               + ("[CMT]\nexternal_recorder = 1\n" if by_ini else ""))
+    (d / bpt_name).write_text(json.dumps({
+        "breakpoints": [{"id": 1, "name": "exec", "addr": _EXEC, "type": "PC_EXEC",
+                         "enabled": True, "skip_count": 0, "hit_count": 0,
+                         "expr": None, "action": None, "edge_triggered": False}],
+        "groups": []}), encoding="utf-8")
+    args = ("--cmt", str(mzf), "--cmt-boot") + (() if by_ini else ("--cmt-external",))
+    tag = f"I{mode} ({'INI' if by_ini else '--cmt-external'})"
+    emu = PipeEmu(exe, d, ini, args)
+    try:
+        _wait_paused(emu, f"exec breakpoint after --cmt-boot with the external recorder ({tag})", timeout=90.0)
+        pc = emu.call("get_registers")["PC"]
+        check(pc == _EXEC, f"{tag}: ROM loaded the tape and started the program (PC {pc:04X}h)")
+        st = _cmt(emu)
+        check(st["external_recorder"] is True and not st["paused"],
+              f"{tag}: external recorder on, the tape is not paused ({st['state']}, paused={st['paused']})")
+        kbd = emu.call("get_input_keyboard_state")
+        check(kbd.get("pressed_count") == 0,
+              f"{tag}: no key held after the motor signal ({kbd.get('pressed_keys')})")
+    finally:
+        emu.close()
+
+
 def _run_invalid(exe, tmp, args, expect):
     """F: spuštění s chybnými volbami musí skončit chybou se zprávou."""
     d = tmp / "f"
@@ -384,6 +476,12 @@ def run_platform(exe, bpt_name, is_mz800):
         if is_mz800:
             _phase_boot(exe, tmp, bpt_name, 800)
             _phase_boot(exe, tmp, bpt_name, 700)
+        if is_mz800:
+            for mode in (800, 700):
+                _phase_boot_external(exe, tmp, bpt_name, mode, True)
+                _phase_boot_external(exe, tmp, bpt_name, mode, False)
+        _phase_external_option(exe, tmp)
+        _phase_external_play(exe, tmp)
         _phase_ini_session_only(exe, tmp)
         _phase_invalid(exe, tmp, is_mz800)
         return True

@@ -50,6 +50,12 @@
 #include "libs/cmt_stream/cmt_stream.h"
 #include "libs/cmt_stream/cmt_vstream.h"
 #include "libs/wav_analyzer/wav_analyzer.h"
+#include "libs/wav_analyzer/wav_preprocess.h"
+#include "libs/wav_analyzer/wav_pulse.h"
+#include "libs/wav/wav.h"
+#include "libs/cmt_stream/cmt_bitstream.h"
+#include "libs/generic_driver/generic_driver.h"
+#include "libs/generic_driver/memory_driver.h"
 
 void setUp(void)
 {
@@ -417,6 +423,59 @@ static void dec_make_mzf(st_MZTAPE_MZF *m, uint8_t *body, const char *name, uint
     m->size = DEC_BODY_SIZE;
     m->chkh = dec_popcount(m->header, sizeof(m->header));
     m->chkb = dec_popcount(body, DEC_BODY_SIZE);
+}
+
+/*
+ * Polarita WAV je ve všech knihovnách stejná: WAV, který zapíše cmt_stream
+ * z bitstreamu generátoru mztape, má HIGH jako kladnou půlvlnu a se stejnými
+ * úrovněmi ho přečte wav_get_bit_value_of_sample() (normální polarita)
+ * i analyzátor (wav_pulse, normální polarita). Hlídá, aby se některá
+ * z knihoven neotočila sama.
+ */
+void test_wav_polarity_is_consistent(void)
+{
+    static uint8_t body[DEC_BODY_SIZE];
+    st_MZTAPE_MZF m;
+    dec_make_mzf(&m, body, "POLARITY", 4242);
+    st_CMT_BITSTREAM *bs = mztape_create_cmt_bitstream_from_mztmzf(&m, MZTAPE_FORMATSET_MZ800, CMTSPEED_1_1, 44100);
+    TEST_ASSERT_NOT_NULL(bs);
+    st_HANDLER handler;
+    memset(&handler, 0, sizeof(handler));
+    st_HANDLER *h = generic_driver_open_memory(&handler, &g_memory_driver_realloc, 64);
+    TEST_ASSERT_NOT_NULL(h);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_bitstream_create_wav(h, bs));
+
+    en_WAV_ERROR werr = WAV_OK;
+    st_WAV_SIMPLE_HEADER *sh = wav_simple_header_new_from_handler(h, &werr);
+    TEST_ASSERT_NOT_NULL_MESSAGE(sh, wav_error_string(werr));
+    double *samples = NULL;
+    uint32_t count = 0;
+    TEST_ASSERT_EQUAL_INT(WAV_ANALYZER_OK, wav_preprocess_load_samples(h, sh, 0, &samples, &count));
+    TEST_ASSERT_EQUAL_UINT32(bs->scans, count);
+    st_WAV_PULSE_SEQUENCE seq;
+    memset(&seq, 0, sizeof(seq));
+    TEST_ASSERT_EQUAL_INT(WAV_ANALYZER_OK,
+                          wav_pulse_extract_zero_crossing(samples, count, 44100, WAV_SIGNAL_POLARITY_NORMAL, &seq));
+    TEST_ASSERT_TRUE_MESSAGE(seq.count > 1000, "the generated signal has pulses");
+
+    uint32_t pos = 0, highs = 0;
+    for (uint32_t i = 0; i < seq.count && pos < count; i++) {
+        int gen = cmt_bitstream_get_value_on_position(bs, pos) & 1;
+        int bit = -1;
+        TEST_ASSERT_EQUAL_INT(WAV_OK, wav_get_bit_value_of_sample(h, sh, pos, WAV_POLARITY_NORMAL, &bit));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(gen, bit, "wav reads the level the generator wrote");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(gen, seq.pulses[i].level, "the analyzer reads the level the generator wrote");
+        TEST_ASSERT_TRUE_MESSAGE(gen ? (samples[pos] > 0.0) : (samples[pos] < 0.0), "HIGH is the positive half-wave");
+        highs += (uint32_t)gen;
+        pos += seq.pulses[i].duration_samples;
+    }
+    TEST_ASSERT_TRUE(highs > 500);
+
+    wav_pulse_sequence_destroy(&seq);
+    free(samples);
+    wav_simple_header_destroy(sh);
+    generic_driver_close(h);
+    cmt_bitstream_destroy(bs);
 }
 
 /** @brief Signál ROM (2x hlavička + 2x tělo) při CMT_STREAM_RATE (takt podle krystalu). */
@@ -1270,6 +1329,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_decode_analysis_failure_fallback);
     RUN_TEST(test_decode_long_silence);
     RUN_TEST(test_decode_null_args);
+    RUN_TEST(test_wav_polarity_is_consistent);
 
     int result = UNITY_END();
     mztest_teardown();

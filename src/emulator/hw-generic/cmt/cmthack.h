@@ -467,6 +467,22 @@ extern "C" {
  */
 #define CMTHACK_TEST_FAKES_MOTOR (CMTHACK_TEST_IS_INSTALLED && !CMT_TEST_RECORD)
 
+/**
+ * @brief Čte PC4 8255 klopný obvod motoru (st_PIO8255::signal_pc04) místo stavu decku?
+ *
+ * Ano ve dvou případech: CMT hack podvrhuje motor (CMTHACK_TEST_FAKES_MOTOR),
+ * nebo je zapnutý externí magnetofon (CMT_TEST_EXTERNAL, st_CMT::external:
+ * propojka v konektoru kazetofonu, počítač motor přehrávače neovládá, ale
+ * klopný obvod přepíná a čte dál). Náběžná hrana PC3 pak jen přepne
+ * signal_pc04 a s páskou nepohne; platí v každém stavu transportu, s externím
+ * magnetofonem i při nahrávání. Jinak hrana PC3 v PLAY / RECORD obrací motor
+ * decku (cmt_motor_toggle()) a PC4 čte, zda se páska pohybuje.
+ *
+ * Výraz čte g_cmt (vyžaduje cmt.h). Tři porovnání proměnných: smí do
+ * zápisu Port C a do čtení Port C (ne do smyčky po taktech).
+ */
+#define CMT_TEST_PC4_FLIPFLOP (CMTHACK_TEST_FAKES_MOTOR || CMT_TEST_EXTERNAL)
+
 #define CMTHACK_TEST_FIX_FNAME_TERMINATOR (g_cmthack.fix_fname_terminator)
 
 #define CMTHACK_SET_FIX_FNAME_TERMINATOR(value) (g_cmthack.fix_fname_terminator = value)

@@ -202,13 +202,31 @@ def phase_a(emu, tmp):
     check(_cmt(emu).get("state") == "record", "recording armed")
     refused("RECORD", True)
     emu.call("cmt_transport", {"action": "stop"})
-    # PLAY čekající na motor (bez pauzy uživatele): deck nestojí
+    # PLAY se stojícím motorem: deck není ve STOP
     emu.call("cmt_transport", {"action": "play_paused"})
     st = _cmt(emu)
-    check(st.get("state") == "play" and st.get("paused") is True and st.get("user_paused") is False,
-          f"play requested, waiting for the motor ({st.get('state')}, {st.get('paused')}, {st.get('user_paused')})")
+    check(st.get("state") == "play" and st.get("paused") is True and "user_paused" not in st,
+          f"play requested, waiting for the motor ({st.get('state')}, {st.get('paused')})")
     refused("PLAY waiting for the motor", True)
     emu.call("cmt_transport", {"action": "stop"})
+    # externí magnetofon: volba je v periph/cmt a jde přepnout; motor_on je pak klopný obvod (známý i ve STOP)
+    check(_cmt(emu).get("external_recorder") is False, "external recorder is off by default")
+    res = emu.call("cmt_set_property", {"property": "external_recorder", "value": 1})
+    st = _cmt(emu)
+    check(st.get("external_recorder") is True and st.get("motor_on") is not None,
+          f"external recorder on, motor flip-flop known in STOP ({res}, {st.get('motor_on')})")
+    # zadní přepínač SW4: účinek (read_inverted) jen s externím magnetofonem a v poloze OFF
+    st = _cmt(emu)
+    check(st.get("sw4_on") is True and st.get("read_inverted") is False, "SW4 ON by default, no inversion")
+    emu.call("cmt_set_property", {"property": "sw4", "value": 0})
+    st = _cmt(emu)
+    check(st.get("sw4_on") is False and st.get("read_inverted") is True, "external recorder + SW4 OFF inverts the level read")
+    emu.call("cmt_set_property", {"property": "external_recorder", "value": 0})
+    st = _cmt(emu)
+    check(st.get("external_recorder") is False and st.get("read_inverted") is False,
+          "external recorder off again: SW4 OFF has no effect")
+    emu.call("cmt_set_property", {"property": "sw4", "value": 1})
+    check(_cmt(emu).get("sw4_on") is True, "SW4 back ON")
 
     # hrající páska se zapnutým hackem (Fast Open & Play, MCP play): hack
     # nejde vypnout, dokud páska neskončí nebo ji někdo nezastaví
@@ -343,8 +361,8 @@ def phase_c(emu, tmp):
     emu.call("cmt_transport", {"action": "pause", "pause": 1})
     _step(emu, "prev")
     st = _cmt(emu)
-    check(st.get("state") == "play" and st.get("paused") is True and st.get("user_paused") is True,
-          f"prev keeps the user's pause ({st.get('paused')}, {st.get('user_paused')})")
+    check(st.get("state") == "play" and st.get("paused") is True,
+          f"prev keeps the pause ({st.get('paused')})")
     _step(emu, "start")
     st = _cmt(emu)
     check(st.get("state") == "play" and st.get("paused") is True, "start keeps the transport")

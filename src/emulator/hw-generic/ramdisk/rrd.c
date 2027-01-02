@@ -28,7 +28,7 @@
 #include "snapshot/snapshot_mgr.h"
 
 rrd_state g_rrd;
-static CFGELM *s_enabled, *s_path, *s_group, *s_options, *s_map, *s_protect, *s_discard;
+static CFGELM *s_enabled, *s_path, *s_group, *s_options, *s_map, *s_protect, *s_discard, *s_flash_type;
 static char *s_image_path;
 static bool s_user_protect, s_file_protect, s_discard_mode;
 static st_FDC_FILEPRINT s_fileprint;
@@ -45,7 +45,7 @@ void rrd_snapshot_keep_binding(bool keep) { s_keep_binding = keep; }
 
 static bool busy(void)
 {
-    return g_rrd.program_ticks || g_rrd.erase_sectors;
+    return g_rrd.program_ticks || rrd_erasing(&g_rrd);
 }
 
 bool rrd_has_unsaved(void)
@@ -218,8 +218,30 @@ static void persist_config(void)
     cfgelement_set_unsigned_value(s_group, g_rrd.config.group);
     cfgelement_set_unsigned_value(s_options, g_rrd.config.options);
     cfgelement_set_unsigned_value(s_map, rrd_pack_mapping(&g_rrd.config));
+    cfgelement_set_text_value(s_flash_type, rrd_flash_profiles[g_rrd.config.flash_type].key);
     cfgelement_set_bool_value(s_protect, s_user_protect);
     cfgelement_set_bool_value(s_discard, s_discard_mode);
+}
+
+int rrd_flash_type_for_key(const char *key)
+{
+    for (unsigned i = 0; i < RRD_FLASH_TYPE_COUNT; ++i)
+        if (key && !strcmp(key, rrd_flash_profiles[i].key)) return (int)i;
+    return -1;
+}
+
+int rrd_set_flash_type(unsigned type)
+{
+    rrd_tick();
+    if (type >= RRD_FLASH_TYPE_COUNT) return -1;
+    if (type == g_rrd.config.flash_type) return 0;
+    if (busy()) return -1;
+    if (g_rrd.image && !flush_for_change()) return -2;
+    g_rrd.config.flash_type = type;
+    rrd_flash_reset(&g_rrd);
+    ++s_changes;
+    persist_config();
+    return 0;
 }
 
 static bool image_in_use(const char *path)
@@ -272,6 +294,26 @@ static int image_action(enum rrd_action action, const char *path)
     replace_image(next, action == RRD_MOUNT || create ? path : NULL, readonly);
     if (s_image_path) recent_media_add(RECENT_MEDIA_RRD, s_image_path);
     return 0;
+}
+
+int rrd_mount_path(const char *path, int protect)
+{
+    if (!ramdisk_flush_user_media()) return -2;
+    const int rc = image_action(RRD_MOUNT, path);
+    if (!rc) {
+        ramdisk_disconnect_all_presaved();
+        if (protect >= 0) s_user_protect = protect != 0;
+        g_rrd.readonly = s_user_protect || s_file_protect;
+        persist_config();
+    }
+    return rc;
+}
+
+int rrd_eject(void)
+{
+    const int rc = image_action(RRD_DISABLE, NULL);
+    if (!rc) persist_config();
+    return rc;
 }
 
 static int transfer_image(enum rrd_action action, enum rrd_slice slice, const char *path)
@@ -343,7 +385,8 @@ static int request_execute(const st_DEVICE_REQ_ARGS *args)
         s_discard_mode = args->i[1] != 0;
         break;
     case RRD_CONFIGURE: {
-        const rrd_config config = unpack_config((unsigned)args->i[1], (unsigned)args->i[2], (unsigned)args->i[3]);
+        rrd_config config = unpack_config((unsigned)args->i[1], (unsigned)args->i[2], (unsigned)args->i[3]);
+        config.flash_type = g_rrd.config.flash_type;
         if (!rrd_config_valid(&config) || busy()) {
             result = -1;
             break;
@@ -357,6 +400,9 @@ static int request_execute(const st_DEVICE_REQ_ARGS *args)
             rrd_power_on(&g_rrd, !!(g_rrd.config.options & RRD_BACKUP));
             ++s_changes;
         } else result = -2;
+        break;
+    case RRD_SET_FLASH_TYPE:
+        result = rrd_set_flash_type((unsigned)args->i[1]);
         break;
     }
     if (result == 0) persist_config();
@@ -395,9 +441,13 @@ void rrd_init(void)
     s_map = cfgmodule_register_new_element(module, "chip_map", CFGENTYPE_UNSIGNED, rrd_pack_mapping(&rrd_default_config), 0, 4095);
     s_protect = cfgmodule_register_new_element(module, "readonly", CFGENTYPE_BOOL, 0);
     s_discard = cfgmodule_register_new_element(module, "discard", CFGENTYPE_BOOL, 0);
+    s_flash_type = cfgmodule_register_new_element(module, "flash_type", CFGENTYPE_TEXT, "am29f040");
     cfgmodule_parse(module);
     g_rrd.config = unpack_config(cfgelement_get_unsigned_value(s_group), cfgelement_get_unsigned_value(s_options),
                                  cfgelement_get_unsigned_value(s_map));
+    const int flash_type = rrd_flash_type_for_key(cfgelement_get_text_value(s_flash_type));
+    if (flash_type >= 0) g_rrd.config.flash_type = (unsigned)flash_type;
+    else g_warning("RRD 1.1: unknown Flash profile, using am29f040");
     if (!rrd_config_valid(&g_rrd.config)) {
         g_warning("RRD 1.1 disabled: conflicting jumper configuration");
         g_rrd.config = rrd_default_config;
@@ -434,14 +484,15 @@ static en_SNAPSHOT_RESULT rrd_snapshot_save(st_SNAPSHOT_CONTEXT *ctx)
     if (!g_rrd.image) return SNAPSHOT_OK;
     rrd_tick();
     uint32_t fields[] = {
-        1, g_rrd.config.group, g_rrd.config.options, rrd_pack_mapping(&g_rrd.config),
+        2, g_rrd.config.group, g_rrd.config.options, rrd_pack_mapping(&g_rrd.config),
         g_rrd.counter, g_rrd.latch, g_rrd.dirty, g_rrd.readonly, g_rrd.flash_seq,
         g_rrd.program_ticks, g_rrd.program_address, g_rrd.program_data, g_rrd.program_error,
-        g_rrd.erase_ticks, g_rrd.erase_window, g_rrd.erase_sectors, g_rrd.erase_chip,
-        g_rrd.erase_suspended, g_rrd.toggle
+        g_rrd.erase_ticks, g_rrd.erase_window, g_rrd.erase_sectors[0], g_rrd.erase_chip,
+        g_rrd.erase_suspended, g_rrd.toggle, g_rrd.config.flash_type,
+        g_rrd.erase_sectors[1], g_rrd.erase_sectors[2], g_rrd.erase_sectors[3]
     };
     for (size_t i = 0; i < G_N_ELEMENTS(fields); ++i) fields[i] = GUINT32_TO_LE(fields[i]);
-    en_SNAPSHOT_RESULT result = snapshot_io_write_bin(ctx->io, "devices/rrd11-state.bin",
+    en_SNAPSHOT_RESULT result = snapshot_io_write_bin(ctx->io, "devices/rrd11-state-v2.bin",
                                                       (const uint8_t *)fields, sizeof(fields));
     if (result == SNAPSHOT_OK)
         result = snapshot_io_write_bin(ctx->io, "devices/rrd11-memory.bin", g_rrd.image, RRD_IMAGE_SIZE);
@@ -450,21 +501,33 @@ static en_SNAPSHOT_RESULT rrd_snapshot_save(st_SNAPSHOT_CONTEXT *ctx)
 
 static en_SNAPSHOT_RESULT rrd_snapshot_load(st_SNAPSHOT_CONTEXT *ctx)
 {
-    if (!snapshot_io_entry_exists(ctx->io, "devices/rrd11-state.bin")) {
+    const bool v2 = snapshot_io_entry_exists(ctx->io, "devices/rrd11-state-v2.bin");
+    const char *entry = v2 ? "devices/rrd11-state-v2.bin" : "devices/rrd11-state.bin";
+    if (!snapshot_io_entry_exists(ctx->io, entry)) {
         replace_image(NULL, NULL, false);
         return SNAPSHOT_OK;
     }
-    uint32_t fields[19];
-    en_SNAPSHOT_RESULT result = snapshot_io_read_bin_into(ctx->io, "devices/rrd11-state.bin",
-                                                           (uint8_t *)fields, sizeof(fields));
+    uint32_t fields[23] = {0};
+    en_SNAPSHOT_RESULT result = snapshot_io_read_bin_into(ctx->io, entry,
+                                                           (uint8_t *)fields, v2 ? sizeof(fields) : 19 * sizeof(uint32_t));
     if (result != SNAPSHOT_OK) return result;
     for (size_t i = 0; i < G_N_ELEMENTS(fields); ++i) fields[i] = GUINT32_FROM_LE(fields[i]);
-    const rrd_config config = unpack_config(fields[1], fields[2], fields[3]);
-    if (fields[0] != 1 || fields[3] > 4095 || !rrd_config_valid(&config) ||
+    rrd_config config = unpack_config(fields[1], fields[2], fields[3]);
+    config.flash_type = fields[19];
+    if (fields[0] != (v2 ? 2u : 1u) || fields[3] > 4095 || !rrd_config_valid(&config))
+        return SNAPSHOT_ERR_XML_PARSE;
+    const rrd_flash_profile *flash = &rrd_flash_profiles[config.flash_type];
+    const uint32_t sectors[] = {fields[15], fields[20], fields[21], fields[22]};
+    const bool selected = (sectors[0] | sectors[1] | sectors[2] | sectors[3]) != 0;
+    if ((flash->sector_size == 65536 && (fields[15] > 255 || fields[20] || fields[21] || fields[22])) ||
         fields[4] > 0xfffff || fields[5] > 1 || fields[6] > 15 || fields[7] > 1 ||
-        fields[8] > RRD_FLASH_ERASE_3 || fields[9] > RRD_PROGRAM_TICKS || fields[10] >= RRD_CHIP_SIZE ||
-        fields[11] > UINT8_MAX || fields[12] > 1 || fields[13] > RRD_ERASE_CHIP_TICKS ||
-        fields[14] > RRD_ERASE_WINDOW || fields[15] > 255 || fields[16] > 1 || fields[17] > 1 ||
+        fields[8] > RRD_FLASH_ERASE_3 || fields[9] > flash->program_ticks || fields[10] >= RRD_CHIP_SIZE ||
+        fields[11] > UINT8_MAX || fields[12] > (unsigned)flash->dq5 ||
+        fields[13] > (fields[16] ? flash->chip_ticks : flash->sector_ticks) ||
+        fields[14] > flash->erase_window || fields[16] > 1 || fields[17] > (unsigned)flash->suspend ||
+        (!!fields[13] != (selected || fields[16])) ||
+        (fields[16] && (fields[14] || fields[17] || (v2 && selected))) ||
+        (!fields[13] && (fields[14] || fields[17])) ||
         (fields[18] != 0 && fields[18] != 0x40)) return SNAPSHOT_ERR_XML_PARSE;
 
     uint8_t *memory = g_try_malloc(RRD_IMAGE_SIZE);
@@ -491,7 +554,8 @@ static en_SNAPSHOT_RESULT rrd_snapshot_load(st_SNAPSHOT_CONTEXT *ctx)
     g_rrd.program_error = fields[12];
     g_rrd.erase_ticks = fields[13];
     g_rrd.erase_window = fields[14];
-    g_rrd.erase_sectors = fields[15];
+    if (!fields[16]) memcpy(g_rrd.erase_sectors, sectors, sizeof(sectors));
+    else memset(g_rrd.erase_sectors, 0, sizeof(g_rrd.erase_sectors));
     g_rrd.erase_chip = fields[16];
     g_rrd.erase_suspended = fields[17];
     g_rrd.toggle = fields[18];

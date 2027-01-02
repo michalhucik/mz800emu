@@ -108,6 +108,7 @@ REV_OFFSET=250
 # Porovnání je case-insensitive (GitHub URL jsou v praxi case-insensitive
 # v host části i v path části jména repozitáře).
 UPSTREAM_REGEX='github\.com[:/]michalhucik/mz800emu(\.git)?/?$'
+GITHUB_MZ800EMU_REGEX='github\.com[:/][^/]+/mz800emu(\.git)?/?$'
 
 # Regex pro jméno hostitele repozitáře NAS1 (case-insensitive): přesně
 # "nas1" nebo plně kvalifikované "nas1.<doména>".
@@ -290,12 +291,12 @@ if [ "$IN_GIT" -eq 1 ]; then
     # Načti všechny remote URL (každý remote může mít fetch i push URL).
     REMOTE_URLS="$(repo_remote_urls .)"
 
-    # Zkontroluj, jestli alespoň jeden remote ukazuje na oficiální upstream.
+    # Fork může mít upstream jako druhý remote. Primární GitHub fork
+    # zachová svůj commit, ale nepřebírá číslo oficiální revize.
     IS_UPSTREAM=0
-    if [ -n "$REMOTE_URLS" ]; then
-        # shopt nocasematch zajistí case-insensitive porovnání bez závislosti
-        # na grep flagách.
-        shopt -s nocasematch
+    PRIMARY_URL="$(git remote get-url origin 2>/dev/null </dev/null)"
+    shopt -s nocasematch
+    if ! [[ "$PRIMARY_URL" =~ $GITHUB_MZ800EMU_REGEX && ! "$PRIMARY_URL" =~ $UPSTREAM_REGEX ]]; then
         while IFS= read -r url; do
             [ -z "$url" ] && continue
             if [[ "$url" =~ $UPSTREAM_REGEX ]]; then
@@ -304,8 +305,8 @@ if [ "$IN_GIT" -eq 1 ]; then
                 break
             fi
         done <<< "$REMOTE_URLS"
-        shopt -u nocasematch
     fi
+    shopt -u nocasematch
 
     if [ "$IS_UPSTREAM" -eq 1 ]; then
         ORIGIN_ENUM="BUILD_REVISION_ORIGIN_GITHUB"
@@ -322,8 +323,7 @@ if [ "$IN_GIT" -eq 1 ]; then
             echo "Warning: upstream remote matched but git rev-list failed. Using default values."
         fi
     else
-        echo "Warning: no remote points to github.com/michalhucik/mz800emu."
-        echo "         Build revision set to -1 (this is not the official upstream clone)."
+        echo "Build revision set to -1 (this is not the official upstream clone)."
         if repo_reaches_nas1 . 0; then
             ORIGIN_ENUM="BUILD_REVISION_ORIGIN_NAS1"
             ORIGIN_NAME="NAS1"

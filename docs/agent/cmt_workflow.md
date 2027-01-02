@@ -106,7 +106,7 @@ Each block has a `type` and a `status` (fields of
 
 | `type` | Block |
 |--|--|
-| 0 | WAV: the signal of an opened or imported WAV file (the polarity switch applies to it) |
+| 0 | WAV: the signal of an opened or imported WAV file (the Invert WAV signal option applies to it) |
 | 1 | MZF: a block that carries an MZF file (MZF and MZT files, TMZ blocks 0x40, 0x41, 0x46) |
 | 2 | TAP header |
 | 3 | TAP data |
@@ -124,9 +124,9 @@ Each block has a `type` and a `status` (fields of
   opened (`emu_cmt_tape_seek`, `emu_cmt_tape_step`, playback).
 - TMZ / TZX loops, jumps and calls are followed during playback.
 - **Pause 0** and the **stop-the-tape** block (0x2A) stop the motor: the
-  deck stays in PLAY with `paused` true (`user_paused` false) at the
+  deck stays in PLAY with `paused` true at the start of the
   block after the command, until the program turns the motor on again or
-  `emu_cmt_pause(paused=False)` is called.
+  `emu_cmt_pause(paused=False)` (the window's Play button) is called.
 - Pauses between blocks come from the blocks (an MZF block opened from
   an MZF or MZT file has a 1000 ms pause; a TAP block 350 ms after a
   header, 1000 ms after data).
@@ -172,15 +172,17 @@ be read in any state, also during an input replay.
 |--|--|
 | `available` | always true (every machine has the cassette interface) |
 | `state` | `"stop"`, `"play"` or `"record"` |
-| `paused` | the tape stands in PLAY or RECORD, for any reason |
-| `user_paused` | the user's own pause (`emu_cmt_pause`, the deck's Pause button) |
-| `motor_on` | without the CMT hack: the motor as the program switched it, `null` = not known (tape stopped); with the CMT hack on: only the motor sense the patch shows the program (every motor command of the program toggles it, true after a start without a tape), it says nothing about the deck |
+| `paused` | in PLAY or RECORD the motor is off and the tape stands (the program, a stop-the-tape block or the user stopped it) |
+| `motor_on` | without the CMT hack: the motor, in PLAY and RECORD the opposite of `paused`, `null` = not known (tape stopped); with the CMT hack on: only the motor sense the patch shows the program (every motor command of the program toggles it, true after a start without a tape), it says nothing about the deck |
 | `filled` | a tape is inserted (any tape, also a new empty one) |
 | `cmthack_enabled` | the CMT hack ROM patch is installed (loading mode Direct) |
 | `direct_save` | the patch of the ROM save routines is in ROM now (Direct Save): a ROM SAVE is stored at once as a new block, the ROM VERIFY compares with the current block; false without the CMT hack, with the setting off, with a ROM without the standard tape routines and while the deck records (`state` `"record"`: everything is recorded as signal) |
 | `direct_save_enabled` | the setting `CMTHACK/direct_save` (INI `[CMTHACK] direct_save`) |
 | `cpu_boost` | maximum speed while the tape moves |
-| `polarity_inverted` | the rear DIP switch: signal of WAV blocks inverted |
+| `polarity_inverted` | the option Invert WAV signal: the signal of WAV blocks is inverted (a property of the recording; up to 2.0.9 shown as a rear DIP switch) |
+| `sw4_on` | rear DIP switch 4 (polarity of the external recorder) is ON, the default |
+| `read_inverted` | the level the program reads on PC5 is the inverse of `output`: external recorder on and SW4 OFF |
+| `external_recorder` | external tape recorder: the program does not control the motor, `motor_on` is only the flip-flop it reads on PC4 (see Transport) |
 | `mzfsize_check` | the MZF size check of `.mzf` / `.m12` files (see Speeds and profiles) |
 | `cmtspeed` | the default speed (see Speeds; 10 = custom pulse lengths) |
 | `default_pulses_us` | pulse lengths of the default speed in microseconds (long high, long low, short high, short low) |
@@ -191,10 +193,13 @@ be read in any state, also during an input replay.
 | `image_basename` | file name of the tape (or of the last opened tape file) without the directory; `""` = none |
 
 `state` and `paused` are independent: PLAY + `paused` true means the
-tape stands. Whether the tape moves is always `paused`. Without the CMT
-hack it stands while the motor is off or the user's pause is on, and
-moves only with the motor on and no user's pause. With the CMT hack on
-the program's motor commands do not move it at all (see Loading mode).
+tape stands. Whether the tape moves is always `paused`. The deck has
+one motor state in PLAY and RECORD: the program flips it with every
+motor command and the user sets it with `emu_cmt_pause` (the window's
+Play / Pause button), so a tape the program stopped can be started by
+the user and the other way round. Up to version 2.0.9 the resource also
+had `user_paused` (a separate user's pause); it is gone. With the CMT hack on
+the program's motor commands do not move the tape at all (see Loading mode).
 
 ### `emulator://periph/cmt/tape` - the tape and its blocks
 
@@ -268,13 +273,13 @@ Without a tape: `available` false, `blocks` empty, `count` 0,
 | `emu_cmt_open(path, play_immediately=False)` | Inserts a tape file (extension decides the format). The file is read and checked before the inserted tape is ejected: a file that cannot be opened returns an error and the inserted tape, its unsaved changes and a running recording stay. `play_immediately=True` starts playback in the same call. |
 | `emu_media_insert(slot="cmt", path=...)` | The same insertion through the generic media tool (it accepts `expected_state_rev`). Only `path`: `bytes_b64` is refused with an error, because the extension decides the format and the temporary file has none (for an MZF program use `emu_media_load_mzf` / `emu_media_run_mzf` with `bytes_b64`). |
 | `emu_cmt_play()` | STOP -> PLAY. Does nothing (and still answers `ok`) without a tape or when the deck is not in STOP. With Direct loading on, `warning` (see Loading mode). |
-| `emu_cmt_play_paused()` | STOP -> PLAY waiting for the motor: the tape moves when the program turns the motor on (not with Direct loading on: then `warning`, see Loading mode). |
-| `emu_cmt_pause(paused=True)` | On a moving tape: the user's pause (motor commands of the program then do not move the tape). On a stopped tape: like `emu_cmt_play_paused`. |
-| `emu_cmt_pause(paused=False)` | Clears the user's pause and leaves the motor as the program set it; without a user's pause it starts the motor (a tape or recording waiting for the motor starts). |
+| `emu_cmt_play_paused()` | STOP -> PLAY with the motor off: the tape moves when the program turns the motor on (not with Direct loading on: then `warning`, see Loading mode) or after `emu_cmt_pause(paused=False)`. |
+| `emu_cmt_pause(paused=True)` | In PLAY / RECORD: stops the motor, the tape stands where it is; the program's next motor command or `emu_cmt_pause(paused=False)` starts it again. On a stopped deck: like `emu_cmt_play_paused`. |
+| `emu_cmt_pause(paused=False)` | In PLAY / RECORD: starts the motor, the tape (or recording) continues from where it stood, whoever stopped it (the program, a stop-the-tape block, an earlier pause). On a stopped deck: nothing. |
 | `emu_cmt_stop()` | PLAY or RECORD -> STOP. Ends a recording (see Recording). Without a tape it still puts the transport into STOP. |
 | `emu_cmt_eject()`, `emu_media_eject(slot="cmt")` | Stops and removes the tape; a running recording is discarded. |
 | `emu_cmt_new_tape()` | Ejects the tape and inserts a new empty one (no file, no blocks). |
-| `emu_cmt_tape_seek(block_id)` | Opens a block. The transport state is kept; while playing or paused the block plays from its start. A control block or a block that cannot be played cannot be opened. Not while recording. |
+| `emu_cmt_tape_seek(block_id, position_ms=None)` | Opens a block. The transport state is kept; while playing or paused the block plays from its start. A control block or a block that cannot be played cannot be opened. Not while recording. With `position_ms` it also winds the tape inside the block (milliseconds from the block start, like the rewind and fast forward keys of a deck): only on a standing tape (`state` `"stop"`, or `"play"` with `paused` true), otherwise the whole call fails with `cmt_tape_seek failed: position_ms needs a standing tape (...)` and nothing changes. A position past the end of the block means its end; the result is `block_position_s` in `emulator://periph/cmt/tape`. This is how to wind a long WAV (one block). |
 | `emu_cmt_tape_step(direction)` | `"next"` / `"prev"` move to the next / previous playable block (the deck's Next / Previous block buttons), `"start"` opens the first playable block (Rewind). Control and unplayable blocks are skipped; the transport is kept. An empty tape gives `The tape is empty`, a tape without a playable block `The tape has no playable block`, the end of the tape `There is no playable block after this one` / `before this one`. |
 
 Results: `emu_cmt_open` reports the real transport after the call
@@ -299,11 +304,70 @@ discarded`. MCP never asks; the Virtual CMT window asks first.
 
 **The motor.** The program switches the cassette motor through the 8255
 (every rising edge of PC3 toggles it). Without the CMT hack a program
-that starts the motor makes a tape in PLAY waiting for the motor move, and one
-that stops it makes the tape stand (`paused` true, `motor_on` false,
-`user_paused` false). With the CMT hack on the motor commands do not
+that starts the motor makes a tape standing in PLAY move, and one
+that stops it makes the tape stand (`paused` true, `motor_on` false).
+`emu_cmt_pause` sets the same motor: a program that stopped the motor
+after the ROM part and reads the rest with its own routine without a
+motor command needs `emu_cmt_pause(paused=False)` to get the tape moving
+again. With the CMT hack on the motor commands do not
 reach a tape in PLAY (see Loading mode); a recording they drive also
 with the hack on.
+
+**External recorder.** `emu_cmt_set_external_recorder(enabled=True)`
+models a machine without the built-in deck (a jumper in the deck
+connector, sound through the READ / WRITE jacks to an ordinary
+recorder). The program does not control that player's motor but
+believes it does. Default off. With it on:
+
+- The tape moves only by `emu_cmt_play`, `emu_cmt_pause`,
+  `emu_cmt_stop`, `emu_cmt_record`. A motor command of the program
+  neither stops nor starts it; `paused` changes only by `emu_cmt_pause`
+  and by a stop-the-tape block (Pause 0, 0x2A), which still stops the
+  tape.
+- `emu_cmt_record` starts with the tape running (`paused` false).
+- Every motor command toggles a flip-flop that the program reads on
+  PC4, in every deck state including STOP. `motor_on` is that flip-flop
+  (never `null`) and says nothing about the tape. Switching the option
+  on keeps the value PC4 had; a machine reset does not change the
+  flip-flop.
+- After `emu_cmt_play_paused` (and `--cmt-play-pause`) the tape stands
+  until `emu_cmt_pause(paused=False)`: the ROM's motor command only
+  sets the flip-flop, and the ROM then reads a silent tape.
+- `--cmt-play` plays from the start of the emulator; the ROM's start-up
+  does not stop the tape.
+- `--cmt-boot` starts the tape itself: the tape waits in STOP, the
+  flip-flop is preset to 1 so that the single PC3 edge of the ROM
+  start-up leaves it at 0, and when the ROM then turns the motor signal
+  on (the flip-flop goes to 1) the emulator presses PLAY and releases
+  the C key. From then on the tape runs to its end whatever the program
+  does with the motor. This is the way to load a tape whose loader
+  keeps reading after the ROM switched the motor off (no
+  `emu_cmt_pause` needed): `--cmt tape.wav --cmt-boot --cmt-external`.
+- With the CMT hack on nothing changes for playback (the hack already
+  answers the motor sense that way); a recording follows the rules
+  above instead of the program's motor commands.
+
+**Rear switch 4.** `emu_cmt_set_sw4(on)` is the rear DIP switch of the
+MZ-800 for recorders with the opposite polarity. On the machine it is
+one input of an XOR gate between the READ jack and PC5, and the built-in
+deck bypasses the gate. So it has an effect only with the external
+recorder on: OFF inverts the level read on PC5 for every kind of block
+(`read_inverted` true; `output` stays the level of the tape), ON
+(default) does not. It does not touch the written signal, and a load
+through the CMT hack reads no signal. It combines with
+`emu_cmt_set_polarity`. Measured: SW4 ON and a positive WAV sample on
+the READ jack read as PC5 = 1. OFF inverts
+(measured on the same machine). INI `[CMT] rear_sw4_on`; like
+the external recorder it is not restored from a snapshot, and the
+machine hash and an input replay carry only its effect, when there is
+one.
+
+The option is a user setting (INI `[CMT] external_recorder`), is not
+restored from a snapshot, is part of the `cmt` machine hash only when on,
+and an input replay carries it (the playback sets it for its duration).
+It is refused while an input replay is recorded or played. What a real
+machine reads on PC4 right after power-on with the jumper is not
+measured; the emulator starts with 0.
 
 ## Loading mode: Tape, Boost, Direct
 
@@ -420,7 +484,7 @@ rules for a load through the patch:
 
 With the patch on, `emu_cmt_tape_seek` and `emu_cmt_tape_step` choose the
 block the next load takes. The window disables Play in Direct (except
-for a recording waiting for the motor, which Play starts); over MCP
+for a recording, whose motor Play / Pause switches); over MCP
 `emu_cmt_play` is accepted, but returns the Direct `warning` and the
 program's motor commands do not move the tape (see above); a ROM load
 that reads from the tape stops it. To play the signal itself, stop the
@@ -727,7 +791,7 @@ nothing (`changed` false).
 | `emu_cmt_hack_set` | `installed` |
 | `emu_cmt_load_directly` | `block_id`, `mode_changed`, `installed`, `current_block` |
 | `emu_cmt_tape_step` | `direction`, `block_id` |
-| `emu_cmt_tape_seek` | `block_id` |
+| `emu_cmt_tape_seek` | `block_id`, with `position_ms` also `position_ms` |
 | `emu_cmt_save` | `path`, `message`, `warning` |
 | `emu_cmt_export_block` | `block`, `block_id`, `path`, `message` |
 | `emu_cmt_export_tape` | `path`, `message`, `warning` |
@@ -797,6 +861,11 @@ it with `emu_cmt_set_speed(speed)` (a ratio key or its number) or
 - In an `.mzt` file, a UniCMT CMTSPEED header (an MZF header named
   `CMTSPEED` with no body) is not a block: the following blocks play with
   its pulse lengths (`block_speed` `"set"`, `cmt_speed` 10).
+- A WAV file is thresholded like the READ input of the computer: a
+  positive sample is HIGH, a negative sample and silence LOW; exported
+  WAV files are written the same way. Up to version 2.0.9 it was the
+  other way round (a WAV exported by an older version reads inverted;
+  `emu_cmt_set_polarity(True)` gives the former reading).
 - `emu_cmt_set_polarity(inverted)` inverts the signal of WAV blocks
   (`type` 0) only; other blocks, the recording and `emu_cmt_export_tape`
   are not affected.
@@ -812,7 +881,7 @@ it with `emu_cmt_set_speed(speed)` (a ratio key or its number) or
   5 s without tape writes). It switches off only the maximum speed it
   switched on itself.
 - These options are user settings, not machine state: the default speed
-  and custom pulses, polarity, CPU boost, MZF size check, `autorewind`,
+  and custom pulses, polarity, external recorder, CPU boost, MZF size check, `autorewind`,
   `rec_autostop_s` (INI section `[CMT]`) and the CMT hack (`[CMTHACK]
   enable`, so also after `emu_cmt_load_directly`) are saved to the INI
   file on exit (unless the emulator runs with `--no-save-ini`).
@@ -830,7 +899,7 @@ it with `emu_cmt_set_speed(speed)` (a ratio key or its number) or
 | Deck not in STOP | `emu_cmt_play` | not refused: `ok`, nothing happens (resume with `emu_cmt_pause(paused=False)`) |
 | Recording (RECORD) | `emu_cmt_tape_step` | `Not available while recording`; the checks run in the order `No tape inserted`, `The tape is empty`, `Not available while recording`, `The tape has no playable block`, so a recording onto an empty tape answers `The tape is empty` |
 | Recording (RECORD) | `emu_cmt_tape_seek` | `cmt_tape_seek failed (no tape, recording, ...)` |
-| Input replay being recorded | `emu_cmt_open`, `emu_cmt_set_speed`, `emu_cmt_set_polarity`, `emu_cmt_set_cpu_boost`, `emu_cmt_set_mzfsize_check`, `emu_cmt_tape_set_block_speed`, `emu_cmt_hack_set`, `emu_cmt_load_directly`, `emu_cmt_save`, edits, `emu_cmt_tape_analyze` with `apply`, `emu_cmt_tape_info` with `set`, `emu_cmt_tape_convert_block`, `emu_media_insert` / `emu_media_eject`, `emu_settings_set`, `emu_snapshot_load` | `command <name> is not allowed while recording a replay [...]` (`<name>` is the internal command, for example `cmt_set_property`, `cmt_tape_analyze_apply`, `cmt_tape_info_set`) |
+| Input replay being recorded | `emu_cmt_open`, `emu_cmt_set_speed`, `emu_cmt_set_polarity`, `emu_cmt_set_external_recorder`, `emu_cmt_set_sw4`, `emu_cmt_set_cpu_boost`, `emu_cmt_set_mzfsize_check`, `emu_cmt_tape_set_block_speed`, `emu_cmt_hack_set`, `emu_cmt_load_directly`, `emu_cmt_save`, edits, `emu_cmt_tape_analyze` with `apply`, `emu_cmt_tape_info` with `set`, `emu_cmt_tape_convert_block`, `emu_media_insert` / `emu_media_eject`, `emu_settings_set`, `emu_snapshot_load` | `command <name> is not allowed while recording a replay [...]` (`<name>` is the internal command, for example `cmt_set_property`, `cmt_tape_analyze_apply`, `cmt_tape_info_set`) |
 | Input replay being recorded, emulator paused between frame boundaries | `emu_cmt_play`, `emu_cmt_play_paused`, `emu_cmt_stop`, `emu_cmt_pause`, `emu_cmt_eject`, `emu_cmt_record`, `emu_cmt_new_tape`, `emu_cmt_tape_seek`, `emu_cmt_tape_step` | `command <name> changes the machine in a pause between frame boundaries; ...` (run to a boundary: `emu_run(frames=1)`) |
 | Input replay being played | `emu_cmt_save` | `Saving the tape is not allowed while a replay is played` |
 | Input replay being played | `emu_cmt_record` with `path` | `Recording to a file is not allowed while a replay is played` |
@@ -851,13 +920,15 @@ control just listed (`emu_cmt_play`, `emu_cmt_tape_step`, ...).
 
 ## Snapshots and input replay
 
-**A snapshot stores** the transport (with the user's pause and the
-motor), the tape path as it was given, the open block and the position in
+**A snapshot stores** the transport (with the motor state `paused`;
+a snapshot of versions 2.0.7 to 2.0.9 taken in a user's pause loads with
+the tape standing, and one `emu_cmt_pause(paused=False)` or the
+program's motor command starts it), the tape path as it was given, the open block and the position in
 it, the block speeds and the player state (loops, calls), and the CMT
 hack state on the tape. The content of a tape is stored only when the
 tape has unsaved changes or no file (up to 16 MB); otherwise only the
-path. The options `cpu_boost`, `polarity_inverted`, `cmtspeed` and
-`mzfsize_check` are written but not restored: the current values stay
+path. The options `cpu_boost`, `polarity_inverted`, `cmtspeed`,
+`mzfsize_check` and `external_recorder` are written but not restored: the current values stay
 (a block that followed a different default speed in the snapshot gets
 that speed as its own).
 
@@ -916,9 +987,10 @@ with `--mcp-pipe`.
 | `--cmt <file\|dir>` repeated | More files make a new tape (no file, `path` empty, like `cmt_new_tape`) from all of them in the given order; a file given twice is on the tape twice. A directory adds its `.mzf`, `.m12`, `.mzt` files at its place (not `.tmz`, `.tzx`, `.tap`, `.wav`). One resulting file is opened as with a single `--cmt`. The import stops at the first file that cannot be imported: stderr gets `CLI --cmt: Can't import <path>: <reason>. The remaining files were not imported.` (a reason that already ends a sentence gets no extra full stop), the emulator runs with the files before it. |
 | `--cmt-recursive` | With a directory in `--cmt`: also subdirectories (by name: the files of a directory first, then its subdirectories by name, depth first; a directory link or junction is skipped). |
 | `--cmt-order name\|time` | Order of the files from a directory for this start only: `name` (numbers as numbers, `game2` before `game10`; equal names by bytes) or `time` (modification time ascending, all files of all subdirectories together, equal times by relative path). Default is the setting `CMT/dir_order` (INI `[CMT] dir_order`, `name`), which the option does not change. |
-| `--cmt-play` | Also press PLAY. A normal ROM start stops the motor, so the tape is then in PLAY waiting for the motor (`paused` true, `user_paused` false); it plays at once only together with `--run-mzf`. |
-| `--cmt-play-pause` | PLAY waiting for the motor (`paused` true, `user_paused` false): the tape moves when the ROM turns the motor on (for example after LOAD). |
-| `--cmt-boot` | MZ-800 only: like `--cmt-play-pause`, and the C key is held from reset until the motor turns on, so the boot menu loads the first program from the tape. |
+| `--cmt-play` | Also press PLAY. A normal ROM start stops the motor, so the tape then stands in PLAY with the motor off (`paused` true); it plays at once only together with `--run-mzf`. |
+| `--cmt-play-pause` | PLAY with the motor off (`paused` true): the tape moves when the ROM turns the motor on (for example after LOAD). |
+| `--cmt-boot` | MZ-800 only: like `--cmt-play-pause`, and the C key is held from reset until the motor turns on, so the boot menu loads the first program from the tape. With the external recorder the emulator starts the tape when the ROM turns the motor signal on (see External recorder). |
+| `--cmt-external` | External recorder on for this start only (`external_recorder` true); INI `[CMT] external_recorder` keeps its value, also when the option is switched during the run. Needs no `--cmt`. |
 
 A modifier without `--cmt` (also `--cmt-recursive`, `--cmt-order`),
 `--cmt-play` with `--cmt-play-pause`, `--cmt-boot` with `--cmt-play` or
@@ -944,8 +1016,8 @@ Pipe mode does not accept `--run-mzf` (any option it does not
 know ends it with `Unknown option: <option>`); start the first part with
 `emu_media_run_mzf` instead. For a program that loads further parts
 through the ROM: `--mcp-pipe --cmt rest.mzt --cmt-play-pause`, then
-`emu_media_run_mzf(path="part1.mzf")`; the tape is in PLAY waiting for
-the motor (`paused` true, `user_paused` false) until the program turns
+`emu_media_run_mzf(path="part1.mzf")`; the tape stands in PLAY with
+the motor off (`paused` true) until the program turns
 the motor on. Check `filled`, `state`, `paused`,
 `cmthack_enabled` in `emulator://periph/cmt`.
 
@@ -1088,7 +1160,7 @@ emu_bp_remove(id=bp["id"])
 
 During the load `state` is `"play"` and `paused` false. The ROM stops
 the motor after the header and again after the body (`paused` true,
-`motor_on` false, `user_paused` false), so a stopped motor alone does not
+`motor_on` false), so a stopped motor alone does not
 mean the end; `current_block` / `position_s` show where the tape stands.
 A program that a BASIC loads does not start: use the BASIC prompt on
 the screen as the end mark instead of the exec address (and a BASIC with

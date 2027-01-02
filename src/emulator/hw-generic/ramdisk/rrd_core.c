@@ -4,11 +4,46 @@
 
 #define RRD_COUNTER_MASK 0xfffffu
 #define RRD_FLASH_MASK (RRD_CHIP_SIZE - 1u)
-#define RRD_SECTOR_SIZE 0x10000u
 #define RRD_FLASH_OFFSET RRD_SRAM_SIZE
-#define RRD_FLASH_UNLOCK_MASK 0x7fffu
-#define RRD_FLASH_AA 0x5555u
-#define RRD_FLASH_55 0x2aaau
+
+/* Delays use the nominal MZ-800 CPU clock, independent of host speed. */
+const rrd_flash_profile rrd_flash_profiles[RRD_FLASH_TYPE_COUNT] = {
+    [RRD_FLASH_AMD] = {"am29f040", "AMD", "Am29F040", 0x01, 0xa4, 65536,
+        0x7fff, 0x5555, 0x2aaa, RRD_PROGRAM_TICKS, RRD_ERASE_SECTOR_TICKS,
+        RRD_ERASE_CHIP_TICKS, RRD_ERASE_WINDOW, true, true},
+    [RRD_FLASH_MACRONIX] = {"mx29f040", "Macronix", "MX29F040", 0xc2, 0xa4, 65536,
+        0x7ff, 0x555, 0x2aa, 25, 4610964, 14187580, 107, true, true},
+    [RRD_FLASH_SST] = {"sst39sf040", "SST", "SST39SF040", 0xbf, 0xb7, 4096,
+        0x7fff, 0x5555, 0x2aaa, 50, 63844, 248283, 0, false, false},
+};
+
+static const rrd_flash_profile *profile(const rrd_state *state)
+{
+    return &rrd_flash_profiles[state->config.flash_type];
+}
+
+bool rrd_erasing(const rrd_state *state)
+{
+    return state->erase_ticks != 0;
+}
+
+static bool sector_selected(const rrd_state *state, unsigned sector)
+{
+    return (state->erase_sectors[sector / 32] & (UINT32_C(1) << (sector % 32))) != 0;
+}
+
+static void select_sector(rrd_state *state, unsigned sector)
+{
+    state->erase_sectors[sector / 32] |= UINT32_C(1) << (sector % 32);
+}
+
+unsigned rrd_sram_capacity(const rrd_config *config)
+{
+    unsigned capacity = 0;
+    for (unsigned i = 0; i < 3; ++i)
+        if (config->select[i] < 4) capacity += RRD_CHIP_SIZE;
+    return capacity;
+}
 
 const rrd_config rrd_default_config = {
     .group = 7,
@@ -18,7 +53,7 @@ const rrd_config rrd_default_config = {
 
 bool rrd_config_valid(const rrd_config *config)
 {
-    if (config->group > 7 || config->options > 63 ||
+    if (config->group > 7 || config->options > 63 || config->flash_type >= RRD_FLASH_TYPE_COUNT ||
         (config->options & (RRD_PRESET_LATCH | RRD_CLEAR_LATCH)) ==
         (RRD_PRESET_LATCH | RRD_CLEAR_LATCH)) return false;
     unsigned used = 0;
@@ -56,36 +91,43 @@ int rrd_chip(const rrd_state *state)
 
 void rrd_power_on(rrd_state *state, bool keep_sram)
 {
-    if (!state->image) return;
-    if (!keep_sram) {
+    if (state->image && !keep_sram) {
         memset(state->image, 0xff, RRD_SRAM_SIZE);
         state->dirty |= 7u;
     }
     state->counter = 0;
     state->latch = !!(state->config.options & RRD_PRESET_LATCH);
+    rrd_flash_reset(state);
+}
+
+void rrd_flash_reset(rrd_state *state)
+{
     state->flash_seq = RRD_FLASH_ARRAY;
     state->program_ticks = state->program_error = 0;
-    state->erase_ticks = state->erase_window = state->erase_sectors = 0;
+    state->erase_ticks = state->erase_window = 0;
+    memset(state->erase_sectors, 0, sizeof(state->erase_sectors));
     state->erase_chip = state->erase_suspended = state->toggle = 0;
 }
 
 static void finish_program(rrd_state *state)
 {
     uint8_t *cell = &state->image[RRD_FLASH_OFFSET + state->program_address];
-    if ((*cell & state->program_data) != state->program_data) state->program_error = 1;
+    if (profile(state)->dq5 && (*cell & state->program_data) != state->program_data) state->program_error = 1;
     if (*cell != (*cell & state->program_data)) state->dirty |= 8u;
     *cell &= (uint8_t)state->program_data;
 }
 
 static void finish_erase(rrd_state *state)
 {
-    for (unsigned sector = 0; sector < 8; ++sector) {
-        if (state->erase_sectors & (1u << sector)) {
-            memset(state->image + RRD_FLASH_OFFSET + sector * RRD_SECTOR_SIZE, 0xff, RRD_SECTOR_SIZE);
+    const unsigned size = profile(state)->sector_size;
+    for (unsigned sector = 0; sector < RRD_CHIP_SIZE / size; ++sector) {
+        if (state->erase_chip || sector_selected(state, sector)) {
+            memset(state->image + RRD_FLASH_OFFSET + sector * size, 0xff, size);
         }
     }
     state->dirty |= 8u;
-    state->erase_sectors = state->erase_chip = state->toggle = 0;
+    memset(state->erase_sectors, 0, sizeof(state->erase_sectors));
+    state->erase_chip = state->toggle = 0;
 }
 
 void rrd_advance(rrd_state *state, unsigned ticks)
@@ -116,26 +158,29 @@ void rrd_advance(rrd_state *state, unsigned ticks)
 
 static uint8_t flash_read(rrd_state *state, unsigned address, bool peek)
 {
-    const unsigned sector = 1u << (address >> 16);
+    const rrd_flash_profile *flash = profile(state);
+    const unsigned sector = address / flash->sector_size;
     const uint8_t data = state->image[RRD_FLASH_OFFSET + address];
     if (state->program_ticks || state->program_error) {
         if (!peek) state->toggle ^= 0x40u;
-        return (uint8_t)((data & 0x1fu) | (state->toggle & 0x40u) |
+        return (uint8_t)((data & (flash->dq5 ? 0x1fu : 0x3fu)) | (state->toggle & 0x40u) |
             ((~state->program_data) & 0x80u) | (state->program_error ? 0x20u : 0));
     }
-    if (state->erase_sectors && !state->erase_suspended) {
+    if (rrd_erasing(state) && !state->erase_suspended) {
         if (!peek) state->toggle ^= 0x40u;
+        if (!flash->dq5) return (uint8_t)((data & 0x3fu) | state->toggle);
         return (uint8_t)((data & 0x17u) | (state->toggle & 0x40u) |
             (state->erase_window ? 0u : 8u));
     }
-    if (state->erase_suspended && (state->erase_sectors & sector)) {
+    if (state->erase_suspended && sector_selected(state, sector)) {
         return (uint8_t)((data & 0x17u) | 0x88u);
     }
     if (state->flash_seq == RRD_FLASH_ID) {
-        switch (address & 0xffu) {
-        case 0: return 0x01;
-        case 1: return 0xa4;
-        case 2: return 0x00; /* No factory-protected sectors in the RAW image. */
+        switch (flash->dq5 ? address & 3u : address) {
+        case 0: return (uint8_t)flash->manufacturer_id;
+        case 1: return (uint8_t)flash->device_id;
+        case 2: if (flash->dq5) return 0; /* RAW has no factory protection flags. */
+                break;
         }
     }
     return data;
@@ -143,13 +188,15 @@ static uint8_t flash_read(rrd_state *state, unsigned address, bool peek)
 
 static void flash_write(rrd_state *state, unsigned address, uint8_t data)
 {
-    const unsigned command_address = address & RRD_FLASH_UNLOCK_MASK;
+    const rrd_flash_profile *flash = profile(state);
+    const unsigned command_address = address & flash->unlock_mask;
+    const unsigned sector = address / flash->sector_size;
     if (state->program_ticks) return;
-    if (state->erase_sectors && !state->erase_suspended) {
+    if (rrd_erasing(state) && !state->erase_suspended) {
         if (state->erase_window && data == 0x30) {
-            state->erase_sectors |= 1u << (address >> 16);
-            state->erase_window = RRD_ERASE_WINDOW;
-        } else if (!state->erase_chip && data == 0xb0) {
+            select_sector(state, sector);
+            state->erase_window = flash->erase_window;
+        } else if (flash->suspend && !state->erase_chip && data == 0xb0) {
             state->erase_window = 0;
             state->erase_suspended = 1;
         }
@@ -157,8 +204,8 @@ static void flash_write(rrd_state *state, unsigned address, uint8_t data)
     }
     if (state->flash_seq == RRD_FLASH_PROGRAM_DATA) {
         state->flash_seq = RRD_FLASH_ARRAY;
-        if (state->erase_sectors & (1u << (address >> 16))) return;
-        state->program_ticks = RRD_PROGRAM_TICKS;
+        if (sector_selected(state, sector)) return;
+        state->program_ticks = flash->program_ticks;
         state->program_address = address;
         state->program_data = data;
         state->toggle = 0;
@@ -177,32 +224,33 @@ static void flash_write(rrd_state *state, unsigned address, uint8_t data)
     unsigned next = RRD_FLASH_ARRAY;
     switch (state->flash_seq) {
     case RRD_FLASH_ARRAY:
-        if (command_address == RRD_FLASH_AA && data == 0xaa) next = RRD_FLASH_UNLOCK_1;
+        if (command_address == flash->unlock_aa && data == 0xaa) next = RRD_FLASH_UNLOCK_1;
         break;
     case RRD_FLASH_UNLOCK_1:
-        if (command_address == RRD_FLASH_55 && data == 0x55) next = RRD_FLASH_UNLOCK_2;
+        if (command_address == flash->unlock_55 && data == 0x55) next = RRD_FLASH_UNLOCK_2;
         break;
     case RRD_FLASH_UNLOCK_2:
-        if (command_address != RRD_FLASH_AA) break;
+        if (command_address != flash->unlock_aa) break;
         if (data == 0xa0) next = RRD_FLASH_PROGRAM_DATA;
         if (data == 0x90 && !state->erase_suspended) next = RRD_FLASH_ID;
         if (data == 0x80 && !state->erase_suspended) next = RRD_FLASH_ERASE_1;
         break;
     case RRD_FLASH_ERASE_1:
-        if (command_address == RRD_FLASH_AA && data == 0xaa) next = RRD_FLASH_ERASE_2;
+        if (command_address == flash->unlock_aa && data == 0xaa) next = RRD_FLASH_ERASE_2;
         break;
     case RRD_FLASH_ERASE_2:
-        if (command_address == RRD_FLASH_55 && data == 0x55) next = RRD_FLASH_ERASE_3;
+        if (command_address == flash->unlock_55 && data == 0x55) next = RRD_FLASH_ERASE_3;
         break;
     case RRD_FLASH_ERASE_3:
-        if (command_address == RRD_FLASH_AA && data == 0x10) {
-            state->erase_sectors = 0xff;
+        if (command_address == flash->unlock_aa && data == 0x10) {
+            state->toggle = 0;
             state->erase_chip = 1;
-            state->erase_ticks = RRD_ERASE_CHIP_TICKS;
+            state->erase_ticks = flash->chip_ticks;
         } else if (data == 0x30) {
-            state->erase_sectors = 1u << (address >> 16);
-            state->erase_ticks = RRD_ERASE_SECTOR_TICKS;
-            state->erase_window = RRD_ERASE_WINDOW;
+            state->toggle = 0;
+            select_sector(state, sector);
+            state->erase_ticks = flash->sector_ticks;
+            state->erase_window = flash->erase_window;
         }
         break;
     }

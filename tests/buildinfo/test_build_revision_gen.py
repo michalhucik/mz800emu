@@ -388,6 +388,14 @@ def _scenario_7(tmp):
     rc, vals, _, _ = _run_gen(repo)
     check(_origin(vals) == "GitHub" and vals.get("build_revision_get_int") == 252,
           "upstream + nas1 remotes -> GitHub, revision 252")
+    fork = _make_repo(tmp / "gh_fork", remotes=[
+        ("origin", "https://github.com/bales0/mz800emu.git"),
+        ("upstream", gh_urls[0]),
+    ])
+    rc, vals, _, _ = _run_gen(fork)
+    check(rc == 0 and vals.get("build_revision_get_int") == -1, "fork: no official revision")
+    check(vals.get("build_revision_get_commit") == _git(fork, "rev-parse", "HEAD"),
+          "fork: local commit is preserved")
 
 
 def _scenario_8(tmp):

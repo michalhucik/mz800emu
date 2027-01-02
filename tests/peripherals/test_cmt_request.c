@@ -127,7 +127,7 @@ void tearDown(void)
     cmt_eject();
     g_cmt.mz_cmtspeed = s_saved_speed;
     g_cmt.mz_custom_pulses = s_saved_pulses;
-    cmt_rear_dip_switch_cmt_inverted_polarity(s_saved_polarity);
+    cmt_wav_polarity_set(s_saved_polarity);
     g_cmthack.fix_fname_terminator = s_saved_fix_fname;
     /* ROM nejdřív: návrat kompatibilní ROM, pak hack podle stavu před testem */
     if (g_rom.rom_cfg != s_saved_rom)
@@ -198,12 +198,16 @@ void test_invalid_args_not_queued(void)
 void test_options_in_poll(void)
 {
     g_cmt.mz_cmtspeed = CMTSPEED_1_1;
-    cmt_rear_dip_switch_cmt_inverted_polarity(0);
+    cmt_wav_polarity_set(0);
     g_cmthack.fix_fname_terminator = 0;
 
     cmt_request_set_speed(CMTSPEED_3_1);
     cmt_request_set_polarity(true);
     cmt_request_set_fix_fname_terminator(true);
+    cmt_request_set_external(true);
+    cmt_request_set_sw4(false);
+    TEST_ASSERT_EQUAL_UINT(0, g_cmt.external);
+    TEST_ASSERT_EQUAL_UINT(1, g_cmt.sw4_on);
     TEST_ASSERT_EQUAL_INT(CMTSPEED_1_1, g_cmt.mz_cmtspeed);
     TEST_ASSERT_EQUAL_UINT(0, g_cmt.polarity);
     TEST_ASSERT_EQUAL_UINT(0, g_cmthack.fix_fname_terminator);
@@ -215,6 +219,14 @@ void test_options_in_poll(void)
     TEST_ASSERT_EQUAL_STRING("cmt_set_speed", take_one().name);
     TEST_ASSERT_EQUAL_STRING("cmt_set_polarity", take_one().name);
     TEST_ASSERT_EQUAL_STRING("cmt_set_fix_fname_terminator", take_one().name);
+    TEST_ASSERT_EQUAL_UINT(1, g_cmt.external);
+    TEST_ASSERT_EQUAL_STRING("cmt_set_external", take_one().name);
+    TEST_ASSERT_EQUAL_UINT(0, g_cmt.sw4_on);
+    TEST_ASSERT_EQUAL_INT(1, g_cmt.read_invert);
+    TEST_ASSERT_EQUAL_STRING("cmt_set_sw4", take_one().name);
+    cmt_external_recorder_set(0);
+    cmt_sw4_set(1);
+    TEST_ASSERT_EQUAL_INT(0, g_cmt.read_invert);
 
     /* Hodnoty, které nejdou zapsat přesně desetinně. */
     st_MZTAPE_PULSES_LENGTH p;

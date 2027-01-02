@@ -286,10 +286,25 @@ static void render_rrd_table()
              outputs[g_rrd.config.select[2]], outputs[g_rrd.config.select[3]]);
     ui_cmp_cell_text(buf, false, nullptr, 0);
 
+    ui_cmp_row(_("Logical bank / Chip offset"));
+    const unsigned page = g_rrd.latch ^ !!(g_rrd.config.options & RRD_INVERT_LATCH);
+    snprintf(buf, sizeof(buf), "%02X / %05X", (page << 4) | (g_rrd.counter >> 16),
+             g_rrd.counter & (RRD_CHIP_SIZE - 1));
+    ui_cmp_cell_text(buf, false, nullptr, 0);
     ui_cmp_row("Flash");
-    const char *flash = g_rrd.erase_suspended ? _("Flash erase suspended") :
-        (g_rrd.program_ticks || g_rrd.erase_sectors) ? _("Flash busy") : _("Flash ready");
-    ui_cmp_cell_text(flash, false, nullptr, 0);
+    const rrd_flash_profile &flash = rrd_flash_profiles[g_rrd.config.flash_type];
+    if (g_rrd.config.select[3] < 4) {
+        snprintf(buf, sizeof(buf), "%s %s  %02X/%02X  %u × %u KiB", flash.manufacturer, flash.model,
+                 flash.manufacturer_id, flash.device_id, RRD_CHIP_SIZE / flash.sector_size, flash.sector_size / 1024);
+        ui_cmp_cell_text(buf, false, nullptr, 0);
+        ui_cmp_row(_("Flash operation"));
+        const char *operation = g_rrd.program_ticks ? _("Programming") : g_rrd.erase_suspended ? _("Suspended") :
+            g_rrd.erase_window ? _("Selecting erase sectors") : rrd_erasing(&g_rrd) ? _("Erasing") :
+            g_rrd.program_error ? _("Program error") : g_rrd.flash_seq == RRD_FLASH_ID ? _("Reading ID") : _("Ready");
+        const unsigned ticks = g_rrd.program_ticks ? g_rrd.program_ticks : g_rrd.erase_ticks + g_rrd.erase_window;
+        snprintf(buf, sizeof(buf), "%s  %u T", operation, ticks);
+        ui_cmp_cell_text(buf, false, nullptr, 0);
+    } else cell_na();
     ui_cmp_row(_("Write-protected"));
     ui_cmp_cell_flag(g_rrd.readonly, nullptr);
     ui_cmp_row(_("Modified chip mask"));

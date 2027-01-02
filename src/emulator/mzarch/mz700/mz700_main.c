@@ -176,10 +176,9 @@ void mzarch_platform_fn_init(void)
     g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
     APP_MUTEX_CREATE(g_mzarch_main.reset_request_mutex);
 
-    mz800_main_cursor_timer_reset();
-
     customspeed_init(100);
     gdg_init(); // GDG by se mel inicializovat uplne jako prvni
+    mz800_main_cursor_timer_init(); /* čte čas GDG, proto až po gdg_init() */
     memory_init();
     ctc8253_init(); // CTC by se mel inicializovat drive, nez PIO-Z80
     pio8255_init();
@@ -239,11 +238,10 @@ void mzarch_platform_fn_init(void)
 
     mzarch_main_init();
 
-    printf("\nRear dip switch - ");
-#if MZARCH != 700    
-    printf("Mode: %s, ", (g_mzarch_main.mode_sw == MZ800_MODE_SW_MZ700) ? "MZ-700" : "MZ-800");
+#if MZARCH != 700
+    printf("\nRear dip switch - Mode: %s\n", (g_mzarch_main.mode_sw == MZ800_MODE_SW_MZ700) ? "MZ-700" : "MZ-800");
 #endif /* MZARCH != 700 */
-    printf("CMT polarity: %s\n", (!g_cmt.polarity) ? "Normal" : "Inverted");
+    printf("\nVirtual CMT - WAV signal: %s\n", (!g_cmt.polarity) ? "Normal" : "Inverted");
 
     printf("\n");
 }

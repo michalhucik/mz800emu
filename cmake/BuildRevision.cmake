@@ -4,7 +4,8 @@
 # tools/generate_build_revision_git.sh.
 #
 # Skript ověřuje, že některý remote ukazuje na oficiální upstream
-# github.com/michalhucik/mz800emu. Pokud ano, revize = 250 + git rev-list
+# github.com/michalhucik/mz800emu a origin neukazuje na jeho GitHub fork.
+# Pokud ano, revize = 250 + git rev-list
 # --count HEAD. Offset 250 zachovává kontinuitu číslování revizí po
 # přechodu projektu ze SourceForge (SVN) na GitHub (git) - historické
 # SVN revize skončily pod hodnotou 250, takže nové git číslování

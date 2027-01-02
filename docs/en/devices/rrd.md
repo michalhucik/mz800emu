@@ -73,11 +73,24 @@ abandons any pending operation. Flash is retained and SRAM is retained
 when the backup setting is enabled. The model omits analog voltage
 behavior, charging and partial physical failure during a power loss.
 
-Am29F040P uses `5555/AA, 2AAA/55` at physical IC13 addresses. It supports
-ID `01/A4`, 1→0 programming, eight 64 KiB sectors, chip erase, the
-multi-sector erase window, erase suspend and resume, and DQ7, DQ6, DQ5
-and DQ3 status. Timing uses emulated clocks. RAW has no factory sector
-protection flags. High-voltage programming modes are outside the model.
+Select **Flash device** in the RRD menu. It keeps the physical data and
+resets the command state after a successful change. A pending operation or
+failed save prevents the change. Every profile programs one byte at a time
+with 1→0 transitions and supports sector and chip erase.
+
+| INI `flash_type` | IC13, 5 V | JEDEC | Erase sectors | Unlock address bits | Status and suspend |
+|---|---|---|---|---|---|
+| `am29f040` (default) | AMD Am29F040 | 01/A4 | 8 × 64 KiB | A0–A14: 5555/2AAA | DQ7/6/5/3, erase selection window, suspend/resume |
+| `mx29f040` | Macronix MX29F040, PM0538 rev. 2.3 | C2/A4 | 8 × 64 KiB | A0–A10: 555/2AA | DQ7/6/5/3, erase selection window, suspend/resume |
+| `sst39sf040` | SST39SF040, DS20005022C | BF/B7 | 128 × 4 KiB | A0–A14: 5555/2AAA | DQ7/6, one sector per command |
+
+Timers run on emulated time. AMD retains the original model timings.
+Macronix uses 7 µs / 1.3 s / 4 s for programming, sector erase and chip
+erase. SST uses 14 µs / 18 ms / 70 ms. Sector suspend takes effect in the
+emulator at the write cycle. The model omits analog transition latency,
+factory protection flags and high-voltage programming modes.
+[Macronix command table](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8602/MX29F040-Datasheet.PDF#page=5)
+· [SST DS20005022C](https://ww1.microchip.com/downloads/en/DeviceDoc/20005022C.pdf#page=10).
 
 Use the `[RRD11]` INI section. The command line can load a custom INI
 with `--config` and entries `enabled=1` and `filepath=C:/path/disk.rrd`.
@@ -89,10 +102,15 @@ Existing INI files keep RRD disabled by default.
 Debugger and MCP expose four read-only physical `rrd_chip` regions.
 **Memory Disk State** shows RRD below the other disks. Open
 **Memory Browser → RRD 1.1** to inspect IC10–IC13.
-`media_state.rrd11` shows the map, counter, latch and Flash status.
+`media_state.rrd11` shows the map, counter, latch, SRAM capacity and
+the `flash` object with the device type, IDs, geometry, operation and
+remaining ticks. MCP uses `settings_get` / `settings_set` with
+`RRD11/flash_type`, and `media_insert` / `media_eject` with slot
+`rrd11` and a host path to the RAW image.
 Debugger port reads leave the counter alone. Snapshots include all four
-chips and pending Flash operations. Restored data is detached from the
-previously attached host file.
+chips, the profile and pending Flash operations. RRD snapshot state v1
+loads as AMD. Restored data is detached from the previously attached host
+file. The RAW image size and physical IC10–IC13 ordering are unchanged.
 
 UNIUTIL documents logical 64 KiB banks and pages. Importing that dump
 requires the original board map. Hardware and CP/M 4.2 driver

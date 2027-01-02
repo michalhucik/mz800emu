@@ -12,7 +12,8 @@
  *
  * Karty shora dolů, nejdřív ty, jejichž účinek je vidět na obraze: COLORS
  * (Color schema Normal / Grayscale / Green), CRT SCANLINES (Enable
- * scanlines, Intensity), WINDOW (Fullscreen se skutečným stavem okna,
+ * scanlines, Intensity, u stroje s neúplnými řádky obrazu navíc Show
+ * partial border lines), WINDOW (Fullscreen se skutečným stavem okna,
  * Window size on startup, Lock window aspect ratio, Fix aspect ratio By
  * width / By height) a FRAME RATE (Frame rate control, v režimu Custom
  * FPS řádek s hodnotou, Forced redraw every screen). Pod kartami
@@ -286,7 +287,7 @@ static void display_card_colors(const st_OVERLAY_VIEW *v, ImVec2 size)
 }
 
 /**
- * @brief Karta CRT SCANLINES: zapnutí a intenzita.
+ * @brief Karta CRT SCANLINES: zapnutí a intenzita, u stroje s neúplnými řádky obrazu i jejich zobrazení.
  * @param v    Kopie stavu.
  * @param size Velikost karty.
  */
@@ -307,6 +308,9 @@ static void display_card_scanlines(const st_OVERLAY_VIEW *v, ImVec2 size)
         }
         ovl_row_end();
         if (reason) ImGui::EndDisabled();
+
+        if (v->display.partial_border_rows_available)
+            display_toggle_row(_("Show partial border lines"), "disp_partial_rows", v->display.partial_border_rows, OVL_ACTION_PARTIAL_BORDER_ROWS, v, "disp_partial_rows", false);
     }
     ovl_card_end();
     overlay_test_note_item("card_scanlines");
@@ -449,7 +453,7 @@ static void display_column(const st_OVERLAY_VIEW *v, float col_w)
 
     float window_h = ovl_card_height(display_window_content_h(), true);
     float colors_h = ovl_card_height(row_h, true);
-    float scan_h = ovl_card_height(2.0f * row_h, true);
+    float scan_h = ovl_card_height((v->display.partial_border_rows_available ? 3.0f : 2.0f) * row_h, true);
     float rate_h = ovl_card_height((display_custom_fps(v) ? 3.0f : 2.0f) * row_h, true);
 
     /* pořadí Colors, CRT scanlines, Window, Frame rate: nahoře karty, jejichž účinek je vidět na obraze */

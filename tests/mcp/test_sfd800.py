@@ -15,9 +15,9 @@ def wd(port, byte):
     return output(port, byte ^ 0xff)
 
 
-def read_bytes(count=256):
+def read_bytes(count=256, addr=BUFFER):
     # HL = buffer, B = transfer count (0 for 256). DRQ is active low on the bus.
-    return bytes((0x21, 0, 0x40, 0x06, count & 255)) + bytes.fromhex("dbd8cb4f20fa dbdb2f772310f3")
+    return bytes((0x21, addr & 255, addr >> 8, 0x06, count & 255)) + bytes.fromhex("dbd8cb4f20fa dbdb2f772310f3")
 
 
 def write_sector():
@@ -100,6 +100,37 @@ def check_descriptors(exe, directory):
                 check(source.read_bytes() == invalid, "recovery leaves the source file byte-identical")
         finally:
             emu.close()
+
+
+def check_multisector_crc(emu, directory):
+    image = directory / "multisector.dsk"
+    make_dsk(image, sectors=4)
+    data = bytearray(image.read_bytes())
+    second_sector = b"\x5a" * 256
+    data[0x300:0x400] = second_sector
+    image.write_bytes(data)
+    emu.call("media_insert", {"slot": "fdc0_fd0", "path": str(image), "ro": True})
+    run_code(emu, output(0xdc, 0x84) + output(0xdd, 0) + output(0xde, 0) + wd(0xd8, 0), frames=30)
+    first = wd(0xda, 1) + wd(0xd8, 0x90) + read_bytes()
+    bp = emu.call("bp_create_with_init", {
+        "fields": ["type", "addr", "action", "enabled"], "type": "PC_EXEC",
+        "addr": CODE + 1 + len(first), "action": 'stop "SFD800 sector CRC"', "enabled": True,
+    })["id"]
+    run_code(emu, first + read_bytes(addr=BUFFER + 256) + wd(0xd8, 0xd0), frames=60)
+    state = emu.call("get_periph_wd1793")
+    check(state["reg_status"] & 1 and not state["drq"] and state["reg_sector"] == 2,
+          "multi-sector read keeps BUSY during CRC before the next DRQ")
+    emu.call("bp_remove", {"id": bp})
+    snapshot = directory / "multisector.zip"
+    emu.call("snapshot_save", {"path": str(snapshot)})
+    for label in ("original", "restored"):
+        if label == "restored":
+            emu.call("snapshot_load", {"path": str(snapshot)})
+        emu.call("run", {"frames": 45})
+        check(memory(emu, 512) == b"\xe5" * 256 + second_sector,
+              f"{label} transfer reads both sectors with distinct data")
+        status = emu.call("get_periph_wd1793")["reg_status"]
+        check(not status & 1, f"Force Interrupt completes {label} multi-sector transfer")
 
 
 def main():
@@ -241,6 +272,7 @@ def main():
             check(memory(emu, 256) == b"\xe5" * 256 and state()["reg_sector"] >= 2,
                   "FM multi-sector transfer advances to the next sector")
             check_double_sided_720(emu, root)
+            check_multisector_crc(emu, root)
             crc_image = root / "sector-crc.dsk"
             make_dsk(crc_image, tracks=1, sectors=1)
             crc_sample = bytearray(crc_image.read_bytes())

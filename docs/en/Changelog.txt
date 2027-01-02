@@ -1,7 +1,35 @@
+2.1.0-bales0
+
+- Updated from upstream ea305d08 (2.0.9 development), including external tape, border and cursor fixes.
+- RRD 1.1 adds three Flash profiles with distinct JEDEC IDs, erase geometries and command timing. Old RRD snapshots load as AMD.
+- This fork includes the SFD800 WD1773 controller, LEP/L16 tape playback and Sharp legacy, HxC and FlashFloppy Quick Disk images. Hardware and regression coverage is recorded in docs/agent/fork-hw-audit.md.
+
+
+	- BUGFIX: Cursor blinking - in BASIC 1Z-016 (MZ-800) the cursor did not blink, it stayed lit. BASIC keeps resetting the cursor timer, and on every reset the emulator started timing the delay before the cursor lights up again from the beginning, so it never got there. The timer is no longer counted in screens: the emulator imitates the 556 circuit including its capacitor, so a reset while the signal is low delays nothing, and a reset while it is high drops it for a time that depends on how long it had been high. Blinking thus runs independently of the picture, as on the computer (the signal is about 352 ms low and 364 ms high). This applies to the MZ-800, MZ-700 and MZ-1500. Snapshots of older versions load; after loading the cursor may just blink once at a different moment. In the HW log header the key pio8255_cursor_divider_screens has the value 0, and the times are in the new keys pio8255_cursor_low_us and pio8255_cursor_high_us. The bug was found by fuzzy (Martin Matyáš), see his program pf2027cz.mzf, which used the cursor timer to tell the emulator from the real computer.
+
+	- Display (MZ-800) - the emulator window no longer shows the partial first and last border lines. The computer starts drawing the border on the first picture line only near the right edge and ends it there on the last one (this is how version 2.0.9 draws them); the window now leaves both lines out, its picture has 286 lines and the base size of the window is 928 x 572 pixels instead of 928 x 576. A new option Show Partial Border Lines in the menu Interface > Display and on the Display tab of the overlay menu ([DISPLAY] partial_border_rows in the .ini file) brings them back. Screenshots and video recordings do not change, they always contain both lines. See overlay-menu.md.
+
+	- Command line - a new option --cmt-external turns the external tape recorder on for one start; the setting in the .ini file is not changed. With the external recorder (from the option or from the .ini file) --cmt-boot starts the tape itself when the ROM turns the motor signal on, and the tape then runs whatever the program does with the motor. A tape whose loader reads on after the ROM has switched the motor off can so be loaded straight from the command line: --cmt tape.wav --cmt-boot --cmt-external. With the external recorder --cmt-play-pause leaves the tape standing until Play is pressed. See README.md and devices/cmt.md.
+
+	- Rear DIP switch 4 (MZ-800) - a new item Ext. Recorder Polarity (SW4) in the menu HW & Devices > Rear DIP Switch, and also below External recorder in the menu Tape of the Virtual CMT window and in CMT > CMT Options ([CMT] rear_sw4_on in the .ini file, MCP emu_cmt_set_sw4): it inverts the signal read from the READ jack of an external recorder. It has an effect only with the option External recorder on, the built-in deck bypasses the switch. The default position ON does not invert the signal (measured on an MZ-800), position OFF inverts it (service manual, verified on an MZ-800).
+
+	- Virtual CMT - the polarity option moved to the cassette: the item CMT Polarity of the menu HW & Devices > Rear DIP Switch is now the option Invert WAV signal in the menu Tape of the Virtual CMT window and in CMT > CMT Options. It inverts the signal of an audio recording from a WAV file and is a property of the recording, not a switch of the computer. The behaviour and the setting in the .ini file ([CMT] cmt_polarity_inverted) stay.
+
+	- Virtual CMT - the polarity of WAV files matches the computer: a positive sample is the high level, as the READ input reads it (measured on an MZ-800). Up to version 2.0.9 it was the other way round. A WAV file opened or imported now therefore has the opposite polarity than before, and the export to WAV writes the high level above the midpoint; a WAV file exported by an older version reads inverted. The polarity option returns the former reading. Blocks saved in TMZ and TZX files do not change.
+
+	- Virtual CMT - external recorder: a new option External recorder (menu Tape of the Virtual CMT window, CMT > CMT Options, [CMT] external_recorder in the .ini file, MCP emu_cmt_set_external_recorder) for a machine without the built-in deck, which has a jumper in the connector and carries the sound through READ / WRITE to an ordinary tape recorder. The computer does not control the motor of such a player: the tape moves only by the buttons of the window and Record starts it at once. The program keeps switching its motor signal and reads it on PC4, also with the tape standing; the display shows it as External, motor signal on / off. Off by default (the built-in deck).
+
+	- Virtual CMT - winding the tape by hand inside a block, like the rewind and fast forward keys of a deck: the Rew/Fwd toggle in the display of the window turns the progress of the block into a bar with a knob and adds a time field (min:s.ms). Dragging the knob or typing a time moves the tape to that place of the block; it works with the tape stopped and in Play with the motor off (state Paused). A long WAV recording (a single block) can be wound this way. MCP: emu_cmt_tape_seek has the new optional parameter position_ms. Older versions cannot play an input replay that contains winding. See devices/cmt.md.
+
+	- BUGFIX: Virtual CMT - a tape the program stopped by turning the motor off (for example the ROM after loading the first part of a program) could not be started again from the window other than by Stop and Play from the start of the block, also in version 2.0.9. With Play or Record pressed, the Play / Pause button now flips the cassette motor just like a motor command of the program: it starts a standing tape from where it stood and stops a moving one, also while recording. A tape stopped with the Pause button is also started by the program's next motor command. The state Waiting for motor merged into Paused; the same holds for Play and Pause in the overlay menu and for the MCP tool emu_cmt_pause. MCP: emulator://periph/cmt no longer has the user_paused field. An input replay from versions 2.0.7 to 2.0.9 in which the tape was paused with the button and the program then switched the motor may diverge when played. See devices/cmt.md.
+
 	- BUGFIX: File dialog - the last rows of a long file list could not be reached by scrolling, also in version 2.0.9.
-	
+
 	- BUGFIX: macOS - Cmd+Q and Quit in the application menu ask about an unsaved tape and unsaved disk images like closing the window; up to version 2.0.9 the emulator quit at once and the changes of the tape were lost. Not tried on a real Mac yet.
-	
+
+
+	2026-12-28 - Released version 2.0.9
+
 	- BUGFIX: macOS - Ctrl+Tab and Ctrl+Shift+Tab switch the tabs of the overlay menu (F10) with the Control key; up to version 2.0.8 the menu waited for Cmd+Tab, which macOS uses to switch applications. Not tried on a real Mac yet.
 	
 	- BUGFIX: macOS - menus, tooltips and key labels show ⌘ (Cmd) instead of Ctrl in shortcuts, because Cmd is the key to press there; version 2.0.8 shows Ctrl. Not tried on a real Mac yet.

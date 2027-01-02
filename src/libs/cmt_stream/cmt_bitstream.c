@@ -1,7 +1,7 @@
 /**
  * @file   cmt_bitstream.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.0
+ * @version 2.2.0
  * @brief  Implementace bitstream formátu — kondenzovaný WAV, 1 bit = 1 vzorek.
  *
  * @par Changelog:
@@ -269,7 +269,7 @@ int cmt_bitstream_create_wav ( st_HANDLER *wav_handler, st_CMT_BITSTREAM *stream
     uint32_t i;
     for ( i = 0; i < stream->scans; i++ ) {
         int bit = cmt_bitstream_get_value_on_position ( stream, i );
-        /* 8-bit unsigned PCM: záporný puls → pod středem, kladný → nad středem */
+        /* 8-bit unsigned PCM: HIGH nad středem, LOW pod středem (cmt_bitstream_pcm8()) */
         samples[i] = cmt_bitstream_pcm8 ( bit );
     }
 

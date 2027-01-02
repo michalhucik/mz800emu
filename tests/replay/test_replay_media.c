@@ -1254,13 +1254,14 @@ void test_cmt_guarded_drop_counted_not_in_playback(void)
 }
 
 
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
-
 /** @brief Pozice pásky (blok, takty v bloku); selhání = chyba testu. */
 static void tape_position(int *block_id, uint64_t *ticks)
 {
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(block_id, ticks));
 }
+
+
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 
 /* MCP seek (dbgapi DBGAPI_CMD_CMT_TAPE_SEEK) 2 s do přehrávání bloku 0:
@@ -1367,7 +1368,253 @@ void test_cmt_mcp_seek_while_playing_replayed(void)
     g_free(mzr);
 }
 
+
+
+/* MCP seek s pozicí v bloku (position_ms): při stojící pásce se blok otevře
+ * a pozice nastaví; záznam uloží události cmt "seek" a "position". Při
+ * běžící pásce se odmítne celý (blok se nemění). */
+void test_cmt_mcp_seek_position(void)
+{
+    char *mzf = tmp_path("sp.mzf");
+    char *mzr = tmp_path("sp.mzr");
+    write_test_mzf(mzf);
+    cmt_eject();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension(mzf));
+
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+
+    st_DBGAPI_CMT_TAPE_SEEK_PARAM sp;
+    memset(&sp, 0, sizeof(sp));
+    sp.block_id = 0;
+    sp.has_position = 1;
+    sp.position_ms = 250;
+    st_DBGAPI_CMDRQ rq;
+    memset(&rq, 0, sizeof(rq));
+    rq.cmd = DBGAPI_CMD_CMT_TAPE_SEEK;
+    rq.cmd_state = DBGAPI_CMDSTATE_PENDING;
+    rq.data_ptr = &sp;
+    dbgapi_emu_dispatch(&rq);
+    TEST_ASSERT_TRUE_MESSAGE(rq.success, "seek with a position on a stopped deck");
+    int blk = -1;
+    uint64_t pos = 0;
+    tape_position(&blk, &pos);
+    TEST_ASSERT_EQUAL_INT(0, blk);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)250 * CMT_TICKS_PER_SEC / 1000u, pos);
+
+    /* běžící páska: odmítnuto, pozice běží dál */
+    replay_host_cmt(REPLAY_CMT_PLAY, 0, NULL);
+    replay_on_paused();
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY && !CMT_TEST_PAUSED);
+    memset(&rq, 0, sizeof(rq));
+    rq.cmd = DBGAPI_CMD_CMT_TAPE_SEEK;
+    rq.cmd_state = DBGAPI_CMDSTATE_PENDING;
+    rq.data_ptr = &sp;
+    sp.position_ms = 100;
+    dbgapi_emu_dispatch(&rq);
+    TEST_ASSERT_FALSE_MESSAGE(rq.success, "a position on a moving tape is refused");
+    TEST_ASSERT_EQUAL_INT(-3, sp.out_result);
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY && !CMT_TEST_PAUSED);
+
+    next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+    const st_REPLAY_EVENT *last = NULL;
+    st_REPLAY_DATA *d = NULL;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, cmt_events(mzr, &last, &d), "seek, position, play");
+    {
+        int n = 0;
+        for (guint i = 0; i < d->events->len; i++)
+        {
+            const st_REPLAY_EVENT *e = &g_array_index(d->events, st_REPLAY_EVENT, i);
+            if (e->kind != REPLAY_EV_CMT) continue;
+            if (n == 0) TEST_ASSERT_EQUAL_STRING("seek", e->cmd);
+            if (n == 1)
+            {
+                TEST_ASSERT_EQUAL_STRING("position", e->cmd);
+                TEST_ASSERT_EQUAL_INT32(250, e->arg);
+            };
+            n++;
+        };
+    }
+    replay_data_free(d);
+    cmt_eject();
+    g_remove(mzf);
+    g_remove(mzr);
+    g_free(mzf);
+    g_free(mzr);
+}
+
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */
+
+
+/* Pozice v bloku z okna (REPLAY_CMT_POSITION, ms): provede se jen se
+ * stojící páskou (podmínka REPLAY_CMT_GUARD_STANDING), zapíše se do záznamu
+ * vstupů a přehrání dá tutéž pozici pásky jako živý běh. */
+void test_cmt_position_op_recorded_and_replayed(void)
+{
+    char *mzf = tmp_path("pos.mzf");
+    char *mzr = tmp_path("pos.mzr");
+    write_test_mzf(mzf);
+    cmt_eject();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension(mzf));
+
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+
+    /* PLAY se stojícím motorem, pozice 300 ms, motor start */
+    replay_host_cmt(REPLAY_CMT_PLAY_PAUSED, 0, NULL);
+    replay_on_paused();
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
+    st_REPLAY_CMT_GUARD g;
+    g.flags = REPLAY_CMT_GUARD_TAPE | REPLAY_CMT_GUARD_STANDING;
+    g.tape_serial = cmttmz_get_tape_serial();
+    replay_host_cmt_guarded(REPLAY_CMT_POSITION, 300, &g);
+    replay_on_paused();
+    int blk = -1;
+    uint64_t pos = 0;
+    tape_position(&blk, &pos);
+    TEST_ASSERT_EQUAL_INT(0, blk);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)300 * CMT_TICKS_PER_SEC / 1000u, pos);
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PLAY && CMT_TEST_PAUSED, "setting the position does not start the motor");
+
+    replay_host_cmt(REPLAY_CMT_PAUSE, 0, NULL);
+    replay_on_paused();
+    g_emulator.paused = false;
+    for (int i = 0; i < 10; i++) next_frame();
+    g_emulator.paused = true;
+    /* běžící páska: operace okna se zahodí a nezapíše */
+    unsigned d0 = cmt_request_get_window_drop_serial();
+    replay_host_cmt_guarded(REPLAY_CMT_POSITION, 0, &g);
+    replay_on_paused();
+    TEST_ASSERT_EQUAL_UINT(d0 + 1u, cmt_request_get_window_drop_serial());
+    int live_blk = -1;
+    uint64_t live_pos = 0;
+    tape_position(&live_blk, &live_pos);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)300 * CMT_TICKS_PER_SEC / 1000u + (uint64_t)10 * VIDEO_SCREEN_TICKS, live_pos);
+
+    next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+    const st_REPLAY_EVENT *last = NULL;
+    st_REPLAY_DATA *d = NULL;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, cmt_events(mzr, &last, &d), "play_paused, position, pause; the dropped one is not recorded");
+    replay_data_free(d);
+
+    cmt_eject();
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    for (int i = 0; i < 10; i++) next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_FALSE_MESSAGE(st.deviated, st.outcome_message);
+    tape_position(&blk, &pos);
+    TEST_ASSERT_EQUAL_INT(live_blk, blk);
+    TEST_ASSERT_EQUAL_UINT64(live_pos, pos);
+    for (int i = 0; i < 5; i++) next_frame();
+
+    /* ve STOP platí pozice pro příští PLAY (konec přehrávání vrátil deck bez pásky) */
+    replay_request_stop();
+    replay_on_paused();
+    cmt_eject();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension(mzf));
+    TEST_ASSERT_TRUE(CMT_TEST_STOP);
+    g.tape_serial = cmttmz_get_tape_serial();
+    replay_host_cmt_guarded(REPLAY_CMT_POSITION, 120, &g);
+    replay_on_paused();
+    tape_position(&blk, &pos);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)120 * CMT_TICKS_PER_SEC / 1000u, pos);
+
+    cmt_eject();
+    g_remove(mzf);
+    g_remove(mzr);
+    g_free(mzf);
+    g_free(mzr);
+}
+
+
+/* Externí magnetofon v záznamu vstupů: volbu nese manifest `cmt`. Záznam
+ * pořízený se zapnutou volbou se přehraje stejně, i když je volba právě
+ * vypnutá (povel motoru programu pásku nezastaví), a po přehrání se volba
+ * uživatele vrátí. */
+void test_cmt_external_recorder_replayed(void)
+{
+    char *mzf = tmp_path("ext.mzf");
+    char *mzr = tmp_path("ext.mzr");
+    write_test_mzf(mzf);
+    cmt_eject();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension(mzf));
+    unsigned hack = g_cmthack.load_patch_installed;
+    g_cmthack.load_patch_installed = 0;
+    cmt_external_recorder_set(1);
+    cmt_sw4_set(0); /* SW4 OFF: úroveň čtená na PC5 je obrácená, záznam nese účinek */
+    TEST_ASSERT_EQUAL_INT(1, g_cmt.read_invert);
+
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    replay_host_cmt(REPLAY_CMT_PLAY, 0, NULL);
+    replay_on_paused();
+    g_emulator.paused = false;
+    for (int i = 0; i < 5; i++) next_frame();
+    g_emulator.paused = true;
+    TEST_ASSERT_TRUE(CMT_TEST_PLAY && !CMT_TEST_PAUSED);
+    for (int i = 0; i < 5; i++) next_frame();
+    int live_blk = -1;
+    uint64_t live_pos = 0;
+    tape_position(&live_blk, &live_pos);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)10 * VIDEO_SCREEN_TICKS, live_pos);
+    next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+
+    /* přehrání s vypnutou volbou: manifest ji zapne, po konci se vrátí */
+    cmt_eject();
+    cmt_external_recorder_set(0);
+    cmt_sw4_set(1);
+    TEST_ASSERT_EQUAL_INT(0, g_cmt.read_invert);
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_EXTERNAL, "the playback switches the external recorder on");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.read_invert, "the playback restores the effect of SW4");
+    for (int i = 0; i < 10; i++) next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_FALSE_MESSAGE(st.deviated, st.outcome_message);
+    int blk = -1;
+    uint64_t pos = 0;
+    tape_position(&blk, &pos);
+    TEST_ASSERT_EQUAL_UINT64(live_pos, pos);
+    for (int i = 0; i < 5; i++) next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    TEST_ASSERT_FALSE_MESSAGE(CMT_TEST_EXTERNAL, "the user's setting returns after the playback");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1, g_cmt.sw4_on, "the user's SW4 position returns after the playback");
+    TEST_ASSERT_EQUAL_INT(0, g_cmt.read_invert);
+
+    g_cmthack.load_patch_installed = hack;
+    cmt_eject();
+    g_remove(mzf);
+    g_remove(mzr);
+    g_free(mzf);
+    g_free(mzr);
+}
 
 
 /**
@@ -3549,7 +3796,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_cmt_guarded_drop_counted_not_in_playback);
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     RUN_TEST(test_cmt_mcp_seek_while_playing_replayed);
+    RUN_TEST(test_cmt_mcp_seek_position);
 #endif
+    RUN_TEST(test_cmt_position_op_recorded_and_replayed);
+    RUN_TEST(test_cmt_external_recorder_replayed);
     RUN_TEST(test_cmthack_tape_end_replayed);
     RUN_TEST(test_snapshot_during_playback_stores_original_tape);
     RUN_TEST(test_cmt_record_replayed_same_tape);

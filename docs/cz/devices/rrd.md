@@ -74,11 +74,19 @@ obnoví logiku desky, ukončí případnou nedokončenou operaci a ponechá Flas
 SRAM zůstane jen při zapnuté záloze. Model nepočítá nabíjení baterie,
 napěťové přechody ani dílčí fyzické poškození při výpadku napájení.
 
-Am29F040P používá odemykání `5555/AA, 2AAA/55` na fyzických adresách
-IC13. Podporuje ID `01/A4`, programování 1→0, osm sektorů po 64 KiB,
-mazání celého čipu, přidávání sektorů v časovém okně, suspend/resume a
-stav DQ7, DQ6, DQ5 a DQ3. Čas běží podle taktů emulovaného stroje.
-RAW nenese tovární ochranu sektorů a vysokonapěťový režim se neemuluje.
+V nabídce RRD lze zvolit **Flash device**. Úspěšná změna obnoví
+příkazový automat a ponechá obsah obrazu. Probíhající operace nebo chyba
+uložení změně zabrání.
+
+| `[RRD11] flash_type` | Čip IC13 | ID | Mazací sektory | Odemykací adresy |
+|---|---|---|---|---|
+| `am29f040` (výchozí) | AMD Am29F040 | 01/A4 | 8 × 64 KiB | 5555/2AAA, A0–A14 |
+| `mx29f040` | Macronix MX29F040 | C2/A4 | 8 × 64 KiB | 555/2AA, A0–A10 |
+| `sst39sf040` | SST39SF040 | BF/B7 | 128 × 4 KiB | 5555/2AAA, A0–A14 |
+
+AMD a Macronix umožňují vybrat více sektorů a pozastavit mazání.
+SST přijímá jeden sektor na příkaz a při čekání používá DQ7/DQ6.
+Časování i omezení modelu jsou v [anglické dokumentaci](../../en/devices/rrd.md).
 
 Konfigurace je v sekci `[RRD11]`. Pro spuštění z příkazové řádky lze
 předat vlastní INI přes `--config` s položkami `enabled=1` a
@@ -90,9 +98,13 @@ kaskádě, clear a záloze. Starší konfigurace nechávají RRD vypnuté.
 Debugger a MCP zpřístupňují čtyři fyzické oblasti `rrd_chip` pro čtení.
 V okně **Memory Disk State** je stav RRD pod přehledem ostatních disků.
 V **Memory Browser → RRD 1.1** lze vybrat IC10–IC13 a číst jejich obsah.
-`media_state.rrd11` vrací mapu, čítač, latch a stav Flash. Čtení portu
-debuggerem čítač neposouvá. Snapshot nese všechny čtyři čipy i rozpracovanou
-operaci Flash. Obnovený obsah je oddělený od dříve připojeného souboru.
+`media_state.rrd11` vrací mapu, čítač, latch, kapacitu SRAM a podrobnosti
+o Flash v objektu `flash`. Profil lze přes MCP nastavit klíčem
+`RRD11/flash_type`. Obraz RAW lze vložit a vysunout přes
+`media_insert` a `media_eject` se slotem `rrd11` a cestou k souboru.
+Čtení portu debuggerem čítač neposouvá. Snapshot nese profil, obsah všech
+čipů a rozpracovanou operaci. Stav RRD ze snapshotu v1 se načte jako AMD.
+Obnovený obsah je oddělený od dříve připojeného souboru.
 
 UNIUTIL dokumentuje stránku a banky o 64 KiB. Jeho logický dump závisí na
 mapě konkrétní desky a jeho automatický převod se nenabízí. Kompatibilitu

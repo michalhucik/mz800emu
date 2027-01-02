@@ -102,9 +102,7 @@
      *   defenzivně testují. Za běhu ho udržují cmt_stop() a cmt_eject()
      *   (i bez vložené pásky přepnou do STOP), po načtení snapshotu ho
      *   obnoví cmt_sanitize_state().
-     * - Ve stavu CMT_STATE_STOP je paused == user_paused == motor_off == 0.
-     * - Při user_paused == 1 je paused == 1 (páska stojí, dokud uživatel
-     *   pauzu nezruší, bez ohledu na motor).
+     * - Ve stavu CMT_STATE_STOP je paused == 0.
      *
      * Ownership: ext ukazuje na statickou instanci cmtext rozšíření (nikdy
      * se neuvolňuje přes g_cmt), last_filename a ui_base_filename vlastní
@@ -120,6 +118,8 @@
          *  cmt_eject(); ukládá ji snapshot (snap_cmt.c). Nikdy NULL po cmt_init(). */
         char *last_filename;
         char *ui_base_filename;
+        /** Obrácení signálu zvukových záznamů z WAV (volba Invert WAV signal,
+         *  INI [CMT] cmt_polarity_inverted); mění cmt_wav_polarity_set(). */
         en_CMT_STREAM_POLARITY polarity;
         /** Výchozí rychlost MZ bloků: poměr, nebo CMTSPEED_CUSTOM (pak platí
          *  mz_custom_pulses). Platí pro bloky s CMTEXT_BLOCK_SPEED_DEFAULT. */
@@ -128,21 +128,13 @@
          *  se i při výchozí rychlosti v poměru; vždy platné (kladné délky). */
         st_MZTAPE_PULSES_LENGTH mz_custom_pulses;
         en_CMT_STATE state;
-        /** Páska stojí ve stavu PLAY / RECORD (1), jinak 0. Výsledek dvou
-         *  nezávislých zdrojů: pauzy uživatele (user_paused) a stojícího
-         *  motoru (klopný obvod přepínaný hranou PC3). Při user_paused == 0
-         *  platí motor stojí == paused, při user_paused == 1 je paused == 1
-         *  a stav motoru nese motor_off. Programu se jeví jen tato hodnota
-         *  (PC4, signál pásky), viz cmt_motor_toggle(). */
+        /** Motor stojí ve stavu PLAY / RECORD (1 = páska stojí), jinak 0.
+         *  Jediný stav motoru: obrací ho náběžná hrana PC3
+         *  (cmt_motor_toggle()) i uživatel (cmt_pause(): tlačítko okna,
+         *  zkratka, overlay, MCP, záznam vstupů), jako na magnetofonu, kde
+         *  klopný obvod motoru přepíná počítač i tlačítka. Program ho čte
+         *  na PC4. Ve STOP vždy 0. */
         int paused;
-        /** Pauza uživatele (1): nastavuje a ruší jen cmt_pause() (tlačítko
-         *  okna, MCP, záznam vstupů REPLAY_CMT_PAUSE); hrana PC3 ji nemění.
-         *  Ve STOP vždy 0. Snapshot ji ukládá (element user_paused, starší
-         *  snapshot = 0). */
-        int user_paused;
-        /** Motor stojí (1), platné jen při user_paused == 1 (jinak se
-         *  odvozuje z paused, viz cmt_pause_sources_sync()). Ve STOP 0. */
-        int motor_off;
         en_CMTEXT_BLOCK_PLAYSTS playsts;
         int output;
         uint64_t start_time;
@@ -169,6 +161,32 @@
          *  cfg element ukazuje přímo sem); snapshot ji neukládá, záznam
          *  vstupů ano (manifest `cmt`, přehrání ji na svou dobu nastaví). */
         unsigned rec_autostop_s;
+        /** 1 = externí magnetofon (propojka v konektoru kazetofonu, zvuk přes
+         *  jacky READ / WRITE): počítač motor přehrávače neovládá. Hrana PC3
+         *  pak jen přepíná klopný obvod motoru, který čte PC4
+         *  (st_PIO8255::signal_pc04; CMT_TEST_PC4_FLIPFLOP v cmthack.h),
+         *  a paused v PLAY / RECORD mění jen uživatel (cmt_pause()) a blok
+         *  zastavení pásky. 0 (výchozí) = vestavěný kazetofon, jediný stav
+         *  motoru paused. Uživatelská volba, INI [CMT] external_recorder;
+         *  mění ji jen cmt_external_recorder_set() na vlákně emulátoru.
+         *  Volba --cmt-external ji zapne jen pro běh, do INI se pak
+         *  nezapisuje (cmt_external_recorder_session_on()). */
+        unsigned external;
+        /** Poloha zadního přepínače SW4 (polarita externího magnetofonu):
+         *  1 = ON (výchozí, tovární poloha podle servisního manuálu MZ-800
+         *  str. 35), 0 = OFF. Přepínač je druhý vstup hradla XOR mezi jackem
+         *  READ a PC5 (SM str. 44); vnitřní kazetofon jde mimo hradlo, proto
+         *  má účinek jen s external. Zda poloha obrací, říká jediné místo
+         *  CMT_SW4_INVERTS(). Uživatelská volba, INI [CMT] rear_sw4_on; mění
+         *  ji jen cmt_sw4_set() na vlákně emulátoru. Program ji přečíst nemůže. */
+        unsigned sw4_on;
+        /** Předpočítané obrácení signálu čteného na PC5: 1, když je zapnutý
+         *  external a SW4 je v obracející poloze, jinak 0. cmt_read_data()
+         *  a cmt_pc5_peek() jím hodnotu output jen XORují (bez podmínky na
+         *  horké cestě). Invariant: read_invert == (external &&
+         *  CMT_SW4_INVERTS(sw4_on)); drží ho cmt_read_invert_update(), kterou
+         *  musí zavolat každý, kdo external nebo sw4_on změní přímo. */
+        int read_invert;
         /** Automatická oprava velikosti MZF: 1 = soubor MZF delší než podle
          *  hlavičky se při kontrole velikosti (mzfsize_check) zkrátí bez
          *  dotazu, 0 = zeptá se popup MZF Size Warning. Platí jen se zapnutou
@@ -208,6 +226,20 @@
 
 #define CMT_SET_MZF_SIZE_CHECK(value) (g_cmt.mzfsize_check = value)
 
+/**
+ * @brief Obrací zadní přepínač SW4 v dané poloze signál z jacku READ?
+ *
+ * Jediné místo, které určuje směr přepínače. Poloha ON neobrací: změřeno na
+ * MZ-800 se SW4 v poloze ON a zvukem z PC do jacku READ, kladný vzorek WAV
+ * dá PC5 = 1 (stejně jako emulátor čte WAV). Že poloha OFF obrací, říká
+ * servisní manuál (str. 30 a 35, schéma str. 44) a potvrdila zkouška na
+ * stroji (2026-12-30: tatáž páska se s SW4 OFF čte obráceně).
+ *
+ * @param on Poloha přepínače: nenulová = ON, 0 = OFF.
+ */
+#define CMT_SW4_INVERTS(on) (!(on))
+/** @brief Externí magnetofon (st_CMT::external): motor přehrávače počítač neovládá, PC4 čte klopný obvod motoru. */
+#define CMT_TEST_EXTERNAL (g_cmt.external != 0)
 #define CMT_TEST_POLARITY_NORMAL (g_cmt.polarity == CMT_STREAM_POLARITY_NORMAL)
 #define CMT_TEST_POLARITY_INVERTED (g_cmt.polarity == CMT_STREAM_POLARITY_INVERTED)
 
@@ -250,7 +282,7 @@ extern "C" {
      * @brief Inicializace kazety: sekce INI [CMT] a výchozí stav decku.
      *
      * Zaregistruje klíče sekce [CMT] (rychlost, vlastní pulzy, polarita,
-     * CPU Boost, kontrola velikosti MZF, autorewind, rec_autostop_s a klíč
+     * CPU Boost, kontrola velikosti MZF, autorewind, rec_autostop_s, external_recorder a klíč
      * run_mzf_device modulu bootstrap_device.h), načte je z INI a propaguje
      * do stavu (g_cmt, nastavení bootdev_setting_*()), pak nastaví prázdný
      * deck ve STOP.
@@ -267,7 +299,98 @@ extern "C" {
      * @pre Emu vlákno už neprovádí zásahy fronty zařízení.
      */
     void cmt_exit ( void );
-    void cmt_rear_dip_switch_cmt_inverted_polarity ( unsigned value );
+
+    /**
+     * @brief Nastaví obrácení signálu zvukových záznamů z WAV (st_CMT::polarity, INI [CMT] cmt_polarity_inverted).
+     *
+     * Vlastnost nahrávky, ne přepínač počítače: obrací signál bloků, které
+     * vznikly otevřením nebo importem souboru WAV v tomto sezení (typ bloku
+     * CMTEXT_BLOCK_TYPE_WAV). Na ostatní bloky, na záznam pořízený nahráváním
+     * ani na export pásky nepůsobí; na blok z WAV jen do uložení pásky do TMZ
+     * nebo TZX. Otevřenému bloku WAV se polarita změní hned, jinak se uplatní
+     * při otevření bloku. Do verze 2.0.9 volbu nabízela nabídka Rear DIP
+     * Switch, ačkoli přepínačem počítače není (skutečný přepínač SW4 obrací
+     * jen signál z jacku externího magnetofonu).
+     *
+     * @param value 0 = normální (CMT_STREAM_POLARITY_NORMAL), 1 = obrácená; bere se bit 0.
+     * @pre Vlákno emulátoru (zásah cmt_request_set_polarity(), dbgapi, přehrávání záznamu vstupů).
+     */
+    void cmt_wav_polarity_set ( unsigned value );
+
+    /**
+     * @brief Zapne nebo vypne externí magnetofon (st_CMT::external, INI [CMT] external_recorder).
+     *
+     * Zapnuto: počítač motor přehrávače neovládá. Hrana PC3 jen přepíná
+     * klopný obvod motoru (st_PIO8255::signal_pc04) a PC4 ho čte v každém
+     * stavu transportu, i ve STOP; páska se pohybuje jen podle uživatele
+     * (cmt_play(), cmt_pause(), cmt_stop(), cmt_record()) a bloku zastavení
+     * pásky. Nahrávání začíná hned s běžící páskou. S CMT hackem mimo
+     * nahrávání se nic nemění (hack už klopný obvod pro PC4 používá).
+     *
+     * Při zapnutí dostane klopný obvod hodnotu, kterou PC4 četl dosud
+     * (ve STOP 0, v PLAY / RECORD podle motoru), takže program změnu
+     * nepozná [neověřeno: stav klopného obvodu skutečného stroje po
+     * zapnutí a po resetu změřený není]. Reset stroje klopný obvod
+     * nemění [neověřeno]. Vypnutí vrátí PC4 ke stavu decku (jediný stav
+     * motoru paused); transport ani pozici pásky nemění ani jedno.
+     *
+     * @param value 0 = vestavěný kazetofon (výchozí), jinak externí magnetofon.
+     * @pre Vlákno emulátoru (zásah cmt_request_set_external(), dbgapi), ne
+     *      při záznamu ani přehrávání vstupů (volbu nese manifest záznamu).
+     * @post Při změně hodnoty čtené na PC4 se odpálí BP cmt:mstate; okno se překreslí.
+     */
+    void cmt_external_recorder_set ( unsigned value );
+
+    /**
+     * @brief Zapne externí magnetofon jen pro tento běh emulátoru (volba --cmt-external).
+     *
+     * Jako cmt_external_recorder_set(1), ale klíč INI [CMT] external_recorder
+     * si při ukládání nechá hodnotu, kterou měl při startu. Do INI se pak
+     * do konce běhu nezapíše ani pozdější změna volby uživatelem (menu,
+     * MCP); volba sama se za běhu měnit dá.
+     *
+     * @pre Vlákno emulátoru, po cmt_init() (INI je načtené), před hlavní
+     *      smyčkou (cmt_cli_apply()).
+     * @post CMT_TEST_EXTERNAL platí; ukládání INI volbu nezmění.
+     */
+    void cmt_external_recorder_session_on ( void );
+
+    /**
+     * @brief Nastaví polohu zadního přepínače SW4, polarity externího magnetofonu (st_CMT::sw4_on, INI [CMT] rear_sw4_on).
+     *
+     * Na stroji je SW4 druhým vstupem hradla XOR mezi jackem READ a PC5;
+     * vnitřní kazetofon jde mimo hradlo. V obracející poloze
+     * (CMT_SW4_INVERTS()) se proto se zapnutým externím magnetofonem
+     * obrátí úroveň, kterou program čte na PC5, pro všechny druhy bloků
+     * a i při stojící pásce. Bez externího magnetofonu nemá přepínač žádný
+     * účinek. Na zapisovaný signál (PC1) nepůsobí. Rutiny ROM s CMT hackem
+     * signál nečtou, takže se jich netýká. S volbou Invert WAV signal se
+     * skládá (obě = signál bloku z WAV dvakrát obrácený). st_CMT::output
+     * (úroveň pásky) se nemění.
+     *
+     * @param on 0 = poloha OFF, jinak ON (výchozí).
+     * @pre Vlákno emulátoru (zásah cmt_request_set_sw4(), dbgapi), ne při
+     *      záznamu ani přehrávání vstupů (účinek nese manifest záznamu).
+     * @post st_CMT::read_invert odpovídá volbám; okno se překreslí.
+     */
+    void cmt_sw4_set ( unsigned on );
+
+    /**
+     * @brief Přepočítá st_CMT::read_invert z st_CMT::external a st_CMT::sw4_on.
+     *
+     * Volá cmt_init(), cmt_external_recorder_set(), cmt_sw4_set() a kód, který
+     * tyto volby nastavuje přímo (přehrávání záznamu vstupů, testy).
+     * @pre Vlákno emulátoru nebo inicializace.
+     */
+    void cmt_read_invert_update ( void );
+
+    /**
+     * @brief Úroveň, kterou program čte na PC5, z poslední synchronizace pásky (bez vedlejších účinků).
+     * @return 0 nebo 1: st_CMT::output po případném obrácení přepínačem SW4 (st_CMT::read_invert).
+     */
+    static inline unsigned cmt_pc5_peek ( void ) {
+        return (unsigned) ( g_cmt.output ^ g_cmt.read_invert ) & 1u;
+    }
 
     /** @brief Varování MCP, když operace zahodila neuložené změny pásky nebo probíhající nahrávání. */
 #define CMT_WARNING_DISCARDED "Unsaved tape changes were discarded"
@@ -507,7 +630,7 @@ extern "C" {
      * Dosavadní pásku vysune (cmt_eject()), obraz otevře cmttmz_open_image():
      * páska má cestu @p path (může být "" = bez souboru), je Modified,
      * transport STOP na prvním bloku. Soubor se neotevírá ani nečte. Bloky
-     * 0x18 s příznakem v @p wav_blocks mají typ WAV (přepínač polarity na ně
+     * 0x18 s příznakem v @p wav_blocks mají typ WAV (volba polarity WAV na ně
      * působí, jako po otevření souboru WAV).
      *
      * @param data Obraz (nedůvěryhodný). @param size Délka (nad 4 GB = chyba).
@@ -702,35 +825,29 @@ extern "C" {
     void cmt_tape_path_changed ( const char *path );
 
     /**
-     * @brief Pauza uživatele (tlačítko okna, MCP `cmt_transport pause`, záznam vstupů).
+     * @brief Zastaví nebo rozběhne motor (tlačítko okna, zkratka, overlay, MCP `cmt_transport pause`, záznam vstupů).
      *
-     * Mění jen pauzu uživatele (st_CMT::user_paused), motor (hrana PC3,
-     * cmt_motor_toggle()) je na ní nezávislý; páska se pohybuje, jen když
-     * motor běží a pauza uživatele je vypnutá.
-     * - @p value 1 v PLAY / RECORD: pauza uživatele zapnutá, páska stojí;
-     *   hrany PC3 dál přepínají jen motor.
-     * - @p value 1 ve STOP: PLAY čekající na motor (cmt_play_paused(),
-     *   bez pauzy uživatele) jako dřív - první hrana PC3 pásku rozjede; bez
-     *   přehratelné pásky zůstane STOP.
-     * - @p value 0 v PLAY / RECORD s pauzou uživatele: pauza uživatele
-     *   vypnutá, motor zůstane, jak ho nastavil počítač (stojí-li, páska dál
-     *   čeká na motor).
-     * - @p value 0 v PLAY / RECORD bez pauzy uživatele: motor se rozběhne
-     *   (dosavadní "rozjeď čekající pásku", jako stisk tlačítka magnetofonu,
-     *   který klopný obvod nastaví signálem SENSE, báze hw/14-cmt.md kap.
-     *   Řízení motoru) - MCP `pause false` tím dál rozjíždí záznam čekající
-     *   na motor.
+     * V PLAY / RECORD je jediný stav motoru (st_CMT::paused) a tato funkce
+     * ho nastavuje stejně jako hrana PC3 (cmt_motor_toggle()): pásku, kterou
+     * zastavil počítač, rozjede uživatel, a naopak. Odpovídá stisku STOP
+     * a znovu PLAY na magnetofonu, kterým uživatel klopný obvod motoru
+     * nastaví signálem SENSE (báze hw/14-cmt.md, kap. Řízení motoru).
+     * - @p value 1 v PLAY / RECORD: motor stop, páska stojí na místě.
+     * - @p value 0 v PLAY / RECORD: motor start, páska pokračuje z místa,
+     *   kde stála.
+     * - @p value 1 ve STOP: PLAY se stojícím motorem (cmt_play_paused());
+     *   první hrana PC3 nebo cmt_pause(0) pásku rozjede; bez přehratelné
+     *   pásky zůstane STOP.
      * - @p value 0 ve STOP: nic.
+     * Hodnota shodná se současným stavem nedělá nic.
      *
      * Vedlejší efekty změny pohybu pásky: časová základna (paused_time /
      * start_time), CPU boost (cmt_cpu_boost_apply()), výpis, BP eventy
      * CMT_MSTATE a CMT_STATE_CHANGE, obnova okna.
      *
-     * @param value 1 = pauza, 0 = pokračovat.
+     * @param value 1 = motor stop, 0 = motor start.
      * @pre Vlákno emulátoru.
-     * @post Ve STOP user_paused == motor_off == paused == 0 (i po value 1:
-     *       PLAY čekající na motor má user_paused == 0); jinak
-     *       paused == (user_paused || motor stojí).
+     * @post Ve STOP paused == 0; v PLAY / RECORD paused == (value != 0).
      */
     void cmt_pause ( int value );
 
@@ -738,12 +855,12 @@ extern "C" {
      * @brief Náběžná hrana PC3 bez CMT hacku: přepne klopný obvod motoru.
      *
      * Volá ji pio8255_write() jen v PLAY / RECORD (ve STOP se hrana
-     * ignoruje). Bez pauzy uživatele přepne pohyb pásky stejně jako dřív
-     * (paused = !paused s týmiž vedlejšími efekty jako cmt_pause()); při
-     * pauze uživatele přepne jen motor_off a páska dál stojí.
+     * ignoruje). Obrátí st_CMT::paused s týmiž vedlejšími efekty jako
+     * cmt_pause(); je jedno, kdo motor naposledy nastavil (počítač nebo
+     * uživatel).
      *
      * @pre Vlákno emulátoru, !CMT_TEST_STOP, CMT hack není nainstalovaný.
-     * @post Při user_paused == 0 je paused negované; jinak motor_off negované.
+     * @post paused negované.
      */
     void cmt_motor_toggle ( void );
 
@@ -809,10 +926,10 @@ extern "C" {
      * @brief Další / předchozí blok pásky se zachováním transportu.
      *
      * Hraje-li páska, zastaví ji, otevře sousední blok a znovu spustí
-     * (i v pauze, se zdroji pauzy user_paused a motor_off). Bez pásky
+     * (se stojícím motorem zůstane motor stát). Bez pásky
      * s kontejnerem nic. Když sousední blok otevřít nejde, hrající páska
      * se znovu spustí na původním bloku a místě (cmt_tape_get_position() /
-     * cmt_tape_set_position()) se stejnými zdroji pauzy; transport tak
+     * cmt_tape_set_position()) se stejným stavem motoru; transport tak
      * krátce projde STOP jako u úspěšného kroku (cmt_stop() odpálí
      * breakpoint cmt:state_change).
      *
@@ -827,12 +944,11 @@ extern "C" {
      * @brief Výběr bloku pásky ze seznamu bloků (tabulka okna Virtual CMT, dvojklik a Play from here).
      *
      * Bez @p forced (jedno kliknutí) jen při zastaveném transportu otevře
-     * blok. S @p forced (dvojklik) na jiném bloku ho otevře a spustí (v pauze
-     * zůstane v pauze), na stejném bloku přepne play / pause. Výjimka: stejný
-     * blok v pauze uživatele (user_paused) se jako jiný blok otevře znovu od
-     * začátku a pauza zůstane se svými zdroji (pauza uživatele, motor);
-     * nepokračuje z místa pauzy. Stejný blok čekající jen na motor ho rozjede
-     * (cmt_pause(0)), ve STOP ho pustí.
+     * blok. S @p forced (dvojklik) na jiném bloku ho otevře a spustí (se
+     * stojícím motorem zůstane motor stát), na stejném bloku za běhu motor
+     * zastaví (cmt_pause(1)) a ve STOP ho pustí. Stejný blok se stojícím
+     * motorem se jako jiný blok otevře znovu od začátku a motor stojí dál;
+     * z místa, kde páska stála, pokračuje cmt_pause(0) (tlačítko Play okna).
      *
      * @param block_id Číslo bloku.
      * @param forced   1 = dvojklik.
@@ -1057,12 +1173,14 @@ extern "C" {
      *
      * Motor přepíná náběžná hrana PC3 8255 (báze hw/14-cmt.md, kap. Řízení
      * motoru). Emulátor ji modeluje takto (pio8255.c, pio8255_write()):
-     * - s CMT hackem mimo nahrávání (CMTHACK_TEST_FAKES_MOTOR) přepíná hrana
-     *   PC3 bit PC4 (signal_pc04), stav je znám a je to hodnota PC4,
+     * - s CMT hackem mimo nahrávání (CMTHACK_TEST_FAKES_MOTOR) a s externím
+     *   magnetofonem (st_CMT::external; CMT_TEST_PC4_FLIPFLOP) přepíná hrana
+     *   PC3 bit PC4 (signal_pc04), stav je znám a je to hodnota PC4;
+     *   s externím magnetofonem to je jen klopný obvod, který vidí program,
+     *   o pohybu pásky rozhoduje st_CMT::paused,
      * - bez hacku (a s hackem při RECORD) hrana při PLAY / RECORD přepíná
-     *   motor (cmt_motor_toggle());
-     *   bez pauzy uživatele motor běží = transport není v pauze, při pauze
-     *   uživatele nese stav motoru st_CMT::motor_off (stav je znám),
+     *   motor (cmt_motor_toggle()), stejně jako uživatel (cmt_pause());
+     *   motor běží = páska nestojí (!st_CMT::paused), stav je znám,
      * - bez hacku ve STOP se hrana ignoruje a klopný obvod motoru se
      *   nemodeluje: stav motoru není znám (PC4 pak čte 0, to je jen náhrada,
      *   ne stav klopného obvodu).

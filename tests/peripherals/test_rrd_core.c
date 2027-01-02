@@ -131,6 +131,24 @@ static void test_jumpers(void)
     TEST_ASSERT_FALSE(rrd_config_valid(&state.config));
 }
 
+static void test_optional_chips(void)
+{
+    const unsigned absent = 4;
+    for (unsigned count = 1; count <= 3; ++count) {
+        state.config.select[3] = absent;
+        for (unsigned chip = 0; chip < 3; ++chip)
+            state.config.select[chip] = chip < count ? chip : absent;
+        TEST_ASSERT_TRUE(rrd_config_valid(&state.config));
+        TEST_ASSERT_EQUAL_UINT(count * RRD_CHIP_SIZE, rrd_sram_capacity(&state.config));
+        page(1);
+        seek(RRD_CHIP_SIZE);
+        uint8_t value = 0x99;
+        TEST_ASSERT_FALSE(rrd_port_read(&state, 0xe9, false, &value));
+        TEST_ASSERT_EQUAL_UINT8(0x99, value);
+        TEST_ASSERT_EQUAL_UINT32(RRD_CHIP_SIZE + 1, state.counter);
+    }
+}
+
 static void flash_out(unsigned address, uint8_t value)
 {
     seek(0x80000u + address);
@@ -183,11 +201,11 @@ static void test_flash(void)
 
     command(0x80);
     command(0x30);
-    TEST_ASSERT_EQUAL(1, state.erase_sectors);
+    TEST_ASSERT_EQUAL(1, state.erase_sectors[0]);
     flash_out(0x10000, 0x30);
     flash_out(0, 0xb0);
     rrd_advance(&state, 3600000);
-    TEST_ASSERT_EQUAL(3, state.erase_sectors);
+    TEST_ASSERT_EQUAL(3, state.erase_sectors[0]);
     command(0xa0);
     flash_out(0x20000, 0x33);
     rrd_advance(&state, 1000);
@@ -209,6 +227,79 @@ static int finish_request(void)
     TEST_ASSERT_TRUE(device_request_take_result(&result));
     TEST_ASSERT_EQUAL(DEVICE_REQ_DONE, result.status);
     return result.rc;
+}
+
+static void profile_command(const rrd_flash_profile *flash, uint8_t opcode)
+{
+    flash_out(0x70000 + flash->unlock_aa, 0xaa);
+    flash_out(0x10000 + flash->unlock_55, 0x55);
+    flash_out(flash->unlock_aa, opcode);
+}
+
+static void test_flash_profiles(void)
+{
+    static const unsigned expected_id[][2] = {{1, 0xa4}, {0xc2, 0xa4}, {0xbf, 0xb7}};
+    uint8_t *memory = state.image + RRD_SRAM_SIZE;
+    for (unsigned type = 0; type < RRD_FLASH_TYPE_COUNT; ++type) {
+        const rrd_flash_profile *flash = &rrd_flash_profiles[type];
+        state.config.flash_type = type;
+        rrd_power_on(&state, true);
+        page(1);
+        profile_command(flash, 0x90);
+        seek(RRD_CHIP_SIZE);
+        TEST_ASSERT_EQUAL_HEX8(expected_id[type][0], input(false));
+        TEST_ASSERT_EQUAL_HEX8(expected_id[type][1], input(false));
+        flash_out(0, 0xf0);
+
+        memset(memory, 0xff, RRD_CHIP_SIZE);
+        profile_command(flash, 0xa0);
+        flash_out(RRD_CHIP_SIZE - 1, 0x21);
+        rrd_advance(&state, flash->program_ticks - 1);
+        TEST_ASSERT_EQUAL_HEX8(0xff, memory[RRD_CHIP_SIZE - 1]);
+        seek(2 * RRD_CHIP_SIZE - 1);
+        const uint8_t first = input(false);
+        seek(2 * RRD_CHIP_SIZE - 1);
+        TEST_ASSERT_EQUAL_HEX8(0x40, (first ^ input(false)) & 0x40);
+        rrd_advance(&state, 1);
+        TEST_ASSERT_EQUAL_HEX8(0x21, memory[RRD_CHIP_SIZE - 1]);
+        profile_command(flash, 0xa0);
+        flash_out(RRD_CHIP_SIZE - 1, 0xff);
+        rrd_advance(&state, flash->program_ticks);
+        TEST_ASSERT_EQUAL_HEX8(0x21, memory[RRD_CHIP_SIZE - 1]);
+        TEST_ASSERT_EQUAL(flash->dq5, state.program_error != 0);
+        flash_out(0, 0xf0);
+
+        const unsigned sst_sectors[] = {0, 7, 8, 15, 16, 63, 64, 127};
+        const unsigned dd_sectors[] = {0, 1, 7};
+        const unsigned *indices = type == RRD_FLASH_SST ? sst_sectors : dd_sectors;
+        const unsigned count = type == RRD_FLASH_SST ? G_N_ELEMENTS(sst_sectors) : G_N_ELEMENTS(dd_sectors);
+        for (unsigned i = 0; i < count; ++i) {
+            memset(memory, 0, RRD_CHIP_SIZE);
+            const unsigned start = indices[i] * flash->sector_size;
+            const unsigned end = start + flash->sector_size;
+            profile_command(flash, 0x80);
+            flash_out(flash->unlock_aa, 0xaa);
+            flash_out(flash->unlock_55, 0x55);
+            flash_out(end - 1, 0x30);
+            flash_out(0, 0xb0);
+            TEST_ASSERT_EQUAL(flash->suspend, state.erase_suspended != 0);
+            if (flash->suspend) flash_out(0, 0x30);
+            const unsigned waiting = flash->sector_ticks + state.erase_window;
+            rrd_advance(&state, waiting - 1);
+            TEST_ASSERT_EQUAL_HEX8(0, memory[start]);
+            rrd_advance(&state, 1);
+            TEST_ASSERT_EQUAL_HEX8(0xff, memory[start]);
+            TEST_ASSERT_EQUAL_HEX8(0xff, memory[end - 1]);
+            if (start) TEST_ASSERT_EQUAL_HEX8(0, memory[start - 1]);
+            if (end < RRD_CHIP_SIZE) TEST_ASSERT_EQUAL_HEX8(0, memory[end]);
+        }
+        memset(memory, 0, RRD_CHIP_SIZE);
+        profile_command(flash, 0x80);
+        profile_command(flash, 0x10);
+        rrd_advance(&state, flash->chip_ticks);
+        TEST_ASSERT_EQUAL_HEX8(0xff, memory[0]);
+        TEST_ASSERT_EQUAL_HEX8(0xff, memory[RRD_CHIP_SIZE - 1]);
+    }
 }
 
 static void test_mount_switch_and_retry(void)
@@ -266,7 +357,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_decoder);
     RUN_TEST(test_counters_and_sram);
     RUN_TEST(test_jumpers);
+    RUN_TEST(test_optional_chips);
     RUN_TEST(test_flash);
+    RUN_TEST(test_flash_profiles);
     RUN_TEST(test_mount_switch_and_retry);
     const int result = UNITY_END();
     mztest_teardown();

@@ -6,7 +6,7 @@
  * - bez pásky: has_tape false, prázdný seznam, -1 bloku, neznámé časy;
  * - MZT se dvěma bloky: STOP (jména, druh MZF, původ z importu MZF, délky
  *   známé, délka pásky = součet, pozice 0, motor ve STOP neznámý), PLAY
- *   (pozice a průběh po 2 s, motor běží), pauza uživatele (motor běží
+ *   (pozice a průběh po 2 s, motor běží), pauza (motor stojí
  *   dál, hrana PC3 přepne jen motor), čekání na motor;
  * - po záznamu (blok připojený cmttmz_append_blocks(), jak ho připojuje
  *   cmt_record_finish()): blok Unsaved a Recorded, páska modified; po
@@ -48,7 +48,7 @@
  *   požadavků (replay_test_take_ui_cmt(), device_request_test_take_pending(),
  *   imgui_cmt_tape_test_take_last_export()), View > Columns a nastavení
  *   sloupců přes INI ImGui, čas kreslení 300 bloků proti 5 blokům;
- * - deck: pauza uživatele a motor, požadavky tlačítek decku, páska
+ * - deck: pauza (motor), požadavky tlačítek decku, páska
  *   s řídicími bloky na obou koncích, INI přes soubor, malá obrazovka;
  * - zkratky jen s Ctrl a jen při fokusu okna, Escape
  *   i Alt+C okno zavřou (Escape od kroku 13c); zavření okna nezastaví
@@ -728,35 +728,18 @@ void test_view_mzt_stop_play_pause(void)
     TEST_ASSERT_FLOAT_WITHIN(1e-3, 2.0, v.tape_elapsed_s);
     TEST_ASSERT_FLOAT_WITHIN(1e-3, 2.0 / v.blocks[0].length_s, v.block_progress);
 
-    /* pauza uživatele (D-G2-3): páska stojí, motor dál běží, pozice drží */
+    /* pauza uživatele = motor stop (D-T1): páska stojí, pozice drží */
     device_state_lock();
     cmt_pause(1);
     device_state_unlock();
     advance_ticks(GDGCLK_BASE);
     fill(&v);
     TEST_ASSERT_TRUE(v.paused);
-    TEST_ASSERT_TRUE(v.user_paused);
     TEST_ASSERT_TRUE(v.motor_known);
-    TEST_ASSERT_TRUE(v.motor_on);
+    TEST_ASSERT_FALSE(v.motor_on);
     TEST_ASSERT_FLOAT_WITHIN(1e-3, 2.0, v.tape_elapsed_s);
 
-    /* hrana PC3 při pauze uživatele: motor stojí, pauza uživatele trvá */
-    device_state_lock();
-    cmt_motor_toggle();
-    device_state_unlock();
-    fill(&v);
-    TEST_ASSERT_TRUE(v.paused);
-    TEST_ASSERT_TRUE(v.user_paused);
-    TEST_ASSERT_FALSE(v.motor_on);
-
-    /* pokračování: pauza uživatele pryč, motor stojí dál (Waiting for motor); hrana ho rozběhne */
-    device_state_lock();
-    cmt_pause(0);
-    device_state_unlock();
-    fill(&v);
-    TEST_ASSERT_TRUE(v.paused);
-    TEST_ASSERT_FALSE(v.user_paused);
-    TEST_ASSERT_FALSE(v.motor_on);
+    /* hrana PC3 motor zastavený uživatelem rozběhne */
     device_state_lock();
     cmt_motor_toggle();
     device_state_unlock();
@@ -764,14 +747,20 @@ void test_view_mzt_stop_play_pause(void)
     TEST_ASSERT_FALSE(v.paused);
     TEST_ASSERT_TRUE(v.motor_on);
 
-    /* stojící motor bez pauzy uživatele: čeká na motor */
+    /* motor zastavený hranou PC3 rozběhne uživatel */
     device_state_lock();
     cmt_motor_toggle();
     device_state_unlock();
     fill(&v);
     TEST_ASSERT_TRUE(v.paused);
-    TEST_ASSERT_FALSE(v.user_paused);
     TEST_ASSERT_FALSE(v.motor_on);
+    device_state_lock();
+    cmt_pause(0);
+    device_state_unlock();
+    fill(&v);
+    TEST_ASSERT_FALSE(v.paused);
+    TEST_ASSERT_TRUE(v.motor_on);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 2.0, v.tape_elapsed_s);
 
     /* druhý blok (seek ve STOP): pozice od začátku pásky = délka prvního bloku */
     device_state_lock();
@@ -2149,22 +2138,18 @@ void test_w2_deck_texts_and_states(void)
         TEST_ASSERT_FLOAT_WITHIN(1.0f, ImGui::GetFrameHeight() * 1.6f, b->max.y - b->min.y);
     }
 
-    /* čekání na motor: ikona Pause (akce), Motor off */
+    /* motor zastavený počítačem na začátku bloku: Paused, ikona Play (akce motor rozběhne), Motor off */
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_WAITING_MOTOR);
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Waiting for motor", w2_text("status_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
     TEST_ASSERT_EQUAL_STRING("Motor off", w2_text("motor_text").c_str());
-    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
+    TEST_ASSERT_EQUAL_STRING("play", w2_text("btn_play").c_str());
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play restarts a motor stopped by the computer");
     TEST_ASSERT_EQUAL_STRING("00:21.0", w2_text("counter").c_str());
     TEST_ASSERT_EQUAL_STRING("", w2_text("modified").c_str());
 
-    /* pauza uživatele (D-G2-3): Paused, ikona Play (akce pauzu zruší), motor podle jádra */
+    /* pauza uprostřed bloku (D-T1): Paused, ikona Play (akce motor rozběhne), Motor off */
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PAUSED);
-    for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
-    TEST_ASSERT_EQUAL_STRING("play", w2_text("btn_play").c_str());
-    TEST_ASSERT_EQUAL_STRING("Motor on", w2_text("motor_text").c_str());
-    v.motor_on = false;
     for (int i = 0; i < 2; i++) w2_frame(&v);
     TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
     TEST_ASSERT_EQUAL_STRING("Motor off", w2_text("motor_text").c_str());
@@ -2203,11 +2188,13 @@ void test_w2_deck_texts_and_states(void)
     TEST_ASSERT_EQUAL_STRING("record_active", w2_text("btn_record").c_str());
     TEST_ASSERT_FALSE(w2_item("btn_record")->disabled);
     TEST_ASSERT_FALSE(w2_item("btn_stop")->disabled);
-    TEST_ASSERT_EQUAL_STRING("Not available while recording.", w2_item("btn_play")->reason.c_str());
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Pause stops the motor of a running recording also in Direct");
+    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
     v.paused = true;
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Waiting for motor", w2_text("status_text").c_str());
-    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play starts a recording waiting for the motor also in Direct");
+    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("play", w2_text("btn_play").c_str());
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play starts a recording with the motor off also in Direct");
 
     /* záznam: čas záznamu, pulzy místo průběhu, Record aktivní, Open / Eject a posun bloků zakázané */
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_RECORDING);
@@ -2222,7 +2209,8 @@ void test_w2_deck_texts_and_states(void)
     TEST_ASSERT_EQUAL_STRING("record_active", w2_text("btn_record").c_str());
     TEST_ASSERT_FALSE(w2_item("btn_record")->disabled);
     TEST_ASSERT_FALSE(w2_item("btn_stop")->disabled);
-    TEST_ASSERT_TRUE(w2_item("btn_play")->disabled);
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Pause stops the motor of a running recording");
+    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
     TEST_ASSERT_TRUE(w2_item("btn_rewind")->disabled);
     TEST_ASSERT_TRUE(w2_item("btn_prev")->disabled);
     TEST_ASSERT_TRUE(w2_item("btn_next")->disabled);
@@ -2999,7 +2987,7 @@ void test_d14_transport_icons_and_tooltips(void)
         const char *name;
         const char *tip;
     } tips[] = {
-        {"btn_rewind", "Rewind (Ctrl+Home)"},     {"btn_prev", "Previous block (Ctrl+PageUp)"}, {"btn_play", "Pause (Ctrl+Space)"},
+        {"btn_rewind", "Rewind (Ctrl+Home)"},     {"btn_prev", "Previous block (Ctrl+PageUp)"}, {"btn_play", "Pause: stop the motor (Ctrl+Space)"},
         {"btn_stop", "Stop (Ctrl+.)"},            {"btn_next", "Next block (Ctrl+PageDown)"},
         {"btn_record", "Record (Ctrl+R)\nStop the tape first."},
         {"btn_open", "Open a tape file (Ctrl+O)"}, {"btn_eject", "Eject the tape (Ctrl+E)"},
@@ -3117,7 +3105,7 @@ void test_d14_space_does_not_press_deck(void)
     TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), "Space after closing the menu runs nothing");
     g4_key(&v, ImGuiKey_Enter, ImGuiMod_None);
     TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), "Enter after closing the menu runs nothing");
-    /* klik myší na Play (pauza uživatele: zruší ji), pak mezerník: žádná další operace */
+    /* klik myší na Play (pauza: rozběhne motor), pak mezerník: žádná další operace */
     int32_t arg = -1;
     w3_click_at(&v, "btn_play", 0);
     TEST_ASSERT_TRUE_MESSAGE(w3_take_cmt_op(REPLAY_CMT_PAUSE, &arg), "the click on Play resumes the tape");
@@ -3295,7 +3283,7 @@ void test_w3_draw_time_300_blocks(void)
 
 
 /* ================================================================
- * Deck: pauza uživatele, posun po přehratelných blocích,
+ * Deck: pauza (motor), posun po přehratelných blocích,
  * požadavky tlačítek decku, INI přes soubor, malá obrazovka
  * ================================================================ */
 
@@ -3318,8 +3306,8 @@ static void g2f_expect_op(st_CMT_VIEW *v, const char *name, en_REPLAY_CMT_OP op,
  * @brief Každé tlačítko decku vydá správný požadavek (zachycené fronty, nic se neprovede).
  *
  * Rewind = SEEK na první přehratelný blok; Play / Pause podle stavu (PLAY ze
- * STOP, pauza uživatele z Playing i Waiting for motor, zrušení pauzy
- * z Paused); Stop, Previous, Next; Record ze STOP (bez pásky do nové),
+ * STOP, motor stop z Playing, motor start z Paused, ať motor zastavil
+ * počítač nebo uživatel); Stop, Previous, Next; Record ze STOP (bez pásky do nové),
  * při nahrávání Stop; New tape; výběr rychlosti = zásah cmt_set_speed.
  */
 void test_g2f_deck_button_requests(void)
@@ -3336,8 +3324,8 @@ void test_g2f_deck_button_requests(void)
 
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_WAITING_MOTOR);
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
-    g2f_expect_op(&v, "btn_play", REPLAY_CMT_PAUSE, 1);
+    TEST_ASSERT_EQUAL_STRING("play", w2_text("btn_play").c_str());
+    g2f_expect_op(&v, "btn_play", REPLAY_CMT_PAUSE, 0);
 
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PAUSED);
     for (int i = 0; i < 2; i++) w2_frame(&v);
@@ -3353,6 +3341,8 @@ void test_g2f_deck_button_requests(void)
     for (int i = 0; i < 2; i++) w2_frame(&v);
     g2f_expect_op(&v, "btn_record", REPLAY_CMT_STOP_BUTTON, 0);
     g2f_expect_op(&v, "btn_stop", REPLAY_CMT_STOP_BUTTON, 0);
+    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
+    g2f_expect_op(&v, "btn_play", REPLAY_CMT_PAUSE, 1);
 
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_NO_TAPE);
     for (int i = 0; i < 2; i++) w2_frame(&v);
@@ -3385,6 +3375,278 @@ void test_g2f_deck_button_requests(void)
     w3_drain();
     imgui_cmt_window_test_reset();
 }
+
+/**
+ * @brief Ruční převíjení v bloku: přepínač Rew/Fwd, jezdec v ukazateli průběhu a pole času.
+ *
+ * Přepínač ukazatel průběhu zvýší a přidá pole času (MM:SS.mmm). Se
+ * stojící páskou (PLAY se stojícím motorem i STOP) puštění jezdce i zadání
+ * času zařadí REPLAY_CMT_POSITION s pozicí v ms a podmínkami
+ * REPLAY_CMT_GUARD_TAPE | REPLAY_CMT_GUARD_STANDING. Při běžící pásce,
+ * nahrávání a v Direct jsou jezdec i pole zakázané s důvodem.
+ */
+void test_e2_seek_bar_and_time(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PAUSED); /* blok 1 (FLAPPY, 112 s), 40 % = 44.8 s */
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_COMPACT);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    TEST_ASSERT_NOT_NULL_MESSAGE(w2_item("btn_seek"), "the Rew/Fwd toggle is in the deck");
+    TEST_ASSERT_NULL_MESSAGE(w2_item("seek_time"), "the time field is hidden until Rew/Fwd is on");
+    const float bar_h0 = w2_item("progress")->max.y - w2_item("progress")->min.y;
+    const float win_h0 = w2_window_size().y;
+    w2_click(&v, "btn_seek");
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    const st_CMT_WINDOW_TEST_ITEM *bar = w2_item("progress");
+    TEST_ASSERT_NOT_NULL(bar);
+    TEST_ASSERT_TRUE_MESSAGE(bar->max.y - bar->min.y > bar_h0 + 1.0f, "the progress bar is taller with Rew/Fwd on");
+    TEST_ASSERT_FALSE_MESSAGE(bar->disabled, "the slider works on a standing tape");
+    TEST_ASSERT_EQUAL_STRING("00:44.800", w2_text("seek_time").c_str());
+    TEST_ASSERT_FALSE(w2_item("seek_time")->disabled);
+    TEST_ASSERT_TRUE_MESSAGE(w2_window_size().y >= win_h0, "the window does not shrink");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, w2_geometry_faults("seek open, paused"), "deck geometry with Rew/Fwd on");
+
+    /* tažení jezdce na 3/4 délky: požadavek až po puštění */
+    w3_drain();
+    {
+        ImGuiIO &io = ImGui::GetIO();
+        const ImVec2 mn = bar->min, mx = bar->max;
+        const float cy = (mn.y + mx.y) * 0.5f;
+        io.AddMousePosEvent(mn.x + (mx.x - mn.x) * 0.4f, cy);
+        w2_frame(&v);
+        io.AddMouseButtonEvent(0, true);
+        w2_frame(&v);
+        io.AddMousePosEvent(mn.x + (mx.x - mn.x) * 0.75f, cy);
+        w2_frame(&v);
+        w2_frame(&v);
+        en_REPLAY_CMT_OP op;
+        int32_t arg = 0;
+        TEST_ASSERT_FALSE_MESSAGE(replay_test_take_ui_cmt(&op, &arg), "no request while the slider is dragged");
+        io.AddMouseButtonEvent(0, false);
+        w2_frame(&v);
+        io.AddMousePosEvent(-1.0f, -1.0f);
+        w2_frame(&v);
+        st_REPLAY_CMT_GUARD g;
+        memset(&g, 0, sizeof(g));
+        TEST_ASSERT_TRUE_MESSAGE(replay_test_take_ui_cmt_guard(&op, &arg, &g), "releasing the slider queues the position");
+        TEST_ASSERT_EQUAL_INT(REPLAY_CMT_POSITION, op);
+        TEST_ASSERT_INT_WITHIN_MESSAGE(6000, 84000, arg, "about 3/4 of 112 s in ms");
+        TEST_ASSERT_EQUAL_UINT(REPLAY_CMT_GUARD_TAPE | REPLAY_CMT_GUARD_STANDING, g.flags);
+        TEST_ASSERT_EQUAL_UINT(v.tape_serial, g.tape_serial);
+    }
+
+    /* pole času: 1:02.5 a Enter */
+    w3_drain();
+    {
+        ImGuiIO &io = ImGui::GetIO();
+        const st_CMT_WINDOW_TEST_ITEM *tf = w2_item("seek_time");
+        TEST_ASSERT_NOT_NULL(tf);
+        io.AddMousePosEvent((tf->min.x + tf->max.x) * 0.5f, (tf->min.y + tf->max.y) * 0.5f);
+        w2_frame(&v);
+        io.AddMouseButtonEvent(0, true);
+        w2_frame(&v);
+        io.AddMouseButtonEvent(0, false);
+        w2_frame(&v);
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(ImGuiKey_A, true);
+        w2_frame(&v);
+        io.AddKeyEvent(ImGuiKey_A, false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        w2_frame(&v);
+        io.AddInputCharactersUTF8("1:02.5");
+        w2_frame(&v);
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        w2_frame(&v);
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+        w2_frame(&v);
+        io.AddMousePosEvent(-1.0f, -1.0f);
+        w2_frame(&v);
+        en_REPLAY_CMT_OP op;
+        int32_t arg = 0;
+        TEST_ASSERT_TRUE_MESSAGE(replay_test_take_ui_cmt(&op, &arg), "Enter in the time field queues the position");
+        TEST_ASSERT_EQUAL_INT(REPLAY_CMT_POSITION, op);
+        TEST_ASSERT_EQUAL_INT32(62500, arg);
+        TEST_ASSERT_FALSE_MESSAGE(replay_test_take_ui_cmt(&op, &arg), "one request only");
+    }
+
+    /* STOP: jde také (pozice pro příští PLAY) */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_CONTROL_BLOCKS);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("seek_time")->disabled, "position can be set in STOP");
+
+    /* běžící páska, nahrávání, Direct: zakázané s důvodem */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_TRUE(w2_item("progress")->disabled);
+    TEST_ASSERT_TRUE(w2_item("seek_time")->disabled);
+    TEST_ASSERT_EQUAL_STRING("Pause or stop the tape first.", w2_item("progress")->reason.c_str());
+    TEST_ASSERT_EQUAL_STRING("Pause or stop the tape first.", w2_item("seek_time")->reason.c_str());
+    TEST_ASSERT_EQUAL_INT(0, w2_geometry_faults("seek open, playing"));
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_RECORDING);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_NULL_MESSAGE(w2_item("seek_time"), "no position while recording");
+    TEST_ASSERT_EQUAL_INT(0, w2_geometry_faults("seek open, recording"));
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_DIRECT);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_NULL_MESSAGE(w2_item("seek_time"), "no position in Direct");
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_NO_TAPE);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_EQUAL_INT(0, w2_geometry_faults("seek open, no tape"));
+
+    /* přehrávání záznamu vstupů: okno zamčené */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PAUSED);
+    v.replay_playing = true;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_TRUE(w2_item("progress")->disabled);
+    TEST_ASSERT_TRUE(w2_item("seek_time")->disabled);
+
+    /* vypnutí přepínače vrátí nízký ukazatel */
+    v.replay_playing = false;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w2_click(&v, "btn_seek");
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_NULL(w2_item("seek_time"));
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, bar_h0, w2_item("progress")->max.y - w2_item("progress")->min.y);
+    w3_drain();
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief Externí magnetofon v okně: položka menu Tape zařadí zásah cmt_set_external, displej ukazuje signál motoru.
+ *
+ * Se zapnutou volbou řádek motoru říká "External, motor signal on / off"
+ * (klopný obvod, který čte program) a je vidět i ve STOP. Při záznamu
+ * a přehrávání vstupů je položka zakázaná s důvodem.
+ */
+void test_e3_external_recorder_window(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_COMPACT);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    TEST_ASSERT_EQUAL_STRING("Motor on", w2_text("motor_text").c_str());
+    w3_drain();
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_NOT_NULL(w2_item("menu_external"));
+    TEST_ASSERT_EQUAL_STRING("off", w2_text("menu_external").c_str());
+    TEST_ASSERT_FALSE(w2_item("menu_external")->disabled);
+    w3_click_at(&v, "menu_external", 0);
+    st_DEVICE_REQ_ARGS a;
+    TEST_ASSERT_TRUE_MESSAGE(w3_take_request("cmt_set_external", &a), "the menu item submits cmt_set_external");
+    TEST_ASSERT_EQUAL_INT(1, (int)a.i[0]);
+    w3_close_popups(&v);
+
+    /* zapnuto: páska běží, program motor "vypnul" */
+    v.external = true;
+    v.motor_known = true;
+    v.motor_on = false;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_EQUAL_STRING("External, motor signal off", w2_text("motor_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
+    TEST_ASSERT_EQUAL_INT(0, w2_geometry_faults("external recorder, playing"));
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_EQUAL_STRING("on", w2_text("menu_external").c_str());
+    w3_click_at(&v, "menu_external", 0);
+    TEST_ASSERT_TRUE(w3_take_request("cmt_set_external", &a));
+    TEST_ASSERT_EQUAL_INT(0, (int)a.i[0]);
+    w3_close_popups(&v);
+
+    /* STOP: signál motoru je vidět dál */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_CONTROL_BLOCKS);
+    v.external = true;
+    v.motor_known = true;
+    v.motor_on = true;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_EQUAL_STRING("External, motor signal on", w2_text("motor_text").c_str());
+
+    /* záznam vstupů: zamčeno */
+    v.replay_recording = true;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_TRUE(w2_item("menu_external")->disabled);
+    TEST_ASSERT_EQUAL_STRING("Not available while an input replay is recorded.", w2_item("menu_external")->reason.c_str());
+    w3_close_popups(&v);
+    w3_drain();
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief Volba Invert WAV signal v menu Tape: zásah cmt_set_polarity, jen ve STOP.
+ *
+ * Volba patří ke kazetě (do 2.0.9 byla v nabídce Rear DIP Switch).
+ */
+void test_e4_wav_invert_menu(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_CONTROL_BLOCKS); /* STOP */
+    w3_drain();
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_NOT_NULL(w2_item("menu_wav_invert"));
+    TEST_ASSERT_EQUAL_STRING("off", w2_text("menu_wav_invert").c_str());
+    TEST_ASSERT_FALSE(w2_item("menu_wav_invert")->disabled);
+    w3_click_at(&v, "menu_wav_invert", 0);
+    st_DEVICE_REQ_ARGS a;
+    TEST_ASSERT_TRUE_MESSAGE(w3_take_request("cmt_set_polarity", &a), "the menu item submits cmt_set_polarity");
+    TEST_ASSERT_EQUAL_INT(1, (int)a.i[0]);
+    w3_close_popups(&v);
+
+    v.wav_inverted = true;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_EQUAL_STRING("on", w2_text("menu_wav_invert").c_str());
+    w3_close_popups(&v);
+
+    /* PLAY: zakázáno s důvodem */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_TRUE(w2_item("menu_wav_invert")->disabled);
+    TEST_ASSERT_EQUAL_STRING("Stop the tape first.", w2_item("menu_wav_invert")->reason.c_str());
+    w3_close_popups(&v);
+    w3_drain();
+    imgui_cmt_window_test_reset();
+}
+
+#if MZARCH == 800
+/**
+ * @brief Přepínač SW4 v menu Tape (táž položka jako v Rear DIP Switch): zásah cmt_set_sw4,
+ *        dostupný i bez External recorder, zamčený při záznamu vstupů.
+ */
+void test_e4_sw4_menu(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_CONTROL_BLOCKS);
+    w3_drain();
+    TEST_ASSERT_FALSE(v.external);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_NOT_NULL(w2_item("menu_sw4"));
+    TEST_ASSERT_EQUAL_STRING("on", w2_text("menu_sw4").c_str());
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("menu_sw4")->disabled, "available also without the external recorder");
+    w3_click_at(&v, "menu_sw4", 0);
+    st_DEVICE_REQ_ARGS a;
+    TEST_ASSERT_TRUE_MESSAGE(w3_take_request("cmt_set_sw4", &a), "the menu item submits cmt_set_sw4");
+    TEST_ASSERT_EQUAL_INT(0, (int)a.i[0]);
+    w3_close_popups(&v);
+
+    v.sw4_on = false;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_EQUAL_STRING("off", w2_text("menu_sw4").c_str());
+    w3_click_at(&v, "menu_sw4", 0);
+    TEST_ASSERT_TRUE(w3_take_request("cmt_set_sw4", &a));
+    TEST_ASSERT_EQUAL_INT(1, (int)a.i[0]);
+    w3_close_popups(&v);
+
+    v.replay_recording = true;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_TRUE(w2_item("menu_sw4")->disabled);
+    TEST_ASSERT_EQUAL_STRING("Not available while an input replay is recorded.", w2_item("menu_sw4")->reason.c_str());
+    w3_close_popups(&v);
+    w3_drain();
+    imgui_cmt_window_test_reset();
+}
+#endif /* MZARCH == 800 */
 
 /** @brief Přidá do souboru řídicí blok Text description (0x30) s krátkým textem. */
 static void g2f_add_text(st_TZX_FILE *f, const char *text)
@@ -4091,14 +4353,14 @@ static void g3f_frame_with_other(st_CMT_VIEW *v)
 }
 
 /**
- * @brief Nahrávání v pauze uživatele: Play pauzu zruší.
+ * @brief Nahrávání: Pause motor zastaví, Play ho rozběhne.
  *
- * Pauzu uživatele při nahrávání mohou zapnout MCP, staré rozhraní nebo
- * přehrání záznamu vstupů. Okno ukáže "Paused" a tlačítko Play (i zkratka
- * Ctrl+Space) pošle REPLAY_CMT_PAUSE 0; při běžícím nahrávání Play
- * zůstává zakázané (čekání na motor viz test_ff_record_waiting_play_starts()).
+ * Tlačítko Play / Pause (i zkratka Ctrl+Space) obrací motor i při
+ * nahrávání: běžící nahrávání ukazuje Pause (REPLAY_CMT_PAUSE 1), stojící
+ * "Paused" a Play (REPLAY_CMT_PAUSE 0); stojící nahrávání nad skutečným
+ * jádrem viz test_ff_record_waiting_play_starts().
  */
-void test_g2f2_record_user_pause_resume(void)
+void test_g2f2_record_pause_resume(void)
 {
     w2_fonts();
     w2_apply_scale(1.0f);
@@ -4106,31 +4368,37 @@ void test_g2f2_record_user_pause_resume(void)
     st_CMT_VIEW v;
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_RECORDING);
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_TRUE_MESSAGE(w2_item("btn_play")->disabled, "Play is disabled while recording without a user's pause");
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Pause is enabled while the recording runs");
+    TEST_ASSERT_EQUAL_STRING("pause", w2_text("btn_play").c_str());
+    w3_drain();
+    w2_click(&v, "btn_play");
+    int32_t arg = -1;
+    TEST_ASSERT_TRUE(w3_take_cmt_op(REPLAY_CMT_PAUSE, &arg));
+    TEST_ASSERT_EQUAL_INT(1, arg);
 
     v.paused = true;
-    v.user_paused = true;
+    v.motor_on = false;
     for (int i = 0; i < 2; i++) w2_frame(&v);
     TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
     TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play resumes a paused recording");
     TEST_ASSERT_TRUE(w2_item("btn_record")->disabled == false);
     w3_drain();
     w2_click(&v, "btn_play");
-    int32_t arg = -1;
+    arg = -1;
     TEST_ASSERT_TRUE(w3_take_cmt_op(REPLAY_CMT_PAUSE, &arg));
     TEST_ASSERT_EQUAL_INT(0, arg);
     w3_drain();
 }
 
 /**
- * @brief Nahrávání čekající na motor rozjede Play z okna.
+ * @brief Nahrávání se stojícím motorem rozjede Play z okna.
  *
  * Program, který zapisuje na kazetu a motor sám nezapne, by jinak nahrál
- * nic. Play při RECORD bez pauzy uživatele se stojícím motorem ("Waiting
- * for motor") je povolené a pošle REPLAY_CMT_PAUSE 0 (v jádru "rozjeď
- * čekající pásku", cmt_pause()). Nad skutečným jádrem: cmt_record(), klik
- * na Play, provedení fronty emu vláknem (replay_on_paused() mimo záznam
- * vstupů) -> nahrávání běží. Běžící nahrávání má Play dál zakázané.
+ * nic. Play při RECORD se stojícím motorem ("Paused") je povolené a pošle
+ * REPLAY_CMT_PAUSE 0 (motor start, cmt_pause()). Nad skutečným jádrem:
+ * cmt_record(), klik na Play, provedení fronty emu vláknem
+ * (replay_on_paused() mimo záznam vstupů) -> nahrávání běží a tlačítko
+ * ukazuje Pause.
  */
 void test_ff_record_waiting_play_starts(void)
 {
@@ -4147,10 +4415,9 @@ void test_ff_record_waiting_play_starts(void)
     fill(&v);
     TEST_ASSERT_EQUAL_INT(CMT_VIEW_STATE_RECORD, v.state);
     TEST_ASSERT_TRUE(v.paused);
-    TEST_ASSERT_FALSE(v.user_paused);
     for (int i = 0; i < 3; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Waiting for motor", w2_text("status_text").c_str());
-    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play starts a recording waiting for the motor");
+    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
+    TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_play")->disabled, "Play starts a recording with the motor off");
     TEST_ASSERT_EQUAL_STRING("play", w2_text("btn_play").c_str());
     w3_drain();
     w2_click(&v, "btn_play");
@@ -4162,14 +4429,13 @@ void test_ff_record_waiting_play_starts(void)
     TEST_ASSERT_TRUE(v.motor_on);
     for (int i = 0; i < 2; i++) w2_frame(&v);
     TEST_ASSERT_EQUAL_STRING("Recording", w2_text("status_text").c_str());
-    TEST_ASSERT_TRUE_MESSAGE(w2_item("btn_play")->disabled, "Play stays disabled while the recording runs");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("pause", w2_text("btn_play").c_str(), "the button offers Pause while the recording runs");
 
-    /* testovací stav: čekání na motor při nahrávání -> REPLAY_CMT_PAUSE 0 */
+    /* testovací stav: stojící motor při nahrávání -> REPLAY_CMT_PAUSE 0 */
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_RECORDING);
     v.paused = true;
-    v.user_paused = false;
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Waiting for motor", w2_text("status_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
     w3_drain();
     w2_click(&v, "btn_play");
     int32_t arg = -1;
@@ -4240,7 +4506,6 @@ void test_ff_guarded_cmt_ops(void)
     replay_host_cmt_guarded(REPLAY_CMT_PAUSE, 1, &g);
     ff_run_ui_cmt();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(1, g_cmt.user_paused);
     device_state_lock();
     cmt_stop();
     device_state_unlock();
@@ -4847,7 +5112,6 @@ void test_ff_record_play_guarded(void)
     cmt_play_paused();
     device_state_unlock();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY && CMT_TEST_PAUSED);
-    TEST_ASSERT_EQUAL_INT(0, g_cmt.user_paused);
     ff_run_ui_cmt();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY);
     TEST_ASSERT_TRUE_MESSAGE(CMT_TEST_PAUSED, "Play for the recording does not start a playback waiting for the program");
@@ -5755,7 +6019,6 @@ void test_g4_shortcuts(void)
 typedef struct st_S13_CORE {
     en_CMT_VIEW_STATE state; /**< STOP / PLAY / RECORD */
     bool paused;             /**< páska stojí */
-    bool user_paused;        /**< pauza uživatele */
     bool motor_on;           /**< motor běží */
     bool has_tape;           /**< páska vložená */
     int block_count;         /**< počet bloků */
@@ -5769,7 +6032,7 @@ static st_S13_CORE s13_core(void)
     st_CMT_VIEW v;
     cmt_view_reset(&v);
     fill(&v);
-    return {v.state, v.paused, v.user_paused, v.motor_on, v.has_tape, v.block_count, v.tape_serial, v.modified};
+    return {v.state, v.paused, v.motor_on, v.has_tape, v.block_count, v.tape_serial, v.modified};
 }
 
 /**
@@ -5821,7 +6084,6 @@ static void s13_close_case(const char *what, en_CMT_VIEW_STATE expect)
     const st_S13_CORE after = s13_core();
     TEST_ASSERT_EQUAL_INT_MESSAGE(before.state, after.state, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(before.paused, after.paused, what);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(before.user_paused, after.user_paused, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(before.motor_on, after.motor_on, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(before.has_tape, after.has_tape, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(before.block_count, after.block_count, what);
@@ -6330,7 +6592,7 @@ void test_g4f_direct_running_tape_stop(void)
     device_state_unlock();
     fill(&v);
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Waiting for motor", w2_text("status_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("Paused", w2_text("status_text").c_str());
     TEST_ASSERT_EQUAL_STRING("Motor off", w2_text("motor_text").c_str());
     TEST_ASSERT_FALSE_MESSAGE(w2_item("btn_record")->disabled, "Stop recording works in Direct");
     TEST_ASSERT_FALSE(w2_item("btn_stop")->disabled);
@@ -9801,6 +10063,12 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_w3_columns_menu_and_ini);
     if (s_ui_ok) RUN_TEST(test_w3_draw_time_300_blocks);
     if (s_ui_ok) RUN_TEST(test_g2f_deck_button_requests);
+    if (s_ui_ok) RUN_TEST(test_e2_seek_bar_and_time);
+    if (s_ui_ok) RUN_TEST(test_e3_external_recorder_window);
+    if (s_ui_ok) RUN_TEST(test_e4_wav_invert_menu);
+#if MZARCH == 800
+    if (s_ui_ok) RUN_TEST(test_e4_sw4_menu);
+#endif
     if (s_ui_ok) RUN_TEST(test_g2f_control_block_ends);
     if (s_ui_ok) RUN_TEST(test_g2f_ini_round_trip);
     if (s_ui_ok) RUN_TEST(test_g2g_ini_logical_px);
@@ -9827,7 +10095,7 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_g3f_full_min_height);
     if (s_ui_ok) RUN_TEST(test_s13_props_grow_window);
     if (s_ui_ok) RUN_TEST(test_g3f_column_widths);
-    if (s_ui_ok) RUN_TEST(test_g2f2_record_user_pause_resume);
+    if (s_ui_ok) RUN_TEST(test_g2f2_record_pause_resume);
     if (s_ui_ok) RUN_TEST(test_ff_record_waiting_play_starts);
     RUN_TEST(test_ff_guarded_cmt_ops);
     RUN_TEST(test_ff_menu_boost_message);

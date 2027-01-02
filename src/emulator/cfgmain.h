@@ -35,10 +35,10 @@ extern "C" {
 #include "libs/cfgfile/cfgroot.h"
 
     // Povolena konvence a.b.c, nebo a.b.c.d
-#define CFGMAIN_EMULATOR_VERSION_NUM_STRING "2.0.9"
+#define CFGMAIN_EMULATOR_VERSION_NUM_STRING "2.1.0"
 
     // #define CFGMAIN_EMULATOR_VERSION_TAG "preview"
-#define CFGMAIN_EMULATOR_VERSION_TAG "devel"
+#define CFGMAIN_EMULATOR_VERSION_TAG "bales0"
     //#define CFGMAIN_EMULATOR_VERSION_TAG "snapshot"
     // #define CFGMAIN_EMULATOR_VERSION_TAG "stable"
 

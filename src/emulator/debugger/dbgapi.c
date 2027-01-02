@@ -2838,6 +2838,7 @@ static void dbgapi_media_slot_medium ( en_DBGAPI_MEDIA_SLOT slot, en_MEDIA_UNSAV
     };
 #endif
     if ( slot == DBGAPI_MEDIA_SLOT_QD ) *kind = MEDIA_UNSAVED_KIND_QD;
+    if ( slot == DBGAPI_MEDIA_SLOT_RRD11 ) *kind = MEDIA_UNSAVED_KIND_RRD;
 }
 
 
@@ -7842,6 +7843,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = -10;
 #endif
                     break;
+                case DBGAPI_MEDIA_SLOT_RRD11:
+#if MZARCH == 800
+                    if (replay_is_active()) rc = DBGAPI_MEDIA_ERR_REPLAY;
+                    else if (!p->filepath_is_temp) {
+                        rc = rrd_mount_path(p->filepath, p->read_only_given ? p->read_only : -1);
+                        if (rc) {
+                            g_strlcpy(p->out_warning, rc == -2 ? "Unsaved memory disk changes prevent replacement" :
+                                "RRD 1.1 requires an available 2 MiB RAW image", sizeof(p->out_warning));
+                            rc = rc == -2 ? -13 : -14;
+                        }
+                    }
+#else
+                    rc = -10;
+#endif
+                    break;
                 default:
                     rc = -1;
                     break;
@@ -7953,6 +7969,17 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     };
                     gide_drive_eject ( p->slot - DBGAPI_MEDIA_SLOT_GIDE0 );
                     rc = 0;
+#else
+                    rc = -10;
+#endif
+                    break;
+                case DBGAPI_MEDIA_SLOT_RRD11:
+#if MZARCH == 800
+                    if (replay_is_active()) rc = DBGAPI_MEDIA_ERR_REPLAY;
+                    else if (rrd_eject()) {
+                        rc = -13;
+                        g_strlcpy(p->out_warning, "Unsaved RRD changes prevent eject", sizeof(p->out_warning));
+                    } else rc = 0;
 #else
                     rc = -10;
 #endif
@@ -8114,7 +8141,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->rrd.connected = g_rrd.image != NULL;
             p->rrd.readonly = g_rrd.readonly;
             p->rrd.discard = rrd_discard_mode();
-            p->rrd.busy = g_rrd.program_ticks || g_rrd.erase_sectors;
+            p->rrd.busy = g_rrd.program_ticks || rrd_erasing(&g_rrd);
             p->rrd.suspended = g_rrd.erase_suspended != 0;
             p->rrd.base = (g_rrd.config.group << 5) | 8u;
             p->rrd.options = g_rrd.config.options;
@@ -8122,6 +8149,18 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->rrd.page = g_rrd.latch;
             p->rrd.dirty = g_rrd.dirty;
             p->rrd.mapping = rrd_pack_mapping(&g_rrd.config);
+            const rrd_flash_profile *flash = &rrd_flash_profiles[g_rrd.config.flash_type];
+            p->rrd.flash_type = flash->key;
+            p->rrd.flash_manufacturer = flash->manufacturer_id;
+            p->rrd.flash_device = flash->device_id;
+            p->rrd.flash_bytes = g_rrd.config.select[3] < 4 ? RRD_CHIP_SIZE : 0;
+            p->rrd.erase_bytes = flash->sector_size;
+            p->rrd.sram_bytes = rrd_sram_capacity(&g_rrd.config);
+            p->rrd.flash_ticks = g_rrd.program_ticks ? g_rrd.program_ticks : g_rrd.erase_ticks + g_rrd.erase_window;
+            p->rrd.flash_operation = !p->rrd.flash_bytes ? "absent" : g_rrd.program_ticks ? "program" :
+                g_rrd.erase_suspended ? "suspended" : g_rrd.erase_window ? "erase-select" :
+                rrd_erasing(&g_rrd) ? "erase" : g_rrd.program_error ? "program-error" :
+                g_rrd.flash_seq == RRD_FLASH_ID ? "id" : "ready";
             p->rrd.chip = g_rrd.image ? rrd_chip(&g_rrd) : -1;
             g_strlcpy(p->rrd.path, rrd_path(), sizeof(p->rrd.path));
 #endif
@@ -8198,6 +8237,15 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
+#if MZARCH == 800
+            if (!strcmp(p->module, "RRD11") && !strcmp(p->element, "flash_type")) {
+                p->out_type = DBGAPI_SETTINGS_TYPE_TEXT;
+                p->out_value = g_strdup(rrd_flash_profiles[g_rrd.config.flash_type].key);
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            }
+#endif
             rq->success = dbgapi_settings_get_fill ( p, elm );
             break;
         }
@@ -8352,6 +8400,25 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = true;
                 break;
             };
+#if MZARCH == 800
+            if (!strcmp(p->module, "RRD11") && !strcmp(p->element, "flash_type")) {
+                const int type = rrd_flash_type_for_key(p->new_value);
+                p->out_type = DBGAPI_SETTINGS_TYPE_TEXT;
+                p->out_value = g_strdup(rrd_flash_profiles[g_rrd.config.flash_type].key);
+                if (type < 0) p->out_result = -4;
+                else if (replay_is_active()) p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                else {
+                    const bool acquire = !device_state_lock_held();
+                    if (acquire) device_state_lock();
+                    const int rc = rrd_set_flash_type((unsigned)type);
+                    if (acquire) device_state_unlock();
+                    p->out_result = rc ? -4 : 0;
+                    if (rc) p->out_detail = "RRD Flash profile change refused: Flash is busy or data could not be saved";
+                }
+                rq->success = p->out_result == 0;
+                break;
+            }
+#endif
 #if CFG_HWEXT_HAVE_GIDE
             /* [GIDE]: celá sekce přes funkce karty, účinek okamžitý. */
             {
@@ -10298,6 +10365,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->paused            = (uint8_t)( g_cmt.paused ? 1 : 0 );
             p->filled            = (uint8_t)( g_cmt.ext ? 1 : 0 );
             p->polarity_inverted = (uint8_t)( g_cmt.polarity == CMT_STREAM_POLARITY_INVERTED ? 1 : 0 );
+            p->external_recorder = (uint8_t)( CMT_TEST_EXTERNAL ? 1 : 0 );
+            p->sw4_on            = (uint8_t)( g_cmt.sw4_on ? 1 : 0 );
+            p->read_inverted     = (uint8_t)( g_cmt.read_invert ? 1 : 0 );
             p->cmtspeed          = (uint8_t)g_cmt.mz_cmtspeed;
             p->cpu_boost         = (uint8_t)( g_cmt.cpu_boost == CMT_CPU_BOOST_ENABLED ? 1 : 0 );
             p->mzfsize_check     = (uint8_t)( g_cmt.mzfsize_check == CMT_MZFSIZE_CHECK_ENABLED ? 1 : 0 );
@@ -10306,7 +10376,6 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->cmthack_enabled   = (uint8_t)( CMTHACK_TEST_IS_INSTALLED ? 1 : 0 );
             p->direct_save       = (uint8_t)( CMTHACK_TEST_SAVE_INSTALLED ? 1 : 0 );
             p->direct_save_enabled = (uint8_t)( g_cmthack.direct_save ? 1 : 0 );
-            p->user_paused       = (uint8_t)( g_cmt.user_paused ? 1 : 0 );
             {
                 bool mk = false, mo = false;
                 cmt_motor_get_state ( &mk, &mo );
@@ -11529,7 +11598,15 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     break;
                 }
                 case DBGAPI_CMT_PROP_POLARITY:
-                    cmt_rear_dip_switch_cmt_inverted_polarity ( p->value ? 1u : 0u );
+                    cmt_wav_polarity_set ( p->value ? 1u : 0u );
+                    rq->success = true;
+                    break;
+                case DBGAPI_CMT_PROP_EXTERNAL:
+                    cmt_external_recorder_set ( p->value ? 1u : 0u );
+                    rq->success = true;
+                    break;
+                case DBGAPI_CMT_PROP_SW4:
+                    cmt_sw4_set ( p->value ? 1u : 0u );
                     rq->success = true;
                     break;
                 case DBGAPI_CMT_PROP_CPU_BOOST:
@@ -11606,7 +11683,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             /* CMT-B: seek na blok pásky (cmt_tape_seek_block(): otevře blok
              * a při PLAY i v pauze nastaví začátek bloku, stav transportu
              * zachová). Vyžaduje naloženou pásku s containerem. Mimo rozsah
-             * nebo bez pásky -> out_result != 0, success = false. */
+             * nebo bez pásky -> out_result != 0, success = false.
+             * S has_position navíc pozice v bloku (ruční převíjení), jen na
+             * stojící pásce; viz st_DBGAPI_CMT_TAPE_SEEK_PARAM. */
             st_DBGAPI_CMT_TAPE_SEEK_PARAM *p =
                 (st_DBGAPI_CMT_TAPE_SEEK_PARAM *) rq->data_ptr;
             if ( !p )
@@ -11621,8 +11700,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
+            if ( p->has_position && ( p->position_ms > (uint32_t) INT32_MAX || ( CMT_TEST_PLAY && !CMT_TEST_PAUSED ) ) )
+            {
+                /* pozici v bloku jde nastavit jen na stojící pásce; nic se nemění */
+                p->out_result = -3;
+                rq->success = false;
+                break;
+            };
             int rc = cmt_tape_seek_block ( p->block_id );
-            if ( rc == EXIT_SUCCESS )
+            if ( rc == EXIT_SUCCESS && p->has_position
+                 && EXIT_SUCCESS != cmt_tape_set_position ( p->block_id, cmt_ms_to_ticks ( p->position_ms ) ) )
+            {
+                p->out_result = -4;
+                rq->success = false;
+            }
+            else if ( rc == EXIT_SUCCESS )
             {
                 p->out_result = 0;
                 rq->success = true;

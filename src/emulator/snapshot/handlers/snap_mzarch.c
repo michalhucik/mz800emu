@@ -29,7 +29,17 @@ static en_SNAPSHOT_RESULT snap_mzarch_save(st_SNAPSHOT_CONTEXT *ctx)
     snapshot_xml_open_element(w, "mzarch_state");
 
     /* Hlavní stav emulátoru */
+    /* Dřívější čítač snímků časovače kurzoru. Chování neřídí, ale zůstává
+     * v otisku stavu, aby souhlasily otisky v záznamech vstupů starších verzí. */
     snapshot_xml_write_uint(w, "cursor_timer", g_mzarch_main.cursor_timer);
+    /* Oscilátor blikání kurzoru (cursor556.h). Mimo otisk stavu ze stejného
+     * důvodu; rozejití se pozná až na tom, co program z PC6 odvodí. */
+    if (!ctx->for_hash) {
+        snapshot_xml_write_uint(w, "cursor556_out", g_mzarch_main.cursor556.out);
+        snapshot_xml_write_uint(w, "cursor556_reset", g_mzarch_main.cursor556.reset);
+        snapshot_xml_write_uint64(w, "cursor556_flip_total_ticks", g_mzarch_main.cursor556.flip_ticks);
+        snapshot_xml_write_uint64(w, "cursor556_release_total_ticks", g_mzarch_main.cursor556.release_ticks);
+    }
     snapshot_xml_write_hex16(w, "instruction_addr", g_mzarch_main.instruction_addr);
     snapshot_xml_write_int(w, "instruction_tstates", g_mzarch_main.instruction_tstates);
     snapshot_xml_write_int(w, "instruction_insideop_sync_ticks",
@@ -107,7 +117,31 @@ static en_SNAPSHOT_RESULT snap_mzarch_load(st_SNAPSHOT_CONTEXT *ctx)
     }
 
     /* Hlavní stav emulátoru */
-    snapshot_xml_read_uint(r, "cursor_timer", &g_mzarch_main.cursor_timer);
+    {
+        /* Oscilátor blikání kurzoru. Snapshot starší verze má jen čítač
+         * snímků cursor_timer: převezme se z něj výstup (půlperioda 18
+         * snímků PAL, 21 NTSC jako ve verzi 2.0.9), fáze uvnitř půlperiody
+         * se nezachovává. Bez obou elementů zůstává stav z inicializace.
+         * Čítač snímků se načítá vždy, patří do otisku stavu. */
+        unsigned out = 0, reset = 0, legacy = 0;
+        uint64_t flip = 0;
+        const bool have_legacy = snapshot_xml_read_uint(r, "cursor_timer", &legacy);
+        if (have_legacy) g_mzarch_main.cursor_timer = legacy;
+        if (snapshot_xml_read_uint(r, "cursor556_out", &out) &&
+            snapshot_xml_read_uint(r, "cursor556_reset", &reset) &&
+            snapshot_xml_read_uint64(r, "cursor556_flip_total_ticks", &flip)) {
+            g_mzarch_main.cursor556.reset = reset ? 1 : 0;
+            g_mzarch_main.cursor556.out = (out && !reset) ? 1 : 0;
+            g_mzarch_main.cursor556.flip_ticks = flip;
+            /* Čas uvolnění nulování přibyl později; bez něj 0 (náběh bez zpoždění). */
+            uint64_t release = 0;
+            snapshot_xml_read_uint64(r, "cursor556_release_total_ticks", &release);
+            g_mzarch_main.cursor556.release_ticks = release;
+        } else if (have_legacy) {
+            const unsigned half_frames = (CURSOR556_HALF_PERIOD_US / 1000 * VIDEO_SCREENS_PER_SEC + 500) / 1000;
+            cursor556_set_legacy(&g_mzarch_main.cursor556, (legacy / half_frames) & 1);
+        }
+    }
 
     {
         uint16_t addr;

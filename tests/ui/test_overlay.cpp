@@ -4322,7 +4322,16 @@ void test_action_table(void)
     TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_MODE_TAPE, &v));
     TEST_ASSERT_NULL_MESSAGE(overlay_action_reason(OVL_ACTION_CMT_MODE_BOOST, &v), "the selected mode is never disabled");
     TEST_ASSERT_NOT_NULL_MESSAGE(overlay_action_reason(OVL_ACTION_CMT_MODE_DIRECT, &v), "Direct only with a stopped tape");
-    v.cmt.user_paused = v.cmt.paused = true;
+    /* motor stojí (zastavil ho počítač nebo uživatel): Play ho rozběhne, Pause nemá co zastavit */
+    v.cmt.paused = true;
+    TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
+    TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
+    /* nahrávání: Pause za běhu, Play se stojícím motorem */
+    v.cmt.state = OVERLAY_CMT_RECORD;
+    v.cmt.paused = false;
+    TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
+    TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
+    v.cmt.paused = true;
     TEST_ASSERT_NULL(overlay_action_reason(OVL_ACTION_CMT_PLAY, &v));
     TEST_ASSERT_NOT_NULL(overlay_action_reason(OVL_ACTION_CMT_PAUSE, &v));
     overlay_view_make_fixture(&v, OVERLAY_FIXTURE_EMPTY); /* bez pásky */
@@ -6214,18 +6223,18 @@ static void display_check_geometry(const char *msg, bool all, bool custom_fps)
 {
     static const char *const window[] = {"disp_fullscreen", "disp_fullscreen_keycap", "disp_startup", "disp_lock", "disp_fix_w", "disp_fix_h"};
     static const char *const colors[] = {"disp_colors"};
-    static const char *const scan[] = {"disp_scanlines", "disp_intensity"};
+    static const char *const scan[] = {"disp_scanlines", "disp_intensity", "disp_partial_rows"};
     static const char *const rate[] = {"disp_framerate", "disp_fps_down", "disp_fps", "disp_fps_up", "disp_redraw"};
     const float pad = floorf(overlay_px(OVL_CARD_PAD));
     form_check_cards(msg, s_display_cards, 4, all);
     const int n1 = media_check_group(msg, "card_window", pad, window, 6);
     const int n2 = media_check_group(msg, "card_colors", pad, colors, 1);
-    const int n3 = media_check_group(msg, "card_scanlines", pad, scan, 2);
+    const int n3 = media_check_group(msg, "card_scanlines", pad, scan, 3);
     const int n4 = media_check_group(msg, "card_framerate", pad, rate, 5);
     if (all) {
         TEST_ASSERT_TRUE_MESSAGE(n1 >= 5, msg); /* štítek zkratky smí ustoupit */
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, n2, msg);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(2, n3, msg);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(3, n3, msg);
         TEST_ASSERT_EQUAL_INT_MESSAGE(custom_fps ? 5 : 2, n4, msg);
         /* věta pod kartami: v ploše obsahu, pod kartami */
         ImVec2 nmin, nmax, cmin, cmax, kmin, kmax;
@@ -6408,6 +6417,7 @@ void test_machine_display_view_fill(void)
     g_display.color_schema = DISPLAY_GREEN;
     g_display.scanlines = 1;
     g_display.scanlines_intensity = 42;
+    g_display.partial_border_rows = 1;
     g_display.framerate_mode = DISPLAY_FRAMERATE_MODE_CUSTOM;
     g_display.custom_fps = 144;
     g_display.forced_full_screen_redrawing = 1;
@@ -6420,6 +6430,7 @@ void test_machine_display_view_fill(void)
     TEST_ASSERT_EQUAL_INT(DISPLAY_GREEN, v.display.color_schema);
     TEST_ASSERT_TRUE(v.display.scanlines);
     TEST_ASSERT_EQUAL_INT(42, v.display.scanlines_intensity);
+    TEST_ASSERT_TRUE(v.display.partial_border_rows);
     TEST_ASSERT_EQUAL_INT(DISPLAY_FRAMERATE_MODE_CUSTOM, v.display.framerate_mode);
     TEST_ASSERT_EQUAL_INT(144, v.display.custom_fps);
     TEST_ASSERT_TRUE(v.display.forced_redraw);
@@ -6427,11 +6438,13 @@ void test_machine_display_view_fill(void)
     TEST_ASSERT_TRUE(v.display.slave_hz == 50 || v.display.slave_hz == 60);
     s_test_fullscreen = false;
     g_display.scanlines = 0;
+    g_display.partial_border_rows = 0;
     device_state_lock();
     overlay_view_fill(&v);
     device_state_unlock();
     TEST_ASSERT_FALSE(v.display.fullscreen);
     TEST_ASSERT_FALSE(v.display.scanlines);
+    TEST_ASSERT_FALSE(v.display.partial_border_rows);
     /* rozhraní bez dotazu: stav "v okně" */
     g_iface_video_callbacks->is_fullscreen = NULL;
     s_test_fullscreen = true;
@@ -6782,14 +6795,16 @@ void test_display_controls(void)
     media_click_at("disp_startup", 5.5f / 6.0f);
     TEST_ASSERT_EQUAL_INT_MESSAGE(OVL_ACTION_NONE, overlay_actions_test_take_last(), "the selected size does nothing");
 
+    /* Lock window aspect ratio a Fix aspect ratio: řádky jsou při 1280 x 720 u spodní hrany rolovaného sloupce
+     * nebo pod ní, proto na konci sloupce */
+    form_scroll_end();
+
     /* Lock window aspect ratio: kopie říká zapnuto, přepnutí vypne */
     g_display.locked_window_aspect_ratio = 1;
     media_click("disp_lock");
     TEST_ASSERT_EQUAL_INT(OVL_ACTION_LOCK_ASPECT, overlay_actions_test_take_last());
     TEST_ASSERT_EQUAL_INT(0, g_display.locked_window_aspect_ratio);
 
-    /* Fix aspect ratio: řádek je při 1280 x 720 u spodní hrany rolovaného sloupce, proto na konci sloupce */
-    form_scroll_end();
     media_click("disp_fix_w");
     TEST_ASSERT_EQUAL_INT(OVL_ACTION_FIX_ASPECT_W, overlay_actions_test_take_last());
     TEST_ASSERT_EQUAL_INT('W', s_fix_aspect_last);
@@ -6819,6 +6834,12 @@ void test_display_controls(void)
     const int intensity = overlay_actions_test_last_value();
     TEST_ASSERT_TRUE(intensity > 35 && intensity <= DISPLAY_SCANLINES_INTENSITY_MAX);
     TEST_ASSERT_EQUAL_INT(intensity, g_display.scanlines_intensity);
+
+    /* neúplné řádky obrazu: kopie říká skryté; přepnutí je ukáže */
+    g_display.partial_border_rows = 0;
+    media_click("disp_partial_rows");
+    TEST_ASSERT_EQUAL_INT(OVL_ACTION_PARTIAL_BORDER_ROWS, overlay_actions_test_take_last());
+    TEST_ASSERT_EQUAL_INT(1, g_display.partial_border_rows);
 
     /* Frame rate control: všech pět režimů klasického menu, zvolený podle kopie (karta je ve sloupci poslední) */
     g_display.framerate_mode = DISPLAY_FRAMERATE_MODE_VSYNC;

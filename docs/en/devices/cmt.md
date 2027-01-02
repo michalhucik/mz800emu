@@ -39,7 +39,8 @@ program shows them in English.
 5. In Tape or Boost mode press **Play** (Ctrl+Space). The tape plays
    until the program stops it by turning the motor off; the status line
    at the bottom of the window shows Playing, after the motor is turned
-   off Waiting for motor. In Direct
+   off Paused (the **Play** button then starts the tape from where it
+   stands). In Direct
    mode Play is disabled: the program loads straight from the block the
    tape stands on.
 
@@ -136,6 +137,8 @@ From top to bottom:
    its kind, for example `Raw recording`), the progress of the current
    block and the state of the motor (**Motor on** / **Motor off**). The
    display does not show the deck state; that is in the status line.
+   To the right of the block number is the toggle button **Rew/Fwd** (see
+   Winding the tape by hand).
 3. **Transport**, all from the left edge: **Rewind** (to the first
    playable block, the playback state does not change), **Previous
    block**, **Play / Pause** (one button showing the action it performs),
@@ -158,6 +161,30 @@ From top to bottom:
 
 The window numbers blocks from 1 (display, block list, messages). The MCP
 tools number blocks from 0: block 3 in the window is block 2 in MCP.
+
+### Winding the tape by hand
+
+A real deck has the rewind and fast forward keys; here the **Rew/Fwd**
+button in the display does the same inside the current block. When it is
+on, the progress of the block becomes a taller bar with a knob and next to
+it is a field with the position in the block as `min:s.ms` (for example
+`01:23.250`).
+
+- Drag the knob (or click into the bar); the tape moves when you release
+  the mouse button.
+- Or click into the time field, type a time and press Enter. `1:23.25`,
+  `83.25` and `83` are all accepted; Esc keeps the position. A time past
+  the end of the block means the end of the block.
+
+The position can be changed only while the tape stands: with the deck
+stopped (the next Play then starts from there) or in Play with the motor
+off (state Paused; the tape continues from there when the motor starts).
+While the tape moves, the bar and the field only show the position and
+their tooltip says `Pause or stop the tape first.`. They are not available
+while recording, in Direct mode and while an input replay is played.
+Another block is chosen with **Previous block** / **Next block** or in
+the block list. This is the way to wind a long WAV recording, which is a
+single block.
 
 ### The counter
 
@@ -196,28 +223,107 @@ light and a text):
 | **No tape** | hollow ring | there is no tape in the deck |
 | **Stopped** | hollow ring | a tape is inserted and stands |
 | **Playing** | green | the tape plays and the motor runs |
-| **Waiting for motor** | amber (orange) | playback or recording waits until the program turns the cassette motor on |
-| **Paused** | amber (orange) | paused with the Pause button |
+| **Paused** | amber (orange) | playback or recording stands because the motor is off: the program, a stop-the-tape block or the Pause button stopped it |
 | **Recording** | red | recording and the motor runs |
-| **Direct load** | hollow ring | loading mode Direct (takes precedence over the other states, also over No tape; while recording the deck shows Recording, Waiting for motor or Paused as in the other modes) |
+| **Direct load** | hollow ring | loading mode Direct (takes precedence over the other states, also over No tape; while recording the deck shows Recording or Paused as in the other modes) |
 
 The display of the deck shows **Motor on** or **Motor off** when the
 emulator knows the motor state (not for a stopped tape, without a tape
 and in Direct mode except while recording).
 
-The program in the computer turns the cassette motor on and off. The
-MZ-821 and MZ-1T04 data recorders have no pause button; the deck in the
-emulator adds one so that the tape can be held independently of the
-program. The pause with the **Pause** button is independent of the motor: while the
-pause is on, the program's motor commands do not move the tape. **Play**
-clears the pause and leaves the motor as the program set it: when the
-program turned the motor off, the tape keeps waiting for the motor
-(Waiting for motor) and moves when the program turns it on. Pausing and
-resuming a tape that waits for the motor therefore leaves it waiting. A
-tape waiting for the motor is started by the program turning the motor
-on, or by **Stop** and **Play** (the current block then plays from its
-start). A recording waiting for the motor (a program that does not turn
-the motor on itself) is started by **Play**.
+The cassette motor is under the control of both the user and the
+program, as on the real recorder: the computer can only read the motor
+state and flip it, and the user can reverse that with the buttons at any
+time (STOP and PLAY again on the recorder). In the emulator the
+**Play / Pause** button (Ctrl+Space) does it. While Play or Record is
+pressed, it flips the motor:
+
+- the tape moves: the button shows **Pause** and stops the motor; the
+  tape stays where it is (state Paused),
+- the tape stands (Paused): the button shows **Play** and starts the
+  motor; the tape continues from where it stood. It does not matter who
+  stopped the motor: the program, a stop-the-tape block, or you.
+
+The program switches the same motor. A tape you stopped with Pause is
+therefore also started by the program's next motor-on command (for
+example the next `LOAD`), and a tape the program stopped after loading is
+started with Play. This helps with programs that load the rest with
+their own routine and do not turn the motor on themselves. The same
+holds while recording: a recording with the motor off (a program that
+does not turn the motor on itself) is started by **Play**.
+
+The MZ-821 and MZ-1T04 data recorders have no separate pause button; the
+**Play / Pause** button of the emulator stands for pressing STOP and
+PLAY again without losing the place on the tape.
+
+### External recorder
+
+Computers without the built-in deck have a jumper in its connector and
+carry the sound through the READ and WRITE jacks to an ordinary tape
+recorder. The computer does not control the motor of such a player,
+although it believes it does: it keeps switching its motor signal and
+reading it back. The **External recorder** option turns this on (menu
+**Tape** of the Virtual CMT window, or **CMT > CMT Options** in the main
+menu). It is off by default, which is the built-in deck described above.
+
+With the option on:
+
+- The tape moves only by the buttons of the window (**Play / Pause**,
+  **Stop**, **Record**). A motor command of the program neither stops
+  nor starts it. A stop-the-tape block still stops it (it belongs to
+  the tape, not to the computer); Play continues.
+- **Record** starts the tape at once, it does not wait for the motor.
+- The program switches and reads its motor signal in every state, also
+  with the tape standing. Instead of **Motor on / Motor off** the
+  display shows **External, motor signal on / off**: it is the signal
+  the program sees and says nothing about the movement of the tape.
+- The **Play (paused)** start option (`--cmt-play-pause`) leaves the
+  tape standing until you press Play: the program does not start it.
+  `--cmt-play` plays the tape from the start of the emulator, the ROM
+  does not stop it.
+- With `--cmt-boot` the emulator presses Play for you: the tape waits
+  until the ROM turns the motor signal on and then runs to its end,
+  whatever the program does with the motor.
+
+The command line option `--cmt-external` turns the external recorder on
+for one start without changing the .ini file. A tape whose loader reads
+on after the ROM has switched the motor off (some fast loaders) can so
+be loaded straight from the command line:
+
+```
+mz800emu --cmt tape.wav --cmt-boot --cmt-external
+```
+
+In **Direct** mode (CMT hack) the option changes nothing for loading;
+for recording the above applies. The option is saved to the .ini file, a
+snapshot does not change it and an input replay carries it along; it
+cannot be switched while an input replay is recorded or played.
+
+#### Rear switch 4: polarity of the external recorder
+
+The MZ-800 has rear DIP switch 4 for tape recorders with the opposite
+polarity. It inverts only the signal that comes from the READ jack of an
+external recorder; the built-in deck bypasses it and the written signal
+is not affected. In the emulator it is **HW & Devices > Rear DIP
+Switch > Ext. Recorder Polarity (SW4)** (MZ-800 only). The same item is
+also right below **External recorder** in the **Tape** menu of the
+Virtual CMT window and in **CMT > CMT Options**; all three places
+set the same switch:
+
+- **ON** (default, the factory position): the signal is not inverted.
+- **OFF**: the level the computer reads from the tape is inverted, for
+  every kind of block.
+
+The switch has an effect only with **External recorder** on. With the
+built-in deck it does nothing, and it does nothing for loading in
+**Direct** mode, which reads no signal. It combines with **Invert WAV
+signal**: with both on, the signal of a WAV recording is inverted twice.
+The program cannot read the switch.
+
+What is measured: on an MZ-800 with switch 4 ON and the sound of a PC
+connected to the READ jack, a positive WAV sample reads as the high
+level, which is how the emulator reads WAV files. With switch 4 OFF the same
+tape reads inverted (measured on the same machine).
 
 ### The block list
 
@@ -260,8 +366,8 @@ Operation:
   selection or removes it, **Shift+click** selects a range of rows and
   **Ctrl+A** selects all blocks. The **arrow keys** move the selection.
 - A **double click** moves the tape to the block and plays it; when the
-  tape is paused with the Pause button, it moves it to the start of the
-  block and the pause stays.
+  motor is off (state Paused), it moves the tape to the start of the
+  block and the motor stays off.
 - **Ctrl+Enter** moves the tape to the selected block and does not
   change the playback state.
 - **Dragging a row** with the mouse and a file dropped on the list - see
@@ -561,11 +667,9 @@ and MZT program, for TAP 350 ms after a header and 1000 ms after data,
 none after the last block; for TMZ and TZX as in the file.
 
 **Stopping the tape** (a Pause 0 block or the "stop the tape" block in
-TMZ / TZX) pauses the deck: the tape stands at the block after the command
-and waits for the motor (Waiting for motor) until the program turns it on
-again. From the window **Stop** and **Play** start it (the current block
-plays from its start); the **Pause** button only pauses it (see Deck state
-and motor).
+TMZ / TZX) stops the motor: the tape stands at the start of the block
+after the command (Paused) until the program or the **Play** button of
+the window turns the motor on again (see Deck state and motor).
 
 **End of the tape**: the deck stops (Stopped) and stays at the last
 block. With the option `autorewind = 1` in the `[CMT]` section of the
@@ -681,8 +785,8 @@ from the start: blocks with their pauses, loops, jumps and calls, blocks
 with their own speed at that speed. Blocks the emulator cannot play are
 skipped with a warning; stopping the tape (a Pause 0 block, "stop the
 tape") does not interrupt the export. A tape longer than 4 hours is not
-exported. The polarity switch does not affect blocks from a WAV file in
-the export. The file dialog offers the tape name with the extension
+exported. The Invert WAV signal option does not affect blocks from a WAV
+file in the export. The file dialog offers the tape name with the extension
 `.wav` (`tape.wav` for a tape without a file). When the tape changes or
 starts moving while the file dialog is open, nothing is exported (see
 Messages). A tape that gives no signal at all (for example only control
@@ -702,8 +806,8 @@ deck, just like a real cassette recorder. The steps are in the Quick start.
   recording is added after its last block. The deck waits until the
   program turns the cassette motor on (SAVE does it itself); time with
   the motor stopped is not recorded. For a program that does not turn the
-  motor on itself, the **Play** button starts a recording waiting for the
-  motor (Waiting for motor).
+  motor on itself, the **Play** button starts a standing recording
+  (Paused); **Pause** holds a running recording.
 - While recording, everything the computer writes is recorded as signal,
   in Direct mode also a save through the ROM routines: Direct Save
   applies only without Record (see The CMT hack and the tape).
@@ -716,7 +820,7 @@ deck, just like a real cassette recorder. The steps are in the Quick start.
   - anything else (another format, an error, a recording stopped in the
     middle, a header without its program) becomes a **raw recording**:
     the signal exactly as it was recorded. It plays back the same way,
-    the polarity switch does not invert it and its speed cannot be
+    the Invert WAV signal option does not invert it and its speed cannot be
     changed. A very short recording (fewer than 64 signal pulses) adds no
     block.
 
@@ -842,8 +946,8 @@ opening; a WAV file as one block with the recording).
   (`Another import is still in progress.`). When the result of an import
   does not arrive, the import ends with the message `The import could not
   be completed.`.
-- The polarity switch affects an imported WAV block like an opened WAV
-  file only until it is saved (see Polarity).
+- The Invert WAV signal option affects an imported WAV block like an
+  opened WAV file only until it is saved (see Polarity).
 
 ## Tools over the tape
 
@@ -1262,15 +1366,30 @@ changes).
 
 ### Polarity
 
-The switch **HW & Devices > Rear DIP Switch > CMT Polarity** (Normal /
-Inverted, changed only with the tape stopped) inverts the signal of an
-audio recording from a WAV file, so digital silence reads as the high
-level under inverted polarity. It does not affect other blocks, a raw
-recording made by recording, or the export of the whole tape. It affects
-an imported WAV block only until it is saved: a tape saved to TMZ or TZX
-is an ordinary tape and after it is opened the switch no longer affects
-the audio recording. A snapshot and an input replay keep the effect of
-the switch for an opened WAV file.
+A WAV file is read as the READ input of the computer reads it: a
+positive sample is the high level, a negative sample and silence the low
+level. WAV files written by the emulator (export of a block or of the
+tape) use the same rule, so they load back unchanged. Up to version
+2.0.9 it was the other way round: a WAV file opened or imported now has
+the opposite polarity than before, and a WAV file exported by an older
+version reads inverted. The option below returns the former reading.
+Blocks already saved in a TMZ or TZX file keep their levels.
+
+The option **Invert WAV signal** (menu **Tape** of the Virtual CMT
+window, or **CMT > CMT Options** in the main menu; changed only with the
+tape stopped) inverts the signal of an audio recording from a WAV file,
+so digital silence reads as the high level when it is on. It is meant
+for a recording with reversed polarity. It does not affect other blocks,
+a raw recording made by recording, or the export of the whole tape. It
+affects an imported WAV block only until it is saved: a tape saved to
+TMZ or TZX is an ordinary tape and after it is opened the option no
+longer affects the audio recording. A snapshot and an input replay keep
+the effect of the option for an opened WAV file.
+
+Up to version 2.0.9 this option was the item **CMT Polarity** in the
+menu **HW & Devices > Rear DIP Switch**. It is not a switch of the
+computer: it belongs to the recording. The setting in the .ini file is
+the same as before.
 
 ### Echo
 
@@ -1386,7 +1505,9 @@ replay.
 |-----------------|---------|---------|
 | `[CMT] mz_cmtspeed` | default speed (Signal speed), the values the window offers: `SPEED_1/1`, `SPEED_2/1`, `SPEED_2/1_CPM`, `SPEED_7/3`, `SPEED_8/3`, `SPEED_3/1`, `SPEED_CUSTOM` | `SPEED_1/1` |
 | `[CMT] mz_custom_pulse_long_high_us`, `mz_custom_pulse_long_low_us`, `mz_custom_pulse_short_high_us`, `mz_custom_pulse_short_low_us` | custom pulse lengths in µs (Custom pulses) | 470, 494, 240, 278 |
-| `[CMT] cmt_polarity_inverted` | CMT Polarity: 1 = Inverted | 0 |
+| `[CMT] cmt_polarity_inverted` | Invert WAV signal: 1 = the signal of audio recordings from WAV files is inverted | 0 |
+| `[CMT] rear_sw4_on` | Rear DIP switch 4, polarity of the external recorder: 1 = ON (not inverted), 0 = OFF (inverted); an effect only with `external_recorder` | 1 |
+| `[CMT] external_recorder` | External recorder: 1 = an external recorder, the computer does not control the motor | 0 |
 | `[CMT] cpu_boost` | Enable CPU Boost (Boost mode) | 1 |
 | `[CMT] mzfsize_check` | Enable MZF Size Check | 1 |
 | `[CMT] mzfsize_autofix` | Fix MZF Size Automatically: 1 = a file longer than its header says is truncated without asking | 0 |
@@ -1406,7 +1527,7 @@ replay.
 ## Command line
 
 The options `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
-`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` and `--run-mzf-device` are
+`--cmt-play-pause`, `--cmt-boot`, `--cmt-external`, `--run-mzf` and `--run-mzf-device` are
 described in the [README](../README.md#command-line-options).
 
 `--cmt` can be given several times and can name a directory. One file is
@@ -1445,7 +1566,7 @@ with the files before it.
   may not accept a dropped file.
 - The **CMT hack** works only with loading through the ROM routines; the
   block speed does not apply to it.
-- **Polarity** affects only an audio recording from a WAV file.
+- **Invert WAV signal** affects only an audio recording from a WAV file.
 - **Texts from the emulator core** (reasons in the analysis, findings of
   the check, profile descriptions, some warnings) are in English in all
   languages.

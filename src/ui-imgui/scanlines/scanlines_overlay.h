@@ -41,8 +41,8 @@
  * Selže-li vytvoření textury, efekt se nekreslí a pokus se už neopakuje
  * (chyba se vypíše jednou).
  *
- * @pre Poslední položkou ImGui je obraz emulátoru, roztažený přes celý
- *      framebuffer (VIDEO_DISPLAY_WIDTH x VIDEO_DISPLAY_HEIGHT).
+ * @pre Poslední položkou ImGui je obraz emulátoru: výřez framebufferu
+ *      o šířce VIDEO_DISPLAY_WIDTH a řádcích podle display_get_visible_rows().
  * @pre Aktivní je OpenGL kontext hlavního okna (renderer SDLAPP_RENDERER_OPENGL)
  *      a draw list okna vykresluje backend ImGui OpenGL3 (callbacky čtou jeho
  *      ImGui_ImplOpenGL3_RenderState).

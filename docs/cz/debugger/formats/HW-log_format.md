@@ -206,9 +206,12 @@ Payload:
 [2..5] zarezervováno
 ```
 
-Header obsahuje **CURSOR dělička** v `subsys_header.chip_dividers.pio8255_cursor_divider_screens`
-(= 25, tj. CURSOR signal toggle 1× za 25 screens; PA bit 7 = 0 resetuje
-cursor_timer = synchronizace blink).
+Signál CURSOR (PC6) dává model oscilátoru 556 nezávislého na obrazu. Header má v
+`subsys_header.chip_dividers` doby `pio8255_cursor_low_us` (352377) a `pio8255_cursor_high_us`
+(363623), tedy jak dlouho je signál v nule a v jedničce. PA bit 7 = 0 oscilátor nuluje:
+signál spadne do nuly a naběhne, až se časovací kondenzátor vybije. Klíč
+`pio8255_cursor_divider_screens` zůstává kvůli starším čtenářům a má hodnotu 0
+(do verze 2.0.9 se signál překlápěl po celých snímcích a klíč uváděl 25).
 
 ### CTC8253 (0x11)
 

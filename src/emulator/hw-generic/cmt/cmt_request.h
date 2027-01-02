@@ -209,12 +209,34 @@ uint32_t cmt_request_set_fix_fname_terminator(bool enabled);
 uint32_t cmt_request_set_direct_save(bool enabled);
 
 /**
- * @brief Zařadí polaritu kazety ze zadního DIP přepínače
- *        (cmt_rear_dip_switch_cmt_inverted_polarity()).
- * @param inverted true = invertovaná polarita.
+ * @brief Zařadí obrácení signálu zvukových záznamů z WAV, volba Invert WAV signal
+ *        (cmt_wav_polarity_set()).
+ * @param inverted true = signál bloků z WAV se obrací.
  * @return Pořadové číslo zásahu (od 1).
  */
 uint32_t cmt_request_set_polarity(bool inverted);
+
+/**
+ * @brief Zařadí volbu externího magnetofonu (cmt_external_recorder_set(), INI [CMT] external_recorder).
+ *
+ * Zásah fronty zařízení jako polarita: při záznamu a přehrávání vstupů ho
+ * emu vlákno odmítne (volbu nese manifest záznamu).
+ *
+ * @param enabled true = externí magnetofon (počítač motor neovládá).
+ * @return Pořadové číslo zásahu (od 1).
+ */
+uint32_t cmt_request_set_external(bool enabled);
+
+/**
+ * @brief Zařadí polohu zadního přepínače SW4, polarity externího magnetofonu (cmt_sw4_set(), INI [CMT] rear_sw4_on).
+ *
+ * Zásah fronty zařízení: při záznamu a přehrávání vstupů ho emu vlákno
+ * odmítne (účinek přepínače nese manifest záznamu).
+ *
+ * @param on true = poloha ON (výchozí), false = OFF.
+ * @return Pořadové číslo zásahu (od 1).
+ */
+uint32_t cmt_request_set_sw4(bool on);
 
 /**
  * @brief Režim načítání okna Virtual CMT (přepínač Loading: Tape | Boost | Direct).

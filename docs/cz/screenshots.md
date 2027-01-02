@@ -12,9 +12,11 @@ a NTSC, MZ-1500). Menu **Tools -> Screenshot**:
 | Settings... | | Oblast, měřítko a výstupní složka (viz níže). |
 | Open Output Folder | | Otevře výstupní složku ve správci souborů. |
 
-Screenshot je přesně ten obraz, který okno v tu chvíli zobrazuje, bez
+Screenshot je obraz, který okno v tu chvíli zobrazuje, bez
 scanlines CRT (menu **Display -> CRT Scanlines**), které jen ztmavují obraz
-v okně.
+v okně. U MZ-800 obsahuje i neúplný první a poslední řádek borderu, které
+okno ve výchozím stavu skrývá (menu **Display -> Show Partial Border
+Lines**).
 
 **Screenshot Control** je plovoucí okno, které může zůstat otevřené i při
 hraní: ukazuje oblast, měřítko, výstupní složku, poslední screenshot

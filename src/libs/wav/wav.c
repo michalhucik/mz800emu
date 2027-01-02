@@ -1,7 +1,7 @@
 /**
  * @file   wav.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.2
+ * @version 2.2.0
  * @brief  Implementace knihovny pro čtení a zápis WAV souborů.
  *
  * Parsování hlavičky:
@@ -31,6 +31,10 @@
  * - 2026-12-25 (2.1.2): hlavička s block_size menším než channels *
  *   bits_per_sample / 8 je WAV_ERROR_CORRUPT_HEADER (dřív čtení za koncem dat
  *   při dekódování posledních vzorků).
+ * - 2026-12-30 (2.2.0): ZMĚNA CHOVÁNÍ: wav_get_bit_value_of_sample() má
+ *   při WAV_POLARITY_NORMAL kladný vzorek jako 1 (dřív záporný), při
+ *   WAV_POLARITY_INVERTED záporný jako 1. Odpovídá vstupu READ počítačů
+ *   Sharp MZ (změřeno na MZ-800: kladný vzorek dá PC5 = 1). Nula je dál 0.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -514,9 +518,9 @@ en_WAV_ERROR wav_get_bit_value_of_sample ( st_HANDLER *h, const st_WAV_SIMPLE_HE
     if ( err != WAV_OK ) return err;
 
     if ( polarity == WAV_POLARITY_NORMAL ) {
-        *bit_value = ( sample_float < 0.0 ) ? 1 : 0;
-    } else {
         *bit_value = ( sample_float > 0.0 ) ? 1 : 0;
+    } else {
+        *bit_value = ( sample_float < 0.0 ) ? 1 : 0;
     }
 
     return WAV_OK;

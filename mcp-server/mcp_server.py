@@ -2667,13 +2667,13 @@ async def emu_cmt_play() -> str:
 
 @mcp.tool()
 async def emu_cmt_play_paused() -> str:
-    """Start REAL cassette tape playback waiting for the motor.
+    """Start REAL cassette tape playback with the motor stopped.
 
-    Like ``emu_cmt_play``, but the tape stands (PLAY, ``paused`` true,
-    ``user_paused`` false) until the emulated program turns the cassette
-    motor on - a ROM load does that - so the program's own load command
-    starts it, no further call is needed. ``emu_cmt_pause(paused=False)``
-    starts it without the motor. Useful to arm playback before the load
+    Like ``emu_cmt_play``, but the tape stands (PLAY, ``paused`` true)
+    until the emulated program turns the cassette motor on - a ROM load
+    does that - so the program's own load command starts it, no further
+    call is needed. ``emu_cmt_pause(paused=False)`` starts the motor
+    without the program. Useful to arm playback before the load
     command. Sensitive: changes emulator state (MCP action).
 
     With the cmthack on the program's motor command never starts the
@@ -2720,24 +2720,24 @@ async def emu_cmt_stop() -> str:
 
 @mcp.tool()
 async def emu_cmt_pause(paused: bool = True) -> str:
-    """Pause or resume the REAL cassette tape transport.
+    """Stop or start the motor of the REAL cassette tape transport.
 
-    Pauses (``paused=True``) or resumes (``paused=False``) the running
-    tape without resetting its position. On a stopped tape ``paused=True``
-    starts playback waiting for the motor (the program's first motor
+    In PLAY and RECORD the deck has one motor state (``paused`` = the
+    motor is off and the tape stands). ``paused=True`` stops the motor,
+    ``paused=False`` starts it; the tape keeps its position and continues
+    from where it stood. The emulated program switches the same motor
+    (each motor command toggles it), so a tape the program stopped is
+    started by ``paused=False`` and a tape stopped here is started by the
+    program's next motor command. On a stopped deck ``paused=True``
+    starts playback with the motor off (the program's first motor
     command moves the tape, as ``emu_cmt_play_paused``; with the cmthack on
     the motor command never does and the result has the same ``warning``
-    as ``emu_cmt_play``). On a running tape
-    the pause is the user's own: while it is on, the program's motor
-    commands do not move the tape (they only switch the motor).
-    ``paused=False`` clears the user's pause and leaves the motor as the
-    program set it; without a user's pause it starts the motor (a tape or
-    recording waiting for the motor starts). ``emulator://periph/cmt``
-    shows ``user_paused`` and ``motor_on``. Sensitive: changes emulator
-    state (MCP action).
+    as ``emu_cmt_play``) and ``paused=False`` does nothing.
+    ``emulator://periph/cmt`` shows ``paused`` and ``motor_on``.
+    Sensitive: changes emulator state (MCP action).
 
     Args:
-        paused: True = pause the tape, False = resume.
+        paused: True = stop the motor, False = start it.
 
     Returns:
         JSON ``{"ok": true, "action": "pause"}`` on success or
@@ -3106,10 +3106,84 @@ async def emu_cmt_set_speed(speed=None, pulses_us=None) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_set_polarity(inverted: bool) -> str:
-    """Set the CMT rear DIP switch tape signal polarity.
+async def emu_cmt_set_external_recorder(enabled: bool) -> str:
+    """Switch between the built-in deck and an external tape recorder.
 
-    Some real machines have inverted cassette wiring. The switch inverts
+    Off (default): the built-in deck, the program's motor commands (PC3
+    edges) stop and start the tape. On: an external recorder connected to
+    the READ / WRITE jacks (the jumper in the deck connector). The program
+    does not control its motor: the tape moves only by ``emu_cmt_play``,
+    ``emu_cmt_pause``, ``emu_cmt_stop`` and ``emu_cmt_record`` (and a
+    stop-the-tape block stops it), and a recording runs as soon as it
+    starts. The program still toggles the motor flip-flop with every
+    motor command and reads it on PC4, in every deck state, so it
+    believes it controls the motor; ``motor_on`` in
+    ``emulator://periph/cmt`` is then that flip-flop and says nothing
+    about the tape, whose movement is ``paused``. With the CMT hack on
+    (Direct loading) nothing changes. Reflected as ``external_recorder``
+    in ``emulator://periph/cmt``; the setting is INI ``[CMT]
+    external_recorder``. Not while an input replay is recorded or played.
+    Sensitive: changes emulator state (MCP action).
+
+    Args:
+        enabled: True = external recorder, False = built-in deck.
+
+    Returns:
+        JSON ``{"ok": true, "property": "external_recorder", "value":
+        0|1}`` or ``{"error": "..."}`` on failure.
+    """
+    resp = await _send_request(
+        "cmt_set_property",
+        {"property": "external_recorder", "value": 1 if enabled else 0})
+    if not resp.get("success", False):
+        return json.dumps(
+            {"error": resp.get("error", "cmt_set_external_recorder failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cmt_set_sw4(on: bool) -> str:
+    """Set rear DIP switch 4, the polarity of an external tape recorder.
+
+    On the machine the switch is one input of an XOR gate between the
+    READ jack and PC5; the built-in deck bypasses the gate. The switch
+    therefore has an effect only with the external recorder on
+    (``emu_cmt_set_external_recorder``): in position OFF the level the
+    program reads on PC5 is inverted, for every kind of block and also
+    with the tape standing. ON (default, the factory position) does not
+    invert. The written signal is not affected, and the ROM routines
+    patched by the CMT hack do not read the signal at all. Measured on
+    an MZ-800: with SW4 ON a positive WAV sample on the READ jack reads
+    as PC5 = 1; with SW4 OFF the same tape reads inverted
+    (measured). Reflected as ``sw4_on`` and
+    ``read_inverted`` (the effect: external recorder on and the switch
+    inverting) in ``emulator://periph/cmt``; ``output`` stays the level
+    of the tape. The setting is INI ``[CMT] rear_sw4_on``. The menu
+    offers the switch on the MZ-800 only. Not while an input replay is
+    recorded or played. Sensitive: changes emulator state (MCP action).
+
+    Args:
+        on: True = position ON (default), False = OFF.
+
+    Returns:
+        JSON ``{"ok": true, "property": "sw4", "value": 0|1}`` or
+        ``{"error": "..."}`` on failure.
+    """
+    resp = await _send_request(
+        "cmt_set_property", {"property": "sw4", "value": 1 if on else 0})
+    if not resp.get("success", False):
+        return json.dumps(
+            {"error": resp.get("error", "cmt_set_sw4 failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cmt_set_polarity(inverted: bool) -> str:
+    """Invert the signal of audio recordings from WAV files.
+
+    The option Invert WAV signal of the cassette menus, for a recording
+    with reversed polarity (up to version 2.0.9 shown as the rear DIP
+    switch "CMT Polarity"; it is not a switch of the computer). It inverts
     the signal of blocks imported from a WAV file (``type`` 0 in
     ``emulator://periph/cmt/tape``); other blocks and the recording are
     not affected. Reflected as ``polarity_inverted`` in
@@ -3706,7 +3780,8 @@ async def emu_cmt_tape_convert_block(block_id: NumInt, profile: str,
 
 
 @mcp.tool()
-async def emu_cmt_tape_seek(block_id: NumInt) -> str:
+async def emu_cmt_tape_seek(block_id: NumInt,
+                            position_ms: Optional[NumInt] = None) -> str:
     """Seek the REAL tape to a specific block.
 
     Positions the tape at block ``block_id`` (0-based). Works for every
@@ -3718,15 +3793,31 @@ async def emu_cmt_tape_seek(block_id: NumInt) -> str:
     the cmthack on, the next ROM load reads the MZF of this block.
     Sensitive: changes emulator state (MCP action).
 
+    ``position_ms`` also winds the tape inside the block (like the
+    rewind and fast forward keys of a real deck): the block then
+    continues from that time instead of its start. It needs a standing
+    tape - the deck in STOP (the position holds for the next PLAY) or in
+    PLAY with the motor off (``paused`` true); on a moving tape the whole
+    call is refused and the block does not change. A position past the
+    end of the block means its end. The position is
+    ``block_position_s`` in ``emulator://periph/cmt/tape``.
+
     Args:
         block_id: 0-based block index to seek to.
+        position_ms: optional position inside the block in milliseconds
+            from its start (0 to 2147483647).
 
     Returns:
-        JSON ``{"ok": true, "block_id": int}`` on success or
-        ``{"error": "..."}`` on failure (no tape, block out of range or
-        a block that cannot be opened).
+        JSON ``{"ok": true, "block_id": int}`` (with ``position_ms``
+        also ``"position_ms": int``) on success or
+        ``{"error": "..."}`` on failure (no tape, block out of range, a
+        block that cannot be opened, or ``position_ms`` on a moving
+        tape).
     """
-    resp = await _send_request("cmt_tape_seek", {"block_id": int(block_id)})
+    data = {"block_id": int(block_id)}
+    if position_ms is not None:
+        data["position_ms"] = int(position_ms)
+    resp = await _send_request("cmt_tape_seek", data)
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "cmt_tape_seek failed")})
@@ -6145,6 +6236,7 @@ on_history_change: Optional[str] = None,
                        disconnected from the QD) and the response has
                        ``"switched_to_mz1f11": true``.
         ide8         - IDE8 master HDD image (.img)
+        rrd11        - RRD 1.1, complete 2 MiB RAW image (path only)
         gide0, gide1 - disk of the GIDE card (experimental), master and
                        slave: a raw image of 512-byte sectors, 504 KiB to
                        128 GiB. An image that cannot be used leaves the
@@ -6226,7 +6318,7 @@ on_history_change: Optional[str] = None,
         "cmt",
         "fdc0_fd0", "fdc0_fd1", "fdc0_fd2", "fdc0_fd3",
         "fdc1_fd0", "fdc1_fd1", "fdc1_fd2", "fdc1_fd3",
-        "qd", "ide8", "gide0", "gide1",
+        "qd", "ide8", "gide0", "gide1", "rrd11",
     )
     if slot not in valid_slots:
         return json.dumps(
@@ -6295,7 +6387,7 @@ async def emu_media_eject(slot: str,
         "cmt",
         "fdc0_fd0", "fdc0_fd1", "fdc0_fd2", "fdc0_fd3",
         "fdc1_fd0", "fdc1_fd1", "fdc1_fd2", "fdc1_fd3",
-        "qd", "ide8", "gide0", "gide1",
+        "qd", "ide8", "gide0", "gide1", "rrd11",
     )
     if slot not in valid_slots:
         return json.dumps(
@@ -6476,6 +6568,9 @@ async def emu_settings_set(key: str, value: str) -> str:
         DISPLAY/locked_window_aspect_ratio   - bool
         DISPLAY/custom_fps                   - unsigned, 50..1000 (Custom
                                                frame rate mode)
+        RRD11/flash_type            - am29f040, mx29f040 or sst39sf040.
+                                     Changes the chip profile, preserves
+                                     image bytes, and requires idle Flash.
         TRACE_CPUTRACK/pc_range_lo - cputrack PC-range filter low bound (0..65535)
         TRACE_CPUTRACK/pc_range_hi - cputrack PC-range filter high bound (0..65535)
         CMT/rec_autostop_s         - stop a tape recording automatically after
@@ -10949,10 +11044,11 @@ async def resource_periph_cmt() -> str:
     available on all three platforms (``available`` is always true).
     Returns ``{"available": true, "state": "stop"|"play"|"record",
     "paused": bool, "filled": bool, "polarity_inverted": bool,
+    "external_recorder": bool, "sw4_on": bool, "read_inverted": bool,
     "cmtspeed": int, "cpu_boost": bool, "mzfsize_check": bool,
     "output": int, "playsts": int, "cmthack_enabled": bool,
     "direct_save": bool, "direct_save_enabled": bool,
-    "user_paused": bool, "motor_on": bool | null, "start_time": int,
+    "motor_on": bool | null, "start_time": int,
     "paused_time": int, "image_basename": str,
     "default_pulses_us": [4 floats], "custom_pulses_us": [4 floats]}``.
 
@@ -10964,9 +11060,11 @@ async def resource_periph_cmt() -> str:
     ``cmtspeed`` is 10.
 
     ``state`` and ``paused`` are orthogonal - PLAY + paused=true means
-    the tape stands, for any reason. ``user_paused`` is the user's own
-    pause (``emu_cmt_pause``, the deck's Pause button); ``motor_on`` is
-    the motor as the program switched it (``null`` = not known: without
+    the tape stands because the motor is off. The motor is switched by
+    the program (each motor command toggles it) and by the user
+    (``emu_cmt_pause``, the deck's Play / Pause button) alike.
+    ``motor_on`` is that motor (in PLAY and RECORD the opposite of
+    ``paused``; ``null`` = not known: without
     the cmthack while the tape is stopped). With the cmthack on it is only
     the motor sensor the hack shows to the program (each motor command
     toggles it, true already after the start without a tape) and says
@@ -10985,8 +11083,15 @@ async def resource_periph_cmt() -> str:
     ``direct_save_enabled`` is the setting ``CMTHACK/direct_save`` (see
     ``emu_settings_set``).
 
-    ``polarity_inverted`` reflects the rear DIP switch (it inverts the
-    signal of blocks imported from WAV, see ``emu_cmt_set_polarity``).
+    ``polarity_inverted`` reflects the option Invert WAV signal (it
+    inverts the signal of blocks imported from WAV, see
+    ``emu_cmt_set_polarity``).
+    ``external_recorder`` is true with an external tape recorder (see
+    ``emu_cmt_set_external_recorder``): the program does not control the
+    motor, ``motor_on`` is only the flip-flop the program reads on PC4.
+    ``sw4_on`` is rear DIP switch 4 (see ``emu_cmt_set_sw4``) and
+    ``read_inverted`` its effect: true when the level read on PC5 is
+    the inverse of ``output`` (external recorder on and SW4 OFF).
     ``cpu_boost`` is the runtime acceleration flag for long tape loads.
 
     ``image_basename`` is the file name of the tape (or of the last opened

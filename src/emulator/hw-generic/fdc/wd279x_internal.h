@@ -1,11 +1,9 @@
 /**
  * @file wd279x_internal.h
  * @brief Privátní sdílené API mezi překládacími jednotkami implementace
- *        WD279x čipu.
+ *        řadičů WD279x a WD1773.
  *
- * Tento header NENÍ veřejné API - jeho includují pouze .c soubory tvořící
- * implementaci chipu (wd279x.c, wd279x_write_track.c,
- * wd279x_read_track.c). Veřejné API je v wd279x.h.
+ * Veřejné API a společný formát stavu jsou v wd279x.h.
  *
  * Důvod existence: refactor 2000+ řádkového wd279x.c na menší
  * překládací jednotky (chip core + WRITE TRACK + READ TRACK). Sdílené
@@ -29,6 +27,11 @@ extern "C"
 bool wd1773_save_track(st_WD279X *chip, uint8_t physical_track);
 unsigned wd1773_read_track(st_WD279X *chip, uint8_t physical_track);
 uint16_t wd1773_field_crc(bool fm, uint8_t mark, const uint8_t *data, unsigned length);
+uint8_t wd1773_status(st_WD279X *chip);
+
+struct st_DSK_TRACK_HEADER_INFO;
+uint8_t next_id_field_index(const st_WD279X *chip, const struct st_DSK_TRACK_HEADER_INFO *info);
+bool fdc_write_sector(struct st_FDDrive *drive, uint8_t slot, uint8_t sector, uint8_t *data);
 
     /* ====================================================================
      * Port-offset registrů (= port adresa & 0x07)
@@ -71,7 +74,7 @@ uint16_t wd1773_field_crc(bool fm, uint8_t mark, const uint8_t *data, unsigned l
 #define WDST_T2_WP        0x40  /* jen WRITE příkazy */
 
     /* ====================================================================
-     * Sdílené helper funkce (definované v wd279x.c, volané ze split souborů)
+     * Sdílené operace nad mechanikou a obrazem (fdc_media.c)
      * ==================================================================== */
 
     /**

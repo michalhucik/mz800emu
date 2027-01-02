@@ -19,7 +19,7 @@
  *    v `st_GDG`. F4 musí dohledat.
  *  - Attribute RAM snapshot - sídlí ve VRAM regionu, ne v GDG struct.
  *    F4 si bude číst z `g_memory` přes existující memory API.
- *  - NE556 cursor blink - cursor_timer je v `g_mzarch_main`, NE v GDG.
+ *  - blikání kurzoru (556) - stav `cursor556` je v `g_mzarch_main`, NE v GDG.
  *    F4 si dotáhne přes mzarch API nebo přidá samostatný getter.
  *
  * License: GPLv3.
